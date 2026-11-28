@@ -101,14 +101,14 @@ public partial class GamecastPanelTests
     }
 
     [Fact]
-    public void An_earlier_drive_on_a_live_field_shows_no_timeouts_or_red_zone_of_the_play_in_progress()
+    public async Task An_earlier_drive_on_a_live_field_shows_no_timeouts_or_red_zone_of_the_play_in_progress()
     {
         TwoDrives();
         _data.Header = FakeGamecastData.Live() with { IsRedZone = true };
         var cut = Render();
         Assert.Single(cut.FindAll(".gc__fieldstatus"));
 
-        cut.Find(".drivechart__row[data-sequence='1']").Click();
+        await cut.Find(".drivechart__row[data-sequence='1']").ClickAsync(new());
 
         Assert.Empty(cut.FindAll(".gc__fieldstatus"));
     }
@@ -216,11 +216,11 @@ public partial class GamecastPanelTests
     }
 
     [Fact]
-    public void A_scoring_row_leads_with_its_headline_then_the_sentence_and_the_drives_line()
+    public async Task A_scoring_row_leads_with_its_headline_then_the_sentence_and_the_drives_line()
     {
         TwoDrivesWithATouchdown();
         var cut = Render();
-        Show(cut, "Scoring");
+        await Show(cut, "Scoring");
 
         var row = cut.Find(".gc__score");
         Assert.Equal("BUTTON", row.TagName);
@@ -234,29 +234,32 @@ public partial class GamecastPanelTests
     }
 
     [Fact]
-    public void Pressing_a_scoring_row_puts_its_drive_on_the_field_and_marks_it_chosen()
+    public async Task Pressing_a_scoring_row_puts_its_drive_on_the_field_and_marks_it_chosen()
     {
         TwoDrivesWithATouchdown();
         var cut = Render();
-        Show(cut, "Scoring");
+        await Show(cut, "Scoring");
         Assert.Equal("false", cut.Find(".gc__score").GetAttribute("aria-pressed"));
 
-        cut.Find(".gc__score").Click();
+        await cut.Find(".gc__score").ClickAsync(new());
 
-        var graphic = Field(cut);
-        Assert.True(graphic.Replay);
-        Assert.Equal(new long[] { 1, 2 }, FieldSeqs(graphic));
-        Assert.Equal("true", cut.Find(".drivechart__row[data-sequence='1']").GetAttribute("aria-pressed"));
-        Assert.Equal("true", cut.Find(".gc__score").GetAttribute("aria-pressed"));
-        Assert.Contains("Earlier drive", cut.Find(".gc__fielddrive").TextContent);
+        cut.WaitForAssertion(() =>
+        {
+            var graphic = Field(cut);
+            Assert.True(graphic.Replay);
+            Assert.Equal(new long[] { 1, 2 }, FieldSeqs(graphic));
+            Assert.Equal("true", cut.Find(".drivechart__row[data-sequence='1']").GetAttribute("aria-pressed"));
+            Assert.Equal("true", cut.Find(".gc__score").GetAttribute("aria-pressed"));
+            Assert.Contains("Earlier drive", cut.Find(".gc__fielddrive").TextContent);
+        }, TimeSpan.FromSeconds(10));
     }
 
     [Fact]
-    public void A_scoring_play_no_drive_holds_is_a_row_with_nothing_to_press()
+    public async Task A_scoring_play_no_drive_holds_is_a_row_with_nothing_to_press()
     {
         _data.Plays.Add(FakeGamecastData.Play(1, null, "Safety, ball out of the end zone", scoring: true));
         var cut = Render();
-        Show(cut, "Scoring");
+        await Show(cut, "Scoring");
 
         var row = cut.Find(".gc__score");
         Assert.Equal("DIV", row.TagName);
@@ -277,21 +280,21 @@ public partial class GamecastPanelTests
     // ---- A final's empty states (D9) --------------------------------------------------------
 
     [Fact]
-    public void A_final_with_no_box_score_says_none_is_held_not_that_it_is_coming()
+    public async Task A_final_with_no_box_score_says_none_is_held_not_that_it_is_coming()
     {
         ThreeFinishedDrives();
         var cut = Render();
-        Show(cut, "Box score");
+        await Show(cut, "Box score");
 
         Assert.Contains("No box score is held for this game.", cut.Markup);
         Assert.DoesNotContain("appears once the first stats are in", cut.Markup);
     }
 
     [Fact]
-    public void A_live_game_with_no_box_score_still_says_it_appears_with_the_first_stats()
+    public async Task A_live_game_with_no_box_score_still_says_it_appears_with_the_first_stats()
     {
         var cut = Render();
-        Show(cut, "Box score");
+        await Show(cut, "Box score");
 
         Assert.Contains("The box score appears once the first stats are in.", cut.Markup);
     }
@@ -299,9 +302,9 @@ public partial class GamecastPanelTests
     [Fact]
     public void A_final_with_no_plays_says_how_often_espn_was_asked_and_when_it_is_asked_next()
     {
-        Bench.Clock = new DateTimeOffset(2026, 11, 27, 18, 0, 0, TimeSpan.Zero);
+        _time.At = new DateTimeOffset(2026, 11, 27, 18, 0, 0, TimeSpan.Zero);
         _data.Header = FakeGamecastData.Live(status: GameStatus.Final);
-        _data.Miss = new GamecastMiss(3, Bench.Clock.Value.AddDays(-1), new DateTimeOffset(2026, 12, 2, 6, 0, 0, TimeSpan.Zero), "No plays in the summary.");
+        _data.Miss = new GamecastMiss(3, _time.At.Value.AddDays(-1), new DateTimeOffset(2026, 12, 2, 6, 0, 0, TimeSpan.Zero), "No plays in the summary.");
         var cut = Render();
 
         Assert.Contains("No play-by-play is held for this game. Asked ESPN 3 times; next try Dec 2.", cut.Find(".empty").TextContent);

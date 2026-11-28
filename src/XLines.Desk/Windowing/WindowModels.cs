@@ -275,8 +275,11 @@ public class WindowInstance
     /// </summary>
     public string? UnsavedInputLabel { get; internal set; }
 
-    /// <summary>When the window was last opened, focused or shown. Read by nothing that decides; kept for the record.</summary>
-    public DateTimeOffset LastFocusedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>
+    /// When the window was last opened, focused or shown, on the desk's clock: every window the
+    /// desk makes is stamped by its manager. Read by nothing that decides; kept for the record.
+    /// </summary>
+    public DateTimeOffset LastFocusedAt { get; set; }
 
     /// <summary>
     /// The column's place in the row, left to right; every tab in a column shares it. Mutable —

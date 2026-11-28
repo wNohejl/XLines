@@ -229,10 +229,11 @@ public static class PerformanceAnalytics
     /// Grading itself (did the pick cover?) lives in the settlement service; this
     /// applies the result consistently.
     /// </summary>
-    public static void ApplyResult(JournalEntry entry, EntryResult result, DateTimeOffset? at = null)
+    /// <param name="at">When it settled, on the caller's clock; not read for a pending result.</param>
+    public static void ApplyResult(JournalEntry entry, EntryResult result, DateTimeOffset at)
     {
         entry.Result = result;
-        entry.SettledAt = result == EntryResult.Pending ? null : at ?? DateTimeOffset.UtcNow;
+        entry.SettledAt = result == EntryResult.Pending ? null : at;
         entry.Payout = result switch
         {
             EntryResult.Win => Math.Round(OddsMath.PayoutOnWin(entry.PriceTaken, entry.Stake), 2, MidpointRounding.AwayFromZero),

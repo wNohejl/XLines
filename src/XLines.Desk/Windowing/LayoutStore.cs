@@ -11,10 +11,16 @@ namespace XLines.Desk.Windowing;
 internal sealed class LayoutStore
 {
     private readonly IWindowCatalog _catalog;
+    private readonly TimeProvider _time;
     private readonly List<Workspace> _userWorkspaces = [];
 
     /// <param name="catalog">The catalogue as the person at this desk may see it.</param>
-    public LayoutStore(IWindowCatalog catalog) => _catalog = catalog;
+    /// <param name="time">The desk's clock, which stamps each window a layout puts back.</param>
+    public LayoutStore(IWindowCatalog catalog, TimeProvider time)
+    {
+        _catalog = catalog;
+        _time = time;
+    }
 
     /// <summary>Workspaces the operator saved on this machine.</summary>
     public IReadOnlyList<Workspace> UserWorkspaces => _userWorkspaces;
@@ -146,7 +152,7 @@ internal sealed class LayoutStore
                 TitleOverride = saved.TitleOverride,
                 Weight = saved.Weight > 0 ? saved.Weight : definition.DefaultWeight,
                 Minimised = saved.Minimised,
-                LastFocusedAt = DateTimeOffset.UtcNow
+                LastFocusedAt = _time.GetUtcNow()
             };
 
             foreach (var (name, value) in saved.Parameters ?? new Dictionary<string, JsonElement>())
@@ -190,7 +196,7 @@ internal sealed class LayoutStore
                 Sequence = column,
                 Definition = definition,
                 Weight = definition.DefaultWeight,
-                LastFocusedAt = DateTimeOffset.UtcNow
+                LastFocusedAt = _time.GetUtcNow()
             };
 
             placed.Add((instance, column, placed.Count(p => p.Column == column)));

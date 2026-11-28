@@ -10,11 +10,18 @@ namespace XLines.Desk.Windowing;
 internal sealed class DeskRow
 {
     private readonly DeskSettings _settings;
+    private readonly TimeProvider _time;
     private long _sequence;
     private long _recency;
     private int _columnSequence;
 
-    public DeskRow(DeskSettings settings) => _settings = settings;
+    /// <param name="settings">The operator's settings: the column limit and the primary window.</param>
+    /// <param name="time">The desk's clock, which stamps a window's <see cref="WindowInstance.LastFocusedAt"/>.</param>
+    public DeskRow(DeskSettings settings, TimeProvider time)
+    {
+        _settings = settings;
+        _time = time;
+    }
 
     /// <summary>Every open window, in the order they were opened — showing or waiting as a tab.</summary>
     public List<WindowInstance> Windows { get; } = [];
@@ -238,7 +245,7 @@ internal sealed class DeskRow
         RowLayout.Renumber(order);
 
         window.Recency = ++_recency;
-        window.LastFocusedAt = DateTimeOffset.UtcNow;
+        window.LastFocusedAt = _time.GetUtcNow();
         FocusedId = window.Id;
 
         // The column it left may hold the row; the window the operator is now in must be drawn.
@@ -263,7 +270,7 @@ internal sealed class DeskRow
         // The row closes up behind a column the move emptied, and keeps every other place.
         RowLayout.Renumber(BuildColumns().Select(c => c.Tabs));
 
-        window.LastFocusedAt = DateTimeOffset.UtcNow;
+        window.LastFocusedAt = _time.GetUtcNow();
         FocusedId = window.Id;
         GiveRowBackFor(window);
     }
@@ -286,7 +293,7 @@ internal sealed class DeskRow
         GiveRowBackFor(window);
 
         window.Recency = ++_recency;
-        window.LastFocusedAt = DateTimeOffset.UtcNow;
+        window.LastFocusedAt = _time.GetUtcNow();
         window.Touch();
 
         // Every tab in the column moves when one comes forward, so every window in the column
@@ -426,7 +433,7 @@ internal sealed class DeskRow
         }
 
         window.Recency = ++_recency;
-        window.LastFocusedAt = DateTimeOffset.UtcNow;
+        window.LastFocusedAt = _time.GetUtcNow();
         window.Touch();
         FocusedId = window.Id;
     }
