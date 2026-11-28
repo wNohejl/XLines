@@ -182,7 +182,7 @@ public class DataQualityTests(PostgresFixture fixture)
         await seeded.Add(5 * 24, GameStatus.Live);
 
         var engine = new AlertEngine(db, new KpiCalculator(db), new BudgetCalculator(db),
-            new OptionsWrapper<ReliabilityOptions>(new ReliabilityOptions()), NullLogger<AlertEngine>.Instance);
+            new OptionsWrapper<ReliabilityOptions>(new ReliabilityOptions()), NullLogger<AlertEngine>.Instance, TimeProvider.System);
 
         var candidates = await engine.EvaluateAsync();
 

@@ -16,8 +16,10 @@ public record TimelineNote(DateTimeOffset At, string Note);
 /// closed without a root cause and a corrective action, so the history that accumulates is
 /// a real RCA log rather than a list of things that broke.
 /// </summary>
-public class IncidentService(XLinesDbContext db, ILogger<IncidentService> logger)
+public class IncidentService(XLinesDbContext db, ILogger<IncidentService> logger, TimeProvider? clock = null)
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     public async Task<Incident> PromoteAsync(long alertId, string? title = null, CancellationToken ct = default)
     {
         var alert = await db.Alerts
@@ -28,14 +30,16 @@ public class IncidentService(XLinesDbContext db, ILogger<IncidentService> logger
         if (alert.IncidentId is { } existingId)
             return await db.Incidents.FirstAsync(i => i.Id == existingId, ct);
 
+        var now = _clock.GetUtcNow();
+
         var incident = new Incident
         {
             Title = title ?? alert.Message,
             Severity = alert.Severity,
             Status = IncidentStatus.Open,
-            OpenedAt = DateTimeOffset.UtcNow,
+            OpenedAt = now,
             Timeline = Serialise([
-                new TimelineNote(DateTimeOffset.UtcNow,
+                new TimelineNote(now,
                     $"Incident opened from alert [{alert.RuleKey}]: {alert.Message}")
             ])
         };
@@ -56,7 +60,7 @@ public class IncidentService(XLinesDbContext db, ILogger<IncidentService> logger
             ?? throw new InvalidOperationException($"Incident {incidentId} not found.");
 
         var timeline = Deserialise(incident.Timeline).ToList();
-        timeline.Add(new TimelineNote(DateTimeOffset.UtcNow, note));
+        timeline.Add(new TimelineNote(_clock.GetUtcNow(), note));
         incident.Timeline = Serialise(timeline);
 
         await db.SaveChangesAsync(ct);
@@ -79,13 +83,15 @@ public class IncidentService(XLinesDbContext db, ILogger<IncidentService> logger
         var incident = await db.Incidents.FirstOrDefaultAsync(i => i.Id == incidentId, ct)
             ?? throw new InvalidOperationException($"Incident {incidentId} not found.");
 
+        var now = _clock.GetUtcNow();
+
         incident.RootCause = rootCause;
         incident.CorrectiveActions = correctiveActions;
         incident.Status = IncidentStatus.Resolved;
-        incident.ResolvedAt = DateTimeOffset.UtcNow;
+        incident.ResolvedAt = now;
 
         var timeline = Deserialise(incident.Timeline).ToList();
-        timeline.Add(new TimelineNote(DateTimeOffset.UtcNow, "Resolved. Root cause and corrective actions recorded."));
+        timeline.Add(new TimelineNote(now, "Resolved. Root cause and corrective actions recorded."));
         incident.Timeline = Serialise(timeline);
 
         await db.SaveChangesAsync(ct);
@@ -100,7 +106,7 @@ public class IncidentService(XLinesDbContext db, ILogger<IncidentService> logger
         incident.Status = status;
 
         var timeline = Deserialise(incident.Timeline).ToList();
-        timeline.Add(new TimelineNote(DateTimeOffset.UtcNow, $"Status changed to {status}."));
+        timeline.Add(new TimelineNote(_clock.GetUtcNow(), $"Status changed to {status}."));
         incident.Timeline = Serialise(timeline);
 
         await db.SaveChangesAsync(ct);

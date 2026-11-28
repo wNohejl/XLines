@@ -20,8 +20,10 @@ public sealed record MigrationPlacementOptions(bool AllowRemoteMigration);
 /// </para>
 /// </summary>
 public class DatabaseInitializer(XLinesDbContext db, ILogger<DatabaseInitializer> logger,
-    MigrationPlacementOptions? placement = null)
+    MigrationPlacementOptions? placement = null, TimeProvider? clock = null)
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     public async Task InitialiseAsync(CancellationToken ct = default)
     {
         var connectionString = db.Database.GetConnectionString();
@@ -189,9 +191,11 @@ public class DatabaseInitializer(XLinesDbContext db, ILogger<DatabaseInitializer
     /// </summary>
     public async Task EnsurePartitionsAsync(CancellationToken ct = default)
     {
+        var now = _clock.GetUtcNow();
+
         for (var offset = 0; offset <= 2; offset++)
         {
-            var target = DateTimeOffset.UtcNow.AddMonths(offset);
+            var target = now.AddMonths(offset);
             await db.Database.ExecuteSqlRawAsync(
                 "SELECT lineops_ensure_odds_partition({0})", [target], ct);
         }

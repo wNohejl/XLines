@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using XLines.Core.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -28,11 +29,13 @@ public static class ObservabilityServiceCollectionExtensions
         var options = configuration.GetSection(ObservabilityOptions.SectionName)
             .Get<ObservabilityOptions>() ?? new ObservabilityOptions();
 
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<KpiSnapshotCache>();
 
         // The gauges read the cache, so they are meaningless without the thing that fills it.
         // Both are registered together rather than separately for that reason.
-        services.AddSingleton(sp => new XLinesGauges(sp.GetRequiredService<KpiSnapshotCache>()));
+        services.AddSingleton(sp => new XLinesGauges(
+            sp.GetRequiredService<KpiSnapshotCache>(), sp.GetRequiredService<TimeProvider>()));
         services.AddHostedService<KpiMetricsPublisher>();
 
         if (!options.Enabled)
@@ -94,9 +97,10 @@ public static class ObservabilityServiceCollectionExtensions
 /// </summary>
 public sealed class XLinesGauges
 {
-    public XLinesGauges(KpiSnapshotCache cache)
+    public XLinesGauges(KpiSnapshotCache cache, TimeProvider? clock = null)
     {
         var meter = XLinesTelemetry.Meter;
+        var time = clock ?? TimeProvider.System;
 
         meter.CreateObservableGauge(
             "xlines.source.freshness_minutes",
@@ -154,7 +158,7 @@ public sealed class XLinesGauges
             "xlines.kpi.snapshot_age_seconds",
             () => cache.Current.TakenAt == DateTimeOffset.MinValue
                 ? -1
-                : (DateTimeOffset.UtcNow - cache.Current.TakenAt).TotalSeconds,
+                : (time.GetUtcNow() - cache.Current.TakenAt).TotalSeconds,
             unit: "s",
             description: "Age of the KPI sample the gauges are reporting; -1 before the first sample.");
     }

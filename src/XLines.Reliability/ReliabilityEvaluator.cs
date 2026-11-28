@@ -16,7 +16,8 @@ namespace XLines.Reliability;
 public class ReliabilityEvaluator(
     IServiceScopeFactory scopeFactory,
     IOptions<ReliabilityOptions> options,
-    ILogger<ReliabilityEvaluator> logger) : BackgroundService
+    ILogger<ReliabilityEvaluator> logger,
+    TimeProvider clock) : BackgroundService
 {
     private readonly ReliabilityOptions _options = options.Value;
 
@@ -25,7 +26,7 @@ public class ReliabilityEvaluator(
         logger.LogInformation("Reliability evaluator started, interval {Interval}",
             _options.EvaluationInterval);
 
-        using var timer = new PeriodicTimer(_options.EvaluationInterval);
+        using var timer = new PeriodicTimer(_options.EvaluationInterval, clock);
 
         // Evaluate once at startup so the Ops Center is populated immediately rather
         // than after a full interval of looking empty.
@@ -69,7 +70,7 @@ public class ReliabilityEvaluator(
 
     private async Task ReapOrphanRunsAsync(XLinesDbContext db, CancellationToken ct)
     {
-        var reaped = await OrphanRuns.ReapAsync(db, _options.OrphanRunAfter, ct);
+        var reaped = await OrphanRuns.ReapAsync(db, _options.OrphanRunAfter, clock.GetUtcNow(), ct);
 
         if (reaped > 0)
             logger.LogWarning("Closed {Count} runs left Running by a host that stopped", reaped);
@@ -85,7 +86,7 @@ public class ReliabilityEvaluator(
         var db = provider.GetRequiredService<XLinesDbContext>();
         var incidents = provider.GetRequiredService<IncidentService>();
 
-        var threshold = DateTimeOffset.UtcNow
+        var threshold = clock.GetUtcNow()
                         - _options.EvaluationInterval * _options.AutoIncidentAfterCriticals;
 
         var sustained = await db.Alerts

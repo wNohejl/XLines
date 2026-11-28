@@ -19,10 +19,9 @@ public static class OrphanRuns
 {
     public const string Reason = "The host stopped before the run finished.";
 
-    /// <summary>Marks every run still Running after <paramref name="after"/> as Failed. Returns how many.</summary>
-    public static Task<int> ReapAsync(XLinesDbContext db, TimeSpan after, CancellationToken ct = default)
+    /// <summary>Marks every run still Running <paramref name="after"/> before <paramref name="now"/> as Failed. Returns how many.</summary>
+    public static Task<int> ReapAsync(XLinesDbContext db, TimeSpan after, DateTimeOffset now, CancellationToken ct = default)
     {
-        var now = DateTimeOffset.UtcNow;
         var cutoff = now - after;
 
         return db.IngestionRuns
