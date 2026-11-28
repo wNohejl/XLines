@@ -27,7 +27,10 @@ public sealed class GamecastTextTests
     public void A_game_not_started_has_no_clock_tags()
         => Assert.Equal((null, null), GamecastText.ClockParts(GamecastPanel.AsGame(FakeGamecastData.Live(status: GameStatus.Scheduled) with
         {
-            Period = null, DisplayClock = null, ClockSeconds = null, StatusDetail = null
+            Period = null,
+            DisplayClock = null,
+            ClockSeconds = null,
+            StatusDetail = null
         })));
 
     [Fact]

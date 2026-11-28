@@ -43,7 +43,7 @@ public partial class PerformancePanel : PanelBase
     private decimal? _bankrollInput;
 
     /// <summary>Why the last Set did not store, said under the bankroll row.</summary>
-    private string? _bankrollError;    private double[] _bankroll = [];
+    private string? _bankrollError; private double[] _bankroll = [];
     private List<ChartSeries<double>> _bankrollSeries = [];
     private string[] _labels = [];
     private string? _takeaway;
