@@ -25,7 +25,7 @@
     <span class="wstep__dot" aria-hidden="true">
         @if (State == DeskStepState.Done)
         {
-            <Glyph Icon="@Icons.Material.Filled.Check" />
+            <Glyph Icon="@DeskIcons.Check" />
         }
         else
         {
@@ -44,7 +44,7 @@
                    A separate Change key beside it was a second control for one thing. *@
                 @if (OnOpen.HasDelegate)
                 {
-                    <DeskLink Class="wstep__change" Destination="change" Icon="@Icons.Material.Filled.Edit"
+                    <DeskLink Class="wstep__change" Destination="change" Icon="@DeskIcons.Edit"
                               Tooltip="@($"Change: {Title}")" OnClick="OnOpen">
                         <span class="wstep__summary">@Summary</span>
                     </DeskLink>

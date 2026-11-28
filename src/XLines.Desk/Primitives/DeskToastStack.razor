@@ -122,7 +122,7 @@
                     <button class="toast__dismiss" type="button"
                             aria-label="@($"Dismiss: {toast.Message}")"
                             @onclick="e => Dismiss(e, toast)">
-                        <Glyph Icon="@Icons.Material.Filled.Close" />
+                        <Glyph Icon="@DeskIcons.Close" />
                     </button>
                 </li>
             }
@@ -429,10 +429,10 @@
     /// <summary>The state's glyph; a neutral notice draws none, as a neutral tag has no dot.</summary>
     public static string? IconOf(DeskState state) => state switch
     {
-        DeskState.Positive => Icons.Material.Filled.CheckCircle,
-        DeskState.Info => Icons.Material.Filled.Info,
-        DeskState.Warning => Icons.Material.Filled.Warning,
-        DeskState.Negative => Icons.Material.Filled.Error,
+        DeskState.Positive => DeskIcons.CheckCircle,
+        DeskState.Info => DeskIcons.Info,
+        DeskState.Warning => DeskIcons.Warning,
+        DeskState.Negative => DeskIcons.Error,
         _ => null
     };
 

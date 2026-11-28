@@ -359,8 +359,9 @@ palette and contrast test read the row. Literally:
    The last argument is its accent list, its own accent first, with no palettes — a list in
    `DeskFamilyAccents` (`Theming/DeskAccent.cs`), or `[new("blue", "Blue")]` inline for a family
    that offers only its own. A new heading is a constant in `DeskThemeGroups`.
-2. `Theming/DeskPalette.cs` — `KanagawaDark` and `KanagawaLight`, value for value from its blocks
-   (and `Overlay`, the scrim, which has no CSS token).
+2. `Theming/DeskPalettes.TerraToZenburn.cs` — `KanagawaDark` and `KanagawaLight`, value for value
+   from its blocks (and `Overlay`, the scrim, which has no CSS token). `DeskPalettes` is a partial
+   class across `DeskPalette.cs` and the `DeskPalettes.*.cs` files, in the order of `themes.css`.
 3. `wwwroot/css/themes.css` — `[data-theme="kanagawa-dark"]` and `[data-theme="kanagawa-light"]`,
    each redeclaring every colour token of the Standard dark block, in its order, and nothing else:
    `color-scheme`, `--surface-0` … `-3`, `--separator`, `-strong`, `--text-primary`, `-secondary`,

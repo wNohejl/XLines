@@ -7,34 +7,11 @@ namespace XLines.Desk.Tests;
 /// The Desk names its own icons and columns (ADR 0034): a glyph is a <see cref="DeskIcons"/>
 /// constant and a grid column a <c>DeskColumn</c> or <c>DeskTemplateColumn</c>, so leaving
 /// MudBlazor changes DeskIcons.cs and Primitives/DeskGridColumn.cs, not every window. Read from
-/// the source under src/XLines.Desk.
+/// the source under src/XLines.Desk. (src/XLines.Desk.Templates pins the published 0.5.0 package
+/// and is outside that folder, so it is not read here.)
 /// </summary>
 public class DeskMudNameConventionTests
 {
-    /// <summary>
-    /// The Primitives files that still name a Material glyph directly, with how many times, as of
-    /// 2026-11-27. The list can only shrink: a count may fall (lower it here), never rise, and a
-    /// file not named here may not start.
-    /// </summary>
-    private static readonly Dictionary<string, int> StillOnMaterial = new()
-    {
-        ["Primitives/DeskDialog.razor"] = 2,
-        ["Primitives/DeskDisclosure.razor"] = 1,
-        ["Primitives/DeskLink.razor"] = 1,
-        ["Primitives/DeskMenuItem.razor"] = 2,
-        ["Primitives/DeskPopUp.razor"] = 1,
-        ["Primitives/DeskPullDown.razor"] = 1,
-        ["Primitives/DeskSearch.razor"] = 2,
-        ["Primitives/DeskSheet.razor"] = 1,
-        ["Primitives/DeskStep.razor"] = 2,
-        ["Primitives/DeskStepper.razor"] = 2,
-        ["Primitives/DeskToastStack.razor"] = 5,
-        ["Primitives/PanelLoadFailure.razor"] = 1,
-        ["Primitives/PanelToolbar.razor"] = 2,
-        ["Primitives/SnippetFailure.razor"] = 1,
-        ["Primitives/SnippetShell.razor"] = 2,
-    };
-
     private static string DeskRoot => Path.Combine(Repo.Root(), "src", "XLines.Desk");
 
     /// <summary>Every .razor and .cs file under src/XLines.Desk, by its path from there with '/'.</summary>
@@ -46,25 +23,20 @@ public class DeskMudNameConventionTests
             .Select(f => (f.Path, File.ReadAllText(f.File)));
 
     [Fact]
-    public void Material_glyphs_are_named_only_in_DeskIcons_and_the_shrinking_list()
+    public void Material_glyphs_are_named_only_in_DeskIcons()
     {
-        var found = Sources()
+        var offences = Sources()
             .Where(s => s.Path != "DeskIcons.cs")
             .Select(s => (s.Path, Count: Regex.Matches(s.Text, @"\bIcons\.Material\b").Count))
             .Where(s => s.Count > 0)
-            .ToList();
-
-        var offences = found
-            .Where(s => !StillOnMaterial.TryGetValue(s.Path, out var allowed) || s.Count > allowed)
-            .Select(s => $"{s.Path}: {s.Count} (allowed {StillOnMaterial.GetValueOrDefault(s.Path)})")
+            .Select(s => $"{s.Path}: {s.Count}")
             .ToList();
 
         Assert.True(offences.Count == 0,
             "Name the glyph by its DeskIcons constant, not Icons.Material:\n" + string.Join("\n", offences));
 
-        // The list names only files that exist: a primitive renamed or removed leaves no entry behind.
-        foreach (var path in StillOnMaterial.Keys)
-            Assert.True(File.Exists(Path.Combine(DeskRoot, path)), $"{path} is on the list but no longer exists.");
+        // The scan reads the source it means to: DeskIcons.cs is where every glyph is named.
+        Assert.Contains(Sources(), s => s.Path == "DeskIcons.cs" && s.Text.Contains("Icons.Material.Filled.", StringComparison.Ordinal));
     }
 
     [Fact]

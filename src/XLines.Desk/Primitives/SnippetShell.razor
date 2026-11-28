@@ -63,7 +63,7 @@
     /// Kept for callers that name one. A card's bar draws no symbol — a section is named by its
     /// title — so it is not drawn.
     /// </summary>
-    [Parameter] public string Icon { get; set; } = Icons.Material.Filled.Info;
+    [Parameter] public string Icon { get; set; } = DeskIcons.Info;
 
     /// <summary>
     /// A short qualifier beside the title — coverage, a window, a count. This is where a
@@ -107,7 +107,7 @@
                    out of sight. *@
                 <div class="wgroup__keys">
                     <button type="button" class="snippet__open" title="@OpenText" @onclick="OnOpen" @onclick:stopPropagation="true">
-                        <Glyph Icon="@Icons.Material.Filled.OpenInNew" /><span class="snippet__open-word">@OpenText</span>
+                        <Glyph Icon="@DeskIcons.OpenInNew" /><span class="snippet__open-word">@OpenText</span>
                     </button>
                 </div>
             }

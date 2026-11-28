@@ -29,7 +29,7 @@
      role="search"
      @attributes="DeskLayout.WithoutClassAndStyle(Extra)">
     <span class="search__glyph" aria-hidden="true">
-        <Glyph Icon="@Icons.Material.Filled.Search" />
+        <Glyph Icon="@DeskIcons.Search" />
     </span>
 
     @* A search that heads a list of matches is a combobox (ARIA): the list is named, says
@@ -62,7 +62,7 @@
                 aria-label="Clear search"
                 title="Clear search"
                 @onclick="ClearFromKeyAsync">
-            <Glyph Icon="@Icons.Material.Filled.Cancel" />
+            <Glyph Icon="@DeskIcons.Cancel" />
         </button>
     }
 </div>

@@ -39,7 +39,7 @@
             title="@($"{Label}: one fewer")"
             disabled="@(Disabled || Value <= Min)"
             @onclick="() => SetAsync(Value - Step)">
-        <Glyph Icon="@Icons.Material.Filled.Remove" />
+        <Glyph Icon="@DeskIcons.Remove" />
     </button>
     <button type="button"
             class="stepper__half"
@@ -48,7 +48,7 @@
             title="@($"{Label}: one more")"
             disabled="@(Disabled || Value >= Max)"
             @onclick="() => SetAsync(Value + Step)">
-        <Glyph Icon="@Icons.Material.Filled.Add" />
+        <Glyph Icon="@DeskIcons.Add" />
     </button>
 </div>
 
