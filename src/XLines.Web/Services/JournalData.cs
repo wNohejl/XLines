@@ -49,7 +49,7 @@ public sealed record JournalRead(
     int Pending);
 
 /// <summary>The window's reads and writes, exactly as the window made them before.</summary>
-public sealed class JournalData(IDbContextFactory<XLinesDbContext> dbFactory, IServiceScopeFactory scopeFactory) : IJournalData
+public sealed class JournalData(IDbContextFactory<XLinesDbContext> dbFactory, IServiceScopeFactory scopeFactory, TimeProvider clock) : IJournalData
 {
     public async Task<JournalRead> ReadAsync(JournalFilter filter, CancellationToken ct = default)
     {
@@ -120,7 +120,7 @@ public sealed class JournalData(IDbContextFactory<XLinesDbContext> dbFactory, IS
         await using var db = await dbFactory.CreateDbContextAsync();
         var entry = await db.JournalEntries.FirstAsync(e => e.Id == entryId);
 
-        PerformanceAnalytics.ApplyResult(entry, result);
+        PerformanceAnalytics.ApplyResult(entry, result, clock.GetUtcNow());
         await db.SaveChangesAsync();
     }
 

@@ -380,7 +380,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement, Ti
             // pending loses it, and settlement stamps its own.
             ParlayGrading.Apply(parlay,
                 parlay.Legs.All(Gradable) ? new ParlayOutcome(EntryResult.Pending, null) : CarriedByHand(parlay),
-                parlay.SettledAt);
+                parlay.SettledAt ?? clock.GetUtcNow());
 
             regrade = parlay.Result == EntryResult.Pending;
         }
@@ -405,7 +405,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement, Ti
             EntryResult.Loss => 0m,
             EntryResult.Push or EntryResult.Void => parlay.Stake,
             _ => null
-        }));
+        }), clock.GetUtcNow());
 
         await db.SaveChangesAsync(ct);
     }
@@ -528,7 +528,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement, Ti
 
         // Back to pending, close and all: the close was matched on the old book, market and
         // outcome, so it may belong to a different bet now.
-        PerformanceAnalytics.ApplyResult(entry, EntryResult.Pending);
+        PerformanceAnalytics.ApplyResult(entry, EntryResult.Pending, at: default); // pending stamps no moment
         entry.ClosingSnapshotId = null;
         entry.ClosingCapturedAt = null;
         entry.ClosingPrice = null;

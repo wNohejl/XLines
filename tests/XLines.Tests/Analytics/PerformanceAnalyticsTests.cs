@@ -20,7 +20,7 @@ public class PerformanceAnalyticsTests
             PlacedAt = placedAt ?? DateTimeOffset.UtcNow
         };
 
-        PerformanceAnalytics.ApplyResult(entry, result);
+        PerformanceAnalytics.ApplyResult(entry, result, DateTimeOffset.UtcNow);
         return entry;
     }
 

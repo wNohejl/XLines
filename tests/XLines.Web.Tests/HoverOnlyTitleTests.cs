@@ -168,7 +168,6 @@ public class HoverOnlyTitleTests : WagerTestContext
 
     private IRenderedComponent<GamecastPanelTests.Bench> Gamecast()
     {
-        GamecastPanelTests.Bench.Clock = null;
         Services.AddSingleton<IGamecastData>(new FakeGamecastData());
         Services.AddSingleton<IGameWindowData>(new FakeGameWindowData());
         SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));

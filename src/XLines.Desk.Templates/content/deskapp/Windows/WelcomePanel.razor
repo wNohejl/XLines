@@ -28,9 +28,14 @@
 </div>
 
 @code {
-    private readonly DateTimeOffset _opened = DateTimeOffset.UtcNow;
+    private DateTimeOffset _opened;
 
-    protected override void OnInitialized() => Report(PulseState.Healthy, "Ready");
+    protected override void OnInitialized()
+    {
+        // The desk's clock (DeskClock.Time), so a test that says where time comes from is heard here too.
+        _opened = Clock.Time.GetUtcNow();
+        Report(PulseState.Healthy, "Ready");
+    }
 
     private void OpenParts()
     {

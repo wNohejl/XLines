@@ -74,7 +74,7 @@ public class SettlementService(XLinesDbContext db, ILogger<SettlementService> lo
             // ever, counted as open risk on a game that was never going to be played.
             if (game is { Status: GameStatus.Postponed } && game.StartsAt < voidBefore)
             {
-                PerformanceAnalytics.ApplyResult(entry, EntryResult.Void);
+                PerformanceAnalytics.ApplyResult(entry, EntryResult.Void, clock.GetUtcNow());
                 voided++;
                 continue;
             }
@@ -96,7 +96,7 @@ public class SettlementService(XLinesDbContext db, ILogger<SettlementService> lo
                     continue;
                 }
 
-                PerformanceAnalytics.ApplyResult(entry, fought.Value);
+                PerformanceAnalytics.ApplyResult(entry, fought.Value, clock.GetUtcNow());
 
                 if (fought == EntryResult.Void)
                     voided++;
@@ -132,7 +132,7 @@ public class SettlementService(XLinesDbContext db, ILogger<SettlementService> lo
                 continue;
             }
 
-            PerformanceAnalytics.ApplyResult(entry, result.Value);
+            PerformanceAnalytics.ApplyResult(entry, result.Value, clock.GetUtcNow());
             graded++;
         }
 
@@ -173,7 +173,7 @@ public class SettlementService(XLinesDbContext db, ILogger<SettlementService> lo
             if (outcome.Result == EntryResult.Pending)
                 continue;
 
-            ParlayGrading.Apply(parlay, outcome);
+            ParlayGrading.Apply(parlay, outcome, clock.GetUtcNow());
             settled++;
         }
 

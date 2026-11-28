@@ -121,15 +121,26 @@ public partial class WindowManager
     }
 
     public WindowManager(IWindowCatalog catalog, IDeskAccess access)
+        : this(catalog, access, TimeProvider.System)
+    {
+    }
+
+    /// <summary>For a host or a test that says where time comes from: the clock every window's
+    /// <see cref="WindowInstance.LastFocusedAt"/> is stamped by.</summary>
+    public WindowManager(IWindowCatalog catalog, IDeskAccess access, TimeProvider time)
     {
         Access = access;
         Catalog = new AccessCatalog(catalog, access);
         Settings.PrimaryWindowKey = Catalog.DefaultPrimary;
+        Time = time;
 
-        _row = new DeskRow(Settings);
+        _row = new DeskRow(Settings, time);
         _fit = new ViewportFit(_row, Settings);
-        _store = new LayoutStore(Catalog);
+        _store = new LayoutStore(Catalog, time);
     }
+
+    /// <summary>The desk's clock: when a window was opened, focused or shown.</summary>
+    internal TimeProvider Time { get; }
 
     /// <summary>Every open window, in the order they were opened — showing or waiting as a tab.</summary>
     public IReadOnlyList<WindowInstance> Windows => _row.Windows;

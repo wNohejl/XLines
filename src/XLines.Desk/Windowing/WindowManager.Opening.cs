@@ -80,7 +80,7 @@ public partial class WindowManager
             TitleOverride = titleOverride,
             Weight = definition.DefaultWeight,
             Recency = _row.NextRecency(),
-            LastFocusedAt = DateTimeOffset.UtcNow
+            LastFocusedAt = Time.GetUtcNow()
         };
 
         if (parameters is not null)
