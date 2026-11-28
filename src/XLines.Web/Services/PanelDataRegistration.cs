@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 namespace XLines.Web.Services;
 
 /// <summary>
@@ -18,6 +20,11 @@ public static class PanelDataRegistration
         services.AddScoped<IMarketMovementData, MarketMovementData>();
         services.AddScoped<IBoardData, BoardData>();
         services.AddScoped<IJournalData, JournalData>();
+
+        // The windows' and their services' one clock (architecture review §4): the system's, unless
+        // a host or a test registered one first. AddXLinesData registers the same for the web host;
+        // this is the registration a desk with no database behind it (a bUnit bench) also gets.
+        services.TryAddSingleton(TimeProvider.System);
         return services;
     }
 }

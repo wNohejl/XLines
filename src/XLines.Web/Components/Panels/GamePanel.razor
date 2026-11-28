@@ -431,51 +431,8 @@ else
         }
     </text>;
 
-    /// <summary>What a side's cell shows: spans only, since a button holds phrasing content.</summary>
-    private RenderFragment LineInside(BestOffer? offer, string side, bool total, string? abbrev) => @<text>
-        @{
-            // A club's side leads with its crest, and the book beneath starts at the name rather
-            // than under the crest; Over and Under, and a fighter, have none.
-            var sport = _row?.Game.Sport?.Key;
-            var crested = !total && TeamLogos.Has(sport, abbrev);
-        }
-        <span class="gamelines__price">
-            @if (crested)
-            {
-                <TeamMark Sport="@sport" Abbrev="@abbrev" />
-            }
-            <span class="gamelines__side">@side</span>
-            @if (offer is null)
-            {
-                <span class="dim">—</span>
-            }
-            else
-            {
-                @* The number and its price are one reading and never part on a wrap: in a narrow
-                   card the pair drops beneath the side's name whole, never "+3.5" over "−105". *@
-                <span class="gamelines__num">
-                    @if (offer.Line is { } line)
-                    {
-                        <span>@(total ? Math.Abs(line).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : OddsMath.FormatLine(line, offer.Outcome))</span>
-                    }
-                    <span>@OddsMath.FormatPrice(offer.PriceAmerican)</span>
-                </span>
-            }
-        </span>
-        <span class="gamelines__book@(crested ? " gamelines__book--crested" : "")">
-            @if (offer is null)
-            {
-                @:Not priced
-            }
-            else
-            {
-                @BookNames.Display(offer.Book)@(offer.IsClosing ? " · closing" : "")
-                @if (!offer.IsClosing && offer.Ev is { } ev)
-                {
-                    <span class="@(ev > 0 ? "up" : null)"> · @PriceCell.EvLabel(ev)</span>
-                }
-            }
-        </span>
+    /// <summary>What a side's cell shows (GameLineInside): spans only, since a button holds phrasing content.</summary>
+    private RenderFragment LineInside(BestOffer? offer, string side, bool total, string? abbrev) => @<text><GameLineInside Offer="offer" Side="@side" Total="total" Abbrev="@abbrev" Sport="@_row?.Game.Sport?.Key" />
     </text>;
 
     @* One card, a row per side, away then home as the title reads, divided by an inset hairline.

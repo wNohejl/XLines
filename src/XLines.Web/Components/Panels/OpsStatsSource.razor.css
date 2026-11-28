@@ -1,0 +1,11 @@
+/* The Ops window's Stats source card (OpsStatsSource), moved from OpsPanel.razor.css with its markup. */
+
+/* The stats source's statement is the card's content, so it is set as content: body size, the
+   primary ink, at the rows' inset. */
+.opsprose {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    color: var(--text-primary);
+}
+.opsprose strong { font-weight: var(--weight-semibold); }

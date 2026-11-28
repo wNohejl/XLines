@@ -16,16 +16,6 @@
     --ops-source-label: var(--ops-label-name);
 }
 
-/* The stats source's statement is the card's content, so it is set as content: body size, the
-   primary ink, at the rows' inset. */
-.opsprose {
-    padding: var(--space-3) var(--space-4);
-    font-size: var(--text-body);
-    line-height: var(--leading-body);
-    color: var(--text-primary);
-}
-.opsprose strong { font-weight: var(--weight-semibold); }
-
 /* The books keep a reading width: an unsized column beside Notes (which takes the slack) was
    given its narrowest, one book a line. The floor is the column's; each book holds its name on
    one line, so the list wraps between books. */

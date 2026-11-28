@@ -19,8 +19,7 @@ namespace XLines.Web.Tests;
 /// </summary>
 public class PerformancePanelTests : DeskTestContext
 {
-    private static string Source() => File.ReadAllText(Path.Combine(
-        Repo.Root(), "src", "XLines.Web", "Components", "Panels", "PerformancePanel.razor"));
+    private static string Source() => PanelSource.Of("PerformancePanel");
 
     /// <summary>A loss is "−$20", never "($20)", whatever the machine's regional format says.</summary>
     [Fact]
