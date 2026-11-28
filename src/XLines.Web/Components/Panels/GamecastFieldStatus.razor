@@ -1,0 +1,44 @@
+@using XLines.Data.Gamecast
+
+@*
+    Over the live field: each side's timeouts left as three pips beside its abbreviation, away
+    on the left and home on the right as the field has them, and between them a "Red zone" tag
+    while the ball is inside the defence's twenty. A side with no reading draws nothing; with
+    neither side read and the ball outside the red zone the strip is left out. Only while the
+    field follows the drive in progress: over an earlier drive, these would describe a moment
+    the picture is not of. GamecastPanel draws it, and only then.
+*@
+@if (Header.AwayTimeouts is not null || Header.HomeTimeouts is not null || Header.IsRedZone == true)
+{
+    <div class="gc__fieldstatus">
+        @RenderTimeouts("away", Header.Away.Abbrev, Header.AwayTimeouts)
+        @if (Header.IsRedZone == true)
+        {
+            <Tag State="DeskState.Warning" Class="gc__redzone">Red zone</Tag>
+        }
+        @RenderTimeouts("home", Header.Home.Abbrev, Header.HomeTimeouts)
+    </div>
+}
+@code {
+    [Parameter, EditorRequired] public GamecastHeader Header { get; set; } = default!;
+
+    /// <summary>A timeout a side may call in a half.</summary>
+    private const int TimeoutsPerHalf = 3;
+
+    /// <summary>One side's timeouts: its abbreviation and three pips, filled for each left, named in words.</summary>
+    private static RenderFragment RenderTimeouts(string side, string abbrev, int? left) => @<text>
+        @if (left is { } n)
+        {
+            var kept = Math.Clamp(n, 0, TimeoutsPerHalf);
+            <span class="gc__timeouts gc__timeouts--@side" data-side="@side" role="img" aria-label="@GamecastText.TimeoutsLabel(abbrev, kept)">
+                <span class="gc__timeouts-side" aria-hidden="true">@abbrev</span>
+                <span class="gc__pips" aria-hidden="true">
+                    @for (var i = 0; i < TimeoutsPerHalf; i++)
+                    {
+                        <span class="gc__pip @(i < kept ? "gc__pip--left" : null)"></span>
+                    }
+                </span>
+            </span>
+        }
+    </text>;
+}
