@@ -374,7 +374,7 @@ Seven commits on `arch-review-5`, 2026-11-28.
 |---|---|
 | `dotnet build XLines.slnx` | 0 errors |
 | `dotnet test XLines.slnx` on Windows, twice | XLines.Tests 1338, XLines.Web.Tests 1569, XLines.Desk.Tests 2827, XLines.Desk.Hosting.Tests 26: 5760 passed both runs, except one failure in the first of `WindowTabStripTests.A_window_behind_a_tab_keeps_its_panel_and_its_input_across_switches`, which then passed 15 of 15 alone and in four loaded full Desk runs |
-| CI's commands on Linux | See below |
+| CI's commands on Linux (SDK container, container recipe) | Restore, Build (0 errors), Verify formatting (exit 0 after formatting two files), Unit tests 5251 passed, Integration tests 509 passed, trx and coverage written, pending model changes none |
 | Not run | The scheduler against live providers: it spends Odds API credits and calls ESPN, the owner's decision. CI on GitHub: the workflow has never run there (Actions appears off; the owner is checking) |
 
 ### Metrics, start to end
