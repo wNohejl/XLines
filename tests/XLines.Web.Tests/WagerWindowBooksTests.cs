@@ -161,19 +161,44 @@ public class WagerWindowBooksTests : WagerTestContext
     }
 
     [Fact]
-    public void Choosing_a_book_reprices_the_window_and_logs_at_that_book()
+    public async Task Choosing_a_book_reprices_the_window_and_logs_at_that_book()
     {
-        var cut = Render(Markets.Moneyline, BoardRows.Home);
-        OpenBooks(cut);
+        // FanDuel's scan forty minutes before a pinned now, and the window's clock pinned there:
+        // the age read is the forty minutes the row says, not forty plus however long a loaded
+        // run took to reach the check (which floors to 41 once a minute has passed).
+        var clock = new PinnedClock(DateTimeOffset.UtcNow);
+        Services.AddSingleton<TimeProvider>(clock);
+        var row = BoardRows.Row();
+        var home = row.Moneyline.First!;
+        Data.Row = row with
+        {
+            Moneyline = row.Moneyline with
+            {
+                First = home with
+                {
+                    Rungs = home.Rungs
+                        .Select(r => r.Book == "fanduel" ? r with { CapturedAt = clock.Now.AddMinutes(-40) } : r)
+                        .ToList()
+                }
+            }
+        };
 
-        Books(cut).First(r => r.TextContent.Contains("FanDuel")).Click();
+        var cut = Render(Markets.Moneyline, BoardRows.Home);
+
+        // Every press awaited to the end of its handler and its render: Click() only starts the
+        // dispatch, and while the renderer is busy with other work the press is queued and the
+        // next line reads (or presses in) the window as it was before it.
+        if (!PricePickers.Shown(cut))
+            await Step(cut, "Bet").QuerySelector(".wstep__change")!.ClickAsync(new());
+        await cut.Find(PricePickers.Key).ClickAsync(new());
+        await Books(cut).First(r => r.TextContent.Contains("FanDuel")).ClickAsync(new());
 
         Assert.Equal("-135", Headline(cut));
         Assert.Equal("FanDuel", cut.Find(".wager-offer__book").TextContent.Trim());
         Assert.Contains("Price captured 40 min ago", cut.Markup);
 
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Log(cut).Click();
+        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
+        await Log(cut).ClickAsync(new());
 
         var bet = Assert.Single(Data.Straights);
         Assert.Equal("fanduel", bet.Book);
