@@ -354,3 +354,44 @@ Nine commits on `arch-review-3`, written 2026-11-27 and 28.
 - `@layer` and scoped CSS, with ADR 0034 step 8, measured above.
 - Two clock reads (`JournalAuditInterceptor`, `DatabaseInitializer`), the shared read cache,
   bUnit 2, measuring `PassingLinesAsync`, and the four timing-flaky tests.
+
+## Round five: no source file over 600 lines, one clock, real data
+
+Seven commits on `arch-review-5`, 2026-11-28.
+
+| Left after round four | Done |
+|---|---|
+| `GamecastPanel.razor`, 2079 lines (another session had been in it; idle since 2026-11-27 15:35) | A `.razor` of 564 and code-behind by concern: load and refresh, plays, feed and its renew timer, drives, chart, the game clock's handover. `GamecastText` and a `GamecastFieldStatus` child took the labels and the timeouts strip, with its seven scoped rules moved byte for byte. 21 render states identical before and after |
+| Every other source file over 600 lines (16 of them) | `DeskPalette.cs` 1397 → 388, `GamecastFeed`, `IngestionOptions`, `IncidentsPanel`, `Desk.razor`, `PerformancePanel`, `GamecastTelemetry`, `ThemeService`, `EntityResolver`, `WindowManagerPanel`, `GamecastService`, `GamePanel`, `QuickTake`, `JournalService`, `OpsPanel`: by partials, record files and two child components, nothing renamed, rendered markup unchanged in before/after snapshots |
+| 26 `Icons.Material` references in fifteen Desk primitives | Through `DeskIcons`. The convention test has no allow-list: `Icons.Material` appears in `DeskIcons.cs` alone. The template keeps 2: it pins the published 0.5.0 |
+| Direct clock reads outside Ingestion and the readers | 75 more, in Data, Reliability, Observability, Web, the Desk and Core, read an injected `TimeProvider` or take `now`. `JournalAuditInterceptor` and `DatabaseInitializer` included. The window manager takes a clock (its old constructors chain to the system's); settling an entry or a parlay requires the time instead of falling back to the wall clock. A stale source's freshness, success window and alert are pinned at a fixed instant by a test |
+| Four timing-flaky tests | The cause was the same in each family: a `Click()` the renderer had not finished before the test read what it loads, under a one-second wait a loaded machine missed; and in one, a price's age against the wall clock. Presses are awaited and the reads wait; the wager, line-watch and Gamecast test classes are converted; ages read a pinned clock; a static test clock another class reset in parallel is per test. Stressed: 11 of 40 runs failed before, 0 of 20 after |
+| The desk with real games | The private snapshot (2026-11-20: 5,033 games, 26,292 closing lines) restored into a throwaway Postgres. The desk from the branch migrated it from 19 to 23 migrations, the new `JobKey` index built over the real run log, `/health` 200. With the scheduler off: a final's game window (score by period, closing lines by book, team records, box score), its Gamecast (comparison, leaders), a player's season log, a team's games against the close, Ops (2 open alerts, 1 incident) and History (1,568 days, 225,623 rows) all rendered with no error boundary and no failed panel. The snapshot holds no play-by-play, so the drive chart and field were checked by render snapshots only |
+
+### Checklist, run on the round-five branch
+
+| Check | Result |
+|---|---|
+| `dotnet build XLines.slnx` | 0 errors |
+| `dotnet test XLines.slnx` on Windows, twice | XLines.Tests 1338, XLines.Web.Tests 1569, XLines.Desk.Tests 2827, XLines.Desk.Hosting.Tests 26: 5760 passed both runs, except one failure in the first of `WindowTabStripTests.A_window_behind_a_tab_keeps_its_panel_and_its_input_across_switches`, which then passed 15 of 15 alone and in four loaded full Desk runs |
+| CI's commands on Linux | See below |
+| Not run | The scheduler against live providers: it spends Odds API credits and calls ESPN, the owner's decision. CI on GitHub: the workflow has never run there (Actions appears off; the owner is checking) |
+
+### Metrics, start to end
+
+| Metric | `022a1d1` (2026-11-27 morning) | Now |
+|---|---|---|
+| Non-migration source files over 600 lines | 27 | 0 (largest 597) |
+| Largest source file | `WindowManager.cs`, 2111 | `JournalPanel.razor`, 597 |
+| Largest stylesheet | 6282 | 1685 |
+| Direct `UtcNow` / `Now` reads in `src` | 144 | 0 |
+| Razor files touching a DbContext | 10 | 0 |
+| Mud column tags in the app | 126 | 0 |
+| `Icons.Material` in `src` | 197 | 78, all in `DeskIcons.cs`, one per glyph (plus 2 in the template, pinned to 0.5.0) |
+| Operator writes with no check in the handler | 10 | 0 |
+| Readers returning an un-scrubbed `Game` | 3 | 0 |
+| csproj properties duplicated across three or more projects | 7 | 0 |
+| Tests runnable without Docker by filter | none | 829 of XLines.Tests |
+| Projects whose references a test pins | 4 | 11 |
+| CI's commands passing on Linux | format exit 2 | all |
+| Tests | 5421 | 5760 |
