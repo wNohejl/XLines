@@ -42,7 +42,7 @@
         <span class="menu__check" aria-hidden="true">
             @if (IsChecked)
             {
-                <Glyph Icon="@Icons.Material.Filled.Check" />
+                <Glyph Icon="@DeskIcons.Check" />
             }
         </span>
     }
@@ -96,7 +96,7 @@
               title="@RemoveLabel"
               @onclick="RemoveByPointerAsync"
               @onclick:stopPropagation="true">
-            <Glyph Icon="@Icons.Material.Filled.Close" />
+            <Glyph Icon="@DeskIcons.Close" />
         </span>
     }
 </button>
