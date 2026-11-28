@@ -92,7 +92,7 @@ public partial class BoardWager
             var outcome = _noGame ? string.Empty : side?.Outcome;
 
             _offer = !_noGame || !string.IsNullOrWhiteSpace(_described)
-                ? _typed.Offer(market, outcome, HasLine, side?.Offer, DateTimeOffset.UtcNow, _noGame ? _described!.Trim() : null)
+                ? _typed.Offer(market, outcome, HasLine, side?.Offer, Clock.GetUtcNow(), _noGame ? _described!.Trim() : null)
                 : null;
             return;
         }

@@ -222,10 +222,10 @@ public partial class BoardPanel
     /// Whether pulling lines could still fill this row. No book re-quotes a game that is under
     /// way, so offering the pull there would be a key that cannot work.
     /// </summary>
-    private static bool CanPull(BoardRow row)
+    private bool CanPull(BoardRow row)
         => row.Game.Sport is not null
            && row.Game.Status == GameStatus.Scheduled
-           && row.Game.StartsAt > DateTimeOffset.UtcNow;
+           && row.Game.StartsAt > Clock.GetUtcNow();
 
     /// <summary>
     /// Every book as a window of its own, never a dialog over the Board: a column while one is

@@ -48,7 +48,8 @@ public sealed record BoardRead(
 public sealed class BoardData(
     IDbContextFactory<XLinesDbContext> dbFactory,
     IServiceScopeFactory scopeFactory,
-    IDataTier tier) : IBoardData
+    IDataTier tier,
+    TimeProvider clock) : IBoardData
 {
     public async Task<BoardRead> ReadAsync(string? sport, TimeSpan window, TimeSpan lookback, CancellationToken ct = default)
     {
@@ -83,7 +84,7 @@ public sealed class BoardData(
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
 
-        var dayStart = LeagueClock.StartOf(LeagueClock.Today());
+        var dayStart = LeagueClock.StartOf(LeagueClock.Today(clock));
         return await db.OddsSnapshots.FromVisible(await db.VisibleSourceIdsAsync(tier, ct))
             .LongCountAsync(s => s.CapturedAt >= dayStart, ct);
     }

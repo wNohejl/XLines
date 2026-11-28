@@ -30,6 +30,9 @@ public partial class BoardPanel : PanelBase
     [Inject] private DeskToasts Toasts { get; set; } = default!;
     [Inject] private RangePull Ranges { get; set; } = default!;
 
+    /// <summary>The window's clock: where the league day starts, and which games are still to come.</summary>
+    [Inject] private TimeProvider Clock { get; set; } = default!;
+
     protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Games, DataTopics.Odds, DataTopics.Alerts };
 
     /// <summary>
@@ -60,8 +63,8 @@ public partial class BoardPanel : PanelBase
     /// back; the board stops at midnight — Eastern, the scoreboard's midnight, not the host's,
     /// so a container in UTC does not drop tonight's late games at 8pm.
     /// </summary>
-    private static TimeSpan Lookback
-        => DateTimeOffset.UtcNow - LeagueClock.StartOf(LeagueClock.Today());
+    private TimeSpan Lookback
+        => Clock.GetUtcNow() - LeagueClock.StartOf(LeagueClock.Today(Clock));
 
     private static readonly IReadOnlyList<DeskSwitchOption<int>> Horizons =
     [
@@ -367,7 +370,7 @@ public partial class BoardPanel : PanelBase
 
     /// <summary>Shows the game, and from a price its market and side, in the Line movement window.</summary>
     private void Watch(BoardRow row, string? market, string? outcome)
-        => LineWatch.Show(Manager, row.Game.Id, market, outcome, Matchup(row.Game), WindowId);
+        => LineWatch.Show(Manager, row.Game.Id, market, outcome, Matchup(row.Game), WindowId, Clock.GetUtcNow());
 
     // The hint and the press rule follow the workspace: applied or left while the Board is open,
     // the Board redraws when it changes.

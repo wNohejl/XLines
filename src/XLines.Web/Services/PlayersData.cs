@@ -36,7 +36,8 @@ public sealed class PlayersData(
     IDbContextFactory<XLinesDbContext> dbFactory,
     IServiceScopeFactory scopeFactory,
     IOptions<IngestionOptions> ingestionOptions,
-    IDataTier tier) : IPlayersData
+    IDataTier tier,
+    TimeProvider clock) : IPlayersData
 {
     public async Task<PlayersRead> ReadAsync(bool withSports, int? sportId, string search, int limit,
         CancellationToken ct = default)
@@ -85,7 +86,7 @@ public sealed class PlayersData(
         var registry = scope.ServiceProvider.GetRequiredService<SourceRegistry>();
         var stats = scope.ServiceProvider.GetRequiredService<StatsIngestionService>();
 
-        var yesterday = LeagueClock.Today().AddDays(-1);
+        var yesterday = LeagueClock.Today(clock).AddDays(-1);
         var rows = 0;
 
         // Box scores are ESPN's: the default source (ADR 0026) has none, and asking it would only

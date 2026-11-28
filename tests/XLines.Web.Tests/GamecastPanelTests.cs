@@ -34,7 +34,7 @@ public partial class GamecastPanelTests : DeskTestContext
 
         protected override TimeSpan RefreshSettle => TimeSpan.Zero;
 
-        protected override DateTimeOffset Now => Clock ?? DateTimeOffset.UtcNow;
+        protected override DateTimeOffset Now => Clock ?? base.Now;
     }
 
     private readonly FakeGamecastData _data = new();

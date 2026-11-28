@@ -32,6 +32,9 @@ public partial class JournalPanel
 
     [Inject] private DeskToasts Toasts { get; set; } = default!;
 
+    /// <summary>The window's clock: where the Days filter starts.</summary>
+    [Inject] private TimeProvider Clock { get; set; } = default!;
+
     private enum JournalTab { Journal, Slip }
 
     private JournalTab _tab;
@@ -177,7 +180,7 @@ public partial class JournalPanel
             _status,
             _sport,
             _bookFilter,
-            _days == 0 ? null : DateTimeOffset.UtcNow.AddDays(-_days),
+            _days == 0 ? null : Clock.GetUtcNow().AddDays(-_days),
             _take);
 
         await LatestRead.HandOverAsync(ct, () => FetchAsync(filter), read =>

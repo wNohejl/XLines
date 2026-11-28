@@ -84,14 +84,14 @@ public partial class BoardWager
         return "No fair price on this number: fewer than two books quote it, so value is unread, not zero.";
     }
 
-    private static string Captured(WagerOffer offer)
+    private string Captured(WagerOffer offer)
     {
         if (offer.IsClosing)
             return "closing price";
 
         // The same words as the price-age check beneath it ("1h 49m", not "1.8h"), so the two
         // lines about one number never disagree in form.
-        var age = DateTimeOffset.UtcNow - offer.CapturedAt;
+        var age = Clock.GetUtcNow() - offer.CapturedAt;
         return age < TimeSpan.FromMinutes(1) ? "captured just now" : $"captured {Checks.Span(age)} ago";
     }
 

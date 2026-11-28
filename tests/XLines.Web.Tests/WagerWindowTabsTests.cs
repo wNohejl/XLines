@@ -24,14 +24,14 @@ public class WagerWindowTabsTests : WagerTestContext
     private static IElement SlipTab(IRenderedFragment cut)
         => cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim().StartsWith("Slip", StringComparison.Ordinal));
 
-    private static void Bank(IRenderedFragment cut)
+    private static async Task Bank(IRenderedFragment cut)
     {
-        cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith(OddsText.Dollars(50m), StringComparison.Ordinal)).Click();
-        cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Add to slip", StringComparison.Ordinal)).Click();
+        await cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith(OddsText.Dollars(50m), StringComparison.Ordinal)).ClickAsync(new());
+        await cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Add to slip", StringComparison.Ordinal)).ClickAsync(new());
     }
 
     [Fact]
-    public void The_window_has_a_wager_tab_and_a_slip_tab_that_counts()
+    public async Task The_window_has_a_wager_tab_and_a_slip_tab_that_counts()
     {
         var cut = Render();
 
@@ -44,23 +44,23 @@ public class WagerWindowTabsTests : WagerTestContext
         Assert.Equal("true", SlipTab(cut).GetAttribute("aria-disabled"));
         Assert.Null(SlipTab(cut).QuerySelector(".badge"));
 
-        SlipTab(cut).Click();
+        await SlipTab(cut).ClickAsync(new());
         Assert.Equal("true", cut.FindAll("[role=tab]")[0].GetAttribute("aria-selected"));
         Assert.NotEmpty(cut.FindAll(".wsteps"));
 
-        Bank(cut);
+        await Bank(cut);
 
         Assert.False(SlipTab(cut).HasAttribute("disabled"));
         Assert.Equal("1", SlipTab(cut).QuerySelector(".badge")!.TextContent.Trim());
     }
 
     [Fact]
-    public void The_slip_tab_shows_the_slip_in_place()
+    public async Task The_slip_tab_shows_the_slip_in_place()
     {
         var cut = Render();
-        Bank(cut);
+        await Bank(cut);
 
-        cut.FindAll("[role=tab]")[1].Click();
+        await cut.FindAll("[role=tab]")[1].ClickAsync(new());
 
         Assert.NotNull(cut.Find(".slip-card"));
         Assert.Empty(cut.FindAll(".wsteps"));
@@ -72,22 +72,22 @@ public class WagerWindowTabsTests : WagerTestContext
     /// again.
     /// </summary>
     [Fact]
-    public void Wager_then_slip_then_wager_finds_the_bet_as_it_was_left()
+    public async Task Wager_then_slip_then_wager_finds_the_bet_as_it_was_left()
     {
         var cut = RenderComponent<BoardWager>(p => p.Add(x => x.GameId, BoardRows.GameId));
 
-        cut.FindAll(".selection-chip").First(c => c.GetAttribute("aria-label") == "ML · Bills").Click();
-        cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith(OddsText.Dollars(50m), StringComparison.Ordinal)).Click();
+        await cut.FindAll(".selection-chip").First(c => c.GetAttribute("aria-label") == "ML · Bills").ClickAsync(new());
+        await cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith(OddsText.Dollars(50m), StringComparison.Ordinal)).ClickAsync(new());
 
         var bet = Squash(Step(cut, "Bet").QuerySelector(".wstep__summary")!.TextContent);
         var review = Squash(cut.Find(".wreview").TextContent);
         Assert.StartsWith("ML · Bills", bet);
         Assert.Contains($"{OddsText.Dollars(50m)} on ML · Bills", review);
 
-        cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Add to slip", StringComparison.Ordinal)).Click();
-        cut.FindAll("[role=tab]")[1].Click();
+        await cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Add to slip", StringComparison.Ordinal)).ClickAsync(new());
+        await cut.FindAll("[role=tab]")[1].ClickAsync(new());
         Assert.NotNull(cut.Find(".slip-card"));
-        cut.FindAll("[role=tab]")[0].Click();
+        await cut.FindAll("[role=tab]")[0].ClickAsync(new());
 
         Assert.Equal(bet, Squash(Step(cut, "Bet").QuerySelector(".wstep__summary")!.TextContent));
         Assert.Equal(review, Squash(cut.Find(".wreview").TextContent));
@@ -103,18 +103,18 @@ public class WagerWindowTabsTests : WagerTestContext
     /// this window's form, not a second window, and once they leave the tab is disabled again.
     /// </summary>
     [Fact]
-    public void An_emptied_slip_tab_offers_pick_a_bet_and_turns_back_to_the_wager_tab()
+    public async Task An_emptied_slip_tab_offers_pick_a_bet_and_turns_back_to_the_wager_tab()
     {
         var cut = Render();
-        Bank(cut);
-        cut.FindAll("[role=tab]")[1].Click();
-        cut.InvokeAsync(() => Slip.Clear());
+        await Bank(cut);
+        await cut.FindAll("[role=tab]")[1].ClickAsync(new());
+        await cut.InvokeAsync(() => Slip.Clear());
 
         var key = cut.WaitForElement(".empty__action button");
         Assert.Equal("Pick a bet", key.TextContent.Trim());
         Assert.False(SlipTab(cut).HasAttribute("disabled"));
 
-        key.Click();
+        await key.ClickAsync(new());
 
         Assert.Equal("true", cut.FindAll("[role=tab]")[0].GetAttribute("aria-selected"));
         Assert.True(SlipTab(cut).HasAttribute("disabled"));
@@ -125,10 +125,10 @@ public class WagerWindowTabsTests : WagerTestContext
     private static string Squash(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     [Fact]
-    public void View_slip_after_banking_is_a_link_to_the_slip_tab()
+    public async Task View_slip_after_banking_is_a_link_to_the_slip_tab()
     {
         var cut = Render();
-        Bank(cut);
+        await Bank(cut);
 
         // The green toast's key turns the window to its Slip tab.
         Assert.Equal("View slip", LastToast.ActionLabel);
@@ -150,7 +150,7 @@ public class WagerWindowTabsTests : WagerTestContext
     }
 
     [Fact]
-    public void A_folded_steps_choice_is_the_link_that_reopens_it()
+    public async Task A_folded_steps_choice_is_the_link_that_reopens_it()
     {
         var cut = Render();
 
@@ -159,7 +159,7 @@ public class WagerWindowTabsTests : WagerTestContext
         Assert.StartsWith("ML · Chiefs · -128 at DraftKings", System.Text.RegularExpressions.Regex.Replace(link.QuerySelector(".desklink__label")!.TextContent, @"\s+", " ").Trim());
         Assert.Contains("change", link.QuerySelector(".desklink__shortcut")!.TextContent);
 
-        link.Click();
+        await link.ClickAsync(new());
         Assert.Contains("wstep--open", Step(cut, "Bet").ClassName);
     }
 

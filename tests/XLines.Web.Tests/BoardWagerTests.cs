@@ -91,7 +91,7 @@ public class BoardWagerTests : WagerTestContext
     /// screen reader hears why Log waits; with nothing to wait for, Log points at nothing.
     /// </summary>
     [Fact]
-    public void Log_names_what_it_waits_for()
+    public async Task Log_names_what_it_waits_for()
     {
         var cut = Render();
 
@@ -99,7 +99,7 @@ public class BoardWagerTests : WagerTestContext
         Assert.False(string.IsNullOrEmpty(id));
         Assert.Equal("Needs a stake above zero.", cut.Find($"#{id}").TextContent.Trim());
 
-        Key(cut, OddsText.Dollars(50m)).Click();
+        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
 
         Assert.Null(Log(cut).GetAttribute("aria-describedby"));
         Assert.Empty(cut.FindAll(".keyrow__reason"));
@@ -121,12 +121,12 @@ public class BoardWagerTests : WagerTestContext
     }
 
     [Fact]
-    public void Logging_writes_one_straight_bet_through_the_journal()
+    public async Task Logging_writes_one_straight_bet_through_the_journal()
     {
         var cut = Render();
 
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Log(cut).Click();
+        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
+        await Log(cut).ClickAsync(new());
 
         var bet = Assert.Single(Data.Straights);
         Assert.Equal(BoardRows.GameId, bet.GameId);
@@ -144,7 +144,7 @@ public class BoardWagerTests : WagerTestContext
 
         // Same bet again puts the side back and asks for the stake again, so no lit key can log
         // the same wager twice.
-        Key(cut, "Same bet again").Click();
+        await Key(cut, "Same bet again").ClickAsync(new());
         Assert.Empty(cut.FindAll(".wlogged"));
         Assert.True(Log(cut).HasAttribute("disabled"));
         Assert.Contains("Chiefs", cut.FindAll(".wstep__summary").First().TextContent);
@@ -156,13 +156,13 @@ public class BoardWagerTests : WagerTestContext
     /// keys. It used to stand in the steps' place until New bet was pressed.
     /// </summary>
     [Fact]
-    public void Logging_resets_the_wizard_to_its_first_step_under_a_line_saying_what_was_logged()
+    public async Task Logging_resets_the_wizard_to_its_first_step_under_a_line_saying_what_was_logged()
     {
         var cut = Render(Markets.Spread, BoardRows.Away);
 
-        Key(cut, OddsText.Dollars(50m)).Click();
+        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
         cut.Find("input[aria-label='Note']").Input("buy the hook");
-        Log(cut).Click();
+        await Log(cut).ClickAsync(new());
 
         // The line's keys are plain: the next bet's Filled key is the steps' own.
         var keys = cut.Find(".wlogged__keys").QuerySelectorAll("button").Select(k => k.TextContent.Trim()).ToList();
@@ -180,22 +180,22 @@ public class BoardWagerTests : WagerTestContext
         Assert.Empty(cut.FindAll(".wbet [role=radio][aria-checked=true]"));
 
         // Picking a side is the next bet: the line goes, and the note did not carry over.
-        cut.FindAll(".selection-chip").First(c => c.GetAttribute("aria-label") == "ML · Chiefs").Click();
+        await cut.FindAll(".selection-chip").First(c => c.GetAttribute("aria-label") == "ML · Chiefs").ClickAsync(new());
         Assert.Empty(cut.FindAll(".wlogged"));
         Assert.Equal("", cut.Find("input[aria-label='Note']").GetAttribute("value") ?? "");
     }
 
     [Fact]
-    public void Two_bets_log_one_after_the_other_without_New_bet()
+    public async Task Two_bets_log_one_after_the_other_without_New_bet()
     {
         var cut = Render();
 
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Log(cut).Click();
+        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
+        await Log(cut).ClickAsync(new());
 
-        cut.FindAll(".selection-chip").First(c => c.GetAttribute("aria-label") == "ML · Bills").Click();
-        Key(cut, OddsText.Dollars(25m)).Click();
-        Log(cut).Click();
+        await cut.FindAll(".selection-chip").First(c => c.GetAttribute("aria-label") == "ML · Bills").ClickAsync(new());
+        await Key(cut, OddsText.Dollars(25m)).ClickAsync(new());
+        await Log(cut).ClickAsync(new());
 
         Assert.Equal([(BoardRows.Home, 50m), (BoardRows.Away, 25m)], Data.Straights.Select(b => (b.Outcome, b.Stake)));
         Assert.StartsWith($"{OddsText.Dollars(25m)} on ML · Bills", Squash(cut.Find(".wlogged .wreceipt__bet").TextContent));
@@ -227,7 +227,7 @@ public class BoardWagerTests : WagerTestContext
     /// $520": the cents were neither typed nor paid.
     /// </summary>
     [Fact]
-    public void A_price_to_the_cent_is_paid_to_the_cent()
+    public async Task A_price_to_the_cent_is_paid_to_the_cent()
     {
         using var dollars = new UsDollars();
         var cut = TypedAt("104.35", "500");
@@ -236,7 +236,7 @@ public class BoardWagerTests : WagerTestContext
         Assert.Contains("ML · Chiefs at +104.35", Squash(cut.Find(".wreview").TextContent));
         Assert.Contains("It returns $1,021.75 if it wins.", Squash(cut.Find(".wreview").TextContent));
 
-        Log(cut).Click();
+        await Log(cut).ClickAsync(new());
 
         cut.WaitForAssertion(() =>
         {
@@ -256,7 +256,7 @@ public class BoardWagerTests : WagerTestContext
 
     /// <summary>Decimal odds, what a book prints beside the American price, read as that price and said back.</summary>
     [Fact]
-    public void Decimal_odds_are_read_as_the_american_price_they_stand_for()
+    public async Task Decimal_odds_are_read_as_the_american_price_they_stand_for()
     {
         using var dollars = new UsDollars();
         var cut = TypedAt("2.0435", "500");
@@ -264,7 +264,7 @@ public class BoardWagerTests : WagerTestContext
         Assert.Contains("Decimal 2.0435 = +104.35", cut.Find(".wager-typed .wbet__echo").TextContent);
         Assert.Equal("To win $521.75 · $1,021.75 back with the stake", Squash(cut.Find(".wstake__win").TextContent));
 
-        Log(cut).Click();
+        await Log(cut).ClickAsync(new());
         cut.WaitForAssertion(() => Assert.Equal(104.35m, Assert.Single(Data.Straights).PriceTaken), Settle);
     }
 
@@ -273,7 +273,7 @@ public class BoardWagerTests : WagerTestContext
     /// shown as +104.35, and pays the $1,021.74 the book pays — not the $1,021.75 of +104.35.
     /// </summary>
     [Fact]
-    public void The_books_decimal_odds_pay_what_the_book_pays()
+    public async Task The_books_decimal_odds_pay_what_the_book_pays()
     {
         using var dollars = new UsDollars();
         var cut = TypedAt("2.04348", "500");
@@ -281,7 +281,7 @@ public class BoardWagerTests : WagerTestContext
         Assert.Contains("Decimal 2.04348 = +104.35", cut.Find(".wager-typed .wbet__echo").TextContent);
         Assert.Equal("To win $521.74 · $1,021.74 back with the stake", Squash(cut.Find(".wstake__win").TextContent));
 
-        Log(cut).Click();
+        await Log(cut).ClickAsync(new());
         cut.WaitForAssertion(() => Assert.Equal(104.348m, Assert.Single(Data.Straights).PriceTaken), Settle);
     }
 
@@ -300,7 +300,7 @@ public class BoardWagerTests : WagerTestContext
     }
 
     [Fact]
-    public void A_prior_bet_on_the_side_is_named_and_Log_stays_available()
+    public async Task A_prior_bet_on_the_side_is_named_and_Log_stays_available()
     {
         Data.Latest = new JournalEntry
         {
@@ -314,7 +314,7 @@ public class BoardWagerTests : WagerTestContext
         };
 
         var cut = Render();
-        Key(cut, OddsText.Dollars(25m)).Click();
+        await Key(cut, OddsText.Dollars(25m)).ClickAsync(new());
 
         var warning = cut.Find(".check--warning").TextContent;
         Assert.Contains($"Already in the journal: {OddsText.Dollars(50m)} on ML · Chiefs at -130 (DraftKings)", warning);
@@ -323,12 +323,12 @@ public class BoardWagerTests : WagerTestContext
     }
 
     [Fact]
-    public void A_journal_that_cannot_be_read_warns_that_a_duplicate_is_not_ruled_out()
+    public async Task A_journal_that_cannot_be_read_warns_that_a_duplicate_is_not_ruled_out()
     {
         Data.LatestFailWith = new InvalidOperationException("journal table locked");
 
         var cut = Render();
-        Key(cut, OddsText.Dollars(25m)).Click();
+        await Key(cut, OddsText.Dollars(25m)).ClickAsync(new());
 
         var warning = cut.Find(".check--warning").TextContent;
         Assert.Contains("The journal could not be read, so a duplicate cannot be ruled out.", warning);
@@ -343,22 +343,22 @@ public class BoardWagerTests : WagerTestContext
     /// still be banked on the slip, where it asks for the price that was taken.
     /// </summary>
     [Fact]
-    public void Going_back_to_a_started_games_close_restores_the_block()
+    public async Task Going_back_to_a_started_games_close_restores_the_block()
     {
         Data.Row = BoardRows.Row(closing: true, startsAt: DateTimeOffset.UtcNow.AddMinutes(-42));
         var cut = Render();
 
-        Key(cut, OddsText.Dollars(50m)).Click();
+        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
         Assert.False(Log(cut).HasAttribute("disabled"));
 
-        cut.Find(".wager-manual-key").Click();
+        await cut.Find(".wager-manual-key").ClickAsync(new());
 
         Assert.True(Log(cut).HasAttribute("disabled"));
         Assert.Contains("This is the closing line, so it cannot be logged", cut.Find(".wstatus__text").TextContent);
         Assert.Empty(cut.FindAll(".keyrow__reason"));
         Assert.Contains("Closing line: the game started 42 min ago", cut.Find(".check--negative").TextContent);
 
-        Key(cut, "Add to slip").Click();
+        await Key(cut, "Add to slip").ClickAsync(new());
 
         var item = Assert.Single(Slip.Items);
         Assert.True(item.IsClosing);
@@ -370,13 +370,13 @@ public class BoardWagerTests : WagerTestContext
     /// to clear the stake, so the stake step folded empty and the bet looked lost.
     /// </summary>
     [Fact]
-    public void Add_to_slip_counts_on_the_slip_tab_and_keeps_the_bet()
+    public async Task Add_to_slip_counts_on_the_slip_tab_and_keeps_the_bet()
     {
         var cut = Render();
         Assert.Null(SlipCount(cut));
 
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Key(cut, "Add to slip").Click();
+        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
+        await Key(cut, "Add to slip").ClickAsync(new());
 
         Assert.Equal("1", SlipCount(cut));
         Assert.Equal(50m, Slip.Items.Single().Stake);
@@ -388,10 +388,10 @@ public class BoardWagerTests : WagerTestContext
         Assert.Equal("On the slip", cut.Find(".wbanked .tag").TextContent.Trim());
 
         // A different stake is a different wager: the tag goes, and Add to slip banks a second card.
-        Key(cut, OddsText.Dollars(25m)).Click();
+        await Key(cut, OddsText.Dollars(25m)).ClickAsync(new());
         Assert.Empty(cut.FindAll(".wbanked"));
 
-        Key(cut, "Add to slip").Click();
+        await Key(cut, "Add to slip").ClickAsync(new());
 
         Assert.Equal([50m, 25m], Slip.Items.Select(i => i.Stake));
         Assert.Equal("2", SlipCount(cut));
@@ -399,13 +399,13 @@ public class BoardWagerTests : WagerTestContext
     }
 
     [Fact]
-    public void The_on_the_slip_tag_goes_when_the_card_leaves_the_slip()
+    public async Task The_on_the_slip_tag_goes_when_the_card_leaves_the_slip()
     {
         var cut = Render();
 
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Key(cut, "Add to slip").Click();
-        cut.InvokeAsync(() => Slip.Clear());
+        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
+        await Key(cut, "Add to slip").ClickAsync(new());
+        await cut.InvokeAsync(() => Slip.Clear());
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".wbanked")));
     }
@@ -416,37 +416,37 @@ public class BoardWagerTests : WagerTestContext
     /// bet no longer matches (a new stake since) stays, because it is a different wager.
     /// </summary>
     [Fact]
-    public void Logging_the_bet_still_banked_takes_its_card_off_the_slip()
+    public async Task Logging_the_bet_still_banked_takes_its_card_off_the_slip()
     {
         var cut = Render();
 
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Key(cut, "Add to slip").Click();
+        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
+        await Key(cut, "Add to slip").ClickAsync(new());
         Assert.Single(Slip.Items);
 
-        Log(cut).Click();
+        await Log(cut).ClickAsync(new());
 
         cut.WaitForAssertion(() => Assert.Empty(Slip.Items));
         Assert.Null(SlipCount(cut));
     }
 
     [Fact]
-    public void Logging_a_changed_bet_leaves_the_banked_card_on_the_slip()
+    public async Task Logging_a_changed_bet_leaves_the_banked_card_on_the_slip()
     {
         var cut = Render();
 
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Key(cut, "Add to slip").Click();
-        Key(cut, OddsText.Dollars(25m)).Click();
+        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
+        await Key(cut, "Add to slip").ClickAsync(new());
+        await Key(cut, OddsText.Dollars(25m)).ClickAsync(new());
 
-        Log(cut).Click();
+        await Log(cut).ClickAsync(new());
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".wlogged")));
         Assert.Equal(50m, Slip.Items.Single().Stake);
     }
 
     [Fact]
-    public void A_wager_banked_over_a_journal_bet_carries_it_onto_the_slip()
+    public async Task A_wager_banked_over_a_journal_bet_carries_it_onto_the_slip()
     {
         Data.Latest = new JournalEntry
         {
@@ -460,20 +460,20 @@ public class BoardWagerTests : WagerTestContext
         };
         var cut = Render();
 
-        Key(cut, OddsText.Dollars(25m)).Click();
-        Key(cut, "Add to slip").Click();
+        await Key(cut, OddsText.Dollars(25m)).ClickAsync(new());
+        await Key(cut, "Add to slip").ClickAsync(new());
 
         Assert.StartsWith($"{OddsText.Dollars(50m)} at -130 (DraftKings)", Slip.Items.Single().InJournal);
     }
 
     [Fact]
-    public void A_note_typed_and_banked_straight_away_goes_with_the_wager()
+    public async Task A_note_typed_and_banked_straight_away_goes_with_the_wager()
     {
         var cut = Render();
 
-        Key(cut, OddsText.Dollars(25m)).Click();
+        await Key(cut, OddsText.Dollars(25m)).ClickAsync(new());
         cut.Find("input[aria-label='Note']").Input("fade the public");
-        Key(cut, "Add to slip").Click();
+        await Key(cut, "Add to slip").ClickAsync(new());
 
         Assert.Equal("fade the public", Slip.Items.Single().Note);
     }
@@ -517,7 +517,7 @@ public class BoardWagerTests : WagerTestContext
     }
 
     [Fact]
-    public void A_stale_price_offers_the_leagues_pull_at_its_cost_and_runs_it()
+    public async Task A_stale_price_offers_the_leagues_pull_at_its_cost_and_runs_it()
     {
         Data.Row = BoardRows.Row(age: TimeSpan.FromMinutes(45));
         Data.LinesJob = new XLines.Ingestion.Services.IngestionJob(
@@ -526,7 +526,7 @@ public class BoardWagerTests : WagerTestContext
         var cut = Render();
         var reads = Data.RowReads;
 
-        Key(cut, "Pull NFL lines · 2 credits").Click();
+        await Key(cut, "Pull NFL lines · 2 credits").ClickAsync(new());
 
         cut.WaitForAssertion(() =>
         {

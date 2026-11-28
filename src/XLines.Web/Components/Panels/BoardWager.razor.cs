@@ -27,6 +27,9 @@ public partial class BoardWager : PanelBase
     [Inject] private WagerSlip Slip { get; set; } = default!;
     [Inject] private DeskToasts Toasts { get; set; } = default!;
 
+    /// <summary>The window's clock: a typed price's capture, its age, the checks and the duplicate window.</summary>
+    [Inject] private TimeProvider Clock { get; set; } = default!;
+
     private enum WagerTab { Wager, Slip }
 
     private WagerTab _tab;
@@ -327,7 +330,7 @@ public partial class BoardWager : PanelBase
 
         try
         {
-            _prior = await Data.LatestOnSideAsync(gameId, market, outcome, DateTimeOffset.UtcNow - Checks.DuplicateWindow);
+            _prior = await Data.LatestOnSideAsync(gameId, market, outcome, Clock.GetUtcNow() - Checks.DuplicateWindow);
             _priorRead = true;
             Report(PulseState.Healthy);
         }

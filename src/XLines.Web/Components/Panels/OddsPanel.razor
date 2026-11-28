@@ -292,7 +292,7 @@ else
                     @if (context.Item.LastMoved is { } at)
                     {
                         <DeskTooltip Text="@($"Last moved {DisplayTime.Stamp(at)}")">
-                            <span class="dim" tabindex="0">@Ago(at, DateTimeOffset.UtcNow)</span>
+                            <span class="dim" tabindex="0">@Ago(at, Clock.GetUtcNow())</span>
                         </DeskTooltip>
                     }
                     else

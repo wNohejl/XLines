@@ -34,17 +34,17 @@ public class WagerWindowBooksTests : WagerTestContext
     /// The books are a menu on the price; their rows exist only while it is open, and the price
     /// step itself is folded once it is done, so this opens both.
     /// </summary>
-    private static void OpenBooks(IRenderedFragment cut)
+    private static async Task OpenBooksAsync(IRenderedFragment cut)
     {
         if (!PricePickers.Shown(cut))
-            Change(cut, "Bet");
-        PricePickers.Open(cut);
+            await ChangeAsync(cut, "Bet");
+        await cut.Find(PricePickers.Key).ClickAsync(new());
     }
 
-    private static void OpenPrice(IRenderedFragment cut)
+    private static async Task OpenPriceAsync(IRenderedFragment cut)
     {
         if (!PricePickers.Shown(cut))
-            Change(cut, "Bet");
+            await ChangeAsync(cut, "Bet");
     }
 
     /// <summary>The book menu's rows: one radio item per book quoting the side.</summary>
@@ -53,22 +53,70 @@ public class WagerWindowBooksTests : WagerTestContext
     /// <summary>Text with its runs of whitespace folded, as it reads: a crest between two names adds layout, not words.</summary>
     private static string Squash(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
+    // Every press awaited to the end of its handler and its render, and every read after one a
+    // wait: Click() only starts the dispatch, and while the renderer is busy with other work the
+    // press is queued and the next line reads (or presses in) the window as it was before it.
+
+    /// <summary>Opens a finished step again, its Change key pressed and awaited.</summary>
+    private static Task ChangeAsync(IRenderedFragment cut, string title)
+        => Step(cut, title).QuerySelector(".wstep__change")!.ClickAsync(new());
+
+    /// <summary>The side chip with this label, pressed and awaited.</summary>
+    private static Task ChipAsync(IRenderedFragment cut, string label)
+        => cut.FindAll(".selection-chip").First(b => b.GetAttribute("aria-label") == label).ClickAsync(new());
+
+    /// <summary>The book menu's row for this book, pressed and awaited.</summary>
+    private static Task BookAsync(IRenderedFragment cut, string book)
+        => Books(cut).First(r => r.TextContent.Contains(book)).ClickAsync(new());
+
+    /// <summary>Opens the price list and chooses Custom price…, each press awaited.</summary>
+    private static async Task TypePriceAsync(IRenderedFragment cut)
+    {
+        await cut.Find(PricePickers.Key).ClickAsync(new());
+        await cut.FindAll(".price-picker [role=menuitem]").First(b => b.TextContent.Contains("Custom price")).ClickAsync(new());
+    }
+
+    private static void Eventually(IRenderedFragment cut, Action assertion) => cut.WaitForAssertion(assertion, Settle);
+
+    /// <summary>
+    /// Presses the key <paramref name="find"/> names, found afresh if a render lands between
+    /// finding it and pressing it (a typed field's render, a refresh): the found element's
+    /// handler is then the previous render's, and bUnit refuses it.
+    /// </summary>
+    private static async Task PressAsync(IRenderedFragment cut, Func<IElement> find)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await find().ClickAsync(new());
+                return;
+            }
+            catch (Bunit.Rendering.UnknownEventHandlerIdException) when (attempt < 5)
+            {
+            }
+        }
+    }
+
     // ---- Books ----------------------------------------------------------------------------
 
     [Fact]
-    public void Every_book_quoting_the_side_is_listed_best_first_and_marked()
+    public async Task Every_book_quoting_the_side_is_listed_best_first_and_marked()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
-        OpenBooks(cut);
+        await OpenBooksAsync(cut);
 
-        var rows = Books(cut);
-        Assert.Equal(2, rows.Count);
-        Assert.Contains("DraftKings", rows[0].TextContent);
-        Assert.Contains("Best", rows[0].TextContent);
-        Assert.Contains("-128", rows[0].TextContent);
-        Assert.Contains("FanDuel", rows[1].TextContent);
-        Assert.Contains("-135", rows[1].TextContent);
-        Assert.DoesNotContain("Best", rows[1].TextContent);
+        Eventually(cut, () =>
+        {
+            var rows = Books(cut);
+            Assert.Equal(2, rows.Count);
+            Assert.Contains("DraftKings", rows[0].TextContent);
+            Assert.Contains("Best", rows[0].TextContent);
+            Assert.Contains("-128", rows[0].TextContent);
+            Assert.Contains("FanDuel", rows[1].TextContent);
+            Assert.Contains("-135", rows[1].TextContent);
+            Assert.DoesNotContain("Best", rows[1].TextContent);
+        });
     }
 
     /// <summary>
@@ -77,27 +125,33 @@ public class WagerWindowBooksTests : WagerTestContext
     /// inside (DeskMenu). The key says it opens a menu and shows the book it is on.
     /// </summary>
     [Fact]
-    public void Book_menu_has_radio_roles_and_one_checked()
+    public async Task Book_menu_has_radio_roles_and_one_checked()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
-        OpenBooks(cut);
+        await OpenBooksAsync(cut);
 
-        var trigger = cut.Find(PricePickers.Key);
-        Assert.Equal("menu", trigger.GetAttribute("aria-haspopup"));
-        Assert.Equal("true", trigger.GetAttribute("aria-expanded"));
-        Assert.Equal("true", trigger.GetAttribute("data-popover-return"));
+        Eventually(cut, () =>
+        {
+            var trigger = cut.Find(PricePickers.Key);
+            Assert.Equal("menu", trigger.GetAttribute("aria-haspopup"));
+            Assert.Equal("true", trigger.GetAttribute("aria-expanded"));
+            Assert.Equal("true", trigger.GetAttribute("data-popover-return"));
 
-        Assert.NotNull(cut.Find("[role=menu]").GetAttribute("aria-label"));
+            Assert.NotNull(cut.Find("[role=menu]").GetAttribute("aria-label"));
 
-        var rows = Books(cut);
-        var checkedRow = Assert.Single(rows, r => r.GetAttribute("aria-checked") == "true");
-        Assert.Contains("DraftKings", checkedRow.TextContent);
-        Assert.Single(rows, r => r.GetAttribute("tabindex") == "0");
+            var rows = Books(cut);
+            var checkedRow = Assert.Single(rows, r => r.GetAttribute("aria-checked") == "true");
+            Assert.Contains("DraftKings", checkedRow.TextContent);
+            Assert.Single(rows, r => r.GetAttribute("tabindex") == "0");
+        });
 
-        cut.Find("[role=menu]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
+        await cut.Find("[role=menu]").KeyDownAsync(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
 
-        Assert.Empty(Books(cut));
-        Assert.Equal("false", cut.Find(PricePickers.Key).GetAttribute("aria-expanded"));
+        Eventually(cut, () =>
+        {
+            Assert.Empty(Books(cut));
+            Assert.Equal("false", cut.Find(PricePickers.Key).GetAttribute("aria-expanded"));
+        });
     }
 
     // ---- Unsaved input --------------------------------------------------------------------
@@ -110,7 +164,7 @@ public class WagerWindowBooksTests : WagerTestContext
     /// banked again, and a clean window is one the desk may evict.
     /// </summary>
     [Fact]
-    public void Wager_marks_its_window_unsaved_once_a_side_is_chosen()
+    public async Task Wager_marks_its_window_unsaved_once_a_side_is_chosen()
     {
         var manager = Services.GetRequiredService<XLines.Desk.Windowing.WindowManager>();
         var window = manager.Open(XLines.Web.Windowing.WindowCatalog.Find(XLines.Web.Windowing.WindowCatalog.Wager)!);
@@ -123,20 +177,26 @@ public class WagerWindowBooksTests : WagerTestContext
 
         Assert.False(window.HasUnsavedInput);
 
-        cut.FindAll(".selection-chip").First(b => b.GetAttribute("aria-label") == "ML · Bills").Click();
+        await ChipAsync(cut, "ML · Bills");
 
-        Assert.True(window.HasUnsavedInput);
-        Assert.Equal("this wager", window.UnsavedInputLabel);
+        Eventually(cut, () =>
+        {
+            Assert.True(window.HasUnsavedInput);
+            Assert.Equal("this wager", window.UnsavedInputLabel);
+        });
 
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Log(cut).Click();
+        await PressAsync(cut, () => Key(cut, OddsText.Dollars(50m)));
+        await PressAsync(cut, () => Log(cut));
 
-        Assert.Single(Data.Straights);
-        Assert.False(window.HasUnsavedInput);
+        Eventually(cut, () =>
+        {
+            Assert.Single(Data.Straights);
+            Assert.False(window.HasUnsavedInput);
+        });
     }
 
     [Fact]
-    public void A_stake_alone_marks_the_window_unsaved_and_adding_to_the_slip_keeps_it()
+    public async Task A_stake_alone_marks_the_window_unsaved_and_adding_to_the_slip_keeps_it()
     {
         var manager = Services.GetRequiredService<XLines.Desk.Windowing.WindowManager>();
         var window = manager.Open(XLines.Web.Windowing.WindowCatalog.Find(XLines.Web.Windowing.WindowCatalog.Wager)!);
@@ -152,12 +212,12 @@ public class WagerWindowBooksTests : WagerTestContext
 
         Assert.False(window.HasUnsavedInput);
 
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Assert.True(window.HasUnsavedInput);
+        await PressAsync(cut, () => Key(cut, OddsText.Dollars(50m)));
+        Eventually(cut, () => Assert.True(window.HasUnsavedInput));
 
-        Key(cut, "Add to slip").Click();
+        await PressAsync(cut, () => Key(cut, "Add to slip"));
 
-        Assert.True(window.HasUnsavedInput);
+        Eventually(cut, () => Assert.True(window.HasUnsavedInput));
     }
 
     [Fact]
@@ -191,15 +251,19 @@ public class WagerWindowBooksTests : WagerTestContext
         if (!PricePickers.Shown(cut))
             await Step(cut, "Bet").QuerySelector(".wstep__change")!.ClickAsync(new());
         await cut.Find(PricePickers.Key).ClickAsync(new());
-        await Books(cut).First(r => r.TextContent.Contains("FanDuel")).ClickAsync(new());
+        await BookAsync(cut, "FanDuel");
 
-        Assert.Equal("-135", Headline(cut));
-        Assert.Equal("FanDuel", cut.Find(".wager-offer__book").TextContent.Trim());
-        Assert.Contains("Price captured 40 min ago", cut.Markup);
+        Eventually(cut, () =>
+        {
+            Assert.Equal("-135", Headline(cut));
+            Assert.Equal("FanDuel", cut.Find(".wager-offer__book").TextContent.Trim());
+            Assert.Contains("Price captured 40 min ago", cut.Markup);
+        });
 
-        await Key(cut, OddsText.Dollars(50m)).ClickAsync(new());
-        await Log(cut).ClickAsync(new());
+        await PressAsync(cut, () => Key(cut, OddsText.Dollars(50m)));
+        await PressAsync(cut, () => Log(cut));
 
+        Eventually(cut, () => Assert.Single(Data.Straights));
         var bet = Assert.Single(Data.Straights);
         Assert.Equal("fanduel", bet.Book);
         Assert.Equal(-135, bet.PriceTaken);
@@ -207,102 +271,123 @@ public class WagerWindowBooksTests : WagerTestContext
     }
 
     [Fact]
-    public void Changing_the_book_clears_the_stake_and_the_note()
+    public async Task Changing_the_book_clears_the_stake_and_the_note()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
-        Key(cut, OddsText.Dollars(50m)).Click();
+        await PressAsync(cut, () => Key(cut, OddsText.Dollars(50m)));
         cut.Find("input[aria-label='Note']").Input("fade the public");
-        Assert.False(Log(cut).HasAttribute("disabled"));
+        Eventually(cut, () => Assert.False(Log(cut).HasAttribute("disabled")));
 
-        OpenBooks(cut);
-        Books(cut).First(r => r.TextContent.Contains("FanDuel")).Click();
+        await OpenBooksAsync(cut);
+        await BookAsync(cut, "FanDuel");
 
         // A bet at another book is another bet: the amount and the note were the old one's.
-        Assert.True(Log(cut).HasAttribute("disabled"));
-        Assert.Equal("Needs a stake above zero.", cut.Find(".keyrow__reason").TextContent.Trim());
-        Assert.Empty(cut.Find("input[aria-label='Note']").GetAttribute("value") ?? string.Empty);
+        Eventually(cut, () =>
+        {
+            Assert.True(Log(cut).HasAttribute("disabled"));
+            Assert.Equal("Needs a stake above zero.", cut.Find(".keyrow__reason").TextContent.Trim());
+            Assert.Empty(cut.Find("input[aria-label='Note']").GetAttribute("value") ?? string.Empty);
+        });
     }
 
     [Fact]
-    public void Choosing_the_book_already_chosen_keeps_the_stake()
+    public async Task Choosing_the_book_already_chosen_keeps_the_stake()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
-        Key(cut, OddsText.Dollars(50m)).Click();
+        await PressAsync(cut, () => Key(cut, OddsText.Dollars(50m)));
+        Eventually(cut, () => Assert.False(Log(cut).HasAttribute("disabled")));
 
-        OpenBooks(cut);
-        Books(cut).First(r => r.TextContent.Contains("DraftKings")).Click();
+        await OpenBooksAsync(cut);
+        await BookAsync(cut, "DraftKings");
 
-        Assert.False(Log(cut).HasAttribute("disabled"));
+        Eventually(cut, () => Assert.False(Log(cut).HasAttribute("disabled")));
     }
 
     [Fact]
-    public void The_chosen_book_is_kept_when_the_side_changes()
+    public async Task The_chosen_book_is_kept_when_the_side_changes()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
-        OpenBooks(cut);
-        Books(cut).First(r => r.TextContent.Contains("FanDuel")).Click();
+        await OpenBooksAsync(cut);
+        await BookAsync(cut, "FanDuel");
+        Eventually(cut, () => Assert.Equal("FanDuel", cut.Find(".wager-offer__book").TextContent.Trim()));
 
-        Change(cut, "Bet");
-        cut.FindAll(".selection-chip").First(b => b.GetAttribute("aria-label") == "ML · Bills").Click();
+        await ChangeAsync(cut, "Bet");
+        await ChipAsync(cut, "ML · Bills");
 
-        Assert.Equal("FanDuel", cut.Find(".wager-offer__book").TextContent.Trim());
-        Assert.Equal("+110", Headline(cut));
+        Eventually(cut, () =>
+        {
+            Assert.Equal("FanDuel", cut.Find(".wager-offer__book").TextContent.Trim());
+            Assert.Equal("+110", Headline(cut));
+        });
     }
 
     [Fact]
-    public void A_side_the_chosen_book_does_not_quote_falls_back_to_the_best_price()
+    public async Task A_side_the_chosen_book_does_not_quote_falls_back_to_the_best_price()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
-        OpenBooks(cut);
-        Books(cut).First(r => r.TextContent.Contains("FanDuel")).Click();
+        await OpenBooksAsync(cut);
+        await BookAsync(cut, "FanDuel");
+        Eventually(cut, () => Assert.Equal("FanDuel", cut.Find(".wager-offer__book").TextContent.Trim()));
 
-        Change(cut, "Bet");
-        cut.FindAll(".selection-chip").First(b => b.GetAttribute("aria-label") == "Spread · Chiefs -2.5").Click();
+        await ChangeAsync(cut, "Bet");
+        await ChipAsync(cut, "Spread · Chiefs -2.5");
 
-        Assert.Equal("DraftKings", cut.Find(".wager-offer__book").TextContent.Trim());
-        Assert.Equal("-110", Headline(cut));
+        Eventually(cut, () =>
+        {
+            Assert.Equal("DraftKings", cut.Find(".wager-offer__book").TextContent.Trim());
+            Assert.Equal("-110", Headline(cut));
+        });
     }
 
     // ---- A price of your own --------------------------------------------------------------
 
     [Fact]
-    public void Enter_a_price_starts_from_the_number_on_screen_and_logs_it_as_manual()
+    public async Task Enter_a_price_starts_from_the_number_on_screen_and_logs_it_as_manual()
     {
         var cut = Render(Markets.Spread, BoardRows.Home);
-        OpenPrice(cut);
+        await OpenPriceAsync(cut);
 
-        PricePickers.TypePrice(cut);
+        await TypePriceAsync(cut);
 
-        var price = cut.Find("input[placeholder='-110']");
-        Assert.Equal("-110", price.GetAttribute("value"));
-        Assert.Equal("-2.5", cut.Find("input[placeholder='-3']").GetAttribute("value"));
+        Eventually(cut, () =>
+        {
+            Assert.Equal("-110", cut.Find("input[placeholder='-110']").GetAttribute("value"));
+            Assert.Equal("-2.5", cut.Find("input[placeholder='-3']").GetAttribute("value"));
+        });
 
-        price.Input("-105");
+        cut.Find("input[placeholder='-110']").Input("-105");
         cut.Find("input[placeholder='-3']").Input("-3");
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Log(cut).Click();
+        await PressAsync(cut, () => Key(cut, OddsText.Dollars(50m)));
+        await PressAsync(cut, () => Log(cut));
 
-        var bet = Assert.Single(Data.Straights);
-        Assert.Equal(-105, bet.PriceTaken);
-        Assert.Equal(-3m, bet.LineTaken);
-        Assert.Equal("draftkings", bet.Book);
-        Assert.True(bet.ManualPrice);
-        Assert.Contains("your own price", cut.Find(".wreceipt__bet").TextContent);
+        Eventually(cut, () =>
+        {
+            var bet = Assert.Single(Data.Straights);
+            Assert.Equal(-105, bet.PriceTaken);
+            Assert.Equal(-3m, bet.LineTaken);
+            Assert.Equal("draftkings", bet.Book);
+            Assert.True(bet.ManualPrice);
+            Assert.Contains("your own price", cut.Find(".wreceipt__bet").TextContent);
+        });
     }
 
     [Fact]
-    public void A_typed_price_is_read_by_the_checks_and_not_overwritten_by_a_refresh()
+    public async Task A_typed_price_is_read_by_the_checks_and_not_overwritten_by_a_refresh()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
-        OpenPrice(cut);
-        PricePickers.TypePrice(cut);
+        await OpenPriceAsync(cut);
+        await TypePriceAsync(cut);
+        cut.WaitForElement("input[placeholder='-110']", Settle);
         cut.Find("input[placeholder='-110']").Input("-120");
 
-        Assert.Contains("Your own price", cut.Markup);
-        Assert.DoesNotContain("Price captured", cut.Markup);
+        Eventually(cut, () =>
+        {
+            Assert.Contains("Your own price", cut.Markup);
+            Assert.DoesNotContain("Price captured", cut.Markup);
+        });
 
         Data.Row = BoardRows.Row(homeMl: -140);
-        cut.InvokeAsync(() => Services.GetRequiredService<XLines.Desk.Windowing.DeskSignals>()
+        await cut.InvokeAsync(() => Services.GetRequiredService<XLines.Desk.Windowing.DeskSignals>()
             .Publish(new HashSet<string> { XLines.Data.Changes.DataTopics.Odds }));
 
         cut.WaitForAssertion(() => Assert.True(Data.RowReads >= 2), TimeSpan.FromSeconds(5));
@@ -311,38 +396,50 @@ public class WagerWindowBooksTests : WagerTestContext
     }
 
     [Fact]
-    public void A_started_game_opens_on_a_typed_price_from_its_close_and_logs_it()
+    public async Task A_started_game_opens_on_a_typed_price_from_its_close_and_logs_it()
     {
-        Data.Row = BoardRows.Row(closing: true, startsAt: DateTimeOffset.UtcNow.AddMinutes(-42));
+        // The window's clock pinned where the kick-off is measured from, so "42 min ago" reads
+        // the same however long a loaded run takes to reach the check.
+        var clock = new PinnedClock(DateTimeOffset.UtcNow);
+        Services.AddSingleton<TimeProvider>(clock);
+        Data.Row = BoardRows.Row(closing: true, startsAt: clock.Now.AddMinutes(-42));
         var cut = Render(Markets.Moneyline, BoardRows.Home);
 
         // Typed already, from the close, so the block never stands in the way.
         Assert.Equal("-128", cut.Find("input[placeholder='-110']").GetAttribute("value"));
 
-        Key(cut, OddsText.Dollars(50m)).Click();
-        Assert.False(Log(cut).HasAttribute("disabled"));
-        Assert.Contains("the game started 42 min ago, so this records the price you took", cut.Markup);
+        await PressAsync(cut, () => Key(cut, OddsText.Dollars(50m)));
+        Eventually(cut, () =>
+        {
+            Assert.False(Log(cut).HasAttribute("disabled"));
+            Assert.Contains("the game started 42 min ago, so this records the price you took", cut.Markup);
+        });
 
-        Log(cut).Click();
+        await PressAsync(cut, () => Log(cut));
 
-        var bet = Assert.Single(Data.Straights);
-        Assert.Equal(-128, bet.PriceTaken);
-        Assert.True(bet.ManualPrice);
+        Eventually(cut, () =>
+        {
+            var bet = Assert.Single(Data.Straights);
+            Assert.Equal(-128, bet.PriceTaken);
+            Assert.True(bet.ManualPrice);
+        });
     }
 
     [Fact]
-    public void A_side_no_book_prices_can_be_chosen_and_opens_on_a_typed_price()
+    public async Task A_side_no_book_prices_can_be_chosen_and_opens_on_a_typed_price()
     {
         var row = BoardRows.Row();
         Data.Row = row with { Spread = new MarketPair(Markets.Spread, null, null) };
         var cut = Render();
 
-        var chip = cut.FindAll(".selection-chip").First(b => b.GetAttribute("aria-label") == "Spread · Chiefs");
-        chip.Click();
+        await ChipAsync(cut, "Spread · Chiefs");
 
-        Assert.Contains("No book the desk scans prices this side", cut.Markup);
-        Assert.False(PricePickers.Shown(cut));
-        Assert.NotNull(cut.Find("input[placeholder='-110']"));
+        Eventually(cut, () =>
+        {
+            Assert.Contains("No book the desk scans prices this side", cut.Markup);
+            Assert.False(PricePickers.Shown(cut));
+            Assert.NotNull(cut.Find("input[placeholder='-110']"));
+        });
     }
 
     // ---- The Journal's door ---------------------------------------------------------------
@@ -376,22 +473,25 @@ public class WagerWindowBooksTests : WagerTestContext
     }
 
     [Fact]
-    public void Picking_a_game_shows_its_sides_and_assumes_none()
+    public async Task Picking_a_game_shows_its_sides_and_assumes_none()
     {
         Data.Games = [BoardRows.Game()];
         var cut = Render(withGame: false);
 
         cut.Find("input[aria-label='Find a game']").Input("chiefs");
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".game-search__opt")), Settle);
-        cut.FindAll(".game-search__opt")[0].Click();
+        await cut.FindAll(".game-search__opt")[0].ClickAsync(new());
 
-        cut.WaitForAssertion(() => Assert.Contains("Buffalo Bills at Kansas City Chiefs", Squash(cut.Find(".whead .game-search__chosen").TextContent)), Settle);
-        Assert.Equal(6, cut.FindAll(".selection-chip").Count);
-        Assert.Empty(cut.FindAll(".selection-chip--on"));
-        Assert.Contains("Pick the side you bet", cut.Markup);
+        Eventually(cut, () =>
+        {
+            Assert.Contains("Buffalo Bills at Kansas City Chiefs", Squash(cut.Find(".whead .game-search__chosen").TextContent));
+            Assert.Equal(6, cut.FindAll(".selection-chip").Count);
+            Assert.Empty(cut.FindAll(".selection-chip--on"));
+            Assert.Contains("Pick the side you bet", cut.Markup);
+        });
 
-        cut.FindAll(".selection-chip").First(b => b.GetAttribute("aria-label") == "ML · Chiefs").Click();
-        Assert.Equal("-128", Headline(cut));
+        await ChipAsync(cut, "ML · Chiefs");
+        Eventually(cut, () => Assert.Equal("-128", Headline(cut)));
     }
 
     [Fact]
@@ -411,28 +511,35 @@ public class WagerWindowBooksTests : WagerTestContext
     }
 
     [Fact]
-    public void No_game_records_a_described_bet_at_a_typed_price()
+    public async Task No_game_records_a_described_bet_at_a_typed_price()
     {
         var cut = Render(withGame: false);
 
         cut.Find("input[aria-label='Find a game']").Input("afc north");
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".game-search__opt--none")), Settle);
-        cut.Find(".game-search__opt--none").Click();
-        cut.WaitForElement("input[aria-label='The bet']");
+        await cut.Find(".game-search__opt--none").ClickAsync(new());
+        cut.WaitForElement("input[aria-label='The bet']", Settle);
 
         cut.Find("input[aria-label='The bet']").Input("Steelers to win the AFC North");
         cut.Find("input[placeholder='-110']").Input("250");
         cut.Find("input[placeholder='DraftKings']").Input("Caesars");
-        Key(cut, OddsText.Dollars(25m)).Click();
+        await PressAsync(cut, () => Key(cut, OddsText.Dollars(25m)));
 
-        Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Contains("Add to slip"));
-        Log(cut).Click();
+        Eventually(cut, () =>
+        {
+            Assert.False(Log(cut).HasAttribute("disabled"));
+            Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Contains("Add to slip"));
+        });
+        await PressAsync(cut, () => Log(cut));
 
-        var bet = Assert.Single(Data.Straights);
-        Assert.Null(bet.GameId);
-        Assert.Equal("Steelers to win the AFC North", bet.FreeTextMarket);
-        Assert.Equal(250, bet.PriceTaken);
-        Assert.Equal("caesars", bet.Book);
-        Assert.True(bet.ManualPrice);
+        Eventually(cut, () =>
+        {
+            var bet = Assert.Single(Data.Straights);
+            Assert.Null(bet.GameId);
+            Assert.Equal("Steelers to win the AFC North", bet.FreeTextMarket);
+            Assert.Equal(250, bet.PriceTaken);
+            Assert.Equal("caesars", bet.Book);
+            Assert.True(bet.ManualPrice);
+        });
     }
 }

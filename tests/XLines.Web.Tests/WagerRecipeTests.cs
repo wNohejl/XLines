@@ -103,10 +103,10 @@ public class WagerRecipeTests : WagerTestContext
     }
 
     [Fact]
-    public void Quick_values_are_plain_keys_and_the_field_has_no_spinner()
+    public async Task Quick_values_are_plain_keys_and_the_field_has_no_spinner()
     {
         var cut = Render();
-        cut.FindAll("button").First(b => b.TextContent.Trim() == OddsText.Dollars(50m)).Click();
+        await cut.FindAll("button").First(b => b.TextContent.Trim() == OddsText.Dollars(50m)).ClickAsync(new());
 
         var quick = cut.FindAll(".stake-row button").ToList();
         Assert.All(quick, k => Assert.Contains("desk-btn--plain", k.ClassName));
@@ -120,7 +120,7 @@ public class WagerRecipeTests : WagerTestContext
     // ---- The keys -------------------------------------------------------------------------
 
     [Fact]
-    public void A_key_that_cannot_be_used_yet_is_not_on_screen_and_Log_says_why_beside_it()
+    public async Task A_key_that_cannot_be_used_yet_is_not_on_screen_and_Log_says_why_beside_it()
     {
         var cut = Render();
 
@@ -129,7 +129,7 @@ public class WagerRecipeTests : WagerTestContext
         Assert.True(log.HasAttribute("disabled"));
         Assert.Equal("Needs a stake above zero.", cut.Find(".waction .keyrow__reason").TextContent.Trim());
 
-        cut.FindAll("button").First(b => b.TextContent.Trim() == OddsText.Dollars(50m)).Click();
+        await cut.FindAll("button").First(b => b.TextContent.Trim() == OddsText.Dollars(50m)).ClickAsync(new());
 
         Assert.NotNull(Key(cut, "Add to slip"));
         Assert.Empty(cut.FindAll(".keyrow__reason"));
@@ -162,7 +162,7 @@ public class WagerRecipeTests : WagerTestContext
     }
 
     [Fact]
-    public void A_closing_line_with_no_stake_still_says_the_stake_is_needed()
+    public async Task A_closing_line_with_no_stake_still_says_the_stake_is_needed()
     {
         // Log is blocked by the close and Add to slip is out of sight until there is a stake, so
         // the line beside Log is what says the slip is a stake away; the close is the note's.
@@ -173,7 +173,7 @@ public class WagerRecipeTests : WagerTestContext
         Assert.Null(Key(cut, "Add to slip"));
         Assert.Equal("Needs a stake above zero.", cut.Find(".waction .keyrow__reason").TextContent.Trim());
 
-        cut.FindAll("button").First(b => b.TextContent.Trim() == OddsText.Dollars(50m)).Click();
+        await cut.FindAll("button").First(b => b.TextContent.Trim() == OddsText.Dollars(50m)).ClickAsync(new());
 
         Assert.NotNull(Key(cut, "Add to slip"));
         Assert.Empty(cut.FindAll(".keyrow__reason"));

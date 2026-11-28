@@ -24,6 +24,9 @@ public partial class OddsPanel
 
     [Inject] private IServiceProvider Provider { get; set; } = default!;
 
+    /// <summary>The window's clock: the next game to start, how long ago a price moved, and today's presses.</summary>
+    [Inject] private TimeProvider Clock { get; set; } = default!;
+
     protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Odds };
 
     protected override Task RefreshAsync() => LoadAsync();
@@ -160,8 +163,8 @@ public partial class OddsPanel
             // In Line watch the window shows what the Board pressed, and nothing until it has: a
             // game a desk saved in an earlier run is not today's choice (LineWatch.IsCurrent).
             // Outside it, the window opens on the next game to start, as it always has.
-            _following = !Watching || LineWatch.IsCurrent(Press);
-            _gameId = !_following ? null : GameId ?? NextUp(_games, DateTimeOffset.UtcNow)?.Id;
+            _following = !Watching || LineWatch.IsCurrent(Press, Clock.GetUtcNow());
+            _gameId = !_following ? null : GameId ?? NextUp(_games, Clock.GetUtcNow())?.Id;
 
             // An old aim restored with the desk leaves with it: the title no longer names the old
             // game over the overview, and the desk saves the overview, not the stale game.
@@ -201,7 +204,7 @@ public partial class OddsPanel
 
         _aimedAt = aim;
 
-        if (Watching && LineWatch.IsCurrent(Press))
+        if (Watching && LineWatch.IsCurrent(Press, Clock.GetUtcNow()))
             _following = true;
         else if (Overview)
             return Task.CompletedTask;
@@ -259,7 +262,7 @@ public partial class OddsPanel
 
         // Followed as a Board press is: in the window's parameters and title, so the window says
         // what it shows and a desk saved now comes back on this game, not the last one pressed.
-        var aim = new Dictionary<string, object> { ["GameId"] = game.Id, ["Press"] = LineWatch.Issue() };
+        var aim = new Dictionary<string, object> { ["GameId"] = game.Id, ["Press"] = LineWatch.Issue(Clock.GetUtcNow()) };
         if (market is not null)
             aim["Market"] = market;
         if (outcome is not null)
