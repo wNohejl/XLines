@@ -31,6 +31,9 @@ public class LineWatchTests : WagerTestContext
 
     private WindowManager Desk => Services.GetRequiredService<WindowManager>();
 
+    /// <summary>The container's clock reading, which dates a press as the windows do.</summary>
+    private DateTimeOffset Now => Services.GetRequiredService<TimeProvider>().GetUtcNow();
+
     private static Workspace LineWatchSpace => WindowCatalog.Workspaces[0];
 
     private WindowInstance Odds => Assert.Single(Desk.Windows, w => w.Definition.Key == WindowCatalog.Odds);
@@ -81,7 +84,7 @@ public class LineWatchTests : WagerTestContext
         Desk.Focus(journal.Id);
         Assert.False(Desk.IsShowing(Odds));
 
-        var shown = LineWatch.Show(Desk, 7, Markets.Spread, BoardRows.Away, "Bills at Chiefs", board.Id);
+        var shown = LineWatch.Show(Desk, 7, Markets.Spread, BoardRows.Away, "Bills at Chiefs", board.Id, Now);
 
         Assert.Same(Odds, shown);
         Assert.Equal(3, Desk.Windows.Count);
@@ -93,7 +96,7 @@ public class LineWatchTests : WagerTestContext
         Assert.Equal(board.Id, Desk.FocusedId);
 
         // A row press names only the game: the window keeps the market and side it is on.
-        LineWatch.Show(Desk, 8, null, null, "Jets at Dolphins", board.Id);
+        LineWatch.Show(Desk, 8, null, null, "Jets at Dolphins", board.Id, Now);
         Assert.Equal(8, Odds.Parameters["GameId"]);
         Assert.Null(Odds.Parameters["Market"]);
         Assert.Null(Odds.Parameters["Outcome"]);
@@ -109,7 +112,7 @@ public class LineWatchTests : WagerTestContext
         // the rule does not hold, and a press opens no window of its own.
         Assert.Equal(LineWatch.Tag, Desk.ActiveWorkspace?.Tag);
         Assert.False(LineWatch.IsActive(Desk));
-        Assert.Null(LineWatch.Show(Desk, 7, null, null, "Bills at Chiefs", null));
+        Assert.Null(LineWatch.Show(Desk, 7, null, null, "Bills at Chiefs", null, Now));
         Assert.DoesNotContain(Desk.Windows, w => w.Definition.Key == WindowCatalog.Odds);
     }
 
@@ -136,13 +139,13 @@ public class LineWatchTests : WagerTestContext
         return panel;
     }
 
-    private static void PressRow(IRenderedFragment board) => board.FindAll("tbody tr.mud-table-row")[0].Children[0].Click();
+    private static Task PressRow(IRenderedFragment board) => board.FindAll("tbody tr.mud-table-row")[0].Children[0].ClickAsync(new());
 
     /// <summary>The Chiefs' moneyline cell: the first market pair's home price.</summary>
-    private static void PressChiefsMoneyline(IRenderedFragment board) => board.FindAll("button.price--take")[0].Click();
+    private static Task PressChiefsMoneyline(IRenderedFragment board) => board.FindAll("button.price--take")[0].ClickAsync(new());
 
     [Fact]
-    public void In_line_watch_the_board_says_what_a_press_does()
+    public async Task In_line_watch_the_board_says_what_a_press_does()
     {
         Desk.ApplyWorkspace(LineWatchSpace);
 
@@ -156,7 +159,7 @@ public class LineWatchTests : WagerTestContext
         Assert.Empty(board.FindAll(".note .disclosure__content"));
 
         // The rest is one press away, on the summary — a <summary>, so Tab reaches it and Enter opens it.
-        summary.Click();
+        await summary.ClickAsync(new());
 
         Assert.Equal("true", board.Find(".note .disclosure__summary").GetAttribute("aria-expanded"));
         Assert.Equal(LineWatch.BoardHintMore, board.Find(".note .disclosure__content").TextContent.Trim());
@@ -165,12 +168,12 @@ public class LineWatchTests : WagerTestContext
     }
 
     [Fact]
-    public void In_line_watch_a_row_press_shows_the_game_in_line_movement_and_opens_the_row()
+    public async Task In_line_watch_a_row_press_shows_the_game_in_line_movement_and_opens_the_row()
     {
         Desk.ApplyWorkspace(LineWatchSpace);
         var board = Board();
 
-        PressRow(board);
+        await PressRow(board);
 
         Assert.Equal(BoardRows.GameId, Odds.Parameters["GameId"]);
         Assert.Equal(3, Desk.Windows.Count);
@@ -180,12 +183,12 @@ public class LineWatchTests : WagerTestContext
     }
 
     [Fact]
-    public void In_line_watch_a_price_press_shows_that_market_and_side_and_opens_no_take()
+    public async Task In_line_watch_a_price_press_shows_that_market_and_side_and_opens_no_take()
     {
         Desk.ApplyWorkspace(LineWatchSpace);
         var board = Board();
 
-        PressChiefsMoneyline(board);
+        await PressChiefsMoneyline(board);
 
         Assert.Equal((BoardRows.GameId, Markets.Moneyline, BoardRows.Home),
             (Odds.Parameters["GameId"], Odds.Parameters["Market"], Odds.Parameters["Outcome"]));
@@ -195,7 +198,7 @@ public class LineWatchTests : WagerTestContext
     }
 
     [Fact]
-    public void Outside_line_watch_the_board_is_as_it_was()
+    public async Task Outside_line_watch_the_board_is_as_it_was()
     {
         // A Line movement window on the desk, but no workspace applied.
         Desk.Open(WindowCatalog.Find(WindowCatalog.Odds)!, new Dictionary<string, object> { ["GameId"] = 99 });
@@ -203,7 +206,7 @@ public class LineWatchTests : WagerTestContext
 
         Assert.Null(Hint(board));
 
-        PressChiefsMoneyline(board);
+        await PressChiefsMoneyline(board);
 
         Assert.Equal(99, Odds.Parameters["GameId"]);
         Assert.NotEmpty(board.FindAll(".qtake"));
@@ -215,7 +218,7 @@ public class LineWatchTests : WagerTestContext
             .FirstOrDefault(t => t.StartsWith("Line watch:", StringComparison.Ordinal));
 
     [Fact]
-    public void With_line_movement_closed_the_board_is_the_plain_board_again()
+    public async Task With_line_movement_closed_the_board_is_the_plain_board_again()
     {
         Desk.ApplyWorkspace(LineWatchSpace);
         Desk.Close(Odds.Id);
@@ -223,29 +226,29 @@ public class LineWatchTests : WagerTestContext
 
         Assert.Null(Hint(board));
 
-        PressChiefsMoneyline(board);
+        await PressChiefsMoneyline(board);
 
         Assert.NotEmpty(board.FindAll(".qtake"));
         Assert.DoesNotContain(Desk.Windows, w => w.Definition.Key == WindowCatalog.Odds);
     }
 
     /// <summary>The Bills' spread cell: the second market pair's away price, FanDuel -105 at +2.5.</summary>
-    private static void PressBillsSpread(IRenderedFragment board) => board.FindAll("button.price--take")[3].Click();
+    private static Task PressBillsSpread(IRenderedFragment board) => board.FindAll("button.price--take")[3].ClickAsync(new());
 
     /// <summary>
     /// The pressed price is the one watched, and Place wager on the open row takes it — not the row's
     /// most value (the Chiefs' moneyline at DraftKings), which is where Place wager opens otherwise.
     /// </summary>
     [Fact]
-    public void In_line_watch_place_wager_takes_the_price_last_pressed()
+    public async Task In_line_watch_place_wager_takes_the_price_last_pressed()
     {
         Desk.ApplyWorkspace(LineWatchSpace);
         var board = Board();
 
-        PressBillsSpread(board);
+        await PressBillsSpread(board);
         Assert.Empty(board.FindAll(".qtake"));
 
-        board.FindAll(".rowacts button").First(b => b.TextContent.Trim() == WagerKey.PlaceLabel).Click();
+        await board.FindAll(".rowacts button").First(b => b.TextContent.Trim() == WagerKey.PlaceLabel).ClickAsync(new());
 
         Assert.Equal("-105", board.Find(".qtake__price").TextContent.Trim());
         Assert.Contains("Bills", board.Find(".qtake__bet").TextContent);
@@ -257,16 +260,16 @@ public class LineWatchTests : WagerTestContext
     /// price and closes the take, which would otherwise go on offering — and logging — the old one.
     /// </summary>
     [Fact]
-    public void In_line_watch_a_price_press_on_the_rows_open_take_closes_it()
+    public async Task In_line_watch_a_price_press_on_the_rows_open_take_closes_it()
     {
         Desk.ApplyWorkspace(LineWatchSpace);
         var board = Board();
 
-        PressChiefsMoneyline(board);
-        board.FindAll(".rowacts button").First(b => b.TextContent.Trim() == WagerKey.PlaceLabel).Click();
+        await PressChiefsMoneyline(board);
+        await board.FindAll(".rowacts button").First(b => b.TextContent.Trim() == WagerKey.PlaceLabel).ClickAsync(new());
         Assert.Equal("-128", board.Find(".qtake__price").TextContent.Trim());
 
-        PressBillsSpread(board);
+        await PressBillsSpread(board);
 
         Assert.Equal((BoardRows.GameId, Markets.Spread, BoardRows.Away),
             (Odds.Parameters["GameId"], Odds.Parameters["Market"], Odds.Parameters["Outcome"]));
@@ -274,20 +277,20 @@ public class LineWatchTests : WagerTestContext
         Assert.NotEmpty(board.FindAll(".board__row--open"));
 
         // Place wager takes the price now watched, not the one the closed take held.
-        board.FindAll(".rowacts button").First(b => b.TextContent.Trim() == WagerKey.PlaceLabel).Click();
+        await board.FindAll(".rowacts button").First(b => b.TextContent.Trim() == WagerKey.PlaceLabel).ClickAsync(new());
         Assert.Equal("-105", board.Find(".qtake__price").TextContent.Trim());
     }
 
     [Fact]
-    public void A_row_closed_and_opened_again_forgets_the_price_it_watched()
+    public async Task A_row_closed_and_opened_again_forgets_the_price_it_watched()
     {
         Desk.ApplyWorkspace(LineWatchSpace);
         var board = Board();
 
-        PressBillsSpread(board);
-        PressRow(board);
-        PressRow(board);
-        board.FindAll(".rowacts button").First(b => b.TextContent.Trim() == WagerKey.PlaceLabel).Click();
+        await PressBillsSpread(board);
+        await PressRow(board);
+        await PressRow(board);
+        await board.FindAll(".rowacts button").First(b => b.TextContent.Trim() == WagerKey.PlaceLabel).ClickAsync(new());
 
         // Back to the most value: the Chiefs' moneyline at DraftKings.
         Assert.Equal("-128", board.Find(".qtake__price").TextContent.Trim());
@@ -302,7 +305,7 @@ public class LineWatchTests : WagerTestContext
         var board = column.Showing;
         Assert.Equal(WindowCatalog.Board, board.Definition.Key);
 
-        LineWatch.Show(Desk, 7, Markets.Total, "Over", "Bills at Chiefs", board.Id);
+        LineWatch.Show(Desk, 7, Markets.Total, "Over", "Bills at Chiefs", board.Id, Now);
 
         Assert.True(Desk.IsShowing(board));
         Assert.False(Desk.IsShowing(Odds));
@@ -315,9 +318,9 @@ public class LineWatchTests : WagerTestContext
     {
         Desk.ApplyWorkspace(LineWatchSpace);
 
-        LineWatch.Show(Desk, 7, Markets.Spread, BoardRows.Away, "Bills at Chiefs", null);
+        LineWatch.Show(Desk, 7, Markets.Spread, BoardRows.Away, "Bills at Chiefs", null, Now);
         var first = Odds.Parameters["Press"];
-        LineWatch.Show(Desk, 7, Markets.Spread, BoardRows.Away, "Bills at Chiefs", null);
+        LineWatch.Show(Desk, 7, Markets.Spread, BoardRows.Away, "Bills at Chiefs", null, Now);
 
         Assert.NotEqual(first, Odds.Parameters["Press"]);
     }
@@ -438,30 +441,30 @@ public class LineWatchTests : WagerTestContext
 
     /// <summary>The pull is the job menu's: its confirm asks first, and nothing is spent until it is answered.</summary>
     [Fact]
-    public void The_pull_runs_through_the_job_menu_and_asks_before_it_spends()
+    public async Task The_pull_runs_through_the_job_menu_and_asks_before_it_spends()
     {
         var (_, jobs) = LineMovementFakes();
         var panel = LineMovement();
 
-        panel.Find(".standing__keys button").Click();
+        await panel.Find(".standing__keys button").ClickAsync(new());
 
         panel.WaitForAssertion(() => Assert.Contains("Pull NFL lines for 2 credits?", panel.Find(".confirm__ask").TextContent), Settle);
         Assert.Empty(jobs.Ran);
 
-        panel.FindAll(".confirm button").First(b => b.TextContent.Trim() == "Pull NFL lines").Click();
+        await panel.FindAll(".confirm button").First(b => b.TextContent.Trim() == "Pull NFL lines").ClickAsync(new());
 
         panel.WaitForAssertion(() => Assert.Equal([IngestionJobs.OddsLinesPrefix + "nfl"], jobs.Ran), Settle);
     }
 
     [Fact]
-    public void A_new_press_re_aims_line_movement_even_after_the_operator_looked_elsewhere_in_it()
+    public async Task A_new_press_re_aims_line_movement_even_after_the_operator_looked_elsewhere_in_it()
     {
         var (moves, _) = LineMovementFakes();
         var panel = LineMovement(press: 1);
         Assert.Equal("Moneyline", Market(panel));
 
         // The operator turns to the total in the window itself.
-        panel.FindAll("[role=radio]").First(r => r.TextContent.Trim() == "Total").Click();
+        await panel.FindAll("[role=radio]").First(r => r.TextContent.Trim() == "Total").ClickAsync(new());
         panel.WaitForAssertion(() => Assert.Equal("Total", Market(panel)), Settle);
 
         // The window redrawn with the same aim (focus, layout) leaves the operator's choice alone.
@@ -489,7 +492,7 @@ public class LineWatchTests : WagerTestContext
     // ---- The take's Full wager form, typed -------------------------------------------
 
     [Fact]
-    public void A_typed_take_opens_the_full_form_typed_as_it_was()
+    public async Task A_typed_take_opens_the_full_form_typed_as_it_was()
     {
         var door = TypedTake.Door(BoardRows.GameId, Markets.Spread, BoardRows.Away, "fanatics", 25m,
             new TypedTake("fanatics", 25m, -112m, 3m));
@@ -509,7 +512,7 @@ public class LineWatchTests : WagerTestContext
         Assert.Equal("fanatics", form.Find("input[aria-label='Book']").GetAttribute("value"));
 
         form.WaitForAssertion(() => Assert.False(form.Find("button.desk-btn--filled").HasAttribute("disabled")), Settle);
-        form.Find("button.desk-btn--filled").Click();
+        await form.Find("button.desk-btn--filled").ClickAsync(new());
 
         var logged = Assert.Single(Data.Straights);
         Assert.Equal((true, -112m, 3m, "fanatics", 25m), (logged.ManualPrice, logged.PriceTaken, logged.LineTaken, logged.Book, logged.Stake));
@@ -672,7 +675,7 @@ public class LineWatchTests : WagerTestContext
     }
 
     [Fact]
-    public void With_polling_manual_it_says_prices_move_only_on_a_pull_and_offers_it_with_its_cost()
+    public async Task With_polling_manual_it_says_prices_move_only_on_a_pull_and_offers_it_with_its_cost()
     {
         var pulled = 0;
         var cut = Standing(onPull: () => pulled++);
@@ -684,7 +687,7 @@ public class LineWatchTests : WagerTestContext
         Assert.Equal("Pull NFL lines · 2 credits", key.TextContent.Trim());
         Assert.DoesNotContain("desk-btn--filled", key.ClassList);
 
-        key.Click();
+        await key.ClickAsync(new());
         Assert.Equal(1, pulled);
         Assert.Empty(Data.JobsRun);
     }
@@ -846,7 +849,7 @@ public class LineWatchTests : WagerTestContext
     }
 
     [Fact]
-    public void A_move_pressed_in_the_overview_is_followed_and_the_overview_is_one_key_back()
+    public async Task A_move_pressed_in_the_overview_is_followed_and_the_overview_is_one_key_back()
     {
         var (moves, _) = LineMovementFakes();
         moves.Snapshots.Add(Snapshot(Markets.Spread, BoardRows.Away, "fanduel", -105, 2.5m));
@@ -855,13 +858,13 @@ public class LineWatchTests : WagerTestContext
         var panel = RenderComponent<OddsPanel>();
         panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".slatewatch__row")), Settle);
 
-        panel.Find(".slatewatch__row").Click();
+        await panel.Find(".slatewatch__row").ClickAsync(new());
 
         panel.WaitForAssertion(() => Assert.Equal("Following Buffalo Bills at Kansas City Chiefs · Spread · Bills",
             Squash(panel.Find(".slatewatch__following-text").TextContent)), Settle);
         Assert.Empty(panel.FindAll(".slatewatch"));
 
-        panel.FindAll(".slatewatch__following button").Single(b => b.TextContent.Trim() == "Overview").Click();
+        await panel.FindAll(".slatewatch__following button").Single(b => b.TextContent.Trim() == "Overview").ClickAsync(new());
 
         panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".slatewatch")), Settle);
         Assert.Empty(panel.FindAll(".slatewatch__following"));
@@ -887,7 +890,7 @@ public class LineWatchTests : WagerTestContext
     {
         LineMovementFakes();
         Desk.ApplyWorkspace(LineWatchSpace);
-        LineWatch.Show(Desk, BoardRows.GameId, Markets.Moneyline, BoardRows.Home, "Bills at Chiefs", null);
+        LineWatch.Show(Desk, BoardRows.GameId, Markets.Moneyline, BoardRows.Home, "Bills at Chiefs", null, Now);
 
         var panel = RenderComponent<OddsPanel>(Odds.Parameters.Where(p => p.Value is not null)
             .Select(p => ComponentParameter.CreateParameter(p.Key, p.Value)).ToArray());
@@ -992,7 +995,7 @@ public class LineWatchTests : WagerTestContext
 
         Assert.False(LineWatch.IsActive(Desk));
         Assert.False(LineWatch.Drives(Desk, plain.Id));
-        Assert.Null(LineWatch.Show(Desk, 7, null, null, "Bills at Chiefs", null));
+        Assert.Null(LineWatch.Show(Desk, 7, null, null, "Bills at Chiefs", null, Now));
 
         var panel = RenderComponent<OddsPanel>(p => p.AddCascadingValue("WindowId", plain.Id));
         panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".standing")), Settle);
@@ -1018,46 +1021,46 @@ public class LineWatchTests : WagerTestContext
 
         Assert.True(LineWatch.Drives(Desk, watched.Id));
         Assert.False(LineWatch.Drives(Desk, second.Id));
-        Assert.Same(watched, LineWatch.Show(Desk, 7, null, null, "Bills at Chiefs", null));
+        Assert.Same(watched, LineWatch.Show(Desk, 7, null, null, "Bills at Chiefs", null, Now));
         Assert.Equal(3, second.Parameters["GameId"]);
     }
 
     [Fact]
     public void A_token_is_current_only_once_issued_today()
     {
-        Assert.True(LineWatch.IsCurrent(LineWatch.Issue()));
-        Assert.False(LineWatch.IsCurrent("0123456789abcdef0123456789abcdef"));
-        Assert.False(LineWatch.IsCurrent(null));
+        Assert.True(LineWatch.IsCurrent(LineWatch.Issue(Now), Now));
+        Assert.False(LineWatch.IsCurrent("0123456789abcdef0123456789abcdef", Now));
+        Assert.False(LineWatch.IsCurrent(null, Now));
     }
 
 
     /// <summary>The title bar says what is followed, and nothing once the overview is back.</summary>
     [Fact]
-    public void The_window_title_and_its_saved_aim_follow_the_overview_and_what_is_followed()
+    public async Task The_window_title_and_its_saved_aim_follow_the_overview_and_what_is_followed()
     {
         var (moves, _) = LineMovementFakes();
         moves.Snapshots.Add(Snapshot(Markets.Spread, BoardRows.Away, "fanduel", -105, 2.5m));
         moves.Slate = new SlateOverview([ChiefsSpreadMove()], []);
         Desk.ApplyWorkspace(LineWatchSpace);
-        LineWatch.Show(Desk, BoardRows.GameId, Markets.Moneyline, BoardRows.Home, "Bills at Chiefs", null);
+        LineWatch.Show(Desk, BoardRows.GameId, Markets.Moneyline, BoardRows.Home, "Bills at Chiefs", null, Now);
         var odds = Odds;
 
         var panel = RenderComponent<OddsPanel>(Parameters(odds).Append(ComponentParameter.CreateCascadingValue("WindowId", odds.Id)).ToArray());
         panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".slatewatch__following")), Settle);
 
-        panel.FindAll(".slatewatch__following button").Single(b => b.TextContent.Trim() == "Overview").Click();
+        await panel.FindAll(".slatewatch__following button").Single(b => b.TextContent.Trim() == "Overview").ClickAsync(new());
 
         panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".slatewatch__row")), Settle);
         Assert.Null(odds.TitleOverride);
         Assert.Null(odds.Parameters.GetValueOrDefault("GameId"));
 
-        panel.Find(".slatewatch__row").Click();
+        await panel.Find(".slatewatch__row").ClickAsync(new());
 
         panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".slatewatch__following")), Settle);
         Assert.Equal("Buffalo Bills at Kansas City Chiefs", odds.TitleOverride);
         Assert.Equal((BoardRows.GameId, Markets.Spread, BoardRows.Away),
             (odds.Parameters["GameId"], odds.Parameters["Market"], odds.Parameters["Outcome"]));
-        Assert.True(LineWatch.IsCurrent(odds.Parameters["Press"]));
+        Assert.True(LineWatch.IsCurrent(odds.Parameters["Press"], Now));
     }
 
     [Fact]

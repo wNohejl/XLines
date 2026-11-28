@@ -136,9 +136,10 @@ public static class LineWatch
     private const int MostIssued = 4096;
 
     /// <summary>A new press token, today's; older days' tokens are let go of as new ones are issued.</summary>
-    public static string Issue()
+    /// <param name="now">The caller's clock reading; the token is that league day's.</param>
+    public static string Issue(DateTimeOffset now)
     {
-        var today = XLines.Core.Analytics.LeagueClock.Today();
+        var today = XLines.Core.Analytics.LeagueClock.DateOf(now);
 
         foreach (var stale in Issued.Where(t => t.Value < today).Select(t => t.Key).ToList())
             Issued.TryRemove(stale, out _);
@@ -158,10 +159,11 @@ public static class LineWatch
     /// Whether a press token was issued today, on this server. A desk restored from an earlier day,
     /// or from an earlier run, carries a token that is not today's.
     /// </summary>
-    public static bool IsCurrent(object? press)
+    /// <param name="now">The caller's clock reading, which names today.</param>
+    public static bool IsCurrent(object? press, DateTimeOffset now)
         => press?.ToString() is { Length: > 0 } token
            && Issued.TryGetValue(token, out var day)
-           && day == XLines.Core.Analytics.LeagueClock.Today();
+           && day == XLines.Core.Analytics.LeagueClock.DateOf(now);
 
     /// <summary>
     /// Shows a game — and, from a price, its market and side — in the Line movement window on the
@@ -171,8 +173,9 @@ public static class LineWatch
     /// a press never hides the slate it was made on. The Board keeps the desk's focus.
     /// </summary>
     /// <param name="fromWindowId">The Board's own window, which keeps the desk's focus.</param>
+    /// <param name="now">The Board's clock reading, which dates the press (<see cref="Issue"/>).</param>
     public static WindowInstance? Show(WindowManager manager, int gameId, string? market, string? outcome,
-        string title, string? fromWindowId)
+        string title, string? fromWindowId, DateTimeOffset now)
     {
         if (Target(manager) is not { } odds)
             return null;
@@ -181,7 +184,7 @@ public static class LineWatch
         var parameters = new Dictionary<string, object>
         {
             ["GameId"] = gameId,
-            ["Press"] = Issue()
+            ["Press"] = Issue(now)
         };
         if (market is not null)
             parameters["Market"] = market;

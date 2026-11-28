@@ -190,15 +190,15 @@ public class WagerPrefillTests : WagerTestContext
     }
 
     [Fact]
-    public void Duplicate_in_the_wager_window_opens_a_second_window_on_the_same_bet()
+    public async Task Duplicate_in_the_wager_window_opens_a_second_window_on_the_same_bet()
     {
         var cut = RenderComponent<BoardWager>(p => p
             .Add(x => x.GameId, BoardRows.GameId)
             .Add(x => x.Market, Markets.Moneyline)
             .Add(x => x.Outcome, BoardRows.Home));
 
-        cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith(OddsText.Dollars(50m), StringComparison.Ordinal)).Click();
-        cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Duplicate", StringComparison.Ordinal)).Click();
+        await cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith(OddsText.Dollars(50m), StringComparison.Ordinal)).ClickAsync(new());
+        await cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Duplicate", StringComparison.Ordinal)).ClickAsync(new());
 
         var window = Assert.Single(Manager.Windows);
         Assert.Equal(WindowCatalog.Wager, window.Definition.Key);

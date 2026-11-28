@@ -32,6 +32,9 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     [Inject] private IGamecastData Data { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
+    /// <summary>The window's clock, which <see cref="Now"/> reads.</summary>
+    [Inject] private TimeProvider Clock { get; set; } = default!;
+
     private const string Nfl = "nfl";
 
     /// <summary>Past this many rows an open drive's plays are virtualised (spec §6.4).</summary>
@@ -64,7 +67,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     public static readonly TimeSpan BoxEvery = TimeSpan.FromSeconds(30);
 
     /// <summary>The time the window reads by. Virtual so a test bench can step past the box score's throttle.</summary>
-    protected virtual DateTimeOffset Now => DateTimeOffset.UtcNow;
+    protected virtual DateTimeOffset Now => Clock.GetUtcNow();
 
     /// <summary>
     /// Whether a game has a gamecast to open: an NFL game once it has kicked off. A final keeps it,

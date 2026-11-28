@@ -80,9 +80,9 @@ public partial class BoardWager
                 return [];
 
             if (Row is null)
-                return [Checks.Value(offer, _stake), Checks.Typed(null, DateTimeOffset.UtcNow)];
+                return [Checks.Value(offer, _stake), Checks.Typed(null, Clock.GetUtcNow())];
 
-            return Checks.Build(offer, Row.Game.StartsAt, DateTimeOffset.UtcNow, _priorRead, _prior, _stake,
+            return Checks.Build(offer, Row.Game.StartsAt, Clock.GetUtcNow(), _priorRead, _prior, _stake,
                 new CheckActions(PullLabel, _pulling ? null : (Func<Task>)PullAsync, OpenJournalAsync),
                 _priorFailed);
         }

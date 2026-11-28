@@ -1,6 +1,7 @@
 @using System.Globalization
 @using XLines.Ingestion.Services
 @inject IJSRuntime JS
+@inject TimeProvider Clock
 
 @*
     The Board's Date range key opens this: which league, which days, and whether days already
@@ -124,7 +125,7 @@
 
     protected override void OnInitialized()
     {
-        _today = Today ?? XLines.Core.Analytics.LeagueClock.Today();
+        _today = Today ?? XLines.Core.Analytics.LeagueClock.Today(Clock);
 
         _league = Leagues.FirstOrDefault(l => string.Equals(l.Key, InitialLeague, StringComparison.OrdinalIgnoreCase))?.Key
                   ?? Leagues.FirstOrDefault()?.Key;

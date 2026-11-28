@@ -99,12 +99,12 @@ public class WagerStepperTests : WagerTestContext
     }
 
     [Fact]
-    public void A_bet_on_no_game_is_typed_from_end_to_end_so_nothing_folds()
+    public async Task A_bet_on_no_game_is_typed_from_end_to_end_so_nothing_folds()
     {
         var cut = Render(withGame: false);
         cut.Find("input[aria-label='Find a game']").Input("afc north");
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".game-search__opt--none")), Settle);
-        cut.Find(".game-search__opt--none").Click();
+        await cut.Find(".game-search__opt--none").ClickAsync(new());
         cut.WaitForElement("input[aria-label='The bet']", Settle);
 
         cut.Find("input[aria-label='The bet']").Input("Steelers to win the AFC North");
@@ -129,7 +129,7 @@ public class WagerStepperTests : WagerTestContext
     }
 
     [Fact]
-    public void Change_opens_a_folded_step_and_a_new_choice_folds_it_again()
+    public async Task Change_opens_a_folded_step_and_a_new_choice_folds_it_again()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
         Assert.Empty(cut.FindAll(".selection-chip"));
@@ -139,18 +139,18 @@ public class WagerStepperTests : WagerTestContext
         Assert.Equal([true, true, true], Open(cut));
         Assert.Equal("ML · Chiefs", cut.Find(".selection-chip--on").GetAttribute("aria-label"));
 
-        cut.FindAll(".selection-chip").First(b => b.GetAttribute("aria-label") == "ML · Bills").Click();
+        await cut.FindAll(".selection-chip").First(b => b.GetAttribute("aria-label") == "ML · Bills").ClickAsync(new());
 
         Assert.Equal([false, true, true], Open(cut));
         Assert.Equal("ML · Bills · +110 at FanDuel", Summary(cut, "Bet"));
     }
 
     [Fact]
-    public void With_a_stake_the_review_opens_beside_it_and_says_what_will_be_logged()
+    public async Task With_a_stake_the_review_opens_beside_it_and_says_what_will_be_logged()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
 
-        cut.FindAll("button").First(b => b.TextContent.Trim() == OddsText.Dollars(50m)).Click();
+        await cut.FindAll("button").First(b => b.TextContent.Trim() == OddsText.Dollars(50m)).ClickAsync(new());
 
         Assert.Equal(["done", "done", "current"], States(cut));
         // The stake stays open: it is typed, and a step that folded on the first digit would
@@ -172,13 +172,13 @@ public class WagerStepperTests : WagerTestContext
     // ---- Bet -----------------------------------------------------------------------------
 
     [Fact]
-    public void The_bet_is_a_row_per_market_each_a_two_segment_control()
+    public async Task The_bet_is_a_row_per_market_each_a_two_segment_control()
     {
         Data.Games = [BoardRows.Game()];
         var cut = Render(withGame: false);
         cut.Find("input[aria-label='Find a game']").Input("chiefs");
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".game-search__opt")), Settle);
-        cut.FindAll(".game-search__opt")[0].Click();
+        await cut.FindAll(".game-search__opt")[0].ClickAsync(new());
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".selection-chip")));
 
         // Three rows of a grouped form, each a segmented control of the two sides; no cap on a
@@ -210,13 +210,13 @@ public class WagerStepperTests : WagerTestContext
     }
 
     [Fact]
-    public void Picking_a_side_prices_it_at_the_best_book_and_opens_the_stake()
+    public async Task Picking_a_side_prices_it_at_the_best_book_and_opens_the_stake()
     {
         Data.Games = [BoardRows.Game()];
         var cut = Render(withGame: false);
         cut.Find("input[aria-label='Find a game']").Input("chiefs");
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".game-search__opt")), Settle);
-        cut.FindAll(".game-search__opt")[0].Click();
+        await cut.FindAll(".game-search__opt")[0].ClickAsync(new());
 
         // Picking the game reads its row and then the journal, two awaits that land on renders of
         // their own: wait for the drawn state each time, never the render the press produced.
@@ -226,7 +226,7 @@ public class WagerStepperTests : WagerTestContext
             Assert.Equal(["current", "todo", "todo"], States(cut));
         }, Settle);
 
-        cut.FindAll(".selection-chip").First(c => c.GetAttribute("aria-label") == "ML · Chiefs").Click();
+        await cut.FindAll(".selection-chip").First(c => c.GetAttribute("aria-label") == "ML · Chiefs").ClickAsync(new());
 
         cut.WaitForAssertion(() =>
         {
@@ -256,7 +256,7 @@ public class WagerStepperTests : WagerTestContext
     }
 
     [Fact]
-    public void The_book_is_a_menu_on_the_price_that_lists_every_book_with_its_number()
+    public async Task The_book_is_a_menu_on_the_price_that_lists_every_book_with_its_number()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
         Change(cut, "Bet");
@@ -266,14 +266,14 @@ public class WagerStepperTests : WagerTestContext
         Assert.Contains("DraftKings", trigger.TextContent);
         Assert.Empty(cut.FindAll("[role=menuitemradio]"));
 
-        trigger.Click();
+        await trigger.ClickAsync(new());
 
         Assert.Equal("true", cut.Find(PricePickers.Key).GetAttribute("aria-expanded"));
         var rows = cut.FindAll("[role=menuitemradio]");
         Assert.Equal(2, rows.Count);
         Assert.Contains("-135", rows[1].TextContent);
 
-        rows[1].Click();
+        await rows[1].ClickAsync(new());
 
         // Chosen: the step folds on the new number.
         Assert.Empty(cut.FindAll("[role=menuitemradio]"));
@@ -281,11 +281,11 @@ public class WagerStepperTests : WagerTestContext
     }
 
     [Fact]
-    public void Escape_closes_the_book_menu()
+    public async Task Escape_closes_the_book_menu()
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
         Change(cut, "Bet");
-        cut.Find(PricePickers.Key).Click();
+        await cut.Find(PricePickers.Key).ClickAsync(new());
 
         cut.Find("[role=menu]").KeyDown("Escape");
 
