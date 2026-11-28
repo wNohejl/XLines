@@ -22,6 +22,9 @@ public partial class HistoryPanel : PanelBase
     [Inject] private HistoryBackfillService Backfill { get; set; } = default!;
     [Inject] private BackfillCoordinator Coordinator { get; set; } = default!;
 
+    /// <summary>The window's one clock: the season table's cadence and the range's today.</summary>
+    [Inject] private TimeProvider Clock { get; set; } = default!;
+
     protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Runs };
 
     // A runs notice and the coordinator's own Changed (heard empty) both mean a run moved: its
@@ -65,6 +68,11 @@ public partial class HistoryPanel : PanelBase
 
     protected override async Task OnInitializedAsync()
     {
+        // The range opens on the last week, by the window's clock, which is not injected until now.
+        var today = LeagueClock.Today(Clock);
+        _rangeFrom = today.AddDays(-7).ToString("yyyy-MM-dd");
+        _rangeTo = today.ToString("yyyy-MM-dd");
+
         Coordinator.Changed += OnCoordinatorChanged;
         await LoadAsync();
     }
@@ -96,7 +104,7 @@ public partial class HistoryPanel : PanelBase
         {
             var ct = _reads.Next();
             var walking = Coordinator.IsRunning;
-            var now = DateTimeOffset.UtcNow;
+            var now = Clock.GetUtcNow();
             var readSeasons = SeasonsDue(_seasonsAsked || _seasonsPending, _seasonsReadAt, now, walkEnded: _wasWalking && !walking);
             var heldSince = _seasonsReadAt;
 
@@ -246,8 +254,8 @@ public partial class HistoryPanel : PanelBase
     // The range a Backport walks: every backfill sport and the last week, until changed.
     private HashSet<string>? _rangeSportsSet;
     private HashSet<string> _rangeSports => _rangeSportsSet ??= new HashSet<string>(Backfill.Sports, StringComparer.OrdinalIgnoreCase);
-    private string _rangeFrom = LeagueClock.Today().AddDays(-7).ToString("yyyy-MM-dd");
-    private string _rangeTo = LeagueClock.Today().ToString("yyyy-MM-dd");
+    private string _rangeFrom = string.Empty;
+    private string _rangeTo = string.Empty;
 
     private void ToggleRangeSport(string sport, bool on)
     {
@@ -262,7 +270,7 @@ public partial class HistoryPanel : PanelBase
     {
         var chosen = _rangeSports.Count > 0 ? _rangeSports : Backfill.Sports.ToHashSet();
         _rangeFrom = chosen.Select(Backfill.SeasonStart).Min().ToString("yyyy-MM-dd");
-        _rangeTo = LeagueClock.Today().ToString("yyyy-MM-dd");
+        _rangeTo = LeagueClock.Today(Clock).ToString("yyyy-MM-dd");
     }
 
     private static DateOnly? Day(string? text)

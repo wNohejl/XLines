@@ -46,7 +46,8 @@ public sealed class LineMovementData(
     IDbContextFactory<XLinesDbContext> dbFactory,
     IServiceScopeFactory scopes,
     IDataTier tier,
-    IOptions<IngestionOptions> ingestion) : ILineMovementData
+    IOptions<IngestionOptions> ingestion,
+    TimeProvider clock) : ILineMovementData
 {
     public async Task<IReadOnlyList<Game>> GamesAsync(CancellationToken ct = default)
     {
@@ -61,7 +62,7 @@ public sealed class LineMovementData(
 
         // Two reads, each to the cap, then one list: ordered by start alone and cut at the cap, a
         // desk holding a season's closing lines listed last April's games and lost the slate ahead.
-        var now = DateTimeOffset.UtcNow;
+        var now = clock.GetUtcNow();
         var ahead = await games.Where(g => g.StartsAt >= now).OrderBy(g => g.StartsAt).Take(Cap).ToListAsync(ct);
         var played = await games.Where(g => g.StartsAt < now).OrderByDescending(g => g.StartsAt).Take(Cap).ToListAsync(ct);
 
@@ -118,8 +119,8 @@ public sealed class LineMovementData(
 
     public async Task<SlateOverview> SlateAsync(CancellationToken ct = default)
     {
-        var now = DateTimeOffset.UtcNow;
-        var today = XLines.Core.Analytics.LeagueClock.StartOf(XLines.Core.Analytics.LeagueClock.Today());
+        var now = clock.GetUtcNow();
+        var today = XLines.Core.Analytics.LeagueClock.StartOf(XLines.Core.Analytics.LeagueClock.Today(clock));
         var until = now.AddDays(2);
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);

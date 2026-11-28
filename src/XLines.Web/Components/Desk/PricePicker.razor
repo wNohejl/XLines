@@ -2,6 +2,7 @@
 @using XLines.Core.Analytics
 @using XLines.Web.Components.Panels
 @using XLines.Web.Services
+@inject TimeProvider Clock
 
 @*
     The price a wager is taken at, chosen from every book quoting the side: one control
@@ -74,7 +75,7 @@
     /// <summary>The clock a price's age is read against; the wall clock unless a test sets one.</summary>
     [Parameter] public DateTimeOffset? Now { get; set; }
 
-    private DateTimeOffset At => Now ?? DateTimeOffset.UtcNow;
+    private DateTimeOffset At => Now ?? Clock.GetUtcNow();
 
     /// <summary>
     /// The main sportsbooks first, in their fixed order (<see cref="BookNames.Main"/>; ADR 0033,

@@ -111,11 +111,12 @@ public sealed class GamecastData(
     GamecastSnapshots snapshots,
     IServiceScopeFactory scopes,
     GamecastLanes lanes,
-    IOptions<IngestionOptions> options) : IGamecastData
+    IOptions<IngestionOptions> options,
+    TimeProvider clock) : IGamecastData
 {
-    public void Watch(int gameId) => lanes.Watch(gameId, DateTimeOffset.UtcNow);
+    public void Watch(int gameId) => lanes.Watch(gameId, clock.GetUtcNow());
 
-    public void Renew(int gameId) => lanes.Renew(gameId, DateTimeOffset.UtcNow);
+    public void Renew(int gameId) => lanes.Renew(gameId, clock.GetUtcNow());
 
     public void Unwatch(int gameId) => lanes.Unwatch(gameId);
 
@@ -127,7 +128,7 @@ public sealed class GamecastData(
         if (lanes.Snapshot is not { } snapshot)
             return GamecastFeedReading.NotHere(pace.Poll, pace.SlowLanePerPoll);
 
-        var watched = lanes.Watched(DateTimeOffset.UtcNow);
+        var watched = lanes.Watched(clock.GetUtcNow());
 
         return new GamecastFeedReading(
             Here: true,

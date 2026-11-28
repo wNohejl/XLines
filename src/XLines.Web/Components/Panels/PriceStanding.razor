@@ -2,6 +2,7 @@
 @using XLines.Core.Entities
 @using XLines.Data.CrossReference
 @using XLines.Web.Components.Snippets
+@inject TimeProvider Clock
 
 @*
     Where the market stands on one side of one game, read from what is stored.
@@ -173,7 +174,7 @@
     /// <summary>The clock ages are read against; the wall clock unless a test sets one.</summary>
     [Parameter] public DateTimeOffset? Now { get; set; }
 
-    private DateTimeOffset At => Now ?? DateTimeOffset.UtcNow;
+    private DateTimeOffset At => Now ?? Clock.GetUtcNow();
 
     /// <summary>
     /// Whether every book shows. Bound by Line movement, which keeps it per market for as long as

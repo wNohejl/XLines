@@ -64,7 +64,8 @@ public sealed record OpsRead(
 public sealed class OpsData(
     IServiceScopeFactory scopeFactory,
     IOptions<ReliabilityOptions> options,
-    IOptions<IngestionOptions> ingestion) : IOpsData
+    IOptions<IngestionOptions> ingestion,
+    TimeProvider clock) : IOpsData
 {
     private LinePollingOptions LinePolling => ingestion.Value.LinePolling;
 
@@ -102,7 +103,7 @@ public sealed class OpsData(
         var alerts = await alertEngine.GetOpenAlertsAsync(ct);
         var openIncidents = await db.Incidents.CountAsync(i => i.Status != IncidentStatus.Resolved, ct);
 
-        var dayStart = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+        var dayStart = new DateTimeOffset(clock.GetUtcNow().UtcDateTime.Date, TimeSpan.Zero);
         var rowsToday = await db.IngestionRuns
             .Where(r => r.StartedAt >= dayStart)
             .SumAsync(r => (long?)r.RowsIngested, ct) ?? 0;
@@ -189,10 +190,11 @@ public sealed class OpsData(
     private async Task<IReadOnlyDictionary<string, int>> UpcomingBySportAsync(IServiceProvider provider)
     {
         var db = provider.GetRequiredService<XLinesDbContext>();
-        var horizon = DateTimeOffset.UtcNow + ingestion.Value.MovementWindow;
+        var now = clock.GetUtcNow();
+        var horizon = now + ingestion.Value.MovementWindow;
 
         var counts = await db.Games
-            .Where(g => g.StartsAt > DateTimeOffset.UtcNow && g.StartsAt <= horizon)
+            .Where(g => g.StartsAt > now && g.StartsAt <= horizon)
             .GroupBy(g => g.Sport!.Key)
             .Select(g => new { Sport = g.Key, Count = g.Count() })
             .ToListAsync();

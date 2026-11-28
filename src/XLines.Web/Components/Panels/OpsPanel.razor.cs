@@ -22,7 +22,7 @@ namespace XLines.Web.Components.Panels;
 /// The Ops window's state, its load and the operator's writes: the key, the scanning mode, the
 /// drill, the evaluation and the promotion of an alert. Each write handler is the operator's alone
 /// and says so first (OperatorWriteGuardTests). The markup is <c>OpsPanel.razor</c>; the prose that
-/// prices scanning is <c>OpsScanningCost.razor</c>.
+/// prices scanning is <c>OpsScanningCost.razor</c>, and the Stats source card <c>OpsStatsSource.razor</c>.
 /// </summary>
 public partial class OpsPanel : PanelBase
 {
@@ -30,6 +30,9 @@ public partial class OpsPanel : PanelBase
     [Inject] private IOptions<ReliabilityOptions> Options { get; set; } = default!;
     [Inject] private IOptions<XLines.Ingestion.Configuration.IngestionOptions> Ingestion { get; set; } = default!;
     [Inject] private DeskToasts Toasts { get; set; } = default!;
+
+    /// <summary>The window's clock: how long each open alert has stood.</summary>
+    [Inject] private TimeProvider Clock { get; set; } = default!;
 
     protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Runs, DataTopics.Alerts };
 
@@ -193,10 +196,6 @@ public partial class OpsPanel : PanelBase
         base.OnInitialized();
     }
 
-    private const string StatsSourceTip =
-        "The stats source writes each game's schedule and result, which the board lists and settlement grades. "
-        + "One runs at a time: ESPN when you turn it on, otherwise The Odds API on your key.";
-
     private const string KeyTip =
         "Your key for the-odds-api.com. Free keys carry 500 credits a month, reset on the 1st. "
         + "Lines cost one credit per market per league; scores two a league; fixtures nothing.";
@@ -233,14 +232,6 @@ public partial class OpsPanel : PanelBase
 
     /// <summary>The ids the hand-spelled cards' bars label them by; one window's, never another's.</summary>
     private readonly string _uid = "ops-" + Guid.NewGuid().ToString("N")[..8];
-
-    /// <summary>The stats source in a word, for the Stats source card's bar.</summary>
-    private string StatsSourceName => _port switch
-    {
-        StatsPort.Espn => "ESPN",
-        StatsPort.TheOddsApi => "The Odds API",
-        _ => "None"
-    };
 
     /// <summary>The league a drill with no fault in would pull, while its price is being asked about.</summary>
     private string? _drillAsk;

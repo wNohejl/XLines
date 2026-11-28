@@ -1,0 +1,93 @@
+@using XLines.Ingestion.Services
+@using XLines.Ingestion.Configuration
+
+@* The Ops window's Stats source card, the first of its flow. OpsPanel holds what it reads.
+
+   ESPN is opt-in (EspnOptIn): a clone calls it only once its operator has read why and turned it
+   on. Off, nothing writes schedules, scores or box scores, and every section below reads as quiet
+   for that reason alone — so this says so first, says why, and says exactly how to turn it on.
+   Read from configuration, so it stands whether or not the database answered. *@
+@* Three states, one statement (ADR 0026): ESPN on, it is the stats source as it always was; off
+   with a key, The Odds API supplies fixtures (free) and scores (metered) and the rest needs ESPN;
+   off with no key, nothing does, and the fix is the key field under Odds feeds. The statement is a
+   focusable sentence whose tooltip says what a stats source is; the ESPN notice follows whenever
+   ESPN is off, unchanged.
+
+   Spelled by hand rather than as a FormGroup: its footer is three paragraphs, and FormGroup's is
+   one. The source's name is the bar's key, so the state reads before the sentence does. *@
+<section class="wsection" aria-labelledby="@($"{Uid}-stats")">
+    <div class="wgroup">
+        <div class="wgroup__bar">
+            <h3 class="wgroup__title" id="@($"{Uid}-stats")">Stats source</h3>
+            <div class="wgroup__keys">@StatsSourceName</div>
+        </div>
+        @switch (Port)
+        {
+            case StatsPort.Espn:
+                <div class="opsprose">
+                    <DeskTooltip Text="@StatsSourceTip">
+                        <span tabindex="0">ESPN is the stats source on this host: schedules, scores, box scores, player stats, play-by-play, injuries and UFC cards.</span>
+                    </DeskTooltip>
+                    The Odds API supplies prices only.
+                </div>
+                break;
+
+            case StatsPort.TheOddsApi:
+                <div class="opsprose">
+                    <DeskTooltip Text="@StatsSourceTip">
+                        <span tabindex="0">The Odds API is the stats source on this host, on your key.</span>
+                    </DeskTooltip>
+                    Fixtures are free and refresh on their own. Final scores cost
+                    <span class="num">@ScoresCredits</span> credits a league a pull: on request from
+                    <strong>Pull data → Pull scores</strong>, or once a night per league when scanning is Automatic.
+                    Scores reach back three days; a game older than that with no final stays unfinished.
+                    Box scores, player stats, play-by-play, injuries and UFC need ESPN, which is off.
+                </div>
+                break;
+
+            default:
+                @* The tooltip wraps the whole statement: EmptyState is a paragraph, which cannot hold the
+                   tooltip's block, so the paragraph takes focus and the tooltip sits outside it. *@
+                <DeskTooltip Text="@StatsSourceTip">
+                    <EmptyState tabindex="0">
+                        No stats source: ESPN is off and no Odds API key is held, so no fixtures or scores are pulled.
+                        Enter your free key under <strong>Odds feeds</strong> below and fixtures and prices appear; scores cost credits.
+                    </EmptyState>
+                </DeskTooltip>
+                break;
+        }
+    </div>
+
+    @if (!EspnEnabled)
+    {
+        <p class="wgroup__foot">@EspnOptIn.Notice</p>
+        <p class="wgroup__foot"><strong>To turn it on</strong> with @EspnOptIn.DockerHowTo</p>
+        <p class="wgroup__foot"><strong>Or</strong> with @EspnOptIn.HostHowTo</p>
+    }
+</section>
+
+@code {
+    /// <summary>The Ops window's id prefix, which the card's bar labels it by.</summary>
+    [Parameter, EditorRequired] public string Uid { get; set; } = string.Empty;
+
+    /// <summary>What supplies the schedule here (ADR 0026).</summary>
+    [Parameter] public StatsPort Port { get; set; }
+
+    /// <summary>What a pull of one league's final scores costs, where The Odds API supplies them.</summary>
+    [Parameter] public int ScoresCredits { get; set; }
+
+    /// <summary>ESPN is turned on (EspnOptIn); off, the card's footer says why and how.</summary>
+    [Parameter] public bool EspnEnabled { get; set; }
+
+    private const string StatsSourceTip =
+        "The stats source writes each game's schedule and result, which the board lists and settlement grades. "
+        + "One runs at a time: ESPN when you turn it on, otherwise The Odds API on your key.";
+
+    /// <summary>The stats source in a word, for the Stats source card's bar.</summary>
+    private string StatsSourceName => Port switch
+    {
+        StatsPort.Espn => "ESPN",
+        StatsPort.TheOddsApi => "The Odds API",
+        _ => "None"
+    };
+}

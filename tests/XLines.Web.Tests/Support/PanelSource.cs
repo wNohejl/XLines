@@ -11,8 +11,8 @@ public static class PanelSource
     /// <summary>The child components each split panel draws from beside it.</summary>
     private static readonly Dictionary<string, string[]> Children = new(StringComparer.Ordinal)
     {
-        ["OpsPanel"] = ["OpsScanningCost.razor"],
-        ["GamePanel"] = ["GameBetRows.razor"],
+        ["OpsPanel"] = ["OpsScanningCost.razor", "OpsStatsSource.razor"],
+        ["GamePanel"] = ["GameBetRows.razor", "GameLineInside.razor"],
     };
 
     public static string Of(string panel)
