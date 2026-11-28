@@ -290,51 +290,6 @@ button.gc__score:focus-visible {
     box-shadow: var(--focus-ring-inset);
 }
 
-/* Over the live field: each side's timeouts beside its abbreviation, away at the leading edge and
-   home at the trailing one as the field draws them, and the red zone's tag between. A pip is a
-   small disc: filled in the secondary ink for a timeout left, an empty ring for one spent, so the
-   count reads without hue. */
-.gc__fieldstatus {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    margin: 0 0 var(--space-2);
-    font-size: var(--text-footnote);
-}
-
-.gc__timeouts {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-}
-
-.gc__timeouts--home {
-    margin-left: auto;
-}
-
-.gc__timeouts-side {
-    font-weight: var(--weight-semibold);
-    color: var(--text-primary);
-}
-
-.gc__pips {
-    display: inline-flex;
-    gap: var(--space-1);
-}
-
-.gc__pip {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1px var(--separator-strong);
-}
-
-.gc__pip--left {
-    background: var(--text-secondary);
-    box-shadow: none;
-}
-
 /* The probability chart spans the section at a reading width and keeps its own proportions.
    MudChart draws into a fixed view box and, given a height, scales itself down and centres
    itself; given the width instead its axis labels stay near the footnote size. The Performance
