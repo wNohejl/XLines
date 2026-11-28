@@ -75,8 +75,10 @@ public sealed class JournalImportPlan
 /// so the operator can pull that day and import again, which then links it.
 /// </para>
 /// </summary>
-public class JournalTransfer(XLinesDbContext db)
+public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     public const string ExportJob = "journal:export";
     public const string ImportJob = "journal:import";
 
@@ -107,7 +109,7 @@ public class JournalTransfer(XLinesDbContext db)
 
         return new JournalFile
         {
-            ExportedAtUtc = JournalAuditInterceptor.Now(),
+            ExportedAtUtc = JournalAuditInterceptor.At(_clock.GetUtcNow()),
             Machine = Environment.MachineName,
             Entries = entries.Select(ToFile).ToList(),
             Parlays = parlays.Select(p => new JournalFileParlay
@@ -492,10 +494,10 @@ public class JournalTransfer(XLinesDbContext db)
     private static object Tally(MergeTally t)
         => new { @new = t.New, updated = t.Updated, deleted = t.Deleted, unchanged = t.Unchanged, conflicts = t.Conflicts, unresolved = t.Unresolved };
 
-    private static DataTransfer Transfer(DataTransferKind kind, object detail) => new()
+    private DataTransfer Transfer(DataTransferKind kind, object detail) => new()
     {
         Kind = kind,
-        AtUtc = JournalAuditInterceptor.Now(),
+        AtUtc = JournalAuditInterceptor.At(_clock.GetUtcNow()),
         Machine = Environment.MachineName,
         Detail = JsonSerializer.Serialize(detail, JournalFile.Json)
     };

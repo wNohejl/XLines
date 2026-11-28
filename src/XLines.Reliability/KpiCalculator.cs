@@ -30,8 +30,10 @@ public record SourceHealth(
 /// truth, and <see cref="RollupDailyAsync"/> only materialises what would otherwise be an
 /// expensive repeat aggregation.
 /// </summary>
-public class KpiCalculator(XLinesDbContext db)
+public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     /// <summary>Freshness: minutes since this source last produced rows successfully.</summary>
     public async Task<double?> GetFreshnessMinutesAsync(int sourceId, CancellationToken ct = default)
     {
@@ -43,14 +45,14 @@ public class KpiCalculator(XLinesDbContext db)
 
         return lastSuccess is null
             ? null
-            : (DateTimeOffset.UtcNow - lastSuccess.Value).TotalMinutes;
+            : (_clock.GetUtcNow() - lastSuccess.Value).TotalMinutes;
     }
 
     /// <summary>Successful runs as a fraction of all completed runs in the window.</summary>
     public async Task<(double Rate, int Count)> GetSuccessRateAsync(
         int sourceId, TimeSpan window, CancellationToken ct = default)
     {
-        var since = DateTimeOffset.UtcNow - window;
+        var since = _clock.GetUtcNow() - window;
 
         var runs = await db.IngestionRuns
             .Where(r => r.SourceId == sourceId && r.StartedAt >= since && r.Status != RunStatus.Running)
@@ -73,8 +75,9 @@ public class KpiCalculator(XLinesDbContext db)
     public async Task<double?> GetVolumeRatioAsync(
         int sourceId, int baselineDays, CancellationToken ct = default)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var since = DateTimeOffset.UtcNow.AddDays(-baselineDays - 1);
+        var now = _clock.GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var since = now.AddDays(-baselineDays - 1);
 
         var runs = await db.IngestionRuns
             .Where(r => r.SourceId == sourceId && r.StartedAt >= since)
@@ -144,10 +147,10 @@ public class KpiCalculator(XLinesDbContext db)
             .Select(r => new { r.Status, r.Error })
             .FirstOrDefaultAsync(ct);
 
-        // Must carry an explicit zero offset: DateTimeOffset.UtcNow.Date drops to a
+        // Must carry an explicit zero offset: a DateTimeOffset's .Date drops to a
         // DateTime, which Npgsql then binds using the machine's local offset and rejects
         // against a `timestamptz` column.
-        var dayStart = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+        var dayStart = new DateTimeOffset(_clock.GetUtcNow().UtcDateTime.Date, TimeSpan.Zero);
         var rowsToday = await db.IngestionRuns
             .Where(r => r.SourceId == source.Id && r.StartedAt >= dayStart)
             .SumAsync(r => (int?)r.RowsIngested, ct) ?? 0;
@@ -163,7 +166,7 @@ public class KpiCalculator(XLinesDbContext db)
     /// </summary>
     public async Task RollupDailyAsync(CancellationToken ct = default)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime);
         var days = new[] { today.AddDays(-1), today };
         var sources = await db.Sources.ToListAsync(ct);
 

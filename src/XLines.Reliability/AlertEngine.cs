@@ -34,7 +34,8 @@ public class AlertEngine(
     KpiCalculator kpi,
     BudgetCalculator budget,
     IOptions<ReliabilityOptions> options,
-    ILogger<AlertEngine> logger)
+    ILogger<AlertEngine> logger,
+    TimeProvider clock)
 {
     private readonly ReliabilityOptions _options = options.Value;
 
@@ -104,7 +105,7 @@ public class AlertEngine(
     /// </summary>
     private async Task<IEnumerable<AlertCandidate>> DataQualityAsync(CancellationToken ct)
     {
-        var quality = new DataQuality(db);
+        var quality = new DataQuality(db, clock);
         var lookback = _options.DataQualityLookback;
         var grace = _options.StuckGameAfter;
         var found = new List<AlertCandidate>();
@@ -172,7 +173,7 @@ public class AlertEngine(
     private async Task ReconcileAsync(IReadOnlyList<AlertCandidate> candidates, CancellationToken ct)
     {
         var open = await db.Alerts.Where(a => a.ResolvedAt == null).ToListAsync(ct);
-        var now = DateTimeOffset.UtcNow;
+        var now = clock.GetUtcNow();
 
         foreach (var candidate in candidates)
         {
