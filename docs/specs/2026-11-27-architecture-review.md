@@ -375,7 +375,7 @@ Seven commits on `arch-review-5`, 2026-11-28.
 | `dotnet build XLines.slnx` | 0 errors |
 | `dotnet test XLines.slnx` on Windows, twice | XLines.Tests 1338, XLines.Web.Tests 1569, XLines.Desk.Tests 2827, XLines.Desk.Hosting.Tests 26: 5760 passed both runs, except one failure in the first of `WindowTabStripTests.A_window_behind_a_tab_keeps_its_panel_and_its_input_across_switches`, which then passed 15 of 15 alone and in four loaded full Desk runs |
 | CI's commands on Linux (SDK container, container recipe) | Restore, Build (0 errors), Verify formatting (exit 0 after formatting two files), Unit tests 5251 passed, Integration tests 509 passed, trx and coverage written, pending model changes none |
-| Not run | The scheduler against live providers: it spends Odds API credits and calls ESPN, the owner's decision. CI on GitHub: the workflow has never run there (Actions appears off; the owner is checking) |
+| Not run | A priced line scan (it spends Odds API credits; the owner chose ESPN only). CI on GitHub: the workflow has never run there (Actions appears off; the owner is checking) |
 
 ### Metrics, start to end
 
@@ -395,3 +395,22 @@ Seven commits on `arch-review-5`, 2026-11-28.
 | Projects whose references a test pins | 4 | 11 |
 | CI's commands passing on Linux | format exit 2 | all |
 | Tests | 5421 | 5760 |
+
+### Live check against ESPN, 2026-11-28
+
+The owner chose an ESPN-only live check, no Odds API credits. On a throwaway copy of the
+snapshot, with the branch's Worker and no odds key anywhere (configuration, local settings,
+environment):
+
+- `--job espn:range --sport nfl --from 2026-11-26 --to 2026-11-26`: 3 games, 3 finals, 196 stat
+  lines, 18 closing lines in 5 requests, 26 s.
+- The scheduler for three minutes: slate (17 rows), results (5,960 rows), settlement, the UFC
+  fighter pass (24 profiles, 96 requests) and the Gamecast backport (40 games, 7,294 plays, 80
+  requests), the last two on the task beside the tick that round two gave them. 618 ESPN
+  requests, 0 Odds API requests, 0 failures, no line scan (no odds source).
+- The desk from the branch against that copy: Thursday's Eagles 39–38 Cowboys opened with its
+  score by period, closing lines by book and a drive chart drawn from 195 real plays; choosing
+  Dallas's second-quarter punt put the drive on the field ("3 plays, 5 yds, 0:47 · Punt") and
+  marked its row. No error boundary, no failed panel.
+
+What this did not cover: a live game in progress (none was on at the time), and a priced scan.
