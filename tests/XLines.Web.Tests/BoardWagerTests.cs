@@ -114,8 +114,10 @@ public class BoardWagerTests : WagerTestContext
         Assert.NotEmpty(cut.FindAll(".skel__line"));
         Assert.DoesNotContain("Pick a side", cut.Markup);
 
+        // The read's continuation is posted to the renderer and runs on the thread pool, so the
+        // row lands on a render of its own: under a loaded run, later than the one-second default.
         Data.RowGate.SetResult();
-        cut.WaitForAssertion(() => Assert.Equal("-128", cut.Find(".wager-offer__price").TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.Equal("-128", cut.Find(".wager-offer__price").TextContent.Trim()), Settle);
     }
 
     [Fact]

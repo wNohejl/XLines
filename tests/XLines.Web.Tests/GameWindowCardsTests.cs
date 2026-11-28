@@ -23,7 +23,7 @@ public class GameWindowCardsTests : DeskTestContext
     private IRenderedComponent<GamePanel> Render()
     {
         var cut = RenderComponent<GamePanel>(p => p.Add(g => g.GameId, BoardRows.GameId));
-        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".ptitle")));
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".ptitle")), Settle);
         return cut;
     }
 
@@ -316,7 +316,7 @@ public class GameWindowCardsTests : DeskTestContext
 
     /// <summary>The More chip is the window's to keep: a market closed and opened again shows every book still.</summary>
     [Fact]
-    public void An_opened_market_keeps_view_more_across_closing_and_reopening()
+    public async Task An_opened_market_keeps_view_more_across_closing_and_reopening()
     {
         Services.AddSingleton<Microsoft.EntityFrameworkCore.IDbContextFactory<XLines.Data.XLinesDbContext>>(new JournalParlayTests.NoDatabase());
         string[] ten = ["betmgm", "bovada", "caesars", "draftkings", "espnbet", "fanduel", "fanatics", "hardrock", "pinnacle", "wynnbet"];
@@ -328,19 +328,27 @@ public class GameWindowCardsTests : DeskTestContext
 
         var cut = Render();
         int Books() => cut.FindAll(".gamelines__detail .mud-table-body .mud-table-row").Count;
-        void Toggle() => cut.FindAll("button.gamelines__toggle").First(b => b.TextContent.Contains("Moneyline")).Click();
 
-        Toggle();
+        // Each press is awaited to the end of its handler and the render it causes, and each state
+        // waited for before the next press. Click() only starts the dispatch: on a busy renderer
+        // the press is queued behind other work, so the markup read straight after it was the
+        // window before the press, and the next press found a handler that render replaced.
+        Task Toggle() => cut.FindAll("button.gamelines__toggle").First(b => b.TextContent.Contains("Moneyline")).ClickAsync(new());
+
+        await Toggle();
         // DraftKings, FanDuel, BetMGM and Caesars: the main sportsbooks; the other six behind More.
-        cut.WaitForAssertion(() => Assert.Equal(4, Books()));
-        cut.Find(".gamelines__detail .bookmore .desk-chip").Click();
-        cut.WaitForAssertion(() => Assert.Equal(10, Books()));
+        cut.WaitForAssertion(() => Assert.Equal(4, Books()), Settle);
+        await cut.Find(".gamelines__detail .bookmore .desk-chip").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Equal(10, Books()), Settle);
 
-        Toggle();
-        Assert.Equal(0, Books());
-        Toggle();
-        cut.WaitForAssertion(() => Assert.Equal(10, Books()));
+        await Toggle();
+        cut.WaitForAssertion(() => Assert.Equal(0, Books()), Settle);
+        await Toggle();
+        cut.WaitForAssertion(() => Assert.Equal(10, Books()), Settle);
     }
+
+    /// <summary>An upper bound on a wait for a drawn state under a loaded run, not a pause: a passing wait returns at once.</summary>
+    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(10);
     private static PlayerForm Player(int id, string name, bool home)
         => new(id, name, "QB", home, 3, DateTimeOffset.UtcNow.AddDays(-7), new Dictionary<string, double>(), new Dictionary<string, int>(), new Dictionary<string, bool>());
 }

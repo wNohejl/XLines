@@ -164,7 +164,14 @@ public class DeskPanelBaseTests : DeskTestContext
 
         public int PlainRefreshes { get; private set; }
 
-        protected override TimeSpan RefreshSettle => TimeSpan.FromMilliseconds(30);
+        /// <summary>
+        /// The settle. Short, so most tests wait little; a test about two requests landing in
+        /// one settle widens it, because on a loaded run 30ms can pass between two statements
+        /// and the second request then starts a settle of its own.
+        /// </summary>
+        public TimeSpan Settle { get; set; } = TimeSpan.FromMilliseconds(30);
+
+        protected override TimeSpan RefreshSettle => Settle;
 
         protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { "games" };
 
@@ -242,11 +249,12 @@ public class DeskPanelBaseTests : DeskTestContext
     public void Notices_inside_the_settle_fold_into_one_refresh_that_names_them_all()
     {
         var panel = RenderComponent<AddressedBench>();
+        panel.Instance.Settle = OneSettle;
 
         Signal("games", "1");
         Signal("games", "2");
 
-        panel.WaitForAssertion(() => Assert.Single(panel.Instance.Heard));
+        panel.WaitForAssertion(() => Assert.Single(panel.Instance.Heard), Patience);
         Thread.Sleep(100);
         Assert.Single(panel.Instance.Heard);
         Assert.Equal(new HashSet<string> { "games:1", "games:2" }, panel.Instance.Heard[0]);
@@ -256,16 +264,26 @@ public class DeskPanelBaseTests : DeskTestContext
     public void A_refresh_the_panel_asked_for_itself_names_nothing()
     {
         var panel = RenderComponent<AddressedBench>();
+        panel.Instance.Settle = OneSettle;
 
         // Asked for without saying what changed, so the refresh means "everything" — even when a
         // notice lands in the same settle.
         panel.Instance.Ask();
         Signal("games", "7");
 
-        panel.WaitForAssertion(() => Assert.Single(panel.Instance.Heard));
+        panel.WaitForAssertion(() => Assert.Single(panel.Instance.Heard), Patience);
         Assert.Empty(panel.Instance.Heard[0]);
         Assert.Equal(1, panel.Instance.PlainRefreshes);
     }
+
+    /// <summary>A settle two back-to-back requests cannot miss even on a loaded machine.</summary>
+    private static readonly TimeSpan OneSettle = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// How long a refresh may take to land: an upper bound, not a pause. The settle is a timer,
+    /// and on a run whose thread pool is busy its continuation can wait past the one-second default.
+    /// </summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
     [Fact]
     public void Unsaved_input_marks_the_host_and_clears_on_disposal()
