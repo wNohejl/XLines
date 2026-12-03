@@ -5,6 +5,8 @@ using XLines.Web.Components.Snippets;
 using XLines.Web.Services;
 using XLines.Web.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
+using XLines.Desk.Windowing;
+using XLines.Web.Windowing;
 
 namespace XLines.Web.Tests;
 
@@ -214,5 +216,55 @@ public class MatchupTapeTests : DeskTestContext
 
         cut.SetParametersAndRender(p => p.Add(x => x.GameId, BoardRows.GameId));
         Assert.Equal(1, reads.RowReads);
+    }
+
+    // ---- The way into the games ----------------------------------------------------------
+
+    private MatchupTapeData Tape()
+    {
+        TeamGameLogRow[] away = [Final(7, "Denver Broncos", home: true, 24, 17, -6m, EntryResult.Win, 45m, EntryResult.Loss, "DEN")];
+        TeamGameLogRow[] home = [Final(8, "Las Vegas Raiders", home: false, 10, 20)];
+        var row = BoardRows.Row();
+
+        return new MatchupTapeData(row, [], MatchupTape.Club(away, Kickoff, null), MatchupTape.Club(home, Kickoff, null));
+    }
+
+    /// <summary>The record is the way into the season's games: one club's open at a time, and the same press closes it.</summary>
+    [Fact]
+    public void A_clubs_record_opens_its_games_one_club_at_a_time()
+    {
+        var cut = RenderComponent<MatchupTapeView>(p => p.Add(x => x.Data, Tape()));
+        var toggles = cut.FindAll("button.mtape__toggle");
+        Assert.Equal(2, toggles.Count);
+        Assert.Empty(cut.FindAll(".mtape__games"));
+
+        toggles[0].Click();
+        Assert.Contains("Denver Broncos", cut.Find(".mtape__games").TextContent);
+        Assert.Contains("24-17", cut.Find(".mtape__games").TextContent);
+        Assert.Equal("true", cut.FindAll("button.mtape__toggle")[0].GetAttribute("aria-expanded"));
+
+        cut.FindAll("button.mtape__toggle")[1].Click();
+        Assert.Single(cut.FindAll(".mtape__games"));
+        Assert.Contains("Las Vegas Raiders", cut.Find(".mtape__games").TextContent);
+        Assert.DoesNotContain("Denver Broncos", cut.Find(".mtape__games").TextContent);
+
+        cut.FindAll("button.mtape__toggle")[1].Click();
+        Assert.Empty(cut.FindAll(".mtape__games"));
+    }
+
+    [Fact]
+    public void A_games_score_and_a_form_tag_open_the_game_window()
+    {
+        var cut = RenderComponent<MatchupTapeView>(p => p.Add(x => x.Data, Tape()));
+        var manager = Services.GetRequiredService<WindowManager>();
+
+        cut.Find("button.mtape__toggle").Click();
+        cut.FindAll(".mtape__games button").First(b => b.TextContent.Contains("24-17")).Click();
+
+        Assert.Single(manager.Windows, w => w.Definition.Key == WindowCatalog.Game && (int)w.Parameters["GameId"] == 107);
+
+        // The away club's one game is its only tag, and the second is the home club's.
+        cut.FindAll(".formrun button")[1].Click();
+        Assert.Contains(manager.Windows, w => w.Definition.Key == WindowCatalog.Game && (int)w.Parameters["GameId"] == 108);
     }
 }

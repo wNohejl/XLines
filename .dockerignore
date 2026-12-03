@@ -13,7 +13,7 @@ tests/
 docs/
 *.md
 # ...except the runbook, which XLines.Reliability embeds so the Ops desk can show it.
-!docs/runbook.md
+!docs/guides/runbook.md
 
 # Never bake local secrets into an image layer.
 **/appsettings.Local.json

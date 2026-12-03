@@ -49,7 +49,7 @@ public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null)
     public async Task<MatchupForm?> GetAsync(
         int gameId,
         TimeSpan window,
-        int maxPlayersPerTeam = 12,
+        int maxPlayersPerTeam = 40,
         int? seasonYear = null,
         CancellationToken ct = default)
     {

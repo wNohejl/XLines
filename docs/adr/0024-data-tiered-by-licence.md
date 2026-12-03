@@ -6,7 +6,7 @@
 between a stats port and a book market is what makes the tiers separable, and
 [ADR 0018](0018-an-operator-and-visitors.md), whose operator and visitor are the two readers.
 
-**Plan:** [Going public](../specs/2026-09-27-going-public-plan.md) §4.
+**Plan:** [Going public](../work/specs/2026-09-27-going-public-plan.md) §4.
 
 **Extended by:** [ADR 0026](0026-the-odds-api-is-the-default-source.md), which builds the Odds API spine adapter the amendment's spine analysis describes.
 

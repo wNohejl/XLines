@@ -68,7 +68,20 @@
                 @foreach (var row in BookRanking.Visible(BookRanking.Order(_rows, r => r.Book, First, Second), IsExpanded, MaxBooks))
                 {
                     <tr>
-                        <td class="trunc">@BookNames.Display(row.Book)</td>
+                        <td class="trunc">
+                            @* A book is a door where the host offers one: the wager window on this side,
+                               at this book's price. *@
+                            @if (OnBook.HasDelegate && _side is { } side)
+                            {
+                                <DeskLink Destination="wager" Icon="@Icons.Material.Filled.Bolt"
+                                          Tooltip="@($"Place a wager on {SideName(side)} at {BookNames.Display(row.Book)}")"
+                                          OnClick="() => OnBook.InvokeAsync((side, row.Book))">@BookNames.Display(row.Book)</DeskLink>
+                            }
+                            else
+                            {
+                                @BookNames.Display(row.Book)
+                            }
+                        </td>
                         <td>
                             <DeskSparkline Values="row.Trend" Positions="row.Positions" Step="true" Width="64" Height="16"
                                            Label="@OddsPanel.TrendLabel(row)" />
@@ -147,6 +160,9 @@
 
     /// <summary>Opens the Line movement window on this game, for every book or the market's detail.</summary>
     [Parameter] public EventCallback OnOpenWindow { get; set; }
+
+    /// <summary>A book pressed on the side shown: (outcome, book). Unset, books are plain text.</summary>
+    [Parameter] public EventCallback<(string Outcome, string Book)> OnBook { get; set; }
 
     /// <summary>How many books the row shows before "View more" (BookRanking.Top, as every book table).</summary>
     public const int MaxBooks = BookRanking.Top;

@@ -217,7 +217,8 @@ public class GameLogService(XLinesDbContext db, IDataTier? tier = null)
                 Status: g.Status,
                 Stats: ReadStatLine(x.StatLine),
                 SportKey: g.Sport?.Key,
-                OpponentAbbrev: isHome ? g.AwayTeam?.Abbrev : g.HomeTeam?.Abbrev);
+                OpponentAbbrev: isHome ? g.AwayTeam?.Abbrev : g.HomeTeam?.Abbrev,
+                SeasonYear: g.SeasonYear);
         }).ToList();
     }
 
@@ -548,7 +549,9 @@ public record PlayerGameRow(
     IReadOnlyDictionary<string, string> Stats,
     // As on TeamGameLogRow: the sport and the opponent's abbreviation, for the opponent's crest.
     string? SportKey = null,
-    string? OpponentAbbrev = null)
+    string? OpponentAbbrev = null,
+    // The season the game belongs to, so a career log can be grouped and labelled by year.
+    int? SeasonYear = null)
 {
     public bool? Won => Status == GameStatus.Final && ScoreFor is { } f && ScoreAgainst is { } a
         ? f > a

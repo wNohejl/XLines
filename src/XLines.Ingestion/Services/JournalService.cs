@@ -229,6 +229,10 @@ public class JournalService(XLinesDbContext db, SettlementService settlement)
             .OrderByDescending(e => e.PlacedAt)
             .ToListAsync(ct);
 
+    /// <summary>One straight bet by id, as it stands: the wager window's edit door reads it.</summary>
+    public Task<JournalEntry?> EntryAsync(int id, CancellationToken ct = default)
+        => db.JournalEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
+
     /// <summary>Logs a straight bet, or edits one when <paramref name="id"/> is given.</summary>
     public async Task<JournalEntry> SaveEntryAsync(EntryDraft draft, int? id = null, CancellationToken ct = default)
     {

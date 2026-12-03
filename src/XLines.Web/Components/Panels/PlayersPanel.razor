@@ -237,6 +237,11 @@ else
             .Include(p => p.Sport).Include(p => p.Team)
             .Where(p => p.Sport!.Enabled);
 
+        // Not the old "Team" pseudo-player (ESPN's team totals, kept as a row in older databases):
+        // a club is not a person, and has its own window now (Teams). A read-side filter, so no
+        // migration has to delete what is already stored.
+        query = query.Where(p => p.FullName.ToLower() != PlayerNames.Placeholder);
+
         if (int.TryParse(_sport, out var sportId))
             query = query.Where(p => p.SportId == sportId);
 

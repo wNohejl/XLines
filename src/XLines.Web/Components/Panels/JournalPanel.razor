@@ -81,75 +81,9 @@ else
     </Actions>
 </PanelToolbar>
 
-@if (_mode == FormMode.Entry)
-{
-    @* The form names the row it edits on the line under its title, so "Edit entry" is about
-       something before the eye reaches the fields. *@
-    <PanelForm Title="Edit entry" Class="pform--grouped">
-    <Detail>@(_editing is { } editing ? $"Placed {Starts(editing.PlacedAt)}" : null)</Detail>
-    <ChildContent>
-
-        @if (_editing is { IsGraded: true })
-        {
-            <Note>
-                This entry is graded. Changing the game, market, selection, line, price, stake or book
-                sends it back to pending, and settlement grades it again from the game.
-            </Note>
-        }
-
-        @* The wager window's grouped form, row for row (apple-hig-components, forms.md): the
-           label leads in one column, the control trails, one inset rule between rows. A typed
-           price is said in the group's footer, under the rows it qualifies, rather than in a
-           box of its own above them. *@
-        <section class="wsection" aria-label="Entry">
-            <div class="wgroup jform">
-                @LegFields(_entry)
-
-                <FormRow Label="Stake">
-                    <StakeRow Stake="_entry.Stake" StakeChanged="@(s => Edit("stake", () => _entry.Stake = s))"
-                              PriceAmerican="@ReadPrice(_entry.PriceTaken)"
-                              Error="@(Touched("stake") ? StakeError(_entry.Stake) : null)" />
-                </FormRow>
-                <FormRow Label="Book">
-                    @BookPicker(_entry.Book, SetEntryBookAsync)
-                </FormRow>
-                <FormRow Label="Note">
-                    <DeskField TValue="string" Class="wfield--fill" aria-label="Note"
-                               placeholder="Optional" Value="_entry.Note"
-                               ValueChanged="@((string? n) => Edit("note", () => _entry.Note = n))" />
-                </FormRow>
-            </div>
-            @if (_entry.ManualPrice)
-            {
-                <p class="wgroup__foot journal-manual-note">You typed this price; the desk did not fetch it.</p>
-            }
-        </section>
-
-    </ChildContent>
-    <Footer>
-        @* A disabled key that does not say what it is waiting for is a key the operator
-           has to guess at — and a tooltip only tells the one who hovers. The reason is text
-           on the row, and the key points a screen reader at it. The row is a KeyRow: Cancel,
-           the reason, Save last, and an id of its own, so two Journals never share one. *@
-        <KeyRow Justify="DeskJustify.Start"
-                Reason="@(EntryValid(_entry, true) ? null : "Needs a selection, a stake above zero, a price and a book.")">
-            <Secondary>
-                <DeskButton OnClick="CloseForm">Cancel</DeskButton>
-            </Secondary>
-            <Primary Context="why">
-                <DeskButton Emphasis="DeskEmphasis.Filled" OnClick="SaveEntryAsync" Disabled="@(!EntryValid(_entry, true))"
-                            aria-describedby="@why">
-                    Save changes
-                </DeskButton>
-            </Primary>
-        </KeyRow>
-    </Footer>
-    </PanelForm>
-}
-
 @if (_mode == FormMode.EditParlay && _parlay is { } edited)
 {
-    @* The entry form's grouped rows, for the parlay's money: one bet, so one stake, one book and
+    @* The wager window's grouped rows, for the parlay's money: one bet, so one stake, one book and
        one price, and beneath them the legs it was built from. A leg's side is the bet itself and
        is not edited here — a different side is a different parlay, logged from the slip — but
        the price it was taken at is a number, and a mistyped one is corrected like any other. *@
@@ -314,6 +248,10 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
                         HeaderClass="ops-col--grow" CellClass="ops-col--grow">
             <CellTemplate>
                 @Selection(context.Item)
+                @if (Opponent(context.Item) is { } versus)
+                {
+                    <div class="meta journal-opp">@versus</div>
+                }
                 @if (context.Item.Note is { } note)
                 {
                     <div class="meta">@note</div>
@@ -394,7 +332,7 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
                        destructive item, and its alert still confirms. Duplicate is the same door
                        the wager window's own uses: a new wager window on this bet, ready to log
                        at today's price — or at the typed one, if it was. *@
-                    <DeskPullDown Label="Actions" Icon="@Icons.Material.Filled.MoreHoriz" Emphasis="DeskEmphasis.Plain"
+                    <DeskPullDown Label="Actions" Icon="@Icons.Material.Filled.MoreHoriz" IconTrailing="true" Emphasis="DeskEmphasis.Plain"
                                   Size="DeskKeySize.Small" Align="DeskPopoverAlign.End">
                         <DeskMenuItem Label="Edit" OnClick="() => EditEntry(context.Item)" />
                         <DeskMenuItem Label="Duplicate" Description="In a wager window, to log again"
@@ -433,6 +371,10 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
                     <DeskRow NoWrap Class="legline">
                         <Tag State="@ResultState(leg.Result)">@leg.Result</Tag>
                         @Selection(leg)
+                        @if (Opponent(leg) is { } legVersus)
+                        {
+                            <span class="meta journal-opp">@legVersus</span>
+                        }
                         @if (leg.PriceTaken != 0)
                         {
                             <span class="dim num">@Price(leg.PriceTaken)</span>
@@ -503,7 +445,7 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
                     @* The menu an entry's row carries, in its order. Duplicate puts the legs back
                        on the slip as a parlay at the prices taken, to log again — the slip is where
                        a parlay is logged, as the wager window is where an entry is. *@
-                    <DeskPullDown Label="Actions" Icon="@Icons.Material.Filled.MoreHoriz" Emphasis="DeskEmphasis.Plain"
+                    <DeskPullDown Label="Actions" Icon="@Icons.Material.Filled.MoreHoriz" IconTrailing="true" Emphasis="DeskEmphasis.Plain"
                                   Size="DeskKeySize.Small" Align="DeskPopoverAlign.End">
                         <DeskMenuItem Label="Edit" OnClick="() => EditParlay(context.Item)" />
                         <DeskMenuItem Label="Duplicate" Description="On the slip, as a parlay to log again"
@@ -577,10 +519,9 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
 
     protected override Task RefreshAsync() => LoadAsync();
 
-    private const string FreeText = "__free__";
     private const int Step = 100;
 
-    private enum FormMode { None, Entry, EditParlay }
+    private enum FormMode { None, EditParlay }
 
     /// <summary>
     /// A logged parlay as the edit form holds it: the money and the book, which are the parlay's,
@@ -606,43 +547,6 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
         public ParlayEdit ToEdit() => new(
             Book, Stake, PriceQuoted is { } q ? ReadPrice(q) ?? q : null, Note,
             LegPrices.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => ReadPrice(p.Value) ?? p.Value!.Value));
-    }
-
-    /// <summary>
-    /// A straight bet as the edit form holds it. New bets are logged in the wager window; parlays
-    /// are built on the slip.
-    /// </summary>
-    private sealed class Draft
-    {
-        /// <summary>The price as logged, so an edit to it can be told from an edit to the stake.</summary>
-        public decimal OriginalPrice { get; init; }
-        public decimal? OriginalLine { get; init; }
-        public bool WasManual { get; init; }
-
-        /// <summary>
-        /// A typed price stays typed; a fetched one becomes typed once its number is edited here,
-        /// because the number in the journal is then the operator's, not the desk's.
-        /// </summary>
-        public bool ManualPrice => WasManual || LoggedPrice != OriginalPrice || LineTaken != OriginalLine;
-
-        /// <summary>The price as it is logged: the typed one, read as American odds where it is decimal.</summary>
-        public decimal LoggedPrice => ReadPrice(PriceTaken) ?? PriceTaken;
-
-        public int? GameId { get; set; }
-        public Game? Game { get; set; }
-        public string Market { get; set; } = Markets.Spread;
-        public string? FreeTextMarket { get; set; }
-        public string Outcome { get; set; } = string.Empty;
-        public decimal? LineTaken { get; set; }
-        public decimal PriceTaken { get; set; } = -110;
-        public decimal Stake { get; set; } = 100m;
-        public string Book { get; set; } = string.Empty;
-        public string? Note { get; set; }
-
-        public EntryDraft ToDraft() => new(
-            GameId, Market == FreeText ? "other" : Market,
-            Market == FreeText ? FreeTextMarket : null,
-            Outcome, LineTaken, LoggedPrice, Stake, Book, Note, ManualPrice);
     }
 
     private static readonly IReadOnlyList<DeskSwitchOption<JournalStatus>> Statuses =
@@ -673,8 +577,6 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
     private int _take = Step;
 
     private FormMode _mode;
-    private Draft _entry = new();
-    private JournalEntry? _editing;
 
     // The parlay being edited, and its changes as the form opened, to tell an edit from a look.
     private ParlayEditDraft? _parlay;
@@ -684,12 +586,6 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
     private string? _message;
 
     private bool Filtered => _status != JournalStatus.All || _days != 0 || _sport is { Length: > 0 } || _bookFilter is { Length: > 0 };
-
-    private static bool EntryValid(Draft d, bool needsPrice)
-        => StakeError(d.Stake) is null
-           && (!needsPrice || PriceError(d.PriceTaken) is null)
-           && !string.IsNullOrWhiteSpace(d.Book)
-           && (d.Market == FreeText ? !string.IsNullOrWhiteSpace(d.FreeTextMarket) : !string.IsNullOrWhiteSpace(d.Outcome));
 
     /// <summary>
     /// A typed price is American odds to the cent or decimal odds, read as the wager window and
@@ -727,25 +623,8 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
     };
 
     /// <summary>
-    /// Whether the form holds anything the journal does not. A note or a described bet cleared
-    /// back to nothing is the null it was opened with, and the manual-price flag follows the
-    /// price and line, so neither counts as a change of its own.
-    /// </summary>
-    public static bool EntryIsDirty(EntryDraft current, EntryDraft opened)
-    {
-        static EntryDraft Plain(EntryDraft d) => d with
-        {
-            Note = string.IsNullOrWhiteSpace(d.Note) ? null : d.Note,
-            FreeTextMarket = string.IsNullOrWhiteSpace(d.FreeTextMarket) ? null : d.FreeTextMarket,
-            ManualPrice = false
-        };
-
-        return Plain(current) != Plain(opened);
-    }
-
-    /// <summary>
-    /// Whether the parlay form holds anything the journal does not, by the rule the entry form
-    /// keeps: a book differing only in case or spaces is the same book once stored, a cleared
+    /// Whether the parlay form holds anything the journal does not: a book differing only in
+    /// case or spaces is the same book once stored, a cleared
     /// note is the null it opened with, and the book's price of zero is no price.
     /// </summary>
     public static bool ParlayIsDirty(ParlayEdit current, ParlayEdit opened)
@@ -802,19 +681,6 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
                 ? "Each leg needs the price it was taken at: −100 or lower, +100 or higher, or decimal odds with a fraction, such as 2.05."
             : null;
 
-    // A total's two sides as the grader reads them, lower-case.
-    private static readonly IReadOnlyList<DeskSwitchOption<string>> TotalSides =
-    [
-        new("over", "Over"),
-        new("under", "Under")
-    ];
-
-    /// <summary>Away then home, by abbreviation, valued by name. Null until both teams are loaded.</summary>
-    private static IReadOnlyList<DeskSwitchOption<string>>? TeamSides(Game? game)
-        => game is { AwayTeam: { } away, HomeTeam: { } home }
-            ? [new(away.Name, away.Abbrev, away.Name), new(home.Name, home.Abbrev, home.Name)]
-            : null;
-
     /// <summary>"All", then each enabled league; "" is all, as the filter reads it.</summary>
     private IReadOnlyList<DeskSwitchOption<string>> SportOptions =>
         [new("", "All", "Every sport"), .. _sports.Select(s => new DeskSwitchOption<string>(s, s.ToUpperInvariant()))];
@@ -822,9 +688,6 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
     // A field says what is wrong only once it has been touched: an error on a box nobody has
     // reached yet tells the operator they are wrong before they have said anything.
     private readonly HashSet<string> _touched = [];
-
-    /// <summary>The entry as it was opened, so the form can tell an edit from a look.</summary>
-    private EntryDraft? _opened;
 
     private bool Touched(string field) => _touched.Contains(field);
 
@@ -837,9 +700,7 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
         change();
         _touched.Add(field);
 
-        if (_opened is not null)
-            MarkUnsaved(EntryIsDirty(_entry.ToDraft(), _opened), "this journal entry");
-        else if (_parlay is not null && _parlayOpened is not null)
+        if (_parlay is not null && _parlayOpened is not null)
             MarkUnsaved(ParlayIsDirty(_parlay.ToEdit(), _parlayOpened), "this parlay");
     }
 
@@ -976,13 +837,6 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
         await scope.ServiceProvider.GetRequiredService<JournalService>().UpdateParlayAsync(id, edit);
     }
 
-    /// <summary>The write behind the entry form's Save. Virtual for the same render tests.</summary>
-    protected virtual async Task WriteEntryAsync(EntryDraft draft, int? id)
-    {
-        await using var scope = ScopeFactory.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<JournalService>().SaveEntryAsync(draft, id);
-    }
-
     private async Task FilterAsync(Action change)
     {
         change();
@@ -1026,44 +880,22 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
         Manager.OpenWagerCopy(WagerPrefill.From(entry), entry.Game is { } game ? Matchup(game) : null);
     }
 
+    /// <summary>
+    /// A straight bet is edited in the wager window, the form that logged it: the side board,
+    /// the book picker and the stake, saving over the entry (WindowShortcuts.OpenWagerEdit). It
+    /// used to open a form of its own stacked at the top of this window, above the list the row
+    /// was pressed in. A parlay keeps its form here: its legs are edited together.
+    /// </summary>
     private void EditEntry(JournalEntry entry)
     {
         _message = null;
-        _editing = entry;
-        _entry = new Draft
-        {
-            GameId = entry.GameId,
-            Game = entry.Game,
-            Market = entry.FreeTextMarket is null ? entry.Market : FreeText,
-            FreeTextMarket = entry.FreeTextMarket,
-            Outcome = entry.Outcome == "—" ? string.Empty : entry.Outcome,
-            // Without the column's scale, so the field reads "-3" as the book printed it and not
-            // "-3.00". Decimal equality ignores scale, so this is not an unsaved change.
-            LineTaken = entry.LineTaken is { } line ? line / 1.000000000000000000000000000000000m : null,
-            PriceTaken = entry.PriceTaken,
-            Stake = entry.Stake,
-            Book = entry.Book,
-            Note = entry.Note,
-            OriginalPrice = entry.PriceTaken,
-            OriginalLine = entry.LineTaken,
-            WasManual = entry.ManualPrice
-        };
-        _opened = _entry.ToDraft();
-        _parlay = null;
-        _parlayOpened = null;
-        _touched.Clear();
-        _mode = FormMode.Entry;
-
-        // Opened on another bet, the form holds nothing the journal lacks yet.
-        MarkUnsaved(false);
+        Manager.OpenWagerEdit(entry, entry.Game is { } game ? Matchup(game) : entry.FreeTextMarket);
     }
 
     /// <summary>The same grouped form, on a parlay: its money and book, and the price on each leg.</summary>
     private void EditParlay(Parlay parlay)
     {
         _message = null;
-        _editing = null;
-        _opened = null;
         _parlay = new ParlayEditDraft(parlay);
         _parlayOpened = _parlay.ToEdit();
         _touched.Clear();
@@ -1074,8 +906,6 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
     private void CloseForm()
     {
         _mode = FormMode.None;
-        _editing = null;
-        _opened = null;
         _parlay = null;
         _parlayOpened = null;
         _touched.Clear();
@@ -1175,34 +1005,6 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
 
         _tab = JournalTab.Slip;
         Toasts.Success($"Copied the {parlay.Legs.Count}-leg parlay to the slip");
-    }
-
-    private Task SetEntryBookAsync(string book)
-    {
-        Edit("book", () => _entry.Book = book);
-        return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Saves the entry form. As the parlay form does, a write that fails keeps the form open with
-    /// what was typed and says so in the toolbar, rather than taking the operator's work with it.
-    /// </summary>
-    private async Task SaveEntryAsync()
-    {
-        try
-        {
-            await WriteEntryAsync(_entry.ToDraft(), _editing?.Id);
-        }
-        catch (Exception ex)
-        {
-            Log.LogError(ex, "Journal entry {Id} did not save", _editing?.Id);
-            _message = "The entry was not saved. Try again.";
-            return;
-        }
-
-        _message = _editing is null ? "Entry logged." : "Entry saved.";
-        CloseForm();
-        await LoadAsync();
     }
 
     private async Task DeleteEntryAsync(JournalEntry entry)
@@ -1334,76 +1136,6 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
             ? ParlayGrading.Grade(parlay, parlay.Legs).Reason
             : null;
 
-    private RenderFragment LegFields(Draft d) => @<text>
-        <FormRow Label="Game">
-            <GamePicker Value="d.GameId" Selected="d.Game"
-                        SelectedChanged="@((Game? g) => Edit("game", () => d.Game = g))"
-                        ValueChanged="@((int? id) => Edit("game", () => d.GameId = id))" />
-        </FormRow>
-
-        <FormRow Label="Market">
-            <DeskSelect TValue="string" Value="d.Market" Class="wfield--short" aria-label="Market"
-                        ValueChanged="@((string? m) => Edit("market", () => d.Market = m ?? Markets.Spread))">
-                <option value="@Markets.Moneyline">Moneyline</option>
-                <option value="@Markets.Spread">Spread</option>
-                <option value="@Markets.Total">Total</option>
-                <option value="@FreeText">Other (describe)</option>
-            </DeskSelect>
-        </FormRow>
-
-        <FormRow Label="@(d.Market == FreeText ? "Bet" : "Selection")">
-            @if (d.Market == FreeText)
-            {
-                <DeskField TValue="string" Class="wfield--fill" aria-label="The bet"
-                           placeholder="e.g. Player X over 1.5 receiving TDs" Value="d.FreeTextMarket"
-                           ValueChanged="@((string? t) => Edit("bet", () => d.FreeTextMarket = t))" />
-            }
-            else if (d.Market == Markets.Total)
-            {
-                @* A total is over or under; there is nothing else to type. *@
-                <DeskSwitch TValue="string" Options="TotalSides" Label="Selection" Size="DeskKeySize.Small"
-                            Value="d.Outcome" ValueChanged="@((string o) => Edit("selection", () => d.Outcome = o))" />
-            }
-            else if (d.GameId is not null && TeamSides(d.Game) is not null)
-            {
-                @* On a tracked game the side is one of two teams the desk already knows, away
-                   then home as the scoreboard reads; the value is the team's name, which is what
-                   settlement matches against. *@
-                <DeskSwitch TValue="string" Options="@TeamSides(d.Game)" Label="Selection" Size="DeskKeySize.Small"
-                            Value="d.Outcome" ValueChanged="@((string o) => Edit("selection", () => d.Outcome = o))" />
-            }
-            else
-            {
-                <DeskField TValue="string" Class="wfield--short" aria-label="Selection"
-                           placeholder="Team"
-                           Value="d.Outcome"
-                           ValueChanged="@((string? o) => Edit("selection", () => d.Outcome = o ?? string.Empty))" />
-            }
-        </FormRow>
-
-        @if (d.Market is Markets.Spread or Markets.Total)
-        {
-            <FormRow Label="Line">
-                <DeskField TValue="decimal?" Mono="true" Class="wfield--short" type="number" step="0.5"
-                           aria-label="Line" placeholder="-3" Value="d.LineTaken"
-                           ValueChanged="@((decimal? l) => Edit("line", () => d.LineTaken = l))"
-                           Error="@(Touched("line") ? LineError(d.Market, d.LineTaken) : null)" />
-            </FormRow>
-        }
-
-        @* To the cent, or decimal odds, read as the American price the label says back, as the
-           wager window and the slip read them. *@
-        <FormRow>
-            <LabelContent>Price<span class="wbet__echo">@DecimalEcho(d.PriceTaken)</span></LabelContent>
-            <ChildContent>
-            <DeskField TValue="decimal" Mono="true" Class="wfield--short" type="number" step="any"
-                       aria-label="Price" placeholder="-110" Value="d.PriceTaken"
-                       ValueChanged="@((decimal p) => Edit("price", () => d.PriceTaken = p))"
-                       Error="@(Touched("price") ? PriceError(d.PriceTaken) : null)" />
-            </ChildContent>
-        </FormRow>
-    </text>;
-
     private RenderFragment BookPicker(string current, Func<string, Task> set) => @<text>
         <DeskSelect TValue="string" Class="wfield--short" aria-label="Book" Value="current"
                     ValueChanged="@(async (string? b) => await set(b ?? string.Empty))">
@@ -1429,6 +1161,55 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
         return string.Equals(e.Outcome, game.AwayTeam?.Name, StringComparison.OrdinalIgnoreCase) ? game.AwayTeam
             : string.Equals(e.Outcome, game.HomeTeam?.Name, StringComparison.OrdinalIgnoreCase) ? game.HomeTeam
             : null;
+    }
+
+    /// <summary>
+    /// The other side and the score, beneath a selection on a tracked game: "vs Seahawks" or
+    /// "at Lions" from the backed club's side, then W/L and the score once there is one, from that
+    /// side's point of view. A total backs no club, so it reads "Away at Home" and a bare score.
+    /// Null for a free-text bet or one with no game. Opens the Game window.
+    /// </summary>
+    private RenderFragment? Opponent(JournalEntry e)
+    {
+        if (!string.IsNullOrWhiteSpace(e.FreeTextMarket) || e.GameId is not { } gameId || e.Game is not { } game)
+            return null;
+
+        var club = SelectedClub(e);
+        var home = game.HomeTeam;
+        var away = game.AwayTeam;
+        var backedHome = club is not null && club == home;
+
+        string versus = club is null
+            ? $"{TeamNames.Short(away, "Away")} at {TeamNames.Short(home, "Home")}"
+            : backedHome ? $"vs {TeamNames.Short(away, "Opponent")}" : $"at {TeamNames.Short(home, "Opponent")}";
+
+        var scored = game.Status is GameStatus.Final or GameStatus.Live && game.HomeScore is not null && game.AwayScore is not null;
+        // A backed home club reads home-away; a backed away club, and a total (no side), away-home.
+        var (mine, theirs) = backedHome ? (game.HomeScore, game.AwayScore) : (game.AwayScore, game.HomeScore);
+
+        var result = scored && game.Status == GameStatus.Final && club is not null
+            ? ResultTag.Of(mine > theirs, mine, theirs)
+            : null;
+
+        return @<text>
+            <DeskLink Destination="game" Class="journal-opp__link"
+                      Tooltip="@($"Open {TeamNames.Short(away, "Away")} at {TeamNames.Short(home, "Home")}")"
+                      OnClick="() => OpenGameAsync(gameId)">@versus</DeskLink>
+            @if (scored)
+            {
+                <span class="journal-opp__score">
+                    @if (result is { } kind)
+                    {
+                        <span class="journal-opp__result journal-opp__result--@kind.ToString().ToLowerInvariant()">@ResultTag.LetterOf(kind)</span>
+                    }
+                    <span class="num">@($"{mine}-{theirs}")</span>
+                    @if (game.Status == GameStatus.Live)
+                    {
+                        <span class="journal-opp__live">live</span>
+                    }
+                </span>
+            }
+        </text>;
     }
 
     private RenderFragment Selection(JournalEntry e) => @<text>

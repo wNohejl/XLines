@@ -46,35 +46,18 @@ else if (Row.Unpriced is { } reason)
 else
 {
 
-@* Each market a section card in a flow, as the windows lay out their sections (ADR 0032): the
-   market's name in the card's bar, the table of books straight in the card, the fair line and
-   what the marks mean under it. A wide row or window puts the cards side by side rather than one
-   column of thirty rows, and each card shows its top five books, the rest behind a key that says
-   how many (BookComparison, BookRanking). It was a lit-price Note over three ruled sections,
-   each a four-column table of every book capped at 720px. *@
+@* One card: every book against every side (BookMatrix), so a book's standing across the game
+   is a row and a side's best price is a column. It was a card a market, each its top five books
+   with the rest behind a key — the same numbers over three times the room, and the question
+   "which book is best where" left to the reader to piece together. A price pressed opens its
+   take under the table, and the take's Full wager form key is the wager window. *@
 <div class="wflow">
-@foreach (var market in Markets())
-{
-    var m = market;
-    var (first, second, firstName, secondName, firstAbbrev, secondAbbrev) = Columns(m);
-    var region = RegionId(m.Market);
-
-    <FormGroup Title="@SelectionText.MarketWord(m.Market)" id="@region">
+    <FormGroup Title="Prices by book" Span="DeskCardSpan.Row" id="@RegionId("all")">
         <ChildContent>
-            <BookComparison Market="@m.Market" First="first" Second="second"
-                            FirstSide="@firstName" SecondSide="@secondName"
-                            Sport="@Row!.Game.Sport?.Key" FirstAbbrev="@firstAbbrev" SecondAbbrev="@secondAbbrev"
-                            OnTake="DoorFor(m)" Controls="@region"
-                            Expanded="_expanded.Contains(m.Market)"
-                            ExpandedChanged="@((bool open) => SetExpanded(m.Market, open))" />
+            <BookMatrix Markets="@Columns()" Sport="@Row!.Game.Sport?.Key" OnTake="@DoorFor()" />
         </ChildContent>
         <Notice>
-            @* Door 3: a book's price taken here, under its market, as the Board takes a price in its
-               row — the book, the stake, what is worth knowing, Log, and Custom price… typed in
-               place. The take is a card of its own, so it opens under the market's card, never in
-               it. It used to open the Place wager window beside this one; that form is the take's
-               own escape now, its Full wager form key. *@
-            @if (_take is { } take && take.Market == m.Market && Row is { } row)
+            @if (_take is { } take && Row is { } row)
             {
                 <div class="allbets__take">
                     <QuickTake @key="(take, _takeSerial)" Row="row" Market="@take.Market" Outcome="@take.Outcome"
@@ -86,9 +69,8 @@ else
                 </div>
             }
         </Notice>
-        <Footer>@FootOf(m)</Footer>
+        <Footer>@Foot()</Footer>
     </FormGroup>
-}
 </div>
 
 }
@@ -107,13 +89,6 @@ else
     /// <summary>The game the window was last aimed at; aimed at another, it puts the take away.</summary>
     private int? _shownFor;
 
-    /// <summary>
-    /// The markets showing every book, by key. The window's, not the table's: a refresh or a take
-    /// opening redraws the tables, and a market the operator opened stays open while the window
-    /// does. Re-aimed at another game, every market folds back to its top five.
-    /// </summary>
-    private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
-
     /// <summary>Per instance, so two of these on one desk do not share their cards' ids.</summary>
     private readonly string _ids = Guid.NewGuid().ToString("N")[..8];
 
@@ -125,7 +100,6 @@ else
         {
             _shownFor = GameId;
             CloseTake();
-            _expanded.Clear();
         }
 
         return LoadAsync();
@@ -153,14 +127,6 @@ else
 
     private string RegionId(string market) => $"allbets-{_ids}-{market}";
 
-    private void SetExpanded(string market, bool open)
-    {
-        if (open)
-            _expanded.Add(market);
-        else
-            _expanded.Remove(market);
-    }
-
     /// <summary>
     /// The two price columns in the order the game reads, as the Game window and Line movement
     /// order a market's sides: away then home ("Bills at Chiefs"), Over then Under, and a fight's
@@ -182,34 +148,45 @@ else
         return (a.Item1, b.Item1, a.Item2, b.Item2, a.Item3, b.Item3);
     }
 
+    /// <summary>The matrix's columns: each priced market's two sides, in the order the game reads.</summary>
+    private IReadOnlyList<BookMatrix.Column> Columns()
+        => Markets().Select(m =>
+        {
+            var (first, second, firstName, secondName, firstAbbrev, secondAbbrev) = Columns(m);
+            return new BookMatrix.Column(m.Market, SelectionText.MarketWord(m.Market), first, second,
+                firstName, secondName, firstAbbrev, secondAbbrev);
+        }).ToList();
+
     /// <summary>
-    /// The sentence under a market's card: the fair line it is measured against, spelled as every
-    /// surface spells it, then what the marks mean. Nothing for a market no book has priced.
+    /// The sentence under the table: each market's fair line, then what the marks mean.
     /// </summary>
-    private static string? FootOf(MarketPair market)
+    private string Foot()
     {
-        if (!market.IsPriced)
-            return null;
+        var fairs = Markets().Where(m => m.IsPriced)
+            .Select(m => BookRanking.FairText(m.First, m.Second))
+            .Where(f => f.Length > 0)
+            .ToList();
+        var lead = fairs.Count > 0 ? string.Join(" · ", fairs) + "." : "No fair price: too few books on these numbers to read one.";
 
-        var fair = BookRanking.FairText(market.First, market.Second);
-        var lead = fair.Length > 0 ? fair + "." : "No fair price: too few books on this number to read one.";
-
-        return $"{lead} The best price on each side is marked, and a price's edge against fair follows it.";
+        return $"{lead} The best price on each side is marked, a price's edge against fair follows it, and Best on counts the sides a book leads.";
     }
 
+
     /// <summary>
-    /// A live rung is a door (spec §5.3): pressed, its take opens under the market; Shift-pressed,
-    /// it goes onto the slip as a parlay leg. On a visitor's desk nothing is a door: there is no
-    /// wager to log (ADR 0018).
+    /// A live price is a door (spec §5.3): pressed, its take opens under the table; Shift-pressed,
+    /// it goes onto the slip as a parlay leg. On a visitor's desk nothing is a door (ADR 0018).
     /// </summary>
-    private EventCallback<BookDoor> DoorFor(MarketPair market)
+    private EventCallback<(string Market, BookDoor Door)> DoorFor()
         => Manager.Access.CanOperate
-            ? EventCallback.Factory.Create<BookDoor>(this, (BookDoor door) =>
+            ? EventCallback.Factory.Create<(string Market, BookDoor Door)>(this, ((string Market, BookDoor Door) pressed) =>
             {
-                if (door.Shift)
-                    Bank(market, door.Offer, door.Book);
+                if (Markets().FirstOrDefault(m => m.Market == pressed.Market) is not { } market)
+                    return;
+
+                if (pressed.Door.Shift)
+                    Bank(market, pressed.Door.Offer, pressed.Door.Book);
                 else
-                    Take(market, door.Offer, door.Book);
+                    Take(market, pressed.Door.Offer, pressed.Door.Book);
             })
             : default;
 

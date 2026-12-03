@@ -15,7 +15,7 @@
        the docs folder having to be published alongside it, and so there is exactly one copy to
        keep true. -->
   <ItemGroup>
-    <EmbeddedResource Include="..\..\docs\runbook.md" LogicalName="XLines.Reliability.runbook.md" />
+    <EmbeddedResource Include="..\..\docs\guides\runbook.md" LogicalName="XLines.Reliability.runbook.md" />
   </ItemGroup>
 
   <PropertyGroup>

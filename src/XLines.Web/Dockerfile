@@ -19,7 +19,7 @@ RUN dotnet restore src/XLines.Web/XLines.Web.csproj
 
 COPY src/ src/
 # Embedded into XLines.Reliability; the build fails without it.
-COPY docs/runbook.md docs/
+COPY docs/guides/runbook.md docs/guides/
 # Publish restores again, now that the source is here. The restore above only sees project
 # files, and the SDK adds Blazor's framework scripts (_framework/blazor.web.js, from
 # Microsoft.AspNetCore.App.Internal.Assets) only for a project it can see Razor components

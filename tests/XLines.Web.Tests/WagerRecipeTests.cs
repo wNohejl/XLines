@@ -9,7 +9,7 @@ using XLines.Web.Tests.Support;
 namespace XLines.Web.Tests;
 
 /// <summary>
-/// The Place wager window against the wizard recipe (apple-hig-components, wizards.md): the
+/// The Place wager window against the wizard recipe (apple-hig-web, house/wizards.md): the
 /// header is the game as a one-line scoreboard, the price row echoes the side and trails the
 /// price and its book, the stake's footer says what it wins as it is typed, a key that cannot be
 /// used yet is not on screen, Duplicate sits at the header's trailing edge, and a closing line is

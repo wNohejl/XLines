@@ -1,7 +1,7 @@
 namespace XLines.Desk.Primitives;
 
 /// <summary>
-/// TEMPLATE-ABLE — see .claude/skills/apple-mudblazor.
+/// TEMPLATE-ABLE — see .claude/skills/apple-hig-web.
 ///
 /// How much visual weight a button claims, following Apple's button hierarchy.
 ///

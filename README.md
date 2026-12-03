@@ -80,7 +80,7 @@ notices when a feed silently breaks at 3am and produces a written RCA afterwards
 Clone, run setup, start Docker, enter your free key in the desk: fixtures and prices appear.
 About ten minutes, most of it the first image build. The default runs on The Odds API alone
 (ADR 0026); ESPN is an optional extra you can turn on for box scores and player stats.
-[docs/getting-started.md](docs/getting-started.md) is the same as a short checklist, with the
+[docs/guides/getting-started.md](docs/guides/getting-started.md) is the same as a short checklist, with the
 owner's steps for carrying the data and journal to a second machine.
 
 **You need**
@@ -272,7 +272,7 @@ and https://localhost:9443/ready answering Healthy: show me both, then give me t
 ```
 
 `CLAUDE.md` holds the repository's working rules (branches, authorship, verification) for an
-agent that goes on to change code; `docs/INFRASTRUCTURE.md` and `docs/adr/` say why things are
+agent that goes on to change code; `docs/guides/infrastructure.md` and `docs/adr/` say why things are
 the way they are.
 
 ---
@@ -301,7 +301,7 @@ spent a critical alert slot on data that was never real. A database seeded befor
 cleans itself on the next start: the demo sources and everything recorded against them are
 deleted by `DatabaseInitializer`. Fixtures the old demo source invented — games ESPN never
 confirmed — are left alone there, because removing a game can take a journal entry with it;
-`scripts/sql/purge-demo-data.sql` clears those once, deliberately.
+`scripts/data/sql/purge-demo-data.sql` clears those once, deliberately.
 
 ### The board
 
@@ -523,8 +523,8 @@ Deliberate choices, not defaults:
 ### Exposing it beyond localhost
 
 To open the desk from your own laptop or phone, do not expose it at all: put it on your
-tailnet with Tailscale Serve (`compose/tailnet.yml` or `scripts/serve-tailnet.ps1`; see
-`docs/INFRASTRUCTURE.md`, "From another device", and ADR 0022). What follows is for a host
+tailnet with Tailscale Serve (`compose/tailnet.yml` or `scripts/remote/serve-tailnet.ps1`; see
+`docs/guides/infrastructure.md`, "From another device", and ADR 0022). What follows is for a host
 other people reach.
 
 Do not simply change the port binding to `0.0.0.0`. Terminate TLS at a reverse proxy with a
@@ -664,20 +664,26 @@ tests/
 compose/                  Overlays on docker-compose.yml: dev (Postgres on 127.0.0.1:5433), tailnet, tailnet-db, telemetry
 deploy/                   A hosted stack: Caddy, web, worker, Postgres, backups
 site/                     The static landing page, published by hand to GitHub Pages (ADR 0031)
-scripts/                  Setup, the owner's private snapshot and journal transfer, tailnet
-  sql/                    Hand-run database scripts: purges and the test-bet seed
+scripts/
+  setup.ps1               First run: .env, the database password, optionally ESPN
+  _pg.ps1                 Shared by the scripts below: the Postgres sidecar and .env reading
+  data/                   Moving the dataset: the owner's private snapshot and journal transfer
+    sql/                  Hand-run database scripts: purges and the test-bet seed
+  remote/                 Reaching the desk from another device: tailnet, remote database, access codes
 data/personal/            Gitignored: the owner's private clone (journal, snapshot); absent elsewhere
-.claude/skills/           Agent skills: setup, and the Desk's design rules
+.claude/skills/           Agent skills: xlines-setup, and apple-hig-web (the Desk's design rules)
 docs/
   README.md               Which document answers which question, and which are only the record
-  getting-started.md      A new machine, step by step, and moving data between two machines
-  DESIGN.md               Why it is built this way
-  INFRASTRUCTURE.md       What runs, where, and on what
+  guides/                 Current: read these to run and change it
+    getting-started.md    A new machine, step by step, and moving data between two machines
+    design.md             Why it is built this way
+    infrastructure.md     What runs, where, and on what
+    runbook.md            What each alert means and how to triage it (embedded in the Ops desk)
   adr/                    Architecture decision records (0031: the name, the repository, hosting)
-  runbook.md              What each alert means and how to triage it
-  specs/                  Dated research and designs; the record, not the present
-  plans/                  Implementation plans, as written before each build
-  evidence/               What was measured, and the mock-ups the styling ADRs answer
+  work/                   The dated record, not the present
+    specs/                Research and designs
+    plans/                Implementation plans, as written before each build
+    evidence/             What was measured, and the mock-ups the styling ADRs answer
   desk/                   The nuget.config the Desk template ships to a consumer
 ```
 

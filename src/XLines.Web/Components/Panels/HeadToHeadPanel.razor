@@ -1,3 +1,4 @@
+@using XLines.Web.Components.Snippets
 @using XLines.Core.Entities
 @using XLines.Data.CrossReference
 @using XLines.Desk.Primitives
@@ -94,7 +95,7 @@ else
                 <CellTemplate>
                     <DeskLink Destination="game" Icon="@Icons.Material.Filled.SportsScore"
                               OnClick="() => OpenGameAsync(context.Item.GameId)">
-                        <TeamMark Sport="@context.Item.SportKey" Abbrev="@context.Item.AwayAbbrev" />@context.Item.AwayTeam at <TeamMark Sport="@context.Item.SportKey" Abbrev="@context.Item.HomeAbbrev" />@context.Item.HomeTeam
+                        <TeamMark Sport="@context.Item.SportKey" Abbrev="@context.Item.AwayAbbrev" /><span class="@HeadToHeadSnippet.SideClass(context.Item, false)">@context.Item.AwayTeam</span> at <TeamMark Sport="@context.Item.SportKey" Abbrev="@context.Item.HomeAbbrev" /><span class="@HeadToHeadSnippet.SideClass(context.Item, true)">@context.Item.HomeTeam</span>
                     </DeskLink>
                 </CellTemplate>
             </PropertyColumn>
@@ -102,7 +103,14 @@ else
             <TemplateColumn T="HeadToHeadRow" Title="Score" Align="Align.Right" Sortable="false">
                 <CellTemplate>
                     <span class="mono">
-                        @(context.Item.HasScore ? $"{context.Item.AwayScore}-{context.Item.HomeScore}" : "—")
+                        @if (context.Item.HasScore)
+                        {
+                            <span class="@HeadToHeadSnippet.SideClass(context.Item, false)">@context.Item.AwayScore</span><text>-</text><span class="@HeadToHeadSnippet.SideClass(context.Item, true)">@context.Item.HomeScore</span>
+                        }
+                        else
+                        {
+                            <text>—</text>
+                        }
                     </span>
                 </CellTemplate>
             </TemplateColumn>
