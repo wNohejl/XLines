@@ -1420,3 +1420,59 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 .mtape__figure { font-weight: var(--weight-semibold); }
 .mtape__sub { font-size: var(--text-footnote); color: var(--text-secondary); overflow-wrap: anywhere; }
 .mtape__none { margin: 0; padding: 0 var(--space-3); font-size: var(--text-subheadline); color: var(--text-secondary); }
+.mtape__toggle { all: unset; display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; font-variant-numeric: tabular-nums; border-bottom: 1px dotted var(--text-tertiary); }
+.mtape__toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
+.mtape__toggle[aria-expanded="true"] { border-bottom-style: solid; }
+.mtape__games { padding: 0 var(--space-1); min-width: 0; }
+.mtape__gamehead { margin: 0; padding: var(--space-1) var(--space-3); font-size: var(--text-footnote); color: var(--text-secondary); }
+.mtape__score { display: inline-flex; align-items: center; gap: var(--space-1); }
+
+/* Every book (BookMatrix): a row a book, two columns a market. Each market's pair of columns is
+   headed once and set off by a hairline, so six price columns read as three markets. */
+.bookmatrix table { width: 100%; }
+.bookmatrix .bookmatrix__market { text-align: center; border-bottom: 1px solid var(--separator); }
+.bookmatrix td:nth-child(2n) { border-left: 1px solid var(--separator); }
+.bookmatrix td, .bookmatrix th { white-space: nowrap; }
+
+/* The Movement answer's market switch, above the per-book table. */
+.snippet__move-head { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
+
+/* The stake step's book row: the price, then the shared book picker, trailing. */
+.wstake__book { justify-content: flex-end; }
+.wstake__typed { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; justify-content: flex-end; }
+
+
+/* ---- A selection's opponent and score (Journal), and links that must not reserve width ------
+   The journal's second line under a selection: "vs Seahawks  W 27-20", dim and small, in the
+   narrow Selection column. The result letter takes the result's colour; the score stays dim. */
+.journal-opp { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); font-size: var(--text-footnote); color: var(--text-secondary); }
+.journal-opp .desklink { font-size: inherit; color: inherit; }
+.journal-opp__score { display: inline-flex; gap: var(--space-1); font-variant-numeric: tabular-nums; }
+.journal-opp__result { font-weight: var(--weight-semibold); }
+.journal-opp__result--win { color: var(--state-positive-ink); }
+.journal-opp__result--loss { color: var(--state-negative-ink); }
+.journal-opp__live { text-transform: uppercase; letter-spacing: .04em; }
+
+/* A DeskLink whose destination word is laid out beside it reserves width, which in a right-aligned
+   column pushed the figure left of its header. Floated, the word appears to the figure's left on
+   hover and takes no room (the Scoreboard does the same on the other side). */
+.desklink--float { position: relative; }
+.desklink--float .desklink__shortcut {
+    position: absolute; right: 100%; top: 50%; z-index: 1;
+    margin-right: calc(var(--space-1) * 1.5); padding: 0 var(--space-1);
+    translate: 0 -50%; white-space: nowrap; background: var(--surface-2);
+    border-radius: var(--radius-sm); pointer-events: none;
+}
+
+/* Head to head: the winner of a meeting is the heavier name and figure; the loser recedes. */
+.h2h__won { font-weight: var(--weight-semibold); color: var(--text-primary); }
+.h2h__lost { color: var(--text-secondary); }
+.h2h__side { font-size: var(--text-footnote); font-weight: var(--weight-semibold); margin-left: var(--space-1); }
+.h2h__side--win { color: var(--state-positive-ink); }
+.h2h__side--loss { color: var(--state-negative-ink); }
+
+/* Teams standings: figures never wrap ("6-3-1" on two lines read as two records), and the club
+   keeps room for its crest and short name. */
+.teams__table th, .teams__table td { white-space: nowrap; }
+.teams__table .teams__club { min-width: 7.5em; }
+.team-injury__note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

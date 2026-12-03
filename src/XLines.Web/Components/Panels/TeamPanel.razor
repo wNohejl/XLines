@@ -67,7 +67,7 @@ else
         <Detail>
             @* The record itself trails the log card's title (RecordKeys); said here too, it was
                read twice in one glance. *@
-            @_visible.Count @(_visible.Count == 1 ? "game" : "games") @SeasonPhrase@(_split == GameLogSplits.Split.All && _opponent is null ? "" : ", filtered")
+            @_visible.Count @(_visible.Count == 1 ? "game" : "games") @SeasonPhrase@(_split == GameLogSplits.Split.All && _opponent is null ? "" : ", filtered")@(PlacementLine is { } place ? $" · {place}" : "")
         </Detail>
         @* The season gate. One position per season this team has played in, newest first;
            it hides itself when there is only one, because one season is not a choice. Past five
@@ -237,7 +237,7 @@ else
     else
     {
         <div class="loglist">
-            @foreach (var player in _roster)
+            @foreach (var player in _roster.Take(RosterShown))
             {
                 <DeskDisclosure Class="logrow" SummaryClass="logrow__head"
                                 Open="@(_openPlayer == player.PlayerId)"
@@ -271,6 +271,10 @@ else
         </div>
     }
     </FormGroup>
+
+    @* The club's overview cards, after the log and the roster (TeamOverviewCards). *@
+    <TeamOverviewCards TeamId="TeamId" SportKey="@_team.Sport?.Key" Overview="_overview" Leaders="_leaders"
+                       OnPlayer="LaunchPlayer" />
     }
     </div>
 }
@@ -388,6 +392,14 @@ else
     private IReadOnlyList<TeamGameLogRow> _log = [];
     private IReadOnlyList<TeamGameLogRow> _visible = [];
     private IReadOnlyList<PlayerForm> _roster = [];
+    private IReadOnlyList<TeamLeaders.Leader> _leaders = [];
+    private TeamOverview _overview = new(null, null, [], []);
+
+    /// <summary>The roster card's length; the read is wider (TeamData.LeadersRead) for the leaders.</summary>
+    private const int RosterShown = 15;
+
+    /// <summary>"2nd in AFC West · 9th in AFC" for the season on screen; null where the league has no table.</summary>
+    private string? PlacementLine => _overview.Table?.PlacementOf(TeamId);
     private IReadOnlyList<string> _opponents = [];
 
     private GameLogSplits.Split _split = GameLogSplits.Split.All;
@@ -442,6 +454,8 @@ else
                 _seasonYear = read.SeasonYear;
                 _team = read.Form?.Team;
                 _roster = read.Form?.Roster ?? [];
+                _overview = read.Overview;
+                _leaders = TeamLeaders.Of(read.Form?.Team.Sport?.Key, _roster);
 
                 _seasonOptions = SeasonOptions(_team?.Sport?.Key, _seasons);
 

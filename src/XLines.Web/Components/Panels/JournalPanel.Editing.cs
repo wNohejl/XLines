@@ -14,8 +14,8 @@ using static XLines.Web.Components.Panels.JournalDisplay;
 
 namespace XLines.Web.Components.Panels;
 
-// The Journal's two edit forms: a straight bet and a logged parlay, the drafts they hold, the
-// rules a field is held to, and the funnel every change comes through.
+// The Journal's parlay edit form, the draft it holds, the rules a field is held to, and the funnel
+// every change comes through. A straight bet is edited in the wager window (EditEntry).
 public partial class JournalPanel
 {
     /// <summary>
@@ -43,49 +43,6 @@ public partial class JournalPanel
             Book, Stake, PriceQuoted is { } q ? ReadPrice(q) ?? q : null, Note,
             LegPrices.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => ReadPrice(p.Value) ?? p.Value!.Value));
     }
-
-    /// <summary>
-    /// A straight bet as the edit form holds it. New bets are logged in the wager window; parlays
-    /// are built on the slip.
-    /// </summary>
-    private sealed class Draft
-    {
-        /// <summary>The price as logged, so an edit to it can be told from an edit to the stake.</summary>
-        public decimal OriginalPrice { get; init; }
-        public decimal? OriginalLine { get; init; }
-        public bool WasManual { get; init; }
-
-        /// <summary>
-        /// A typed price stays typed; a fetched one becomes typed once its number is edited here,
-        /// because the number in the journal is then the operator's, not the desk's.
-        /// </summary>
-        public bool ManualPrice => WasManual || LoggedPrice != OriginalPrice || LineTaken != OriginalLine;
-
-        /// <summary>The price as it is logged: the typed one, read as American odds where it is decimal.</summary>
-        public decimal LoggedPrice => ReadPrice(PriceTaken) ?? PriceTaken;
-
-        public int? GameId { get; set; }
-        public Game? Game { get; set; }
-        public string Market { get; set; } = Markets.Spread;
-        public string? FreeTextMarket { get; set; }
-        public string Outcome { get; set; } = string.Empty;
-        public decimal? LineTaken { get; set; }
-        public decimal PriceTaken { get; set; } = -110;
-        public decimal Stake { get; set; } = 100m;
-        public string Book { get; set; } = string.Empty;
-        public string? Note { get; set; }
-
-        public EntryDraft ToDraft() => new(
-            GameId, Market == FreeText ? "other" : Market,
-            Market == FreeText ? FreeTextMarket : null,
-            Outcome, LineTaken, LoggedPrice, Stake, Book, Note, ManualPrice);
-    }
-
-    private static bool EntryValid(Draft d, bool needsPrice)
-        => StakeError(d.Stake) is null
-           && (!needsPrice || PriceError(d.PriceTaken) is null)
-           && !string.IsNullOrWhiteSpace(d.Book)
-           && (d.Market == FreeText ? !string.IsNullOrWhiteSpace(d.FreeTextMarket) : !string.IsNullOrWhiteSpace(d.Outcome));
 
     /// <summary>
     /// A typed price is American odds to the cent or decimal odds, read as the wager window and
@@ -123,25 +80,8 @@ public partial class JournalPanel
     };
 
     /// <summary>
-    /// Whether the form holds anything the journal does not. A note or a described bet cleared
-    /// back to nothing is the null it was opened with, and the manual-price flag follows the
-    /// price and line, so neither counts as a change of its own.
-    /// </summary>
-    public static bool EntryIsDirty(EntryDraft current, EntryDraft opened)
-    {
-        static EntryDraft Plain(EntryDraft d) => d with
-        {
-            Note = string.IsNullOrWhiteSpace(d.Note) ? null : d.Note,
-            FreeTextMarket = string.IsNullOrWhiteSpace(d.FreeTextMarket) ? null : d.FreeTextMarket,
-            ManualPrice = false
-        };
-
-        return Plain(current) != Plain(opened);
-    }
-
-    /// <summary>
-    /// Whether the parlay form holds anything the journal does not, by the rule the entry form
-    /// keeps: a book differing only in case or spaces is the same book once stored, a cleared
+    /// Whether the parlay form holds anything the journal does not: a book differing only in
+    /// case or spaces is the same book once stored, a cleared
     /// note is the null it opened with, and the book's price of zero is no price.
     /// </summary>
     public static bool ParlayIsDirty(ParlayEdit current, ParlayEdit opened)
@@ -198,19 +138,9 @@ public partial class JournalPanel
                 ? "Each leg needs the price it was taken at: −100 or lower, +100 or higher, or decimal odds with a fraction, such as 2.05."
             : null;
 
-    // A total's two sides as the grader reads them, lower-case.
-    private static readonly IReadOnlyList<DeskSwitchOption<string>> TotalSides =
-    [
-        new("over", "Over"),
-        new("under", "Under")
-    ];
-
     // A field says what is wrong only once it has been touched: an error on a box nobody has
     // reached yet tells the operator they are wrong before they have said anything.
     private readonly HashSet<string> _touched = [];
-
-    /// <summary>The entry as it was opened, so the form can tell an edit from a look.</summary>
-    private EntryDraft? _opened;
 
     private bool Touched(string field) => _touched.Contains(field);
 
@@ -223,50 +153,26 @@ public partial class JournalPanel
         change();
         _touched.Add(field);
 
-        if (_opened is not null)
-            MarkUnsaved(EntryIsDirty(_entry.ToDraft(), _opened), "this journal entry");
-        else if (_parlay is not null && _parlayOpened is not null)
+        if (_parlay is not null && _parlayOpened is not null)
             MarkUnsaved(ParlayIsDirty(_parlay.ToEdit(), _parlayOpened), "this parlay");
     }
 
+    /// <summary>
+    /// A straight bet is edited in the wager window, the form that logged it: the side board,
+    /// the book picker and the stake, saving over the entry (WindowShortcuts.OpenWagerEdit). It
+    /// used to open a form of its own stacked at the top of this window, above the list the row
+    /// was pressed in. A parlay keeps its form here: its legs are edited together.
+    /// </summary>
     private void EditEntry(JournalEntry entry)
     {
         _message = null;
-        _editing = entry;
-        _entry = new Draft
-        {
-            GameId = entry.GameId,
-            Game = entry.Game,
-            Market = entry.FreeTextMarket is null ? entry.Market : FreeText,
-            FreeTextMarket = entry.FreeTextMarket,
-            Outcome = entry.Outcome == "—" ? string.Empty : entry.Outcome,
-            // Without the column's scale, so the field reads "-3" as the book printed it and not
-            // "-3.00". Decimal equality ignores scale, so this is not an unsaved change.
-            LineTaken = entry.LineTaken is { } line ? line / 1.000000000000000000000000000000000m : null,
-            PriceTaken = entry.PriceTaken,
-            Stake = entry.Stake,
-            Book = entry.Book,
-            Note = entry.Note,
-            OriginalPrice = entry.PriceTaken,
-            OriginalLine = entry.LineTaken,
-            WasManual = entry.ManualPrice
-        };
-        _opened = _entry.ToDraft();
-        _parlay = null;
-        _parlayOpened = null;
-        _touched.Clear();
-        _mode = FormMode.Entry;
-
-        // Opened on another bet, the form holds nothing the journal lacks yet.
-        MarkUnsaved(false);
+        Manager.OpenWagerEdit(entry, entry.Game is { } game ? Matchup(game) : entry.FreeTextMarket);
     }
 
     /// <summary>The same grouped form, on a parlay: its money and book, and the price on each leg.</summary>
     private void EditParlay(Parlay parlay)
     {
         _message = null;
-        _editing = null;
-        _opened = null;
         _parlay = new ParlayEditDraft(parlay);
         _parlayOpened = _parlay.ToEdit();
         _touched.Clear();
@@ -277,8 +183,6 @@ public partial class JournalPanel
     private void CloseForm()
     {
         _mode = FormMode.None;
-        _editing = null;
-        _opened = null;
         _parlay = null;
         _parlayOpened = null;
         _touched.Clear();
@@ -316,34 +220,6 @@ public partial class JournalPanel
         }
 
         _message = "Parlay saved.";
-        CloseForm();
-        await LoadAsync();
-    }
-
-    private Task SetEntryBookAsync(string book)
-    {
-        Edit("book", () => _entry.Book = book);
-        return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Saves the entry form. As the parlay form does, a write that fails keeps the form open with
-    /// what was typed and says so in the toolbar, rather than taking the operator's work with it.
-    /// </summary>
-    private async Task SaveEntryAsync()
-    {
-        try
-        {
-            await WriteEntryAsync(_entry.ToDraft(), _editing?.Id);
-        }
-        catch (Exception ex)
-        {
-            Log.LogError(ex, "Journal entry {Id} did not save", _editing?.Id);
-            _message = "The entry was not saved. Try again.";
-            return;
-        }
-
-        _message = _editing is null ? "Entry logged." : "Entry saved.";
         CloseForm();
         await LoadAsync();
     }

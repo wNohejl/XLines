@@ -42,9 +42,9 @@ journal repository (next section), never with the code: ESPN's and MLB's data ma
 redistributed, so this public repository carries no snapshot.
 
 ```powershell
-.\scripts\publish-data.ps1 -Commit    # on the machine that has the data: dump, commit and push in data/personal
+.\scripts\data\publish-data.ps1 -Commit    # on the machine that has the data: dump, commit and push in data/personal
 git -C data/personal pull             # on the other machine: fetch the snapshot
-.\scripts\restore-data.ps1            # then start Postgres and restore it
+.\scripts\data\restore-data.ps1            # then start Postgres and restore it
 ```
 
 The snapshot lives at `data/personal/snapshots/lineops.dump` (custom-format pg_dump, ~6 MB),
@@ -81,8 +81,8 @@ git clone https://github.com/wNohejl/XLines.git XLines; cd XLines
 git checkout LineX_Development
 .\scripts\setup.ps1 -EnableEspn          # generates .env with the database password, ESPN_ENABLED=true
 git clone https://github.com/wNohejl/lineops-journal.git data/personal   # private: journal and snapshot
-.\scripts\restore-data.ps1               # brings Postgres up and loads data/personal/snapshots/lineops.dump
-.\scripts\restore-journal.ps1
+.\scripts\data\restore-data.ps1               # brings Postgres up and loads data/personal/snapshots/lineops.dump
+.\scripts\data\restore-journal.ps1
 dotnet run --project src/XLines.Web --launch-profile http   # or the Docker desk, below, if Smart App Control is on
 ```
 
@@ -102,15 +102,16 @@ default; `.gitignore` keeps that folder out of this repository, and nothing in i
 committed here. (A clone at `./lineops-journal`, also ignored, works with `-OutFile`/`-InFile`.)
 
 ```powershell
-# On the machine whose journal is newest: export into the clone, then commit and push it there.
-.\scripts\publish-journal.ps1
-git -C data/personal commit -am "journal: export <date>, <n> entries"; git -C data/personal push
+# On the machine whose journal is newest: export into the clone, commit and push it there.
+# Refused if the clone is behind origin (pull and restore-journal first). Runs the export in the
+# worker image by itself where Smart App Control is on; -Docker -Build forces and rebuilds it.
+.\scripts\data\publish-journal.ps1 -Commit
 
 # On the other machine: data first, then the journal. In this order, always. One pull brings both.
 git -C data/personal pull
-.\scripts\restore-data.ps1 -Force
-.\scripts\restore-journal.ps1 -DryRun   # read the report
-.\scripts\restore-journal.ps1
+.\scripts\data\restore-data.ps1 -Force
+.\scripts\data\restore-journal.ps1 -DryRun   # read the report
+.\scripts\data\restore-journal.ps1
 ```
 
 `restore-data.ps1` drops and recreates the whole schema, journal included: a data restore run
@@ -128,7 +129,7 @@ docker compose run --rm --no-deps -v "${PWD}\data\personal:/journal:ro" worker `
 
 If a script "cannot be loaded because running scripts is disabled", run it with the policy
 bypassed for that process only; do not change the machine's execution policy:
-`powershell -ExecutionPolicy Bypass -File .\scripts\restore-data.ps1 -Force`.
+`powershell -ExecutionPolicy Bypass -File .\scripts\data\restore-data.ps1 -Force`.
 
 ### A machine with Smart App Control on: the desk runs in Docker
 
@@ -195,6 +196,12 @@ delete `.vs/` and `XLines.slnLaunch.user`, reopen, and set XLines.Web as the sta
 - Every game carries `SeasonYear` and `SeasonType`, stamped by the provider (by `SeasonCalendar` where it states none, as The Odds API does not). Filter by season,
   not by a rolling day count, wherever a reader is about a team's or player's record.
 
+## Reporting
+
+- Keep progress messages to a minimum while working: no step-by-step narration.
+- On completion, report as a short bullet summary: what changed, what was verified, what is
+  not done or not verified.
+
 ## Verification before "done"
 
 - `dotnet build XLines.slnx` clean (eleven projects and four test projects); `dotnet test
@@ -202,5 +209,5 @@ delete `.vs/` and `XLines.slnLaunch.user`, reopen, and set XLines.Web as the sta
 - The Worker host starts (`dotnet run --project src/XLines.Worker`); its `appsettings.json`
   comment keys must be unique (`"//1"`, `"//2"` …) or the configuration provider refuses it.
 - For data changes: the coverage queries in
-  `docs/specs/2026-09-04-mlb-nfl-seasons-research.md` §2 — finals without stats
+  `docs/work/specs/2026-09-04-mlb-nfl-seasons-research.md` §2 — finals without stats
   and stuck Live games should both be zero for MLB.

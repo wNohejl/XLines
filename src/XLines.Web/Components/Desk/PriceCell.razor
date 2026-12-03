@@ -205,7 +205,7 @@ else
     /// <summary>
     /// How many books the tooltip names at most: the cell's own and the main sportsbooks
     /// (<c>BookRanking.Top</c>). A tooltip is read at a glance and cannot be scrolled or clicked
-    /// into, so every other book is counted and pointed at More bets, which lists them all.
+    /// into, so every other book is counted and pointed at Every book, which lists them all.
     /// </summary>
     public const int TipBooks = XLines.Web.Components.Snippets.BookRanking.Top;
 
@@ -247,7 +247,7 @@ else
     /// the cell's own book first — it holds the price the cell shows, so nothing left out beats
     /// it — then the main sportsbooks priced on this side, in their fixed order
     /// (<see cref="BookNames.Main"/>), and nothing else; at most <see cref="TipBooks"/> rows. The
-    /// rest are counted in the footnote and listed in More bets.
+    /// rest are counted in the footnote and listed in Every book.
     /// </summary>
     private IReadOnlyList<BookPrice> Shown
         => Offer is null ? []
@@ -278,8 +278,8 @@ else
     [Parameter] public IReadOnlyCollection<string>? Polled { get; set; }
 
     /// <summary>
-    /// Where the books left out are — a tooltip cannot be clicked into, More bets lists them — and
-    /// how many polled books have no price here: "+3 more in More bets · 2 of 10 polled books not
+    /// Where the books left out are — a tooltip cannot be clicked into, Every book lists them — and
+    /// how many polled books have no price here: "+3 more in Every book · 2 of 10 polled books not
     /// priced". Either part alone where the other has nothing to say; nothing when every polled
     /// book is priced and shown.
     /// </summary>
@@ -290,7 +290,7 @@ else
             var parts = new List<string>();
 
             if (Unshown > 0)
-                parts.Add($"+{Unshown} more in More bets");
+                parts.Add($"+{Unshown} more in Every book");
 
             if (Offer is not null
                 && XLines.Web.Components.Snippets.BookCoverage.Of(Offer.Rungs.Select(r => r.Book), Polled) is { Complete: false } coverage)

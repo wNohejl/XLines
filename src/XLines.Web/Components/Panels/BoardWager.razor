@@ -60,6 +60,12 @@ else if (_loading)
         <DeskSkeleton Shape="DeskSkeletonShape.Block" Height="64px" />
     </DeskStack>
 }
+else if (EntryId is not null && _editing is null)
+{
+    @* The edit door names a bet the journal no longer holds (deleted since): say so, rather
+       than opening a blank form that would log a new bet in its place. *@
+    <EmptyState Kind="EmptyStateKind.Filtered">This bet is no longer in the journal, so there is nothing to edit.</EmptyState>
+}
 else if (!Searching && Row is null)
 {
     <EmptyState Kind="EmptyStateKind.New">This game is no longer on the desk.</EmptyState>
@@ -170,11 +176,28 @@ else
         </div>
     }
 
+    @if (_editing is { } editing)
+    {
+        @* The Journal's Edit opens here, in the form that logged the bet, rather than in a form
+           stacked at the top of the Journal: the same side board, price picker and stake, saved
+           over the entry instead of logged beside it. The line says which bet is open. *@
+        <div class="wstatus wediting" role="status">
+            <span class="wstatus__text">
+                <Tag State="DeskState.Info">Editing</Tag>
+                <span>Placed @DisplayTime.Stamp(editing.PlacedAt) · @editing.Result</span>
+                @if (editing.IsGraded)
+                {
+                    <span class="dim"> · changing the bet sends it back to pending, and settlement grades it again from the game.</span>
+                }
+            </span>
+        </div>
+    }
+
     @* One main card holds the stepper, as the package wizard draws it: a bordered surface with
        the rail inside; the review step becomes its own card beside the form when the window is
        wide enough for two columns (CSS, .wcard and .wstep--review). *@
     <div class="wcard">
-    <DeskSteps Label="@(BuildParlay ? "Add a parlay leg" : "Log a wager")">
+    <DeskSteps Label="@(BuildParlay ? "Add a parlay leg" : Editing ? "Edit a wager" : "Log a wager")">
         @* ---- 1 · Bet: the side, and the price on it ---------------------------------
            One step and one outlined group, in two sections: the board of sides above a rule,
            the chosen side's price and book beneath it. A bet is a side at a price; asking for
@@ -211,7 +234,7 @@ else
                 }
             </Summary>
             <ChildContent>
-                @* One grouped form (apple-hig-components, forms.md): a fill, no outline, one
+                @* One grouped form (apple-hig-web, house/forms.md): a fill, no outline, one
                    inset rule between rows, the label leading and the control trailing in one
                    aligned column. The three markets are three rows of a segmented control; the
                    price is the row beneath them, a value beside its label, not a hero; what the
@@ -350,6 +373,45 @@ else
                         <FormRow Label="Stake">
                             <StakeRow Stake="_stake" StakeChanged="SetStake" PriceAmerican="_offer?.PriceAmerican" ShowReturns="false" />
                         </FormRow>
+                        @* The book, beside the money: the price step lands on the best price, and
+                           the place the bet actually goes is chosen here, where it is staked, from
+                           the same picker the price row uses (PricePicker) — every book's price on
+                           this side, best first, Custom price… last. Choosing here keeps the stake:
+                           it is in view beside the picker, unlike a book changed back in step 1. *@
+                        @if (!Typing && _offer is { } staked && Side?.Offer is { } stakeQuoted)
+                        {
+                            <FormRow Label="Book">
+                                <div class="wager-offer__top wstake__book">
+                                    <span class="wager-offer__price num">@Price(staked.PriceAmerican)</span>
+                                    <PricePicker Books="@WagerOffer.Books(_market!, stakeQuoted)" Chosen="@staked.Book"
+                                                 OnChoose="@((string book) => ChooseBook(book, keepStake: true))"
+                                                 OnCustom="ToggleManual" Align="DeskPopoverAlign.End" />
+                                </div>
+                            </FormRow>
+                        }
+                        else if (Typing && _offer is { } typedAt && !_noGame)
+                        {
+                            @* A typed price — your own number, or an edited bet's price as it was
+                               taken — keeps its number, and its book is the typed price's own field
+                               in the Bet step; Change book opens it there. Use a book's price goes back
+                               to the books' list and the picker above. *@
+                            <FormRow Label="Book">
+                                <span class="wstake__typed">
+                                    <span><span class="num">@Price(typedAt.PriceAmerican)</span> at @BookNames.Display(typedAt.Book), your own price</span>
+                                    <DeskButton Size="DeskKeySize.Small" OnClick="() => OpenStep(BetStep)"
+                                                Title="Open the price, where the book a typed price was taken at is set">
+                                        Change book
+                                    </DeskButton>
+                                    @if (Side?.Offer is not null)
+                                    {
+                                        <DeskButton Size="DeskKeySize.Small" OnClick="ToggleManual"
+                                                    Title="Go back to the books' prices on this side and pick one">
+                                            Use a book's price
+                                        </DeskButton>
+                                    }
+                                </span>
+                            </FormRow>
+                        }
                         <FormRow Label="Note">
                             @* Immediate: a note bound on change is committed by the blur, and a press of
                                Add to slip or Log straight from the field could run before it — the wager
@@ -371,12 +433,14 @@ else
         }
 
         @* ---- 3 · Review and log -------------------------------------------------------- *@
-        <DeskStep Number="@(BuildParlay ? 2 : 3)" Title="@(BuildParlay ? "Review and add" : "Review and log")"
+        <DeskStep Number="@(BuildParlay ? 2 : 3)" Title="@(BuildParlay ? "Review and add" : Editing ? "Review and save" : "Review and log")"
                   State="@StateOf(ReviewStep)" Open="@IsOpen(ReviewStep)" Class="wstep--review"
                   Waiting="@(_offer is null ? "The bet and its price come first." : "A stake comes first.")"
                   Hint="@(BuildParlay
                       ? "Check anything flagged, then add it. The parlay's stake, price and book are set on the Slip tab, where it is logged."
-                      : "Check anything flagged, then log it. XLines records the bet; nothing is sent to a sportsbook.")">
+                      : Editing
+                          ? "Check anything flagged, then save. The journal entry is changed in place; nothing is sent to a sportsbook."
+                          : "Check anything flagged, then log it. XLines records the bet; nothing is sent to a sportsbook.")">
             @if (_offer is not null)
             {
                 <CheckList Items="Strip" Title="Before you log" ShowTitle="false" />
@@ -392,7 +456,7 @@ else
             else if (_offer is { } logging && _stake > 0)
             {
                 <p class="wreview">
-                    You are logging <strong>@OddsMath.Money(_stake)</strong> on
+                    You are @(Editing ? "saving" : "logging") <strong>@OddsMath.Money(_stake)</strong> on
                     <strong>@logging.Label at @Price(logging.PriceAmerican)</strong> with @logging.BookName@(logging.Manual ? ", your own price" : "").
                     @if (logging.PriceAmerican != 0)
                     {
@@ -436,7 +500,7 @@ else
                    A bet on no game has no slip card. *@
                 <KeyRow Reason="@KeyReason">
                     <Secondary>
-                        @if (!BuildParlay)
+                        @if (!BuildParlay && !Editing)
                         {
                             @* A leg needs no stake — the parlay holds it — so this key does not wait
                                for one the way Add to slip does. *@
@@ -462,6 +526,16 @@ else
                                       Disabled="@(!CanBankLeg)" OnClick="AddLegAsync"
                                       Title="@(CanBankLeg ? LegTitle : null)" DescribedBy="@why"
                                       Count="LegCount" CountLabel="@($"{LegCount} legs on the slip")" />
+                        }
+                        else if (Editing)
+                        {
+                            @* Saved over the entry: no slip, no second bet, and the window closes
+                               on success, its work done, with the Journal showing the change. *@
+                            <DeskButton Emphasis="DeskEmphasis.Filled" Icon="@DeskIcons.Save"
+                                        Busy="@_saving" Disabled="@(!CanLog)" OnClick="PlaceAsync"
+                                        aria-describedby="@why">
+                                Save changes
+                            </DeskButton>
                         }
                         else
                         {
@@ -501,22 +575,6 @@ else
 </DeskTabs>
 
 @code {
-    /// <summary>
-    /// The same door the Journal's Duplicate uses: a second window on this bet, stake and note
-    /// carried, so the same bet at another book is one click. It acts on the whole bet, so it
-    /// trails the header rather than queueing behind Log; with no bet yet it is not drawn.
-    /// </summary>
-    private RenderFragment DuplicateKey => __builder =>
-    {
-        if (_offer is not null)
-        {
-            <DeskButton Size="DeskKeySize.Small" Icon="@DeskIcons.ContentCopy" OnClick="Duplicate"
-                        Title="Open this bet again in a new window, to log it at another book or a second time">
-                Duplicate
-            </DeskButton>
-        }
-    };
-
     private RenderFragment ValueLine(WagerOffer offer) => @<text>
         @if (offer.Ev is { } ev)
         {

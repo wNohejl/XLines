@@ -15,12 +15,6 @@ namespace XLines.Web.Components.Panels;
 /// </summary>
 public static class JournalDisplay
 {
-    /// <summary>Away then home, by abbreviation, valued by name. Null until both teams are loaded.</summary>
-    public static IReadOnlyList<DeskSwitchOption<string>>? TeamSides(Game? game)
-        => game is { AwayTeam: { } away, HomeTeam: { } home }
-            ? [new(away.Name, away.Abbrev, away.Name), new(home.Name, home.Abbrev, home.Name)]
-            : null;
-
     /// <summary>Why a pending parlay whose legs are all in has not settled, if that is the case.</summary>
     public static string? Stuck(Parlay parlay)
         => parlay.Legs.All(l => l.Result != EntryResult.Pending)

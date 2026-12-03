@@ -31,6 +31,10 @@
                 <DeskRow NoWrap Class="legline">
                     <Tag State="@ResultState(leg.Result)">@leg.Result</Tag>
                     @Selection(leg)
+                    @if (Opponent?.Invoke(leg) is { } legVersus)
+                    {
+                        <span class="meta journal-opp">@legVersus</span>
+                    }
                     @if (leg.PriceTaken != 0)
                     {
                         <span class="dim num">@Price(leg.PriceTaken)</span>
@@ -101,7 +105,7 @@
                 @* The menu an entry's row carries, in its order. Duplicate puts the legs back
                    on the slip as a parlay at the prices taken, to log again — the slip is where
                    a parlay is logged, as the wager window is where an entry is. *@
-                <DeskPullDown Label="Actions" Icon="@DeskIcons.MoreHoriz" Emphasis="DeskEmphasis.Plain"
+                <DeskPullDown Label="Actions" Icon="@DeskIcons.MoreHoriz" IconTrailing="true" Emphasis="DeskEmphasis.Plain"
                               Size="DeskKeySize.Small" Align="DeskPopoverAlign.End">
                     <DeskMenuItem Label="Edit" OnClick="() => EditParlay(context.Item)" />
                     <DeskMenuItem Label="Duplicate" Description="On the slip, as a parlay to log again"
@@ -130,6 +134,9 @@
 
     /// <summary>The Journal's CLV cell, for each leg.</summary>
     [Parameter, EditorRequired] public Func<JournalEntry, RenderFragment> ClvCell { get; set; } = default!;
+
+    /// <summary>A leg's other side and score, under its selection (the Journal's own line); none when unset.</summary>
+    [Parameter] public Func<JournalEntry, RenderFragment?>? Opponent { get; set; }
 
     [Parameter] public EventCallback<Settlement> OnSettle { get; set; }
     [Parameter] public EventCallback<Parlay> OnEdit { get; set; }

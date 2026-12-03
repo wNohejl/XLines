@@ -68,7 +68,7 @@ public static class SchedulerPlacement
             + $"and this host would run {roles} against it. Another machine already schedules for that database, and a "
             + "second scheduler would spend the same odds credits and write every play twice. "
             + (remedy ?? $"Set {HostSchedulerKey}=false and {HostEvaluatorKey}=false on this machine "
-                + "(scripts/connect-remote-db.ps1 does both)")
+                + "(scripts/remote/connect-remote-db.ps1 does both)")
             + ", or, if this machine is deliberately the one scheduler for "
             + $"that database, set {AllowRemoteSchedulingKey}=true.";
     }

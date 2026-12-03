@@ -42,6 +42,7 @@ public static class DeskIcons
     public const string Event = Icons.Material.Filled.Event;
     public const string ExpandLess = Icons.Material.Filled.ExpandLess;
     public const string ExpandMore = Icons.Material.Filled.ExpandMore;
+    public const string FilterAlt = Icons.Material.Filled.FilterAlt;
     public const string FilterAltOff = Icons.Material.Filled.FilterAltOff;
     public const string FilterNone = Icons.Material.Filled.FilterNone;
     public const string Gavel = Icons.Material.Filled.Gavel;
@@ -69,6 +70,7 @@ public static class DeskIcons
     public const string Replay = Icons.Material.Filled.Replay;
     public const string ReportProblem = Icons.Material.Filled.ReportProblem;
     public const string Restore = Icons.Material.Filled.Restore;
+    public const string Save = Icons.Material.Filled.Save;
     public const string Schedule = Icons.Material.Filled.Schedule;
     public const string Scoreboard = Icons.Material.Filled.Scoreboard;
     public const string Search = Icons.Material.Filled.Search;

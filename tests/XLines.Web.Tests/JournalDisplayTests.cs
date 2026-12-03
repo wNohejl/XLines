@@ -6,8 +6,8 @@ namespace XLines.Web.Tests;
 
 /// <summary>
 /// What a Journal row says, read off the row alone (JournalDisplay): the club a selection backs,
-/// the bet in words, the close a CLV was measured against, the sides a tracked game offers and a
-/// result's tag. Pure functions, so pinned here without a render.
+/// the bet in words, the close a CLV was measured against and a result's
+/// tag. Pure functions, so pinned here without a render.
 /// </summary>
 public class JournalDisplayTests
 {
@@ -18,23 +18,6 @@ public class JournalDisplayTests
         AwayTeam = new Team { Name = "Buffalo Bills", Abbrev = "BUF" },
         HomeTeam = new Team { Name = "Kansas City Chiefs", Abbrev = "KC" },
     };
-
-    [Fact]
-    public void A_tracked_game_offers_away_then_home_valued_by_name()
-    {
-        var sides = JournalDisplay.TeamSides(Game());
-
-        Assert.NotNull(sides);
-        Assert.Equal(["Buffalo Bills", "Kansas City Chiefs"], sides.Select(s => s.Value));
-        Assert.Equal(["BUF", "KC"], sides.Select(s => s.Label));
-    }
-
-    [Fact]
-    public void A_game_without_both_teams_offers_no_sides()
-    {
-        Assert.Null(JournalDisplay.TeamSides(null));
-        Assert.Null(JournalDisplay.TeamSides(new Game { AwayTeam = new Team { Name = "Buffalo Bills", Abbrev = "BUF" } }));
-    }
 
     [Theory]
     [InlineData("Buffalo Bills", "BUF")]

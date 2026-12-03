@@ -1,0 +1,239 @@
+@using XLines.Core.Analytics
+@using XLines.Data.CrossReference
+@using XLines.Desk.Primitives
+@using XLines.Desk.Windowing
+@inherits PanelBase
+@inject IServiceScopeFactory ScopeFactory
+
+@*
+    The league tables: every club's record, by conference and division.
+
+    Teams used to be reachable only as a column of the Players window (and, before that, as a
+    pseudo-player literally named "Team"); a club is not a person, and the question it answers —
+    who is ahead of whom — is a table, not a roster. A club's name opens the Team window, which
+    says the rest (schedule, injuries, leaders).
+
+    The table is the finished regular-season games of the season on screen, tallied on read
+    (StandingsService): nothing here is stored beside the games. UFC is fought, not played
+    (ADR 0021) and has no clubs, so the league switch does not offer it.
+*@
+
+<PanelToolbar>
+    <Overflow>
+        <div class="ptoolbar__item">
+            <span class="ptoolbar__label" aria-hidden="true">League</span>
+            <DeskSwitch Options="LeagueOptions" Label="League"
+                        Value="_sport" ValueChanged="@((string s) => OnSportChangedAsync(s))" />
+        </div>
+
+        @* The season gate, as the Team window's: a strip up to five seasons, a select past that
+           (HIG 7). Hidden while there is nothing to choose between. *@
+        @if (_seasonOptions.Count > 1)
+        {
+            <div class="ptoolbar__item">
+                <span class="ptoolbar__label" aria-hidden="true">Season</span>
+                @if (_seasonOptions.Count > 5)
+                {
+                    <DeskSelect TValue="int" aria-label="Season" Mono="true"
+                                Value="_seasonYear ?? 0" ValueChanged="@((int year) => OnSeasonChangedAsync(year))">
+                        @foreach (var option in _seasonOptions)
+                        {
+                            <option value="@option.Value">@option.Label</option>
+                        }
+                    </DeskSelect>
+                }
+                else
+                {
+                    <DeskSwitch Options="_seasonOptions" Label="Season" Mono="true"
+                                Value="_seasonYear ?? 0" ValueChanged="@((int year) => OnSeasonChangedAsync(year))" />
+                }
+            </div>
+        }
+    </Overflow>
+</PanelToolbar>
+
+@if (Failed)
+{
+    <PanelLoadFailure Message="@LoadError" OnRetry="RetryAsync" />
+}
+
+@if (!Loaded)
+{
+    @if (!Failed)
+    {
+        <DeskSkeleton Width="40%" />
+        <DeskSkeleton Lines="6" />
+    }
+}
+else if (_table is null)
+{
+    <EmptyState Kind="EmptyStateKind.New">
+        No @_sport.ToUpperInvariant() games on record yet. Fixtures and scores arrive with the
+        league's next pull, and the table fills as games go final.
+    </EmptyState>
+}
+else
+{
+    @if (!_table.HasGames)
+    {
+        @* A table before opening day lists the clubs in the order they were read; the note says
+           so rather than letting a column of 0-0 read as a result. *@
+        <Note>No games have gone final in the @SeasonLabel regular season yet.</Note>
+    }
+
+    @foreach (var conference in _table.Conferences)
+    {
+        <PanelSection Title="@conference.Name">
+            <div class="wflow">
+                @foreach (var division in conference.Divisions)
+                {
+                    <FormGroup Title="@division.Name" GroupClass="team-card"
+                               Footer="@(division == conference.Divisions[^1] ? Foot() : null)">
+                        <div class="gridwrap"><table class="grid grid--tight teams__table">
+                            <thead>
+                                <tr>
+                                    <th>Club</th>
+                                    <th class="r">@RecordHeader</th>
+                                    <th class="r">Pct</th>
+                                    <th class="r">GB</th>
+                                    <th class="r col--wide">Home</th>
+                                    <th class="r col--wide">Away</th>
+                                    <th class="r col--wide">@ScoredAbbrev</th>
+                                    <th class="r col--wide">@(ScoredAbbrev == "PF" ? "PA" : "RA")</th>
+                                    <th class="r col--wide">ATS</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in division.Rows)
+                                {
+                                    var s = row.Standing;
+
+                                    <tr>
+                                        @* The club by its short name, as the Board names it ("Bills"): the full
+                                           name in a card a third of the window wide left only "…". *@
+                                        <td class="teams__club">
+                                            <TeamMark Sport="@_table.SportKey" Abbrev="@row.Team.Abbrev" />
+                                            <DeskLink Destination="team" Tooltip="@row.Team.Name" OnClick="() => Manager.OpenTeam(row.Team.Id, row.Team.Name, WindowId)">@TeamNames.Short(row.Team, row.Team.Abbrev)</DeskLink>
+                                        </td>
+                                        <td class="r mono">@s.Overall</td>
+                                        <td class="r mono">@Pct(s)</td>
+                                        <td class="r mono dim">@(row.DivisionRank == 1 ? "—" : StandingsMath.FormatGamesBack(row.GamesBack))</td>
+                                        <td class="r mono col--wide">@s.Home</td>
+                                        <td class="r mono col--wide">@s.Away</td>
+                                        <td class="r mono col--wide">@PerGame(s.ForPerGame)</td>
+                                        <td class="r mono col--wide">@PerGame(s.AgainstPerGame)</td>
+                                        <td class="r mono col--wide">@(s.HasAts ? s.Ats.ToString() : "—")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table></div>
+                    </FormGroup>
+                }
+            </div>
+        </PanelSection>
+    }
+}
+
+@code {
+    protected override string LoadSubject => "The standings";
+
+    protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Games };
+
+    protected override Task RefreshAsync() => LoadAsync();
+
+    /// <summary>
+    /// The leagues with a table, enabled or not on the board: standings are a reading of games
+    /// already stored, and a league switched off still has them. UFC is left out by
+    /// <see cref="LeagueAlignment"/> having no clubs for it.
+    /// </summary>
+    private static readonly IReadOnlyList<DeskSwitchOption<string>> LeagueOptions =
+        [.. LeagueAlignment.Sports.Select(s => new DeskSwitchOption<string>(s, s.ToUpperInvariant(), s.ToUpperInvariant()))];
+
+    private string _sport = LeagueAlignment.Sports[0];
+    private int? _seasonYear;
+    private IReadOnlyList<DeskSwitchOption<int>> _seasonOptions = [];
+    private LeagueTable? _table;
+
+    private readonly LatestRead _reads = new();
+
+    private string SeasonLabel => _seasonYear is { } year ? SeasonCalendar.Label(_sport, year) : string.Empty;
+
+    private string RecordHeader => "Record";
+
+    private string ScoredWord => _sport == "mlb" ? "Runs" : "Points";
+
+    private string ScoredAbbrev => _sport == "mlb" ? "RS" : "PF";
+
+    /// <summary>
+    /// A one-sentence footer under the last division: what the columns are read against. The
+    /// ties column is the league's, so it is only named where a tie can happen.
+    /// </summary>
+    private RenderFragment Foot() => @<text>
+        @SeasonLabel regular season, finished games only. Ordered by winning percentage, then wins, then
+        @(_sport == "mlb" ? "run" : "point") differential — the leagues' head-to-head tiebreakers are not applied.
+        GB is games behind the division leader; @ScoredAbbrev and @(ScoredAbbrev == "PF" ? "PA" : "RA") are @(ScoredWord.ToLowerInvariant()) scored and allowed per game; ATS is the record against the closing spread, where one was captured.
+    </text>;
+
+    private static string Pct(XLines.Core.Analytics.Standing s)
+        => s.Games == 0 ? "—" : s.Pct >= 1 ? "1.000" : s.Pct.ToString(".000", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string PerGame(double? value)
+        => value is { } v ? v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "—";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task OnSportChangedAsync(string sport)
+    {
+        // A new league's seasons are its own: the year asked for in the last is not asked for here.
+        _sport = sport;
+        _seasonYear = null;
+        await LoadAsync();
+    }
+
+    private async Task OnSeasonChangedAsync(int year)
+    {
+        _seasonYear = year;
+        await LoadAsync();
+    }
+
+    private Task LoadAsync()
+        => WithActivityAsync(ReadAsync,
+            settle: () => _table is null ? PulseState.Idle : PulseState.Healthy,
+            status: () => _table is null ? null : $"{_sport.ToUpperInvariant()} {SeasonLabel}");
+
+    /// <summary>
+    /// Read into locals and handed over at once, and only by the latest load: a league picked
+    /// while the last was still reading must not be painted over by its slower answer.
+    /// </summary>
+    private async Task ReadAsync()
+    {
+        var ct = _reads.Next();
+        var sport = _sport;
+        var asked = _seasonYear;
+
+        await LatestRead.HandOverAsync(ct, async () =>
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var standings = scope.ServiceProvider.GetRequiredService<StandingsService>();
+
+            var seasons = await standings.SeasonsAsync(sport, ct);
+            var year = PickSeason(seasons, asked);
+
+            var table = year is { } season ? await standings.TableAsync(sport, season, ct) : null;
+
+            return (Seasons: seasons, Year: year, Table: table);
+        },
+        read =>
+        {
+            _seasonYear = read.Year;
+            _seasonOptions = SeasonOptions(sport, read.Seasons);
+            _table = read.Table;
+        });
+    }
+
+    protected override void OnDispose()
+    {
+        _reads.Cancel();
+        base.OnDispose();
+    }
+}

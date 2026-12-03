@@ -21,7 +21,7 @@
     <Anchor>
         <DeskButton Emphasis="Emphasis"
                     Size="Size"
-                    Icon="@Icon"
+                    Icon="@(IconTrailing ? null : Icon)"
                     Busy="Busy"
                     Title="@Title"
                     OnClick="ToggleAsync"
@@ -29,7 +29,16 @@
                     aria-expanded="@(_open ? "true" : "false")"
                     data-popover-return="true">
             @Label
-            <Glyph Icon="@DeskIcons.ExpandMore" />
+            @if (IconTrailing && Icon is not null)
+            {
+                @* The icon after the word, as the chevron is: "Actions ···". It stands in for the
+                   chevron, which beside the dots said "opens" twice. *@
+                <Glyph Icon="@Icon" />
+            }
+            else
+            {
+                <Glyph Icon="@DeskIcons.ExpandMore" />
+            }
         </DeskButton>
     </Anchor>
     <ChildContent>
@@ -44,6 +53,9 @@
     [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
 
     [Parameter] public string? Icon { get; set; }
+
+    /// <summary>The icon follows the label instead of leading it, and replaces the chevron.</summary>
+    [Parameter] public bool IconTrailing { get; set; }
 
     [Parameter] public DeskEmphasis Emphasis { get; set; } = DeskEmphasis.Tinted;
 

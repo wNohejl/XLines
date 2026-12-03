@@ -3,6 +3,7 @@
 @using XLines.Data.CrossReference
 @inject IServiceScopeFactory ScopeFactory
 @inject ILogger<HeadToHeadSnippet> Logger
+@inject XLines.Desk.Windowing.WindowManager Manager
 @implements IDisposable
 
 @*
@@ -41,6 +42,7 @@ else
                 <th>Date</th>
                 <th>Meeting</th>
                 <th class="r">Score</th>
+                <th class="r">@(SubjectName ?? "Result")</th>
                 <th class="r">Spread</th>
                 <th class="r">ATS</th>
                 <th class="r">Total</th>
@@ -51,9 +53,29 @@ else
             {
                 <tr>
                     <td class="dim">@Day(row.StartsAt)</td>
-                    <td class="trunc"><TeamMark Sport="@row.SportKey" Abbrev="@row.AwayAbbrev" />@row.AwayTeam at <TeamMark Sport="@row.SportKey" Abbrev="@row.HomeAbbrev" />@row.HomeTeam</td>
+                    <td class="trunc"><TeamMark Sport="@row.SportKey" Abbrev="@row.AwayAbbrev" /><span class="@SideClass(row, home: false)">@row.AwayTeam</span> at <TeamMark Sport="@row.SportKey" Abbrev="@row.HomeAbbrev" /><span class="@SideClass(row, home: true)">@row.HomeTeam</span></td>
                     <td class="r mono">
-                        @(row.HasScore ? $"{row.AwayScore}-{row.HomeScore}" : "—")
+                        @* The score is the way into the game: its box score, and any bet you had on
+                           it, in the Game window beside this one. *@
+                        @if (row.HasScore)
+                        {
+                            <DeskLink Destination="game" Class="desklink--float" Tooltip="@($"Open {row.AwayTeam} at {row.HomeTeam}, {Day(row.StartsAt)}: box score and your bets")"
+                                      OnClick="() => OpenGame(row)"><span class="@SideClass(row, home: false)">@row.AwayScore</span>-<span class="@SideClass(row, home: true)">@row.HomeScore</span></DeskLink>
+                        }
+                        else
+                        {
+                            <text>—</text>
+                        }
+                    </td>
+                    <td class="r">
+                        @if (ResultTag.Of(row.SubjectWon, row.HomeScore, row.AwayScore) is { } side && row.HasScore && row.Status == GameStatus.Final)
+                        {
+                            <ResultTag Result="@side" Title="@($"{SubjectName ?? "The home club"}: {(side == ResultKind.Win ? "won" : side == ResultKind.Loss ? "lost" : "tied")}")" />
+                        }
+                        else
+                        {
+                            <text>—</text>
+                        }
                     </td>
                     <td class="r mono">@(row.ClosingSpread is { } s ? Line(s) : "—")</td>
                     <td class="r">
@@ -96,6 +118,22 @@ else
 
 @code {
     [Parameter, EditorRequired] public int GameId { get; set; }
+
+    /// <summary>
+    /// The upcoming game's home club, whose W or L the result column shows. Optional: without it
+    /// the column is headed "Result".
+    /// </summary>
+    [Parameter] public string? SubjectName { get; set; }
+
+    /// <summary>The weight a meeting's winner carries, its loser receding; neither on a tie or no score.</summary>
+    public static string? SideClass(HeadToHeadRow row, bool home)
+    {
+        if (!row.HasScore || row.Status != GameStatus.Final || row.HomeScore == row.AwayScore)
+            return null;
+
+        var homeWon = row.HomeScore > row.AwayScore;
+        return homeWon == home ? "h2h__won" : "h2h__lost";
+    }
 
     /// <summary>How many meetings the snippet shows before the window is worth opening.</summary>
     [Parameter] public int Take { get; set; } = 5;
@@ -146,6 +184,13 @@ else
     }
 
     public void Dispose() => _read.Dispose();
+
+    /// <summary>The meeting's own Game window: what each player did that day, and what was riding on it.</summary>
+    private void OpenGame(HeadToHeadRow row)
+        => Manager.OpenGame(row.GameId, $"{row.AwayTeam} at {row.HomeTeam} · {Day(row.StartsAt)}", HostWindow);
+
+    /// <summary>The window this snippet sits in, so the game opens beside it rather than anywhere.</summary>
+    [CascadingParameter(Name = "WindowId")] public string? HostWindow { get; set; }
 
     private static string Day(DateTimeOffset at) => DisplayTime.Format(at, "MMM d, yyyy");
 

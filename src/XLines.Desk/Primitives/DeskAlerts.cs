@@ -3,7 +3,7 @@ using MudBlazor;
 namespace XLines.Desk.Primitives;
 
 /// <summary>
-/// TEMPLATE-ABLE — see .claude/skills/apple-mudblazor.
+/// TEMPLATE-ABLE — see .claude/skills/apple-hig-web.
 ///
 /// Asking the operator to decide, in one line at the call site.
 ///

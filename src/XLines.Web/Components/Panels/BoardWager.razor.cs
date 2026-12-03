@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Logging;
 using XLines.Core.Analytics;
 using XLines.Core.Entities;
@@ -42,6 +43,25 @@ public partial class BoardWager : PanelBase
         new(WagerTab.Wager, "Wager"),
         new(WagerTab.Slip, "Slip", Count: Slip.Items.Count, Enabled: Slip.Items.Count > 0 || _tab == WagerTab.Slip)
     ];
+
+    /// <summary>
+    /// The same door the Journal's Duplicate uses: a second window on this bet, stake and note
+    /// carried, so the same bet at another book is one click. It acts on the whole bet, so it
+    /// trails the header rather than queueing behind Log; with no bet yet it is not drawn.
+    /// </summary>
+    private RenderFragment DuplicateKey => builder =>
+    {
+        if (_offer is null)
+            return;
+
+        builder.OpenComponent<DeskButton>(0);
+        builder.AddComponentParameter(1, nameof(DeskButton.Size), DeskKeySize.Small);
+        builder.AddComponentParameter(2, nameof(DeskButton.Icon), DeskIcons.ContentCopy);
+        builder.AddComponentParameter(3, nameof(DeskButton.OnClick), EventCallback.Factory.Create<MouseEventArgs>(this, Duplicate));
+        builder.AddComponentParameter(4, nameof(DeskButton.Title), "Open this bet again in a new window, to log it at another book or a second time");
+        builder.AddComponentParameter(5, nameof(DeskButton.ChildContent), (RenderFragment)(key => key.AddContent(6, "Duplicate")));
+        builder.CloseComponent();
+    };
 
     /// <summary>
     /// The game this view is about. Taken as an id rather than a row so the view can be hosted
@@ -102,6 +122,19 @@ public partial class BoardWager : PanelBase
     [Parameter] public bool BuildParlay { get; set; }
 
     [Parameter] public EventCallback OnPlaced { get; set; }
+
+    /// <summary>
+    /// The Journal's Edit: the id of the logged straight this window saves over, with the bet
+    /// itself in the copy parameters above (WagerPrefill.ForEdit) — its price always typed, since
+    /// the number taken is history and today's best is not it. Object, as Stake is: a saved desk
+    /// restores it as an int or a double.
+    /// </summary>
+    [Parameter] public object? EntryId { get; set; }
+
+    /// <summary>The entry being edited, read when the door opens; null when logging a new bet.</summary>
+    private JournalEntry? _editing;
+
+    private bool Editing => _editing is not null;
 
     protected override IReadOnlySet<string> Watches { get; } =
         new HashSet<string> { DataTopics.Odds, DataTopics.Journal };
@@ -198,7 +231,7 @@ public partial class BoardWager : PanelBase
 
     protected override async Task OnParametersSetAsync()
     {
-        var door = string.Join('|', GameId, Market, Outcome, Book, Stake, Note, PriceAmerican, TakenLine, Described, BuildParlay);
+        var door = string.Join('|', GameId, Market, Outcome, Book, Stake, Note, PriceAmerican, TakenLine, Described, BuildParlay, EntryId);
 
         if (door == _door)
             return;
@@ -221,6 +254,8 @@ public partial class BoardWager : PanelBase
                 _knownBooks = await Data.KnownBooksAsync();
                 _settingsRead = true;
             }
+
+            _editing = WagerPrefill.Read(EntryId) is { } entryId ? await Data.EntryAsync((int)entryId) : null;
 
             if (GameId is { } id)
             {
@@ -331,6 +366,10 @@ public partial class BoardWager : PanelBase
         try
         {
             _prior = await Data.LatestOnSideAsync(gameId, market, outcome, Clock.GetUtcNow() - Checks.DuplicateWindow);
+
+            // The bet being edited is not a duplicate of itself.
+            if (_editing is { } self && _prior?.Id == self.Id)
+                _prior = null;
             _priorRead = true;
             Report(PulseState.Healthy);
         }

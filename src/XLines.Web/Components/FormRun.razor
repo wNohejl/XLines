@@ -20,6 +20,11 @@
     enough that "which end is now" is a fair question to ask of it. The games behind the tags
     are named once for the whole run, in a tooltip on the run, which takes focus, and as its
     accessible name: a title on each one-letter tag reached a pointer only (HIG 12).
+
+    A run that is only a picture of a record answers nothing about which games made it, so a host
+    that wants the games can hand OnGame: each tag is then a real button (reachable by keyboard,
+    named by its game) that reports its game's id, and the run is a group of them rather than one
+    image. Without it the run is drawn exactly as before, for the callers that have nowhere to go.
 *@
 
 @if (_run.Count == 0)
@@ -29,23 +34,38 @@
 else
 {
     <DeskTooltip Text="@Games">
-        <span class="formrun @Class" tabindex="0" role="img" aria-label="@($"Form, oldest first: {Games.Replace("\n", "; ")}")">
-            @for (var i = 0; i < _run.Count; i++)
-            {
-                var g = _run[i];
-
-                var latest = i == _run.Count - 1 ? "formrun__latest" : null;
-
-                if (ResultTag.Of(g.Won, g.ScoreFor, g.ScoreAgainst) is { } result)
+        @if (OnGame.HasDelegate)
+        {
+            @* The tags are the buttons, each named by its game, so the run is a group of them and
+               not one image: an image's children are not reachable. *@
+            <span class="formrun @Class" role="group" aria-label="Form, oldest first">
+                @for (var i = 0; i < _run.Count; i++)
                 {
-                    <ResultTag Result="@result" Class="@latest" />
+                    var g = _run[i];
+                    var latest = i == _run.Count - 1;
+
+                    // A result with no game behind it (an id of 0) stays a plain tag: there is nothing to open.
+                    if (g.GameId != 0)
+                    {
+                        var id = g.GameId;
+                        <button type="button" class="formrun__go" aria-label="@Describe(g, latest)" @onclick="() => OnGame.InvokeAsync(id)">@Mark(g, latest)</button>
+                    }
+                    else
+                    {
+                        @Mark(g, latest)
+                    }
                 }
-                else
+            </span>
+        }
+        else
+        {
+            <span class="formrun @Class" tabindex="0" role="img" aria-label="@($"Form, oldest first: {Games.Replace("\n", "; ")}")">
+                @for (var i = 0; i < _run.Count; i++)
                 {
-                    <Tag State="DeskState.Info" Class="@latest">–</Tag>
+                    @Mark(_run[i], i == _run.Count - 1)
                 }
-            }
-        </span>
+            </span>
+        }
     </DeskTooltip>
 }
 
@@ -63,7 +83,22 @@ else
     /// <summary>Extra classes, appended last so a one-off can still win.</summary>
     [Parameter] public string? Class { get; set; }
 
+    /// <summary>
+    /// Opens the game behind a tag, given its id. When set, every tag becomes a button; when not,
+    /// the run is plain tags.
+    /// </summary>
+    [Parameter] public EventCallback<int> OnGame { get; set; }
+
     private List<FormResult> _run = [];
+
+    /// <summary>One game's tag: its result, or a dash for a game with none yet.</summary>
+    private static RenderFragment Mark(FormResult g, bool latest)
+    {
+        var cls = latest ? "formrun__latest" : null;
+        return ResultTag.Of(g.Won, g.ScoreFor, g.ScoreAgainst) is { } result
+            ? @<ResultTag Result="@result" Class="@cls" />
+            : @<Tag State="DeskState.Info" Class="@cls">–</Tag>;
+    }
 
     /// <summary>
     /// The most recent games, oldest first. Taking before reversing is load-bearing: the newest

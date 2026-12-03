@@ -86,7 +86,8 @@ public sealed class PlayerData(IDbContextFactory<XLinesDbContext> dbFactory, ISe
 
             seasons = await log.SeasonsForPlayerAsync(playerId, ct);
 
-            seasonYear = SubjectSeasons.Pick(seasons, asked);
+            // Career (null) unless a year this player has played is asked for.
+            seasonYear = asked is { } year && seasons.Contains(year) ? year : null;
 
             rows = await log.PlayerGameLogAsync(playerId, maxGames, seasonYear, ct);
         }
