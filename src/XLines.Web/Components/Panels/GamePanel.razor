@@ -1,8 +1,5 @@
-@using XLines.Core.Entities
 @using XLines.Data.CrossReference
-@using XLines.Desk.Primitives
 @using XLines.Web.Components.Snippets
-@using XLines.Desk.Windowing
 @inherits PanelBase
 
 @*
@@ -182,6 +179,13 @@ else
         </div>
     }
 
+    @* A game that is over is read for what happened and what it paid: your bets on it lead,
+       straight after the score, ahead of the lines it closed on. *@
+    @if (game.Status == GameStatus.Final)
+    {
+        @RenderBetsCard()
+    }
+
     @* The matchup's history, about the game rather than any one part of it. Closed it is one row
        carrying the record; open, the last meetings, with the full record one key further. A card
        of its own (GameHeadToHead). *@
@@ -206,30 +210,9 @@ else
        Journal link trailing it, a row per bet. Up to two bets show as rows; from three they fold
        behind one row that says what is riding, so a busy game's bets do not push its lines below
        the fold. *@
-    @if (_bets.Count > 0)
+    @if (game.Status != GameStatus.Final)
     {
-        <section class="wsection gamebets" aria-labelledby="@BetsHeadingId">
-            <div class="wgroup">
-                <div class="wgroup__bar">
-                    <h3 class="wgroup__title" id="@BetsHeadingId">Your bets on this game</h3>
-                    <div class="wgroup__keys">
-                        <DeskLink Destination="journal" OnClick="() => Manager.OpenJournal()">Journal</DeskLink>
-                    </div>
-                </div>
-                @if (_bets.Count >= FoldBetsAt)
-                {
-                    <div class="wgroup__row gamebets__fold">
-                        <DeskDisclosure Label="@BetsSummary(_bets)" @bind-Open="_betsOpen">
-                            @RenderBets()
-                        </DeskDisclosure>
-                    </div>
-                }
-                else
-                {
-                    @RenderBets()
-                }
-            </div>
-        </section>
+        @RenderBetsCard()
     }
 
     @* What genuinely needs the whole row takes it, beneath the overview: the players (or the box
@@ -257,6 +240,20 @@ else
             </div>
         </div>
     }
+    else if (game.Status == GameStatus.Final && !HasBox)
+    {
+        @* A game that has been played is about that game: its players' lines from it, never the
+           season averages the preview shows. With no box score held there is nothing of the day
+           to show, and saying so beats a roster of season numbers that read as this game's. *@
+        <div class="wsection wsection--span gameroster">
+            <PanelSection Class="gameroster__block" Title="Box score">
+                <EmptyState Kind="EmptyStateKind.Filtered" Compact>
+                    No box score is held for this game, so no player's line from it can be shown.
+                    Box scores come from ESPN; a range pull over this date fills them.
+                </EmptyState>
+            </PanelSection>
+        </div>
+    }
     else if (HasBox || HasRoster)
     {
         <div class="wsection wsection--span gameroster">
@@ -272,6 +269,38 @@ else
 }
 
 @code {
+    /// <summary>
+    /// The bets card: what you had riding on this game. Ahead of the lines once the game is final,
+    /// after them while it is still to play or under way.
+    /// </summary>
+    private RenderFragment RenderBetsCard() => @<text>
+        @if (_bets.Count > 0)
+        {
+            <section class="wsection gamebets" aria-labelledby="@BetsHeadingId">
+                <div class="wgroup">
+                    <div class="wgroup__bar">
+                        <h3 class="wgroup__title" id="@BetsHeadingId">Your bets on this game</h3>
+                        <div class="wgroup__keys">
+                            <DeskLink Destination="journal" OnClick="() => Manager.OpenJournal()">Journal</DeskLink>
+                        </div>
+                    </div>
+                    @if (_bets.Count >= FoldBetsAt)
+                    {
+                        <div class="wgroup__row gamebets__fold">
+                            <DeskDisclosure Label="@BetsSummary(_bets)" @bind-Open="_betsOpen">
+                                @RenderBets()
+                            </DeskDisclosure>
+                        </div>
+                    }
+                    else
+                    {
+                        @RenderBets()
+                    }
+                </div>
+            </section>
+        }
+    </text>;
+
     /// <summary>The bet rows, folded or not (GameBetRows).</summary>
     private RenderFragment RenderBets() => @<GameBetRows Bets="_bets" />;
 

@@ -278,7 +278,10 @@ public class WagerWindowBooksTests : WagerTestContext
         cut.Find("input[aria-label='Note']").Input("fade the public");
         Eventually(cut, () => Assert.False(Log(cut).HasAttribute("disabled")));
 
-        await OpenBooksAsync(cut);
+        // The book changed back in step 1, out of sight of the stake. (The Stake step's own Book
+        // row keeps the stake, as it is in view: WagerEditTests.)
+        await ChangeAsync(cut, "Bet");
+        await Step(cut, "Bet").QuerySelector(PricePickers.Key)!.ClickAsync(new());
         await BookAsync(cut, "FanDuel");
 
         // A bet at another book is another bet: the amount and the note were the old one's.

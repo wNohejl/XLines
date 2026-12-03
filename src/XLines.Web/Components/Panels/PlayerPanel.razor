@@ -69,15 +69,17 @@ else
             @_rows.Count.ToString("N0") @(_rows.Count == 1 ? "appearance" : "appearances") @SeasonPhrase
             @* The team beside the name above is where the player is now. When the season on
                screen was played somewhere else, it says so, rather than letting last year's
-               numbers read as this club's. *@
-            @if (PlayedElsewhere)
+               numbers read as this club's. Career spans every club, so the season table says it
+               per year instead. *@
+            @if (!Career && PlayedElsewhere)
             {
                 <span> · for @string.Join(", then ", _playedFor)</span>
             }
         </Detail>
-        @* One position per season the player has appeared in, newest first. A player with a
-           single season sees no gate — one season is not a choice. Past five it is a select of
-           the same options, still newest first: a switch that long outgrows the title (HIG 7). *@
+        @* Career first, then one position per season the player has appeared in, newest first.
+           The window opens on Career: "how has this player been going" is a whole-record question
+           before it is a one-season one, and a year is a filter on it. Past five (Career counted)
+           it is a select of the same options: a switch that long outgrows the title (HIG 7). *@
         <Keys>
             @if (_seasonOptions.Count > 5)
             {
@@ -115,10 +117,48 @@ else
            The aggregate every other view shows, kept here beside the games behind it so the
            two can be read against each other rather than one standing in for the other. *@
         <div class="wflow player-flow">
+        @* Career mode only: a year per row, so a career reads at a glance and a year is one press
+           from its own log. The last row is the whole record. *@
+        @if (Career)
+        {
+            <FormGroup Title="Career by season" Span="DeskCardSpan.Row" GroupClass="player-log">
+                <DeskGrid T="CareerLine" Items="_careerLines" EmptyText="No seasons on record.">
+                    <DeskTemplateColumn T="CareerLine" Sortable="false" Title="Season" HeaderClass="ops-col--fit" CellClass="ops-col--fit">
+                        <CellTemplate>
+                            @if (context.Item.Year is { } year)
+                            {
+                                @* A button, so the keyboard reaches it; it filters this window to the year. *@
+                                <DeskLink Destination="season" Icon="@DeskIcons.FilterAlt"
+                                          Tooltip="@($"Show only {context.Item.Label}")"
+                                          OnClick="() => SetSeasonAsync(year)">@context.Item.Label</DeskLink>
+                            }
+                            else
+                            {
+                                <span class="player-total">@context.Item.Label</span>
+                            }
+                        </CellTemplate>
+                    </DeskTemplateColumn>
+                    <DeskTemplateColumn T="CareerLine" Sortable="false" Title="Team">
+                        <CellTemplate><span class="dim">@context.Item.Teams</span></CellTemplate>
+                    </DeskTemplateColumn>
+                    <DeskTemplateColumn T="CareerLine" Sortable="false" Title="GP" Align="Align.Right">
+                        <CellTemplate><span class="mono">@context.Item.Games.ToString("N0")</span></CellTemplate>
+                    </DeskTemplateColumn>
+                    @foreach (var c in AverageColumns)
+                    {
+                        var key = c;
+                        <DeskTemplateColumn T="CareerLine" Sortable="false" Title="@StatLabels.StatLabel(key)" Align="Align.Right">
+                            <CellTemplate><span class="mono">@Average(key, context.Item.Rows)</span></CellTemplate>
+                        </DeskTemplateColumn>
+                    }
+                </DeskGrid>
+            </FormGroup>
+        }
+
         <FormGroup Title="Averages" Span="DeskCardSpan.Row">
             <div class="wgroup__row wgroup__row--pad player-averages">
             <div class="snippet__facts">
-                @foreach (var column in _columns.Take(6))
+                @foreach (var column in AverageColumns)
                 {
                     <div class="fact">
                         <div class="fact__label">@StatLabels.StatLabel(column)</div>
@@ -140,8 +180,23 @@ else
                 <DeskColumn T="PlayerGameRow" TProperty="DateTimeOffset" Property="r => r.StartsAt"
                                 Title="Date" InitialDirection="SortDirection.Descending"
                                 HeaderClass="ops-col--fit" CellClass="ops-col--fit">
-                    <CellTemplate><span class="dim">@Day(context.Item.StartsAt)</span></CellTemplate>
+                    <CellTemplate>
+                        @* The date is the game's handle: it opens the Game window, as the opponent does. *@
+                        <DeskLink Destination="game" Icon="@DeskIcons.SportsScore"
+                                  OnClick="() => Manager.OpenGame(context.Item.GameId, GameTitle(context.Item), WindowId)">
+                            <span class="dim">@Day(context.Item.StartsAt)</span>
+                        </DeskLink>
+                    </CellTemplate>
                 </DeskColumn>
+
+                @* Across seasons a date alone does not say which year's numbers these are. *@
+                @if (Career)
+                {
+                    <DeskTemplateColumn T="PlayerGameRow" Sortable="true" Title="Season"
+                                    SortBy="@(r => (double)(r.SeasonYear ?? 0))">
+                        <CellTemplate><span class="dim">@SeasonText(context.Item.SeasonYear)</span></CellTemplate>
+                    </DeskTemplateColumn>
+                }
 
                 @* Only when the season was split between clubs; one team all season is already
                    said once above, and a column repeating it on every row says nothing. *@
@@ -268,14 +323,54 @@ else
 
     protected override async Task OnParametersSetAsync() => await LoadAsync();
 
+    /// <summary>The value the Career position carries; no season is year 0.</summary>
+    private const int CareerValue = 0;
+
+    /// <summary>Every season at once. It is what the window opens on, so null means Career, not "none".</summary>
+    private bool Career => _seasonYear is null;
+
     private string SeasonPhrase => _seasonYear is { } year && _player?.Sport?.Key is { } sport
         ? $"in the {SeasonCalendar.Label(sport, year)} season"
-        : "on record";
+        : _seasons.Count == 0
+            ? "on record"
+            : $"across {_seasons.Count} {(_seasons.Count == 1 ? "season" : "seasons")}";
+
+    /// <summary>The same top readings the Averages strip shows, so each season row reads against it.</summary>
+    private IEnumerable<string> AverageColumns => _columns.Take(6);
+
+    private List<CareerLine> _careerLines = [];
+
+    /// <summary>One season of the career table; a null year is the totals row.</summary>
+    private sealed record CareerLine(int? Year, string Label, string Teams, int Games, IReadOnlyList<PlayerGameRow> Rows);
 
     private async Task SetSeasonAsync(int year)
     {
-        _seasonYear = year;
+        // Career is the sentinel; the base class's season rule is for panels with no such position.
+        _seasonYear = year == CareerValue ? null : year;
         await LoadAsync();
+    }
+
+    private string SeasonText(int? year)
+        => year is { } y && _player?.Sport?.Key is { } sport ? SeasonCalendar.Label(sport, y) : "—";
+
+    private static string GameTitle(PlayerGameRow row) => $"{row.Team} {(row.Home ? "vs" : "at")} {row.Opponent}";
+
+    private List<CareerLine> BuildCareer()
+    {
+        var lines = _rows
+            .GroupBy(r => r.SeasonYear)
+            .OrderByDescending(g => g.Key ?? int.MinValue)
+            .Select(g => new CareerLine(
+                g.Key,
+                SeasonText(g.Key),
+                string.Join(", ", g.OrderBy(r => r.StartsAt).Select(r => r.Team).Distinct()),
+                g.Count(),
+                g.ToList()))
+            .ToList();
+
+        // A season-less game still counts in the totals, but has no year to press.
+        lines.Add(new CareerLine(null, "Career", string.Empty, _rows.Count, _rows));
+        return lines;
     }
 
     private async Task LoadAsync()
@@ -310,7 +405,8 @@ else
         _seasons = seasons;
         _seasonYear = seasonYear;
 
-        _seasonOptions = SeasonOptions(_player.Sport?.Key, _seasons);
+        // Career leads, so the switch-vs-select count includes it.
+        _seasonOptions = [new DeskSwitchOption<int>(CareerValue, "Career"), .. SeasonOptions(_player.Sport?.Key, _seasons)];
 
         _rows = rows;
 
@@ -323,6 +419,8 @@ else
         // Wider than the snippet's, because a window has the room and the whole point of
         // opening it was that the snippet did not show enough.
         _columns = Snippets.PlayerRecentSnippet.DeriveColumns(_rows, 8);
+
+        _careerLines = seasonYear is null ? BuildCareer() : [];
     }
 
     private async Task OpenGameAsync(int gameId)
@@ -376,9 +474,11 @@ else
     /// shows a dash rather than being coerced, on the same reasoning the aggregate side uses —
     /// a wrong number is worse than a missing one.
     /// </summary>
-    private string Average(string key)
+    private string Average(string key) => Average(key, _rows);
+
+    private static string Average(string key, IReadOnlyList<PlayerGameRow> rows)
     {
-        var values = _rows
+        var values = rows
             .Select(r => r.Stats.TryGetValue(key, out var raw)
                 && double.TryParse(raw, System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out var v)

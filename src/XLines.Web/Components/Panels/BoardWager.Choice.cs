@@ -194,9 +194,15 @@ public partial class BoardWager
     /// a $110 meant for DraftKings is never logged at FanDuel by a press that did not look down.
     /// Choosing the book already chosen changes nothing.
     /// </summary>
-    private void ChooseBook(string book)
+    private void ChooseBook(string book) => ChooseBook(book, keepStake: false);
+
+    /// <summary>
+    /// The book chosen. From the stake step, or on a bet being edited, the stake stays: there it
+    /// is in view beside the picker, and an edit is the same bet moved, not a new one begun.
+    /// </summary>
+    private void ChooseBook(string book, bool keepStake)
     {
-        if (!string.Equals(_offer?.Book, book, StringComparison.OrdinalIgnoreCase))
+        if (!keepStake && !Editing && !string.Equals(_offer?.Book, book, StringComparison.OrdinalIgnoreCase))
         {
             _stake = 0;
             _note = null;

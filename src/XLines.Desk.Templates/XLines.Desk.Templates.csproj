@@ -36,8 +36,7 @@
     <!-- A PackagePath that ends in a separator is a folder; NuGet adds each file's own subfolder. -->
     <None Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**" Pack="true" PackagePath="content\" />
     <None Include="..\..\docs\desk\nuget.config" Pack="true" PackagePath="content\deskapp\nuget.config" />
-    <None Include="..\..\.claude\skills\apple-hig-components\**\*" Pack="true" PackagePath="content\deskapp\.claude\skills\apple-hig-components\" />
-    <None Include="..\..\.claude\skills\apple-mudblazor\**\*" Pack="true" PackagePath="content\deskapp\.claude\skills\apple-mudblazor\" />
+    <None Include="..\..\.claude\skills\apple-hig-web\**\*" Pack="true" PackagePath="content\deskapp\.claude\skills\apple-hig-web\" />
   </ItemGroup>
 
 </Project>

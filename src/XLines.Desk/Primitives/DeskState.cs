@@ -1,7 +1,7 @@
 namespace XLines.Desk.Primitives;
 
 /// <summary>
-/// TEMPLATE-ABLE — see .claude/skills/apple-mudblazor.
+/// TEMPLATE-ABLE — see .claude/skills/apple-hig-web.
 ///
 /// What something *is*, for the things that report rather than act.
 ///

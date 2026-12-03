@@ -6,7 +6,7 @@
 #   ./restore.sh backups/xlines-2026-10-01T0400Z.dump
 #   ./restore.sh lineops.dump --force      # replace a database that already holds games
 #
-# The same steps as scripts/restore-data.ps1: the schema is dropped and recreated rather than
+# The same steps as scripts/data/restore-data.ps1: the schema is dropped and recreated rather than
 # restored with --clean, because the partitioned odds tables trip --clean's constraint order.
 # The desk and the worker are stopped first, so nothing writes into a half-restored schema,
 # and started again after.

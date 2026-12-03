@@ -193,6 +193,7 @@ public class GameLogService(XLinesDbContext db, IDataTier? tier = null, TimeProv
             {
                 x.StatLine,
                 x.TeamId,
+                x.Game.SeasonYear,
                 Game = new LogGame(
                     x.Game.Id, x.Game.StartsAt, x.Game.HomeTeamId, x.Game.AwayTeamId,
                     x.Game.HomeTeam!.Name, x.Game.AwayTeam!.Name, x.Game.HomeTeam.Abbrev, x.Game.AwayTeam.Abbrev,
@@ -228,7 +229,8 @@ public class GameLogService(XLinesDbContext db, IDataTier? tier = null, TimeProv
                 Status: g.Status,
                 Stats: ReadStatLine(x.StatLine),
                 SportKey: g.SportKey,
-                OpponentAbbrev: isHome ? g.AwayAbbrev : g.HomeAbbrev);
+                OpponentAbbrev: isHome ? g.AwayAbbrev : g.HomeAbbrev,
+                SeasonYear: x.SeasonYear);
         }).ToList();
     }
 
@@ -521,7 +523,9 @@ public record PlayerGameRow(
     IReadOnlyDictionary<string, string> Stats,
     // As on TeamGameLogRow: the sport and the opponent's abbreviation, for the opponent's crest.
     string? SportKey = null,
-    string? OpponentAbbrev = null)
+    string? OpponentAbbrev = null,
+    // The season the game belongs to, so a career log can be grouped and labelled by year.
+    int? SeasonYear = null)
 {
     public bool? Won => Status == GameStatus.Final && ScoreFor is { } f && ScoreAgainst is { } a
         ? f > a

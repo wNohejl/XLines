@@ -74,10 +74,9 @@ public partial class JournalPanel
 
     protected override Task RefreshAsync() => LoadAsync();
 
-    private const string FreeText = "__free__";
     private const int Step = 100;
 
-    private enum FormMode { None, Entry, EditParlay }
+    private enum FormMode { None, EditParlay }
 
     private static readonly IReadOnlyList<DeskSwitchOption<JournalStatus>> Statuses =
     [
@@ -107,8 +106,6 @@ public partial class JournalPanel
     private int _take = Step;
 
     private FormMode _mode;
-    private Draft _entry = new();
-    private JournalEntry? _editing;
 
     // The parlay being edited, and its changes as the form opened, to tell an edit from a look.
     private ParlayEditDraft? _parlay;
@@ -203,9 +200,6 @@ public partial class JournalPanel
 
     /// <summary>The write behind the parlay form's Save. Virtual for the same render tests.</summary>
     protected virtual Task WriteParlayAsync(Guid id, ParlayEdit edit) => Data.UpdateParlayAsync(id, edit);
-
-    /// <summary>The write behind the entry form's Save. Virtual for the same render tests.</summary>
-    protected virtual Task WriteEntryAsync(EntryDraft draft, int? id) => Data.SaveEntryAsync(draft, id);
 
     private async Task FilterAsync(Action change)
     {

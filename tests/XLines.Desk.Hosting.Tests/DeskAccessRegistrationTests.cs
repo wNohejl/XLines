@@ -15,7 +15,7 @@ namespace XLines.Desk.Hosting.Tests;
 /// </summary>
 public class DeskAccessRegistrationTests
 {
-    // Made by scripts/new-access-code.ps1 -Code 'test-code-1'; no PBKDF2 run per test.
+    // Made by scripts/remote/new-access-code.ps1 -Code 'test-code-1'; no PBKDF2 run per test.
     private const string Hash =
         "pbkdf2-sha256.600000.WS+gSSSb5yllgWZUr3o8XA==.E3SPAqf5NZGklCRLyeVnTXgvfy9d0DhRC8ZzXFUquHQ=";
 

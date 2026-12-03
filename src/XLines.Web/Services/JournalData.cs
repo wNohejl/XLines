@@ -22,8 +22,6 @@ public interface IJournalData
 
     Task UpdateParlayAsync(Guid id, ParlayEdit edit);
 
-    Task SaveEntryAsync(EntryDraft draft, int? id);
-
     Task DeleteEntryAsync(int id);
 
     Task DeleteParlayAsync(Guid id);
@@ -95,12 +93,6 @@ public sealed class JournalData(IDbContextFactory<XLinesDbContext> dbFactory, IS
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<JournalService>().UpdateParlayAsync(id, edit);
-    }
-
-    public async Task SaveEntryAsync(EntryDraft draft, int? id)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<JournalService>().SaveEntryAsync(draft, id);
     }
 
     public async Task DeleteEntryAsync(int id)

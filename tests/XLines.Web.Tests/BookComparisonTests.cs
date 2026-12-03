@@ -304,48 +304,42 @@ public class BookComparisonTests : WagerTestContext
 
     // ---- More bets ---------------------------------------------------------------------------
 
+    /// <summary>
+    /// Every book is one table, not a card a market: a row a book, two columns a market in the
+    /// order the game reads (away, then home), every book shown, and a count of the sides each
+    /// book leads.
+    /// </summary>
     [Fact]
-    public void More_bets_lays_each_market_out_as_a_card_in_a_flow()
+    public void Every_book_is_one_table_of_books_against_sides()
     {
         Data.Row = TenBookRow();
         var cut = RenderComponent<BoardAllBets>(p => p.Add(x => x.GameId, BoardRows.GameId));
 
-        Assert.NotNull(cut.Find(".wflow"));
         var titles = cut.FindAll(".wflow > .wsection .wgroup__bar .wgroup__title").Select(t => t.TextContent.Trim()).ToList();
-        Assert.Equal(3, titles.Count);
-        // The grid is the card's own child: the card frames it, and nothing frames it twice.
-        Assert.NotEmpty(cut.FindAll(".wgroup > .deskgrid"));
+        Assert.Equal(["Prices by book"], titles);
         Assert.Contains("(Pinnacle, no-vig)", cut.Find(".wsection .wgroup__foot").TextContent);
-        // The two price columns read as the game does: away, then home.
-        var heads = cut.Find(".wsection").QuerySelectorAll(".mud-table-head .mud-table-cell").Select(h => h.TextContent.Trim()).ToList();
-        Assert.Equal(4, heads.Count);
-        Assert.Equal("Book", heads[0]);
-        Assert.EndsWith(BoardRows.Away, heads[1]);
-        Assert.EndsWith(BoardRows.Home, heads[2]);
-        Assert.Equal("Hold", heads[3]);
+
+        var table = cut.Find(".bookmatrix table");
+        var sides = table.QuerySelectorAll("thead tr")[1].QuerySelectorAll("th").Select(h => h.TextContent.Trim()).ToList();
+        Assert.EndsWith(BoardRows.Away, sides[0]);
+        Assert.EndsWith(BoardRows.Home, sides[1]);
+        Assert.Equal("Best on", table.QuerySelectorAll("thead tr")[0].QuerySelectorAll("th").Last().TextContent.Trim());
+
+        // Every book at once: no top five with the rest behind a key.
+        Assert.Equal(10, table.QuerySelectorAll("tbody tr").Length);
+        Assert.Empty(cut.FindAll(".bookmore"));
     }
 
+    /// <summary>A price in the table is named for a screen reader by its side and its book, not by the number alone.</summary>
     [Fact]
-    public void A_market_s_view_more_survives_a_redraw_and_is_its_own()
+    public void A_price_in_every_book_names_its_side_and_book()
     {
-        Data.Row = TenBookRow();
         var cut = RenderComponent<BoardAllBets>(p => p.Add(x => x.GameId, BoardRows.GameId));
 
-        var moneyline = cut.FindAll(".wsection")[0];
-        Assert.Equal(4, moneyline.QuerySelectorAll(".mud-table-body .mud-table-row").Length);
-
-        cut.Find(".wsection .bookmore .desk-chip").Click();
-        cut.SetParametersAndRender(p => p.Add(x => x.GameId, BoardRows.GameId));
-
-        moneyline = cut.FindAll(".wsection")[0];
-        Assert.Equal(10, moneyline.QuerySelectorAll(".mud-table-body .mud-table-row").Length);
-        Assert.Equal("true", moneyline.QuerySelector(".bookmore .desk-chip")!.GetAttribute("aria-expanded"));
-        Assert.Equal(moneyline.Id, moneyline.QuerySelector(".bookmore .desk-chip")!.GetAttribute("aria-controls"));
-
-        // Another game folds every market back to its main sportsbooks.
-        cut.SetParametersAndRender(p => p.Add(x => x.GameId, BoardRows.GameId + 1));
-        cut.WaitForAssertion(() =>
-            Assert.Equal(4, cut.FindAll(".wsection")[0].QuerySelectorAll(".mud-table-body .mud-table-row").Length));
+        var take = cut.FindAll("button.take").First(b => b.TextContent.Contains("-135"));
+        var name = take.GetAttribute("aria-label")!;
+        Assert.Contains(BoardRows.Home, name);
+        Assert.Contains("FanDuel", name);
     }
 
     // ---- The Game window's market in place --------------------------------------------------

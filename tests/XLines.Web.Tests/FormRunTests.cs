@@ -127,4 +127,42 @@ public class FormRunTests : DeskTestContext
         Assert.Contains("(5-4)", name.Split("; ")[0]);
         Assert.Null(cut.FindAll(".formrun .tag")[0].GetAttribute("title"));
     }
+
+    /// <summary>
+    /// A run that only draws a record answers nothing about which games made it, so a host can ask
+    /// for the games: each tag is then a button naming its game, and pressing it reports the id.
+    /// </summary>
+    [Fact]
+    public void With_a_callback_each_tag_is_a_button_that_reports_its_game()
+    {
+        IReadOnlyList<FormResult> log =
+        [
+            new(new DateTimeOffset(2026, 8, 28, 0, 0, 0, TimeSpan.Zero), "Yankees", false, false, 0, 1, 902),
+            new(new DateTimeOffset(2026, 8, 23, 0, 0, 0, TimeSpan.Zero), "Giants", true, true, 5, 4, 901)
+        ];
+        var opened = new List<int>();
+
+        var cut = RenderComponent<FormRun>(p => p
+            .Add(x => x.Log, log)
+            .Add(x => x.OnGame, (int id) => opened.Add(id)));
+
+        var buttons = cut.FindAll(".formrun button[type=button]");
+        Assert.Equal(2, buttons.Count);
+        Assert.Contains("vs Giants", buttons[0].GetAttribute("aria-label"));
+
+        // Oldest on the left, so the first button is game 901.
+        // Found again after each press: the host's list re-renders, so a held element goes stale.
+        cut.FindAll(".formrun button")[0].Click();
+        cut.FindAll(".formrun button")[1].Click();
+
+        Assert.Equal([901, 902], opened);
+    }
+
+    [Fact]
+    public void Without_a_callback_the_run_has_no_buttons()
+    {
+        var cut = RenderComponent<FormRun>(p => p.Add(x => x.Log, Log()));
+
+        Assert.Empty(cut.FindAll(".formrun button"));
+    }
 }

@@ -469,7 +469,7 @@ public class PriceCellTests : DeskTestContext
         Assert.Equal(["BetRivers", "DraftKings", "FanDuel", "BetMGM"], tip.Rows!.Select(r => r.Label));
         Assert.Equal("+185", tip.Rows![0].Value);
         Assert.Equal("−1.2% EV", tip.Rows![0].Qualifier);
-        Assert.Equal("+6 more in More bets", tip.Footnote);
+        Assert.Equal("+6 more in Every book", tip.Footnote);
     }
 
     [Fact]
@@ -491,7 +491,7 @@ public class PriceCellTests : DeskTestContext
 
         Assert.Equal("Closing price", lines[0]);
         Assert.Contains("BetRivers (best) +185, −1.2% EV", lines);
-        Assert.Equal("+6 more in More bets", lines[^1]);
+        Assert.Equal("+6 more in Every book", lines[^1]);
         Assert.DoesNotContain("BR ", text);
     }
 
@@ -506,7 +506,7 @@ public class PriceCellTests : DeskTestContext
 
         Assert.StartsWith("Best price\n", title);
         Assert.Contains("\nBetRivers (best) +185, −1.2% EV\n", title);
-        Assert.EndsWith("+6 more in More bets\nClick to log this price.", title);
+        Assert.EndsWith("+6 more in Every book\nClick to log this price.", title);
     }
 
     /// <summary>

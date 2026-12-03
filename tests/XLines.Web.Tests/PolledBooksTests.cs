@@ -174,9 +174,9 @@ public class PolledBooksTests : WagerTestContext
 
         // The cell's own book (DraftKings) and the other main sportsbooks; the four others are counted.
         Assert.Equal(["DraftKings", "FanDuel", "BetMGM", "Caesars"], tip.Rows!.Select(r => r.Label));
-        Assert.Equal("+4 more in More bets · 2 of 10 polled books not priced", tip.Footnote);
+        Assert.Equal("+4 more in Every book · 2 of 10 polled books not priced", tip.Footnote);
         // The spoken text carries it too.
-        Assert.Equal("+4 more in More bets · 2 of 10 polled books not priced", tip.Text.Split('\n')[^1]);
+        Assert.Equal("+4 more in Every book · 2 of 10 polled books not priced", tip.Text.Split('\n')[^1]);
     }
 
     /// <summary>
@@ -193,7 +193,7 @@ public class PolledBooksTests : WagerTestContext
         Assert.Equal(["Pinnacle", "DraftKings", "FanDuel", "BetMGM", "Bally Bet"], tip.Rows!.Select(r => r.Label));
         Assert.True(tip.Rows![0].Emphasis);
         // Caesars is the sixth and the cap is five: it is counted with Bovada and BetOnline.ag.
-        Assert.Equal("+3 more in More bets", tip.Footnote);
+        Assert.Equal("+3 more in Every book", tip.Footnote);
     }
 
     [Fact]

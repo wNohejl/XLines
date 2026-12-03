@@ -748,6 +748,9 @@
 /* The run takes focus so its tooltip, the games behind the letters, reaches the keyboard. */
 .formrun:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
 
+.formrun__go { all: unset; display: inline-flex; cursor: pointer; border-radius: var(--radius-sm); }
+.formrun__go:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
+.formrun__go:hover .tag { filter: brightness(1.12); }
 .formrun__latest { box-shadow: inset 0 0 0 1px var(--separator-strong); }
 
 /* ---- Log rows: this app's cells --------------------------------------------------

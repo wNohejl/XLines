@@ -120,10 +120,12 @@ public partial class BoardPanel
             new()
             {
                 Key = "odds",
-                Label = "Odds",
+                // How each book moved, one market at a time: the row's own columns already say
+                // where the best number is now (OddsSnippet).
+                Label = "Movement",
                 Icon = DeskIcons.ShowChart,
                 Snippet = OddsGlance(id),
-                OpenLabel = "Movement",
+                OpenLabel = "Line movement",
                 OpenWindow = Command(() => Launch(WindowCatalog.Odds, "GameId", id, name))
             },
             new()
@@ -173,7 +175,8 @@ public partial class BoardPanel
             actions.Add(new RowAction
             {
                 Key = "bets",
-                Label = "More bets",
+                // Every book against every side in one table (BookMatrix).
+                Label = "Every book",
                 Icon = DeskIcons.ViewList,
                 Snippet = AllBetsGlance(id),
                 // Its markets are section cards of their own, so the drawer is their pane header.

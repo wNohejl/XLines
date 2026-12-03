@@ -16,6 +16,7 @@ public static class WindowCatalog
 {
     public const string Odds = "odds";
     public const string Players = "players";
+    public const string Teams = "teams";
     public const string Journal = "journal";
     public const string Performance = "performance";
     public const string Ops = "ops";
@@ -80,7 +81,7 @@ public static class WindowCatalog
         {
             Key = Bets,
             RequiresSubject = true,
-            ReachedBy = "Open a row on the Board and press More bets.",
+            ReachedBy = "Open a row on the Board and press Every book.",
             Title = "Every book",
             Icon = DeskIcons.ViewList,
             Group = "Data",
@@ -230,6 +231,17 @@ public static class WindowCatalog
             Description = "Rosters and per-game statistics.",
             DefaultWeight = 1.1,
             MinWidth = 360
+        },
+        new()
+        {
+            Key = Teams,
+            Title = "Teams",
+            Icon = DeskIcons.Shield,
+            Group = "Data",
+            ComponentType = typeof(TeamsPanel),
+            Description = "Standings by conference and division; a club opens its own window.",
+            DefaultWeight = 1.3,
+            MinWidth = 420
         },
         new()
         {

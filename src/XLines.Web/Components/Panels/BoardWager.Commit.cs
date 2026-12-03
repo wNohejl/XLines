@@ -277,6 +277,12 @@ public partial class BoardWager
         _saving = true;
         _error = null;
 
+        if (_editing is { } editing)
+        {
+            await SaveEditAsync(editing, offer);
+            return;
+        }
+
         try
         {
             await Data.LogStraightsAsync([offer.ToDraft(Row?.Game.Id, _stake, _note)]);
@@ -307,6 +313,44 @@ public partial class BoardWager
         {
             Log.LogError(ex, "The wager was not logged");
             _error = "The entry was not logged. Try again.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    /// <summary>
+    /// The edit door's save: the bet on screen written over the entry it opened on. A price kept
+    /// as it was logged keeps the entry's own manual flag — typed back in only so the number taken
+    /// is not swapped for today's — while a number changed here is the operator's own, and one
+    /// picked from a book's list is fetched. Saved, the window closes; failed, it stays with what
+    /// was typed and says so.
+    /// </summary>
+    private async Task SaveEditAsync(JournalEntry editing, WagerOffer offer)
+    {
+        var draft = offer.ToDraft(Row?.Game.Id, _stake, _note);
+        draft = draft with
+        {
+            ManualPrice = offer.Manual
+                          && (editing.ManualPrice || draft.PriceTaken != editing.PriceTaken || draft.LineTaken != editing.LineTaken)
+        };
+
+        try
+        {
+            await Data.SaveEntryAsync(editing.Id, draft);
+            Toasts.Success($"Saved {OddsMath.Money(_stake)} on {offer.Label} at {Price(offer.PriceAmerican)} ({offer.BookName}).");
+            _sideChosen = false;
+            _stake = 0;
+            MarkUnsaved(false);
+            await OnPlaced.InvokeAsync();
+            if (WindowId is { } window)
+                Manager.Close(window);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Journal entry {Id} was not saved from the wager window", editing.Id);
+            _error = "The entry was not saved. Try again.";
         }
         finally
         {
