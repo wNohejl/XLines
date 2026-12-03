@@ -54,7 +54,7 @@
             }
             else
             {
-                <HeadToHeadSnippet GameId="GameId" Rows="_rows" Take="Take" />
+                <HeadToHeadSnippet GameId="GameId" Rows="_rows" Take="Take" SubjectName="@HomeName" />
                 @if (_rows.Count > 0 && OnOpenWindow.HasDelegate)
                 {
                     <div class="gameh2h__more">

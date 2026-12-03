@@ -19,6 +19,11 @@
     The newest tag is marked rather than merely positioned, because a run of five is short
     enough that "which end is now" is a fair question to ask of it. Each tag's title carries the
     game it stands for, since one character cannot.
+
+    A run that is only a picture of a record answers nothing about which games made it, so a host
+    that wants the games can hand OnGame: each tag is then a real button (reachable by keyboard,
+    named by the same description the title carries) that reports its game's id. Without it the
+    run is drawn exactly as before, for the callers that have nowhere to go.
 *@
 
 <span class="formrun @Class">
@@ -28,13 +33,18 @@
 
         var latest = i == _run.Count - 1 ? "formrun__latest" : null;
 
-        if (ResultTag.Of(g.Won, g.ScoreFor, g.ScoreAgainst) is { } result)
+        var describe = Describe(g, latest is not null);
+        var tag = Mark(g, latest, describe);
+
+        // A result with no game behind it (an id of 0) stays a plain tag: there is nothing to open.
+        if (OnGame.HasDelegate && g.GameId != 0)
         {
-            <ResultTag Result="@result" Class="@latest" Title="@Describe(g, latest is not null)" />
+            var id = g.GameId;
+            <button type="button" class="formrun__go" aria-label="@describe" @onclick="() => OnGame.InvokeAsync(id)">@tag</button>
         }
         else
         {
-            <Tag State="DeskState.Info" Class="@latest" Title="@Describe(g, latest is not null)">–</Tag>
+            @tag
         }
     }
 </span>
@@ -53,7 +63,17 @@
     /// <summary>Extra classes, appended last so a one-off can still win.</summary>
     [Parameter] public string? Class { get; set; }
 
+    /// <summary>
+    /// Opens the game behind a tag, given its id. When set, every tag becomes a button; when not,
+    /// the run is plain tags.
+    /// </summary>
+    [Parameter] public EventCallback<int> OnGame { get; set; }
+
     private List<FormResult> _run = [];
+
+    private static RenderFragment Mark(FormResult g, string? latest, string title) => ResultTag.Of(g.Won, g.ScoreFor, g.ScoreAgainst) is { } result
+        ? @<ResultTag Result="@result" Class="@latest" Title="@title" />
+        : @<Tag State="DeskState.Info" Class="@latest" Title="@title">–</Tag>;
 
     /// <summary>
     /// The most recent games, oldest first. Taking before reversing is load-bearing: the newest

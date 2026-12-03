@@ -185,12 +185,23 @@
     /// manager keeps the titles beside its sentence (<see cref="WindowManager.NoticeTitles"/>),
     /// so the key names what it brings back rather than offering a bare "Undo" to decode.
     /// </summary>
+    /// <para>
+    /// One window is named by its kind, the part of its title before " · ": "Reopen Notes", not
+    /// "Reopen Notes · the long subject it was opened on". The whole title was cut to fit the key,
+    /// and the cut could land mid-word; the sentence beside it already names the subject.
+    /// </para>
     public static string UndoLabel(IReadOnlyList<string> titles) => titles.Count switch
     {
         0 => "Undo",
-        1 => $"Reopen {titles[0]}",
+        1 => $"Reopen {Kind(titles[0])}",
         _ => $"Reopen {titles.Count} windows"
     };
+
+    private static string Kind(string title)
+    {
+        var cut = title.IndexOf(" · ", StringComparison.Ordinal);
+        return cut > 0 ? title[..cut] : title;
+    }
 
     private void OpenSettings()
     {

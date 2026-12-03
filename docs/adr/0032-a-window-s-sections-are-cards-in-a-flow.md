@@ -13,7 +13,7 @@ whose theme picker drew its families under plain headings; and the Window manage
 
 ## Context
 
-The owner's mock-up of the Window manager (`docs/evidence/styling_improvements_2.pdf`, pages 1 to 3, with
+The owner's mock-up of the Window manager (`docs/work/evidence/styling_improvements_2.pdf`, pages 1 to 3, with
 a note on pages 4 and 5 not to stretch the boxes) named three faults, and each was a rule of the
 system working as written:
 
@@ -22,7 +22,7 @@ system working as written:
    dozen sections that read as header, gap, box, header, gap, box: each name was nearer the box before
    it than the one it named, and nothing said where one section ended.
 2. **The width was wasted.** The manager stopped at 680px, a form's reading width
-   (`apple-hig-components`, `forms.md` rule 8), so at 1600px the right half of the window stood
+   (`apple-hig-web`, `house/forms.md` rule 8), so at 1600px the right half of the window stood
    empty and the sections stacked a long way down. The rule was right about a line of controls and
    wrong about the window: it capped the window when it should have capped each group.
 3. **Controls floated ungrouped.** Mode, accent and twenty-three theme tiles sat in one long
@@ -122,7 +122,8 @@ Windows, Tab groups, Primary window, Resolution and Workspaces.
   re-targets its padding at `.wgroup__bar`.
 - Tests that read `.wgroup + .wgroup__foot` still hold: the footer is the card's next sibling
   unless a `Notice` is given.
-- The design rules live in the skills: what to draw in `apple-hig-components` (`forms.md`, "The
-  grouped form" and "Sections in a window"; `type-color-layout.md`, "Layout"; the audit), how the
-  Desk draws it in `apple-mudblazor` (`references/components.md`, "Section cards and the flow"),
-  and the parameters in the Desk's README.
+- The design rules live in the `apple-hig-web` skill: what to draw in `references/house/`
+  (`forms.md`, "The grouped form" and "Sections in a window"; `type-color-layout.md`, "Layout";
+  the audit), how the Desk draws it in `references/desk/components.md` ("Section cards and the
+  flow"), and the parameters in the Desk's README. (Until 2026-11-24 these were two skills,
+  `apple-hig-components` and `apple-mudblazor`.)

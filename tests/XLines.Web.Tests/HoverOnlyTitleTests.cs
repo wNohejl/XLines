@@ -22,14 +22,16 @@ public class HoverOnlyTitleTests : WagerTestContext
 {
     // ---- Every book ------------------------------------------------------------------------
 
-    /// <summary>A hold the book cannot have is said in the cell, not in a title on a dash.</summary>
+    /// <summary>
+    /// Every book's prices are said in the table, not in a title only a pointer raises: each
+    /// takeable price carries its side and book as its accessible name.
+    /// </summary>
     [Fact]
-    public void Every_book_says_in_the_cell_why_a_hold_is_missing()
+    public void Every_book_names_each_price_without_a_hover()
     {
         var cut = RenderComponent<BoardAllBets>(p => p.Add(x => x.GameId, BoardRows.GameId));
 
-        Assert.Contains(cut.FindAll("span.dim"), s => s.TextContent.Trim() == "no pair");
-        Assert.DoesNotContain("does not quote both sides", cut.Markup);
+        Assert.All(cut.FindAll("button.take"), b => Assert.False(string.IsNullOrWhiteSpace(b.GetAttribute("aria-label"))));
     }
 
     // ---- The board ---------------------------------------------------------------------------

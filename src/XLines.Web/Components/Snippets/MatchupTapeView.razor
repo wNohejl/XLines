@@ -1,6 +1,10 @@
 @namespace XLines.Web.Components.Snippets
 @using XLines.Core.Entities
+@using XLines.Data.CrossReference
+@using XLines.Desk.Windowing
 @using XLines.Web.Services
+@using XLines.Web.Windowing
+@inject WindowManager Manager
 
 @*
     Two clubs side by side, as the fight's tale of the tape sets two fighters: the away club
@@ -14,6 +18,11 @@
     and the starter the board names. Two groups (Lines, then the season), each one fill with one
     hairline and inset rows, filling the row's width. Figures are tabular; nothing is coloured as
     a pick. A market no book priced says "no line"; a season with no finals says so.
+
+    The season is not a figure to take on trust. A club's record opens the games behind it — date,
+    opponent, score, the closing spread and total and how each was graded — one club at a time,
+    since two lists would push the row's answer off the screen; the last five tags and the last
+    game open their game, and a club's name opens the club.
 *@
 
 <div class="mtape">
@@ -52,24 +61,42 @@
         else
         {
             <div class="mtape__list">
-                @Row("Record", Data.Away.Record, Data.Home.Record)
+                <div class="mtape__row">
+                    @Record(Data.Away, TapeSide.Away, trailing: false)
+                    <span class="mtape__label">Record</span>
+                    @Record(Data.Home, TapeSide.Home, trailing: true)
+                </div>
                 @Row("Home · away", Data.Away.HomeAway, Data.Home.HomeAway)
                 @Row("Scored – allowed a game", Data.Away.PerGame, Data.Home.PerGame)
                 @Row("Against the spread", Data.Away.Ats, Data.Home.Ats)
                 @Row("Over – under", Data.Away.OverUnder, Data.Home.OverUnder)
                 @Row("Rest", Data.Away.Rest, Data.Home.Rest)
-                @Row("Last game", Data.Away.LastGame ?? "—", Data.Home.LastGame ?? "—")
                 <div class="mtape__row">
-                    <span class="mtape__value"><FormRun Log="@FormResult.From(Data.Away.Season)" /></span>
+                    @LastGame(Data.Away, trailing: false)
+                    <span class="mtape__label">Last game</span>
+                    @LastGame(Data.Home, trailing: true)
+                </div>
+                <div class="mtape__row">
+                    <span class="mtape__value"><FormRun Log="@FormResult.From(Data.Away.Season)" OnGame="@(id => OpenClubGame(id, home: false))" /></span>
                     <span class="mtape__label">Last five</span>
-                    <span class="mtape__value mtape__value--trailing"><FormRun Log="@FormResult.From(Data.Home.Season)" /></span>
+                    <span class="mtape__value mtape__value--trailing"><FormRun Log="@FormResult.From(Data.Home.Season)" OnGame="@(id => OpenClubGame(id, home: true))" /></span>
                 </div>
             </div>
+
+            @if (_open is { } side)
+            {
+                var club = side == TapeSide.Away ? Data.Away : Data.Home;
+                var team = side == TapeSide.Away ? Data.Row.Game.AwayTeam : Data.Row.Game.HomeTeam;
+                @Games(club, team)
+            }
         }
     </section>
 </div>
 
 @code {
+    /// <summary>The window this answer sits in, so a game or club opens beside it.</summary>
+    [CascadingParameter(Name = "WindowId")] public string? HostWindow { get; set; }
+
     [Parameter, EditorRequired] public MatchupTapeData Data { get; set; } = default!;
 
     /// <summary>The part of the season the game is in, as the copy names it: "season", "postseason".</summary>
@@ -81,12 +108,60 @@
         _ => "season"
     };
 
+    private enum TapeSide { Away, Home }
+
+    /// <summary>Whose games are listed under the season, if anyone's. One at a time; the same press closes it.</summary>
+    private TapeSide? _open;
+
+    private void Toggle(TapeSide side) => _open = _open == side ? null : side;
+
+    private Task OpenGame(int gameId)
+    {
+        // The tag knows only its game; which club's run it was in names the club for the title.
+        if (Data.Away.Season.FirstOrDefault(r => r.GameId == gameId) is { } awayGame)
+            OpenSeasonGame(awayGame, Data.Row.Game.AwayTeam?.Name);
+        else if (Data.Home.Season.FirstOrDefault(r => r.GameId == gameId) is { } homeGame)
+            OpenSeasonGame(homeGame, Data.Row.Game.HomeTeam?.Name);
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// A tag in one club's run: that club's log names it, so a meeting both clubs played is
+    /// titled from the side whose run was pressed, and the home club's tag reads at home.
+    /// </summary>
+    private void OpenClubGame(int gameId, bool home)
+    {
+        var club = home ? Data.Home : Data.Away;
+        var name = home ? Data.Row.Game.HomeTeam?.Name : Data.Row.Game.AwayTeam?.Name;
+
+        if (club.Season.FirstOrDefault(r => r.GameId == gameId) is { } game)
+            OpenSeasonGame(game, name);
+    }
+
+    /// <summary>
+    /// The Game window for one of a club's games, titled as the matchup is said, away at home. The
+    /// log row names only the opponent, so the club itself comes from the row's own teams.
+    /// </summary>
+    private void OpenSeasonGame(TeamGameLogRow game, string? club)
+    {
+        var name = club ?? "Club";
+        Manager.OpenGame(game.GameId, game.Home ? $"{game.Opponent} at {name}" : $"{name} at {game.Opponent}", HostWindow);
+    }
+
     private string SeasonTitle => $"The {Data.Row.Game.SeasonYear} {SeasonWord}";
 
     private RenderFragment Club(Team? team, TapeClub club, bool trailing) => @<span class="mtape__club@(trailing ? " mtape__club--trailing" : "")">
         <span class="mtape__name">
             <TeamMark Sport="@Data.Row.Game.Sport?.Key" Abbrev="@team?.Abbrev" />
-            @(team?.Name ?? (trailing ? "Home" : "Away"))
+            @if (team is { } t)
+            {
+                <DeskLink Destination="team" OnClick="() => Manager.OpenTeam(t.Id, t.Name, HostWindow)">@t.Name</DeskLink>
+            }
+            else
+            {
+                @(trailing ? "Home" : "Away")
+            }
         </span>
         <span class="mtape__detail">@(club.Starter ?? (club.Played == 0 ? $"no finals this {SeasonWord}" : club.Record))</span>
     </span>;
@@ -104,6 +179,97 @@
             </span>
         }
     </span>;
+
+    private RenderFragment Record(TapeClub club, TapeSide side, bool trailing) => @<span class="mtape__value num@(trailing ? " mtape__value--trailing" : "")">
+        @if (club.Played == 0)
+        {
+            @club.Record
+        }
+        else
+        {
+            <button type="button" class="mtape__toggle" aria-expanded="@(_open == side ? "true" : "false")"
+                    aria-label="@($"{club.Record}, show this club's {SeasonWord} games")" @onclick="() => Toggle(side)">@club.Record</button>
+        }
+    </span>;
+
+    private RenderFragment LastGame(TapeClub club, bool trailing) => @<span class="mtape__value num@(trailing ? " mtape__value--trailing" : "")">
+        @if (club.LastGame is { } text && club.Season.MaxBy(r => r.StartsAt) is { } last)
+        {
+            var name = trailing ? Data.Row.Game.HomeTeam?.Name : Data.Row.Game.AwayTeam?.Name;
+            <DeskLink Destination="game" OnClick="() => OpenSeasonGame(last, name)">@text</DeskLink>
+        }
+        else
+        {
+            @("—")
+        }
+    </span>;
+
+    /// <summary>
+    /// A club's season games, newest first, in the columns the head to head uses so the two read
+    /// alike: the closing number beside the score is the reading, and a game this desk never
+    /// priced says "—" rather than vanishing.
+    /// </summary>
+    private RenderFragment Games(TapeClub club, Team? team) => @<div class="mtape__games" role="region" aria-label="@($"{team?.Name} {SeasonWord} games")">
+        <div class="gridwrap"><table class="grid grid--tight">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Game</th>
+                    <th class="r">Score</th>
+                    <th class="r">Line</th>
+                    <th class="r">ATS</th>
+                    <th class="r">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var g in club.Season.OrderByDescending(r => r.StartsAt))
+                {
+                    <tr>
+                        <td class="dim">@DisplayTime.Format(g.StartsAt, "MMM d")</td>
+                        <td class="trunc">@(g.Home ? "vs" : "at") <TeamMark Sport="@g.SportKey" Abbrev="@g.OpponentAbbrev" />@g.Opponent</td>
+                        <td class="r mono">
+                            @if (g.HasScore)
+                            {
+                                <span class="mtape__score">
+                                    @if (ResultTag.Of(g.Won, g.ScoreFor, g.ScoreAgainst) is { } result)
+                                    {
+                                        <ResultTag Result="@result" />
+                                    }
+                                    <DeskLink Destination="game" OnClick="() => OpenSeasonGame(g, team?.Name)">@g.ScoreFor-@g.ScoreAgainst</DeskLink>
+                                </span>
+                            }
+                            else
+                            {
+                                <DeskLink Destination="game" OnClick="() => OpenSeasonGame(g, team?.Name)">—</DeskLink>
+                            }
+                        </td>
+                        <td class="r mono">@(g.ClosingSpread is { } sp ? OddsMath.FormatLine(sp, string.Empty) : "—")</td>
+                        <td class="r">
+                            @if (g.AtsResult is { } ats && ResultTag.Of(ats) is { } cover)
+                            {
+                                <ResultTag Result="@cover">@(ats == EntryResult.Win ? "Covered" : ats == EntryResult.Loss ? "Missed" : "Push")</ResultTag>
+                            }
+                            else
+                            {
+                                <text>—</text>
+                            }
+                        </td>
+                        <td class="r">
+                            @* Graded from the over's point of view, so a win is an over and a loss an under. *@
+                            @if (g.TotalResult is { } tot && g.ClosingTotal is { } line && ResultTag.Of(tot) is { } over)
+                            {
+                                <ResultTag Result="@over">@(tot == EntryResult.Win ? "O" : tot == EntryResult.Loss ? "U" : "P") @line.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)</ResultTag>
+                            }
+                            else
+                            {
+                                <text>—</text>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    </div>;
 
     private static RenderFragment Row(string label, string away, string home) => @<div class="mtape__row">
         <span class="mtape__value num">@away</span>

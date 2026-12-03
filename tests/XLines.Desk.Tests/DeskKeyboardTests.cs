@@ -181,6 +181,7 @@ public class DeskKeyboardTests : SampleDeskTestContext
     [Theory]
     [InlineData(new[] { "Notes" }, "Reopen Notes")]
     [InlineData(new[] { "Notes", "List" }, "Reopen 2 windows")]
+    [InlineData(new[] { "Notes · Monday draft" }, "Reopen Notes")]
     [InlineData(new string[0], "Undo")]
     public void The_undo_label_names_the_closed_windows(string[] titles, string label)
         => Assert.Equal(label, DeskHeader.UndoLabel(titles));

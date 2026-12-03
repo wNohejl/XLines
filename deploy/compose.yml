@@ -1,5 +1,5 @@
 # The hosted desk: one VM, four containers, one published pair of ports. See ADR 0019 and
-# deploy/README.md; the plan behind it is docs/specs/2026-09-27-going-public-plan.md.
+# deploy/README.md; the plan behind it is docs/work/specs/2026-09-27-going-public-plan.md.
 #
 #   Internet :443 ─► caddy ─► web :8080 (the desk, no scheduler)
 #                                 │
@@ -88,9 +88,9 @@ services:
       Ingestion__HostScheduler: "false"
       Reliability__HostEvaluator: "false"
 
-      # Who may reach the desk (ADR 0018). Codes are made by scripts/new-access-code.ps1.
+      # Who may reach the desk (ADR 0018). Codes are made by scripts/remote/new-access-code.ps1.
       Access__Mode: Gated
-      Access__OperatorCodeHash: ${ACCESS_OPERATOR_CODE_HASH:?make one with scripts/new-access-code.ps1}
+      Access__OperatorCodeHash: ${ACCESS_OPERATOR_CODE_HASH:?make one with scripts/remote/new-access-code.ps1}
       Access__GuestCodeHash: ${ACCESS_GUEST_CODE_HASH:-}
       Access__AllowAnonymousVisitors: ${ACCESS_ALLOW_ANONYMOUS:-false}
       # What a visitor may read (ADR 0024). Shared keeps ESPN- and MLB-derived data to the

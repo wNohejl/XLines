@@ -15,7 +15,7 @@ RUN dotnet restore src/XLines.Worker/XLines.Worker.csproj
 
 COPY src/ src/
 # Embedded into XLines.Reliability; the build fails without it.
-COPY docs/runbook.md docs/
+COPY docs/guides/runbook.md docs/guides/
 RUN dotnet publish src/XLines.Worker/XLines.Worker.csproj \
     -c Release -o /app --no-restore
 

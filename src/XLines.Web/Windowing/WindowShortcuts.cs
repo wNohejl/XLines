@@ -41,6 +41,22 @@ public static class WindowShortcuts
             Describe(game));
     }
 
+    /// <summary>
+    /// The Game window by id, for a link that holds a game's id and its name but not the game: a
+    /// head-to-head score, a form tag, a row of a season list.
+    /// </summary>
+    public static void OpenGame(this WindowManager manager, int gameId, string? title, string? from = null)
+    {
+        if (manager.Catalog.Find(WindowCatalog.Game) is not { } definition)
+            return;
+
+        manager.Follow(
+            from,
+            definition,
+            new Dictionary<string, object> { ["GameId"] = gameId },
+            title);
+    }
+
     /// <summary>Line movement for one game, opened on its own when the trend is what's wanted.</summary>
     public static void OpenMovement(this WindowManager manager, int gameId, string? name = null)
     {
@@ -212,6 +228,18 @@ public static class WindowShortcuts
             parameters["Book"] = book;
 
         manager.Open(definition, parameters, Describe(game));
+    }
+
+    /// <summary>
+    /// A logged straight opened for editing in the wager window: the form that logged it, on its
+    /// side, book, price and stake, saving over it rather than logging beside it.
+    /// </summary>
+    public static void OpenWagerEdit(this WindowManager manager, JournalEntry entry, string? title = null)
+    {
+        if (manager.Catalog.Find(WindowCatalog.Wager) is not { } definition)
+            return;
+
+        manager.Open(definition, Services.WagerPrefill.ForEdit(entry), title is null ? "Edit wager" : $"Edit wager · {title}");
     }
 
     /// <summary>Incidents, opened on one incident.</summary>

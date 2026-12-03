@@ -4218,7 +4218,7 @@ select.field--sm { background-position: calc(100% - 14px) 10px, calc(100% - 9px)
    draws a grouped form and the package wizard draws its sections. Rows inside it are divided by
    inset hairlines, from the label's leading edge, as grouped lists draw them. A group never sits
    inside another edged thing — a box inside a box "feels busy and constrained"
-   (apple-hig-components, forms.md) — which is why a form has no frame of its own and the
+   (apple-hig-web, house/forms.md) — which is why a form has no frame of its own and the
    wizard's card, which is the group, unborders the .wgroup inside it. */
 .wgroup {
     background: var(--surface-2);

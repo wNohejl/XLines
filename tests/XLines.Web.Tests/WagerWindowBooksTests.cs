@@ -189,7 +189,10 @@ public class WagerWindowBooksTests : WagerTestContext
         cut.Find("input[aria-label='Note']").Input("fade the public");
         Assert.False(Log(cut).HasAttribute("disabled"));
 
-        OpenBooks(cut);
+        // The book changed back in step 1, out of sight of the stake. (The Stake step's own Book
+        // row keeps the stake, as it is in view: WagerEditTests.)
+        Change(cut, "Bet");
+        Step(cut, "Bet").QuerySelector(PricePickers.Key)!.Click();
         Books(cut).First(r => r.TextContent.Contains("FanDuel")).Click();
 
         // A bet at another book is another bet: the amount and the note were the old one's.

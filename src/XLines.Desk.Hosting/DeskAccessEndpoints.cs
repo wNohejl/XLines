@@ -54,7 +54,7 @@ public static class DeskAccessEndpoints
         if (!DeskAccessCode.IsWellFormed(options.OperatorCodeHash))
             throw new InvalidOperationException(
                 "Access:Mode is Gated but Access:OperatorCodeHash is missing or not a hash. " +
-                "Make one with scripts/new-access-code.ps1 and supply it as Access__OperatorCodeHash.");
+                "Make one with scripts/remote/new-access-code.ps1 and supply it as Access__OperatorCodeHash.");
 
         if (!string.IsNullOrWhiteSpace(options.GuestCodeHash) && !DeskAccessCode.IsWellFormed(options.GuestCodeHash))
             throw new InvalidOperationException("Access:GuestCodeHash is set but is not a hash.");

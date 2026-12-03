@@ -38,7 +38,9 @@ public class SearchService(XLinesDbContext db, IDataTier? tier = null)
     {
         var query = db.Players.AsNoTracking()
             .Include(p => p.Team).Include(p => p.Sport)
-            .Where(p => p.Sport!.Enabled);
+            .Where(p => p.Sport!.Enabled)
+            // A club is not a person: the old "Team" pseudo-player is not a result.
+            .Where(p => p.FullName.ToLower() != PlayerNames.Placeholder);
 
         foreach (var pattern in Patterns(text))
             query = query.Where(p => EF.Functions.ILike(p.FullName, pattern, Escape)

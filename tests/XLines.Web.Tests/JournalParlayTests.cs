@@ -31,9 +31,8 @@ public class JournalParlayTests : WagerTestContext
         public List<Parlay> Parlays { get; } = [];
         public List<string> Books { get; } = ["draftkings", "fanduel", "pinnacle"];
         public List<(Guid Id, ParlayEdit Edit)> Writes { get; } = [];
-        public List<(int? Id, EntryDraft Draft)> EntryWrites { get; } = [];
 
-        /// <summary>Set to make the next save, of a parlay or an entry, fail with this.</summary>
+        /// <summary>Set to make the next parlay save fail with this.</summary>
         public Exception? FailWith { get; set; }
     }
 
@@ -54,15 +53,6 @@ public class JournalParlayTests : WagerTestContext
                 return Task.FromException(ex);
 
             OnHand.Writes.Add((id, edit));
-            return Task.CompletedTask;
-        }
-
-        protected override Task WriteEntryAsync(EntryDraft draft, int? id)
-        {
-            if (OnHand.FailWith is { } ex)
-                return Task.FromException(ex);
-
-            OnHand.EntryWrites.Add((id, draft));
             return Task.CompletedTask;
         }
     }

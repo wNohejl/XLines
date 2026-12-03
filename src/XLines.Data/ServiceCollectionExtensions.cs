@@ -45,6 +45,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<DatabaseInitializer>();
         services.AddScoped<CrossReference.MatchupCrossReference>();
         services.AddScoped<CrossReference.GameLogService>();
+        services.AddScoped<CrossReference.StandingsService>();
         services.AddScoped<CrossReference.BoardService>();
         services.AddScoped<Gamecast.GamecastService>();
         services.AddScoped<CrossReference.SearchService>();

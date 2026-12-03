@@ -3,17 +3,18 @@
 @using XLines.Data.CrossReference
 @inject IServiceScopeFactory ScopeFactory
 @inject ILogger<OddsSnippet> Logger
+@inject XLines.Desk.Windowing.WindowManager Manager
+@using XLines.Core.Entities
+@using XLines.Web.Windowing
 @implements IDisposable
 
 @*
-    The current market on one game, at a glance.
+    The Board row's Odds answer: how the market moved, book by book.
 
-    Best number per market and the book holding it — the same reading the Board gives, brought
-    to a row on a surface that does not carry price columns. The Slate lists the day; this is
-    how a game on it gets priced without opening anything.
-
-    Deliberately not the movement chart. "What is the number now" and "how did it get here" are
-    different questions, and the second one is what the window behind this answers.
+    It was the best number on each market and the book holding it, which the row's own price
+    columns already show. Now it is one market at a time — Moneyline, Spread, Total — with every
+    book's open, trend, current price and move (MarketMovement, Line movement's own arithmetic),
+    each book a door into the wager window at its price. The whole history is Line movement's.
 *@
 
 @if (_read.Loading)
@@ -30,29 +31,51 @@ else if (_row is null || _row.Unpriced is { } reason)
 }
 else
 {
-    <div class="snippet__markets">
-        @RenderMarket("Moneyline", _row.Moneyline, crested: true)
-        @RenderMarket("Spread", _row.Spread, crested: true)
-        @RenderMarket("Total", _row.Total, crested: false)
+    @* The row already shows the best number on every market, and Form repeats it with its fair
+   price; a third copy here was space spent saying the same thing. What neither shows is how the
+   market got there: each book's open, its trend and its move, one market at a time, with every
+   book a door to the wager window at that book's price. Line movement is the escape, for the
+   whole history and the chart. *@
+@if (_markets.Count > 1)
+{
+    <div class="snippet__move-head">
+        <DeskSwitch TValue="string" Options="_markets" Label="Market" Size="DeskKeySize.Small"
+                    Value="_market" ValueChanged="@((string m) => _market = m)" />
     </div>
+}
+@if (Pair(_market) is { } pair)
+{
+    var game = _row.Game;
+    var total = pair.Market == Markets.Total;
+    var fight = FightSports.IsFight(game.Sport?.Key);
+    var (first, second, firstSide, secondSide, firstAbbrev, secondAbbrev) = total
+        ? (pair.First, pair.Second, "Over", "Under", (string?)null, (string?)null)
+        : fight
+            ? (pair.First, pair.Second, game.HomeTeam?.Name ?? "Home", game.AwayTeam?.Name ?? "Away", game.HomeTeam?.Abbrev, game.AwayTeam?.Abbrev)
+            : (pair.Second, pair.First, game.AwayTeam?.Name ?? "Away", game.HomeTeam?.Name ?? "Home", game.AwayTeam?.Abbrev, game.HomeTeam?.Abbrev);
 
-    @* How many books this "best" was chosen from, and when the market last moved. A best price
-       drawn from one book is a price; drawn from five it is a market, and the reader cannot
-       tell which they are looking at unless it is said. "Unmoved" rather than "old": prices are
-       stored on change (ADR 0001), so an old timestamp means a still market, not a stale feed. *@
-    <p class="snippet__coverage">
-        Best of @_row.BookCount @(_row.BookCount == 1 ? "book" : "books")
-        @if (_row.Age is { } age)
-        {
-            <text> · last move @Age(age.TotalMinutes) ago</text>
-        }
-    </p>
+    <MarketMovement @key="pair.Market" GameId="GameId" Market="@pair.Market" MarketName="@MarketWord(pair.Market)"
+                    First="first" Second="second" FirstSide="@firstSide" SecondSide="@secondSide"
+                    Sport="@game.Sport?.Key" FirstAbbrev="firstAbbrev" SecondAbbrev="secondAbbrev"
+                    Closing="@_row.PricesAreClosing" PricedAt="@_row.PricedAt"
+                    OnBook="@(Manager.Access.CanOperate ? EventCallback.Factory.Create<(string Outcome, string Book)>(this, b => Manager.OpenWager(game, pair.Market, b.Outcome, b.Book)) : default)"
+                    OnOpenWindow="() => Manager.OpenMovement(GameId, XLines.Web.Windowing.WindowShortcuts.Describe(game))" />
+}
 }
 
 @code {
     [Parameter, EditorRequired] public int GameId { get; set; }
 
     private BoardRow? _row;
+    private IReadOnlyList<DeskSwitchOption<string>> _markets = [];
+    private string? _market;
+
+    private MarketPair? Pair(string? market) => _row is null || market is null ? null
+        : market == _row.Moneyline.Market ? _row.Moneyline
+        : market == _row.Spread.Market ? _row.Spread
+        : market == _row.Total.Market ? _row.Total : null;
+
+    private static string MarketWord(string market) => XLines.Web.Services.SelectionText.MarketWord(market);
     private readonly SnippetRead _read = new();
 
     protected override Task OnParametersSetAsync() => LoadAsync();
@@ -70,70 +93,17 @@ else
             var board = scope.ServiceProvider.GetRequiredService<BoardService>();
 
             return await board.GetRowAsync(gameId, ct);
-        }, row => _row = row, "The market did not load.", Logger);
+        }, row =>
+        {
+            _row = row;
+            _markets = new[] { row?.Moneyline, row?.Spread, row?.Total }
+                .Where(m => m is { IsPriced: true })
+                .Select(m => new DeskSwitchOption<string>(m!.Market, MarketWord(m.Market)))
+                .ToList();
+            if (_market is null || _markets.All(o => o.Value != _market))
+                _market = _markets.FirstOrDefault()?.Value;
+        }, "The market did not load.", Logger);
     }
 
     public void Dispose() => _read.Dispose();
-
-    /// <summary>Same wording as the panels use, so one reading is not two vocabularies.</summary>
-    private static string Age(double minutes) => minutes switch
-    {
-        < 1 => "just now",
-        < 60 => $"{minutes:F0}m",
-        < 1440 => $"{minutes / 60:F1}h",
-        _ => $"{minutes / 1440:F1}d"
-    };
-
-    private RenderFragment RenderMarket(string name, MarketPair pair, bool crested) => @<text>
-        <div class="snippet__market">
-            <div class="snippet__market-name">@name</div>
-            @if (!pair.IsPriced)
-            {
-                <div class="dim mono">—</div>
-            }
-            else
-            {
-                <div class="snippet__sides">
-                    @* Away then home, as the game reads and as the Game window and Line movement order a
-                       market's sides; a fight's red corner (home) first, as its card bills it (ADR 0021).
-                       Every pair lists home first (BoardRow), and a total Over first. *@
-                    @if (crested && !FightSports.IsFight(_row!.Game.Sport?.Key))
-                    {
-                        @RenderSide(pair.Second, _row!.Game.AwayTeam?.Abbrev)
-                        @RenderSide(pair.First, _row!.Game.HomeTeam?.Abbrev)
-                    }
-                    else
-                    {
-                        @RenderSide(pair.First, crested ? _row!.Game.HomeTeam?.Abbrev : null)
-                        @RenderSide(pair.Second, crested ? _row!.Game.AwayTeam?.Abbrev : null)
-                    }
-                </div>
-            }
-        </div>
-    </text>;
-
-    private RenderFragment RenderSide(BestOffer? offer, string? abbrev) => @<text>
-        @if (offer is null)
-        {
-            <div class="snippet__side snippet__side--empty mono">—</div>
-        }
-        else
-        {
-            <div class="snippet__side">
-                @* A club's side leads with its crest, outside the name that truncates; the caller hands
-                   each side its own club's abbreviation (none on a total). *@
-                <TeamMark Sport="@_row?.Game.Sport?.Key" Abbrev="@abbrev" />
-                <span class="snippet__sel trunc">@offer.Outcome</span>
-                @if (offer.Line is { } l)
-                {
-                    <span class="snippet__line mono">@OddsMath.FormatLine(l, offer.Outcome)</span>
-                }
-                <span class="snippet__price mono">@Price(offer.PriceAmerican)</span>
-                @* The book by its name, as every book table names it, not the feed's key. *@
-                <span class="snippet__book dim">@XLines.Web.Components.Panels.BookNames.Display(offer.Book)</span>
-            </div>
-        }
-    </text>;
-
-    private static string Price(int american) => OddsMath.FormatPrice(american);
 }

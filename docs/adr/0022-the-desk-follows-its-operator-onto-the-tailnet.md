@@ -6,7 +6,7 @@
 every device but the desktop, and [ADR 0019](0019-one-vm-caddy-in-front-the-worker-schedules.md),
 whose proxy-in-front posture this reuses with Tailscale in Caddy's place.
 
-**Plan:** [Going public](../specs/2026-09-27-going-public-plan.md) §4 and §10b.
+**Plan:** [Going public](../work/specs/2026-09-27-going-public-plan.md) §4 and §10b.
 
 ## Context
 
@@ -35,11 +35,11 @@ Funnel.**
   reading holds unchanged.
 - Funnel would publish the same handler to the internet through Tailscale's relays. It is never
   used: `deploy/tailnet/serve.json` says `"AllowFunnel": false` for the one host it serves, and
-  `scripts/serve-tailnet.ps1` takes the desk down rather than leave it served while Funnel is on.
+  `scripts/remote/serve-tailnet.ps1` takes the desk down rather than leave it served while Funnel is on.
 
 **Two ways in, one posture.**
 
-- From source on the desktop, `scripts/serve-tailnet.ps1` runs `tailscale serve --bg` from 443
+- From source on the desktop, `scripts/remote/serve-tailnet.ps1` runs `tailscale serve --bg` from 443
   to the http launch profile's port on 127.0.0.1, and `-Off` stops it. The profile listens on
   localhost only, so only a process on the machine, tailscaled among them, reaches the port.
 - In containers, `compose/tailnet.yml` overlays the laptop stack with a `tailscale/tailscale`

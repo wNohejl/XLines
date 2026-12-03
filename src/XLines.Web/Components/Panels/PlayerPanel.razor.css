@@ -5,3 +5,8 @@
 .player-averages {
     padding: var(--space-3) var(--space-4);
 }
+
+/* The career table's last row: the whole record, set apart from the seasons it sums. */
+.player-total {
+    font-weight: 600;
+}

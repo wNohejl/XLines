@@ -61,7 +61,7 @@ else
         </Tags>
         <Detail>
             @GameLogSplits.FormatRecord(_visible) @SeasonPhrase
-            (@_visible.Count @(_visible.Count == 1 ? "game" : "games")@(_split == GameLogSplits.Split.All && _opponent is null ? "" : ", filtered"))
+            (@_visible.Count @(_visible.Count == 1 ? "game" : "games")@(_split == GameLogSplits.Split.All && _opponent is null ? "" : ", filtered"))@(PlacementLine is { } place ? $" · {place}" : "")
         </Detail>
         @* The season gate. One position per season this team has played in, newest first;
            it hides itself when there is only one, because one season is not a choice. Past five
@@ -229,7 +229,7 @@ else
     else
     {
         <div class="loglist">
-            @foreach (var player in _roster)
+            @foreach (var player in _roster.Take(RosterShown))
             {
                 <DeskDisclosure Class="logrow" SummaryClass="logrow__head"
                                 Open="@(_openPlayer == player.PlayerId)"
@@ -261,6 +261,133 @@ else
             }
         </div>
     }
+    </FormGroup>
+
+    @* The club's overview cards, after the log and the roster: what is left, who is out, how its
+       scoring ranks, and who leads it. Each is read for the season the gate names. *@
+    <FormGroup Title="Schedule" GroupClass="team-card"
+               Footer="@Foot(_overview.Schedule.Count > 0 ? "Games still to play this season. Lines are the current spread for this club and the total." : null)">
+        @if (_overview.Schedule.Count == 0)
+        {
+            <EmptyState Kind="EmptyStateKind.Filtered">No games left on the schedule this season.</EmptyState>
+        }
+        else
+        {
+            <div class="gridwrap"><table class="grid grid--tight">
+                <thead>
+                    <tr><th>Date</th><th>Opponent</th><th class="r">Spread</th><th class="r">Total</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var game in _overview.Schedule)
+                    {
+                        <tr>
+                            <td class="dim ops-col--fit">@DisplayTime.Format(game.StartsAt, "ddd MMM d, HH:mm")</td>
+                            <td class="trunc">
+                                @(game.Home ? "vs" : "at") <TeamMark Sport="@game.SportKey" Abbrev="@game.OpponentAbbrev" />
+                                <DeskLink Destination="game" OnClick="() => Manager.OpenGame(game.GameId, Versus(game), WindowId)">@game.Opponent</DeskLink>
+                            </td>
+                            <td class="r mono">@(game.Spread is { } spread ? OddsMath.FormatLine(spread, "spread") : "—")</td>
+                            <td class="r mono">@(game.Total is { } total ? total.ToString("0.#") : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    </FormGroup>
+
+    <FormGroup Title="Injury report" GroupClass="team-card" Span="DeskCardSpan.Row"
+               Footer="@Foot(_overview.Injuries.Count > 0 ? "Statuses as the provider last reported them; one not refreshed in two weeks is dropped." : null)">
+        @if (_overview.Injuries.Count == 0)
+        {
+            <EmptyState Kind="EmptyStateKind.Filtered">No injuries on the report.</EmptyState>
+        }
+        else
+        {
+            <div class="gridwrap"><table class="grid grid--tight">
+                <thead>
+                    <tr><th>Player</th><th>Status</th><th>Note</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var injured in _overview.Injuries)
+                    {
+                        <tr>
+                            <td class="trunc">
+                                <DeskLink Destination="player" OnClick="() => Manager.OpenPlayer(injured.PlayerId, injured.Name, WindowId)">@injured.Name</DeskLink>
+                                @if (injured.Position is { Length: > 0 } position)
+                                {
+                                    <span class="dim"> @position</span>
+                                }
+                            </td>
+                            <td><Tag State="@InjuryState(injured.Status)">@injured.Status</Tag></td>
+                            @* Two lines of the note, the rest on hover and focus: a full news blurb
+                               a row made one player a screen tall. *@
+                            <td class="dim">
+                                @if (injured.Note is { Length: > 0 } note)
+                                {
+                                    <DeskTooltip Text="@note"><span class="team-injury__note" tabindex="0">@note</span></DeskTooltip>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    </FormGroup>
+
+    <FormGroup Title="League stats" GroupClass="team-card" Footer="@Foot(LeagueFooter)">
+        @if (_overview.Standing is not { } stand || stand.Standing.Games == 0)
+        {
+            <EmptyState Kind="EmptyStateKind.Filtered">No finished games in the table this season.</EmptyState>
+        }
+        else
+        {
+            var s = stand.Standing;
+            var scored = _overview.Table?.Scored(TeamId);
+            var allowed = _overview.Table?.Allowed(TeamId);
+
+            <div class="gridwrap"><table class="grid grid--tight">
+                <tbody>
+                    <tr><td>Record</td><td class="r mono">@s.Overall</td><td class="r dim">@StandingsMath.Ordinal(stand.LeagueRank) in the league</td></tr>
+                    <tr><td>@ScoredWord scored per game</td><td class="r mono">@Ranked(scored)</td><td></td></tr>
+                    <tr><td>@ScoredWord allowed per game</td><td class="r mono">@Ranked(allowed)</td><td></td></tr>
+                    <tr><td>Home</td><td class="r mono">@s.Home</td><td></td></tr>
+                    <tr><td>Away</td><td class="r mono">@s.Away</td><td></td></tr>
+                    @if (s.HasAts)
+                    {
+                        <tr><td>Against the spread</td><td class="r mono">@s.Ats</td><td></td></tr>
+                    }
+                    @if (s.HasTotals)
+                    {
+                        <tr><td>Over / under</td><td class="r mono">@s.OverUnder</td><td></td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    </FormGroup>
+
+    <FormGroup Title="Top players" GroupClass="team-card"
+               Footer="@Foot(_leaders.Count > 0 ? "The club leaders over this season's box scores." : null)">
+        @if (_leaders.Count == 0)
+        {
+            <EmptyState Kind="EmptyStateKind.Filtered">No box scores on record for this season.</EmptyState>
+        }
+        else
+        {
+            <div class="gridwrap"><table class="grid grid--tight">
+                <tbody>
+                    @foreach (var leader in _leaders)
+                    {
+                        <tr>
+                            <td class="dim">@leader.Label</td>
+                            <td class="trunc">
+                                <DeskLink Destination="player" OnClick="() => LaunchPlayer(leader.Player)">@leader.Player.Name</DeskLink>
+                            </td>
+                            <td class="r mono">@leader.Value@(leader.Unit is { } unit ? $" {unit}" : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
     </FormGroup>
     }
     </div>
@@ -389,6 +516,15 @@ else
     private IReadOnlyList<TeamGameLogRow> _log = [];
     private IReadOnlyList<TeamGameLogRow> _visible = [];
     private IReadOnlyList<PlayerForm> _roster = [];
+    private IReadOnlyList<TeamLeaders.Leader> _leaders = [];
+    private TeamOverview _overview = new(null, null, [], []);
+
+    /// <summary>
+    /// The roster card's length. The read is wider (<see cref="LeadersRead"/>) so the leaders are
+    /// found among everyone who played, not only the fifteen with the most games.
+    /// </summary>
+    private const int RosterShown = 15;
+    private const int LeadersRead = 60;
     private IReadOnlyList<string> _opponents = [];
 
     private GameLogSplits.Split _split = GameLogSplits.Split.All;
@@ -449,11 +585,18 @@ else
 
                 // The roster still comes from the aggregate side — per-player form over a season is
                 // exactly what it is for. Only the games are read at game grain.
-                var form = await lookup.GetTeamAsync(teamId, FallbackWindow, maxPlayers: 15, seasonYear: seasonYear, ct: ct);
+                var form = await lookup.GetTeamAsync(teamId, FallbackWindow, maxPlayers: LeadersRead, seasonYear: seasonYear, ct: ct);
 
                 var games = await log.TeamGameLogAsync(teamId, FallbackWindow, seasonYear, ct);
 
-                return (Seasons: seasons, SeasonYear: seasonYear, Form: form, Games: games);
+                // After the log, so a failure there still reports as it did. A fighter has no table,
+                // and a club with no season has none to stand in.
+                var overview = seasonYear is { } season && form?.Team is not null && !FightSports.IsFight(form.Team.Sport?.Key)
+                    ? await scope.ServiceProvider.GetRequiredService<StandingsService>()
+                        .OverviewAsync(teamId, season, ct)
+                    : new TeamOverview(null, null, [], []);
+
+                return (Seasons: seasons, SeasonYear: seasonYear, Form: form, Games: games, Overview: overview);
             },
             read =>
             {
@@ -461,6 +604,8 @@ else
                 _seasonYear = read.SeasonYear;
                 _team = read.Form?.Team;
                 _roster = read.Form?.Roster ?? [];
+                _overview = read.Overview;
+                _leaders = TeamLeaders.Of(read.Form?.Team.Sport?.Key, _roster);
 
                 _seasonOptions = SeasonOptions(_team?.Sport?.Key, _seasons);
 
@@ -472,6 +617,42 @@ else
         },
         settle: () => _team is null ? PulseState.Idle : PulseState.Healthy,
         status: () => _team is null ? "not found" : StateStatus(_log, SeasonLabel));
+    }
+
+    /// <summary>A card's footer sentence as the fragment FormGroup takes; none draws no footer.</summary>
+    private static RenderFragment? Foot(string? text) => text is null ? null : b => b.AddContent(0, text);
+
+    /// <summary>"2nd in AFC West · 9th in AFC" for the season on screen; null where the league has no table.</summary>
+    private string? PlacementLine => _overview.Table?.PlacementOf(TeamId);
+
+    /// <summary>Baseball scores runs; the rest score points.</summary>
+    private string ScoredWord => _team?.Sport?.Key == "mlb" ? "Runs" : "Points";
+
+    /// <summary>"27.1 · 5th": the figure and the club's place in the league for it.</summary>
+    private static string Ranked(RankedStat? stat)
+        => stat is null ? "—" : $"{stat.Value:0.0} · {StandingsMath.Ordinal(stat.Rank)}";
+
+    private string? LeagueFooter => _overview.Table is { HasGames: true } table
+        ? $"Regular season, finished games only. Ranks are among the {table.Rows.Count(r => r.Standing.Games > 0)} clubs that have played; for points or runs allowed, 1st is the fewest."
+        : null;
+
+    /// <summary>A club's own side of the game, for a window title.</summary>
+    private static string Versus(ScheduledGame game) => $"{(game.Home ? "vs" : "at")} {game.Opponent}";
+
+    /// <summary>
+    /// Out and injured reserve read as a loss to the lineup; doubtful and questionable as a
+    /// risk; anything else (probable, say) states itself without a colour.
+    /// </summary>
+    private static DeskState InjuryState(string status)
+    {
+        var word = status.ToLowerInvariant();
+
+        if (word.Contains("out") || word.Contains("reserve") || word.Contains("injured") || word.Contains("suspend"))
+            return DeskState.Negative;
+
+        return word.Contains("doubtful") || word.Contains("questionable") || word.Contains("day")
+            ? DeskState.Warning
+            : DeskState.Neutral;
     }
 
     private void SelectSplit(GameLogSplits.Split split)

@@ -47,6 +47,34 @@ public class WagerPrefillTests : WagerTestContext
         Assert.False(parameters.ContainsKey("PriceAmerican"));
     }
 
+    /// <summary>
+    /// An edit is of the bet as it was taken: the price comes along typed even where it was a
+    /// fetched one, because today's best price at the book is not the number in the journal.
+    /// </summary>
+    [Fact]
+    public void An_edit_carries_the_entry_id_and_its_price_even_for_a_fetched_price()
+    {
+        var entry = new JournalEntry
+        {
+            Id = 42,
+            GameId = BoardRows.GameId,
+            Market = Markets.Spread,
+            Outcome = BoardRows.Home,
+            LineTaken = -2.5m,
+            Book = "fanduel",
+            PriceTaken = -112,
+            Stake = 40m,
+            ManualPrice = false
+        };
+
+        var parameters = WagerPrefill.ForEdit(entry);
+
+        Assert.Equal(42, parameters["EntryId"]);
+        Assert.Equal("-112", parameters["PriceAmerican"]);
+        Assert.Equal("fanduel", parameters["Book"]);
+        Assert.Equal("40", parameters["Stake"]);
+    }
+
     [Fact]
     public void A_typed_or_free_text_entry_carries_its_price_and_description()
     {
