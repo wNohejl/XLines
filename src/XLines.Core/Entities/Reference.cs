@@ -26,6 +26,44 @@ public class Team
 
     /// <summary>Per-source identifiers, keyed by source key. Cross-source entity resolution lives here.</summary>
     public Dictionary<string, string> ExternalIds { get; set; } = [];
+
+    /// <summary>The length of a club colour: six hex digits, no '#'.</summary>
+    public const int ColorLength = 6;
+
+    /// <summary>
+    /// The club's colour as ESPN's scoreboard states it — six hex digits, lower case, no '#'
+    /// (<c>5a1414</c>) — or null where no source has given one. Validated on write
+    /// (<see cref="ValidColor"/>), and never cleared by a source that sends none. Spent only on a
+    /// restrained tint of the club's end zone, on the Gamecast's field (FieldGraphic.razor.css) and
+    /// behind the drive chart's rows (DriveChart.razor.css), which draw the same field.
+    /// </summary>
+    public string? Color { get; set; }
+
+    /// <summary>
+    /// The club's second colour (<c>ffb612</c>), on the same terms as <see cref="Color"/>. Stored
+    /// and carried to the Gamecast's header, but drawn by nothing today: held for a later use (a
+    /// second colour where the first would not stand off the field), not spent anywhere yet.
+    /// </summary>
+    public string? AlternateColor { get; set; }
+
+    /// <summary>
+    /// A colour as the column holds it: exactly six hex digits, lower-cased, or null for anything
+    /// else — a '#', a three-digit shorthand, a name, whitespace. What reaches a style attribute is
+    /// only ever this, and the window checks it again where it builds the style.
+    /// </summary>
+    public static string? ValidColor(string? hex)
+    {
+        if (hex is not { Length: ColorLength })
+            return null;
+
+        foreach (var c in hex)
+        {
+            if (!char.IsAsciiHexDigit(c))
+                return null;
+        }
+
+        return hex.ToLowerInvariant();
+    }
 }
 
 public class Player
@@ -321,6 +359,15 @@ public class Game
     public string? LastPlay { get; set; }
 
     /// <summary>
+    /// The players ESPN's scoreboard names on the last play (<c>situation.lastPlay.athletesInvolved</c>),
+    /// as jsonb: an array of <see cref="LastPlayAthlete"/> — ESPN's athlete id, short and full name,
+    /// jersey, position and ESPN team id, in ESPN's order. Not the headshot: this project neither
+    /// stores nor hotlinks ESPN's images. Cleared with the rest of the situation once the game is not
+    /// in play, and when the scoreboard names nobody.
+    /// </summary>
+    public string? LastPlayAthletes { get; set; }
+
+    /// <summary>
     /// Points by period as jsonb — <c>{"home":[10,7],"away":[3,0]}</c>, first period first. A
     /// string rather than a typed column for the reason <c>PlayerGameStat.StatLine</c> is one:
     /// the shape is small, read whole and never queried into.
@@ -339,3 +386,16 @@ public class Game
 
     public Dictionary<string, string> ExternalIds { get; set; } = [];
 }
+
+/// <summary>
+/// One player on the last play, as <see cref="Game.LastPlayAthletes"/> holds them: ESPN's athlete
+/// and team ids, the names it prints, the jersey and the position. Serialised camel-cased (the web
+/// defaults), and read back the same way.
+/// </summary>
+public sealed record LastPlayAthlete(
+    string Id,
+    string? ShortName,
+    string? FullName,
+    string? Jersey,
+    string? Position,
+    string? TeamId);

@@ -58,6 +58,13 @@ public class GamePlay : Contracts.IFromSource
     public bool IsPenalty { get; set; }
     public int? Yardage { get; set; }
 
+    /// <summary>
+    /// ESPN's <c>yardsAfterCatch</c> on a completed pass: of <see cref="Yardage"/>, the yards run
+    /// after the ball was caught, so the yards in the air are the difference (at or under nought for
+    /// a screen). Null on every other play, and on a pass read before the column existed.
+    /// </summary>
+    public int? YardsAfterCatch { get; set; }
+
     /// <summary>The side with the ball — one of this game's two teams, or null when the provider named neither.</summary>
     public int? TeamId { get; set; }
     public Team? Team { get; set; }

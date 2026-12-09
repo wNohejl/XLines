@@ -81,6 +81,35 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* A swing of ten points or more, the size the field marks too: a weight heavier and the primary
+   ink, so the plays that moved the game are found down the log by weight, not by a colour. */
+.gc__swing--big {
+    color: var(--text-primary);
+    font-weight: var(--weight-semibold);
+}
+
+/* A row and its play's path on the field are one: the row under the pointer, here or on the
+   field, takes the raised fill a hovered row takes; the play chosen on the field keeps that fill
+   with a bar down its leading edge, and is said by aria-current. Not the accent: a row is not a
+   control, and the accent is kept for what can be pressed. The row's hairline stays; the fill
+   bleeds a step past the text either side so the words do not touch its edge. */
+.gc__play--pointed,
+.gc__play--chosen {
+    margin: 0 calc(-1 * var(--space-2));
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+    border-radius: var(--radius-sm);
+}
+
+.gc__play--pointed,
+.gc__play--chosen {
+    background: var(--surface-3);
+}
+
+.gc__play--chosen {
+    box-shadow: inset 2px 0 0 var(--text-secondary);
+}
+
 /* The play that has just landed. With motion on, the field's latest arc drawing itself in is
    what says a play arrived; under reduced motion that is off, so the row itself is washed in the
    raised fill a hovered row takes (the accent is kept for what can be pressed) and fades back:

@@ -75,8 +75,9 @@ the rows of `PlayerGameStats`, `StatSnapshots` and `FighterProfiles` (and the jo
 play-by-play, as always). A personal-use close sits in the same table as the market's, which
 `pg_dump` cannot split, so the dump is restored into a throwaway server inside the sidecar, the
 personal-use rows of `ClosingLines`, `ClosingLineMisses` and `OddsSnapshots` are deleted there, and
-that copy is what is dumped. ESPN's and MLB's own words about a game — last play, situation,
-linescore, status detail, probable pitchers — and the injury report are cleared in the same pass.
+that copy is what is dumped. ESPN's and MLB's own words about a game — last play and the players
+it names, situation, linescore, status detail, probable pitchers — ESPN's club colours on `Teams`
+and the injury report are cleared in the same pass.
 The script refuses rather than publishes if a personal-use row survives. The manifest says
 `"tier": "displayable"`; an ordinary snapshot says `"full"`. `-OutDir` writes it somewhere other
 than `data/snapshots`, and `-Commit` publishes only from there.
@@ -145,7 +146,9 @@ a visitor may see. ADR 0018's catalogue rule is for windows that are wholly the 
 `HomeProbablePitcher`/`AwayProbablePitcher` and ESPN's whole state of play: `Period`,
 `DisplayClock`, `ClockSeconds`, `StatusDetail`, `PossessionTeamId`, `Down`, `Distance`, `YardLine`,
 `DownDistanceText`, `PossessionText`, `IsRedZone`, `HomeTimeouts`, `AwayTimeouts`, `LastPlay`,
-`Linescore`, `Situation` and `LiveUpdatedAt`. `ForTier(Bout)` clears the card — event, segment,
+`LastPlayAthletes`, `Linescore`, `Situation` and `LiveUpdatedAt`. ESPN's club colours
+(`Team.Color`, `Team.AlternateColor`) are withheld where they are read, in `GamecastService`'s
+header. `ForTier(Bout)` clears the card — event, segment,
 place on the card, weight class, title, the distance (to zero, which the Game window now draws as
 no distance rather than a guessed "3 rounds"), the records going in, method, round and clock — and
 keeps that the game is a fight and its `Outcome`, which is to a bout what the final score is to a

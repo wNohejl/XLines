@@ -82,6 +82,8 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.HasIndex(x => new { x.SportId, x.Name }).IsUnique();
             e.Property(x => x.Name).HasMaxLength(128).IsRequired();
             e.Property(x => x.Abbrev).HasMaxLength(16);
+            e.Property(x => x.Color).HasMaxLength(Team.ColorLength);
+            e.Property(x => x.AlternateColor).HasMaxLength(Team.ColorLength);
             e.Property(x => x.ExternalIds).HasColumnType("jsonb")
                 .HasConversion(dictConverter, dictComparer);
             e.HasOne(x => x.Sport).WithMany(s => s.Teams).HasForeignKey(x => x.SportId);
@@ -138,6 +140,7 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.Property(x => x.PossessionText).HasMaxLength(Game.PossessionTextLength);
             e.Property(x => x.Linescore).HasColumnType("jsonb");
             e.Property(x => x.Situation).HasColumnType("jsonb");
+            e.Property(x => x.LastPlayAthletes).HasColumnType("jsonb");
             e.HasOne<Team>().WithMany().HasForeignKey(x => x.PossessionTeamId)
                 .OnDelete(DeleteBehavior.SetNull);
 

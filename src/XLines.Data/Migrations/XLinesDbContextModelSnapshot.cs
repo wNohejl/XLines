@@ -446,6 +446,9 @@ namespace XLines.Data.Migrations
                     b.Property<string>("LastPlay")
                         .HasColumnType("text");
 
+                    b.Property<string>("LastPlayAthletes")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Linescore")
                         .HasColumnType("jsonb");
 
@@ -810,6 +813,9 @@ namespace XLines.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int?>("Yardage")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("YardsAfterCatch")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
@@ -1514,6 +1520,14 @@ namespace XLines.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("AlternateColor")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.Property<string>("Color")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
 
                     b.Property<string>("ExternalIds")
                         .IsRequired()

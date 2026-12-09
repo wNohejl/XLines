@@ -105,6 +105,45 @@ public class EspnGamecastTests
         Assert.Equal(new DateTimeOffset(2026, 11, 1, 21, 59, 0, TimeSpan.Zero), play.Modified);
     }
 
+    /// <summary>
+    /// A reception carries its yards after the catch beside its yards: the capture's screen gained
+    /// three, six of them after the catch (caught behind the line). A play that is not a reception
+    /// states none.
+    /// </summary>
+    [Fact]
+    public void ParseGamecast_ReadsAReceptionsYardsAfterTheCatch()
+    {
+        var plays = Live().Plays;
+
+        var screen = plays.Single(p => p.SourcePlayId == "40187303286");
+        Assert.Equal("Pass Reception", screen.Type);
+        Assert.Equal(3, screen.Yardage);
+        Assert.Equal(6, screen.YardsAfterCatch);
+
+        Assert.Null(plays.Single(p => p.SourcePlayId == "4018730321318").YardsAfterCatch);
+    }
+
+    /// <summary>A hand-written play with the field as a string, as ESPN sometimes states numbers, and with none.</summary>
+    [Fact]
+    public void ParseGamecast_ReadsYardsAfterTheCatchStatedAsAString_AndNoneAsNull()
+    {
+        const string summary = """
+            {
+              "drives": { "previous": [ { "id": "d1", "plays": [
+                { "id": "p1", "sequenceNumber": "1", "type": { "text": "Pass Reception" }, "statYardage": 16, "yardsAfterCatch": "7",
+                  "start": { "yardLine": 75 }, "end": { "yardLine": 59 } },
+                { "id": "p2", "sequenceNumber": "2", "type": { "text": "Rush" }, "statYardage": 3,
+                  "start": { "yardLine": 59 }, "end": { "yardLine": 56 } }
+              ] } ] }
+            }
+            """;
+
+        var plays = EspnStatsAdapter.ParseGamecast(JsonDocument.Parse(summary).RootElement, GameId).Plays;
+
+        Assert.Equal(7, plays.Single(p => p.SourcePlayId == "p1").YardsAfterCatch);
+        Assert.Null(plays.Single(p => p.SourcePlayId == "p2").YardsAfterCatch);
+    }
+
     [Fact]
     public void ParseGamecast_ReadsTheSituationBeforeAndAfterAPlay()
     {

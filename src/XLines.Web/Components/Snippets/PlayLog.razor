@@ -17,10 +17,28 @@
     appended is an insert and a play corrected is its own row redrawn, never a rewrite of the list.
     Past VirtualizeAt rows the list is virtualised.
 
-    A play that moved the home side's win probability five points or more from the play before it
-    in the game ends its row with the swing, from the side that gained ("WSH +14"), and the same in
-    words for a reader who cannot see it; nothing where either play holds no probability.
+    A play that moved the home side's win probability five points or more (GamecastTelemetry's
+    NotableSwing) from the latest play before it in the game that holds one ends its row with the
+    swing, from the side that gained ("WSH +14"), and the same in words for a reader who cannot see
+    it; a swing of ten or more (BigSwing, the size the field marks too) is a weight heavier and in
+    the primary ink. Nothing for a play that holds no probability, or has none before it. The
+    window hands the swings in, measured once over the whole game; without them the log measures
+    Game, else its own plays.
+
+    A row and the play's path on the field are one (PlayPointer, shared with FieldGraphic): a row
+    under the pointer lights the play's path when its drive is on the field, and a path under the
+    pointer there lights its row here (gc__play--pointed). The play last pressed on the field is
+    the Chosen row, marked as the current one (aria-current) and brought into view by the field.
+    The window may show a log a drive, all sharing the pointer, so a log redraws for it only when
+    the play pointed at, or the one it had lit, is among its own rows; and a log with no Pointer
+    carries no pointer handlers at all, so the mouse crossing it is no round trip to the server.
+    A row's handlers are made once and kept, so a redraw registers none again. A row it had lit
+    that goes — the log gone, or the rows handed in no longer holding it — is let go of here, since
+    no mouseleave fires for a removed row.
+    Rows are not stops of their own: a drive of a dozen plays would be a dozen more Tabs, and the
+    field already reaches each play from the keyboard.
 *@
+@implements IDisposable
 
 <ol class="gc__log">
     @if (Plays.Count > VirtualizeAt)
@@ -73,51 +91,126 @@
     /// </summary>
     [Parameter] public IReadOnlyCollection<GamecastPlay>? Game { get; set; }
 
-    /// <summary>A move in the home side's win probability this large or larger (a fraction of one) is told on its play.</summary>
-    public const double SwingAt = 0.05;
+    /// <summary>The play pointed at, shared with the field graphic; null leaves the rows deaf to the pointer.</summary>
+    [Parameter] public PlayPointer? Pointer { get; set; }
 
-    /// <summary>The plays that swung the win probability, by id: the move in the home side's favour, in points.</summary>
-    private Dictionary<long, int> _swings = [];
+    /// <summary>The <see cref="GamecastPlay.Sequence"/> of the play chosen on the field: its row is marked as the current one.</summary>
+    [Parameter] public long? Chosen { get; set; }
 
-    // Measured on every set: a game's few hundred plays sort in no time, and a list the caller
-    // appends to in place would leave a cached measure behind.
-    protected override void OnParametersSet()
-        => _swings = Swings(Game ?? (IEnumerable<GamecastPlay>)Plays);
+    private PlayPointer? _listening;
+
+    /// <summary>The pointed play last drawn lit here, when it was one of this log's rows; null when none was.</summary>
+    private long? _lit;
 
     /// <summary>
-    /// Every play whose home win probability moved <see cref="SwingAt"/> or more from the play
-    /// before it in sequence, both of them holding one; the move in rounded points, home's way.
+    /// The pointer moved. With every play shown there is a log a drive, each listening, so a log
+    /// redraws only when the play pointed at is one of its rows or the one it had lit was.
     /// </summary>
-    public static Dictionary<long, int> Swings(IEnumerable<GamecastPlay> plays)
+    private void OnPointed() => InvokeAsync(() =>
     {
-        var swings = new Dictionary<long, int>();
-        GamecastPlay? previous = null;
+        var now = Mine(Pointer?.Sequence);
+        if (now == _lit)
+            return;
 
-        foreach (var play in plays.OrderBy(p => p.Sequence))
+        _lit = now;
+        StateHasChanged();
+    });
+
+    /// <summary>The sequence when it is one of this log's plays, else null.</summary>
+    private long? Mine(long? sequence)
+        => sequence is { } s && Plays.Any(p => p.Sequence == s) ? s : null;
+
+    /// <summary>
+    /// A row's pointer handlers, or none at all without a <see cref="Pointer"/>, so a log that shares
+    /// no pointer sends nothing over the circuit as the mouse crosses it. Plain delegates, not bound
+    /// to this component: the redraw a point calls for comes through <see cref="OnPointed"/>, to
+    /// whichever log and field it concerns, not to the log under the mouse regardless. Made once a
+    /// row and kept (<see cref="_hover"/>), so a redraw hands the renderer the same delegates and
+    /// re-registers no handler; a new pointer empties the cache.
+    /// </summary>
+    private Dictionary<string, object>? Hover(long sequence)
+    {
+        if (Pointer is not { } pointer)
+            return null;
+
+        if (!_hover.TryGetValue(sequence, out var handlers))
         {
-            if (previous?.HomeWinPct is { } before && play.HomeWinPct is { } after
-                && Math.Abs(after - before) >= SwingAt - 1e-9)
+            handlers = new Dictionary<string, object>
             {
-                swings[play.Id] = (int)Math.Round((after - before) * 100, MidpointRounding.AwayFromZero);
-            }
-
-            previous = play;
+                ["onmouseenter"] = (Action)(() => pointer.Point(sequence)),
+                ["onmouseleave"] = (Action)(() => pointer.Leave(sequence)),
+            };
+            _hover[sequence] = handlers;
         }
 
-        return swings;
+        return handlers;
     }
 
-    /// <summary>Who gained, and by how many points.</summary>
-    private (string Side, int Points) SwingOf(int homePoints)
-        => homePoints > 0
-            ? (string.IsNullOrWhiteSpace(HomeAbbrev) ? "Home" : HomeAbbrev, homePoints)
-            : (string.IsNullOrWhiteSpace(AwayAbbrev) ? "Away" : AwayAbbrev, -homePoints);
+    /// <summary>Each row's pointer handlers by sequence, for the pointer they were made for.</summary>
+    private readonly Dictionary<long, Dictionary<string, object>> _hover = [];
+
+    /// <summary>
+    /// The log goes, and a row it had lit goes with it: no mouseleave fires for a removed row, so
+    /// the pointer is let go here, or the play would stay pointed and its path lit on the field.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_listening is not null)
+        {
+            _listening.Changed -= OnPointed;
+            if (_lit is { } lit)
+                _listening.Leave(lit);
+        }
+    }
+
+    /// <summary>
+    /// Every play's swing in the home side's win probability, in points, by <see cref="GamecastPlay.Id"/>
+    /// (<see cref="GamecastTelemetry.WinSwings"/> over the whole game), measured once by the window;
+    /// null measures <see cref="Game"/>, else <see cref="Plays"/>, here.
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<long, double>? Swings { get; set; }
+
+    /// <summary>The swings told, by play id, in points home's way.</summary>
+    private IReadOnlyDictionary<long, double> _swings = new Dictionary<long, double>();
+
+    // Measured on every set when the window hands none in: a game's few hundred plays sort in no
+    // time, and a list the caller appends to in place would leave a cached measure behind.
+    protected override void OnParametersSet()
+    {
+        _swings = Swings ?? GamecastTelemetry.WinSwings(Game ?? (IEnumerable<GamecastPlay>)Plays);
+
+        if (!ReferenceEquals(_listening, Pointer))
+        {
+            if (_listening is not null)
+                _listening.Changed -= OnPointed;
+            if (Pointer is not null)
+                Pointer.Changed += OnPointed;
+            _listening = Pointer;
+            _hover.Clear();
+        }
+
+        // The row lit at the last render is gone from the rows handed in: no mouseleave will come
+        // for it, so the pointer is let go of it here, as Dispose does for the whole log.
+        var lit = Mine(Pointer?.Sequence);
+        if (_lit is { } was && lit is null && Pointer is not null)
+            Pointer.Leave(was);
+
+        _lit = lit;
+    }
+
+    /// <summary>A play's swing when it is told on its row (<see cref="GamecastTelemetry.NotableSwing"/> or more), else null.</summary>
+    private double? ToldSwing(GamecastPlay play)
+        => _swings.TryGetValue(play.Id, out var swing) && GamecastTelemetry.IsNotable(swing)
+           && GamecastTelemetry.SwingPoints(swing) != 0 ? swing : null;
 
     /// <summary>Whether the plays are football's, the only league whose plays are headed.</summary>
     private bool Football => Sport is "nfl" or "ncaaf";
 
     private RenderFragment Row(GamecastPlay play) => @<text>
-        <li class="gc__play @(play.IsScoring ? "gc__play--score" : null) @(play.Id == Fresh ? "gc__play--new" : null)" @key="play.Id" data-seq="@play.Sequence" data-play="@play.Id">
+        <li class="gc__play @(play.IsScoring ? "gc__play--score" : null) @(play.Id == Fresh ? "gc__play--new" : null) @(play.Sequence == Chosen ? "gc__play--chosen" : null) @(Pointer is not null && play.Sequence == Pointer.Sequence ? "gc__play--pointed" : null)"
+            @key="play.Id" data-seq="@play.Sequence" data-play="@play.Id"
+            aria-current="@(play.Sequence == Chosen ? "true" : null)"
+            @attributes="Hover(play.Sequence)">
             <span class="gc__when">@When(Sport, play)</span>
             <span class="gc__body">
                 @if (Football && PlayHeadline.For(play) is { } headline)
@@ -147,11 +240,12 @@
                 {
                     <span class="gc__yards @(yards > 0 ? "up" : yards < 0 ? "down" : null)">@Yards(yards)</span>
                 }
-                @if (_swings.TryGetValue(play.Id, out var swing))
+                @if (ToldSwing(play) is { } swing && GamecastTelemetry.SwingText(swing, HomeAbbrev, AwayAbbrev) is { } told)
                 {
-                    var (side, points) = SwingOf(swing);
-                    <span class="gc__swing">
-                        <span aria-hidden="true">@side +@points</span>
+                    var side = told[..told.LastIndexOf(' ')];
+                    var points = Math.Abs(GamecastTelemetry.SwingPoints(swing));
+                    <span class="gc__swing @(GamecastTelemetry.IsBig(swing) ? "gc__swing--big" : null)">
+                        <span aria-hidden="true">@told</span>
                         <span class="sr-only">Win probability: @side up @points points</span>
                     </span>
                 }

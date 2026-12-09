@@ -70,12 +70,14 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
         var spread = row.Spread.First?.Line;
         var total = row.Total.First?.Line ?? row.Total.Second?.Line;
 
+        var athletes = await AthletesAsync(db, game, ct);
+
         return new GamecastHeader(
             GameId: game.Id,
             SportKey: game.Sport?.Key ?? string.Empty,
             SportName: game.Sport?.Name ?? string.Empty,
-            Home: Team(game.HomeTeamId, game.HomeTeam),
-            Away: Team(game.AwayTeamId, game.AwayTeam),
+            Home: Team(game.HomeTeamId, game.HomeTeam, Tier),
+            Away: Team(game.AwayTeamId, game.AwayTeam, Tier),
             StartsAt: game.StartsAt,
             Status: game.Status,
             HomeScore: game.HomeScore,
@@ -98,7 +100,65 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
             AwayLinescore: away,
             Diamond: Read<GamecastDiamond>(game.Situation),
             LiveUpdatedAt: game.LiveUpdatedAt,
-            Close: spread is null && total is null ? null : new GamecastClose(spread, total, row.PricesAreClosing));
+            Close: spread is null && total is null ? null : new GamecastClose(spread, total, row.PricesAreClosing),
+            LastPlayAthletes: athletes);
+    }
+
+    /// <summary>The source whose ids the last play's players and their teams are named by: ESPN's scoreboard.</summary>
+    private const string AthleteSource = "espn";
+
+    /// <summary>
+    /// The players on the last play while the game is in play (<see cref="Game.LastPlayAthletes"/>),
+    /// each with its side — this game's home or away, by the ESPN id each was resolved under — and
+    /// the <see cref="Player"/> we hold for its ESPN athlete id. Only the ids named are looked up,
+    /// among the two sides' players, with the ESPN id read out of the jsonb in the query
+    /// (<c>"ExternalIds" -&gt;&gt; 'espn' = ANY(…)</c>, raw SQL as ReferenceResolver's id lookups are),
+    /// so a header read on every live notice fetches the two or three rows it names, not both rosters. Empty for a game not in play, a reader who
+    /// may not see ESPN's columns (the board's game arrives blanked), or a value that does not read.
+    /// </summary>
+    private static async Task<IReadOnlyList<GamecastAthlete>> AthletesAsync(XLinesDbContext db, Game game, CancellationToken ct)
+    {
+        if (game.Status != GameStatus.Live || Read<List<LastPlayAthlete>>(game.LastPlayAthletes) is not { Count: > 0 } named)
+            return [];
+
+        var sides = new Dictionary<string, int>();
+        foreach (var (id, team) in new[] { (game.HomeTeamId, game.HomeTeam), (game.AwayTeamId, game.AwayTeam) })
+        {
+            if (team?.ExternalIds.TryGetValue(AthleteSource, out var espn) == true)
+                sides.TryAdd(espn, id);
+        }
+
+        var ids = named.Select(a => a.Id).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToArray();
+        if (ids.Length == 0)
+            return [];
+
+        // The ESPN id read out of the jsonb in Postgres (EF cannot translate the dictionary's
+        // indexer inside a Contains), so only the named players' rows come back.
+        var players = await db.Players
+            .FromSql($"""
+                SELECT * FROM "Players"
+                WHERE ("TeamId" = {game.HomeTeamId} OR "TeamId" = {game.AwayTeamId})
+                  AND "ExternalIds" ->> {AthleteSource} = ANY({ids})
+                """)
+            .AsNoTracking()
+            .OrderBy(p => p.Id)
+            .Select(p => new { p.Id, p.ExternalIds })
+            .ToListAsync(ct);
+
+        var held = new Dictionary<string, int>();
+        foreach (var p in players)
+        {
+            if (p.ExternalIds.TryGetValue(AthleteSource, out var espn))
+                held.TryAdd(espn, p.Id);
+        }
+
+        return named
+            .Where(a => !string.IsNullOrWhiteSpace(a.Id))
+            .Select(a => new GamecastAthlete(
+                a.Id, a.ShortName, a.FullName, a.Jersey, a.Position,
+                a.TeamId is { } t && sides.TryGetValue(t, out var side) ? side : null,
+                held.TryGetValue(a.Id, out var player) ? player : null))
+            .ToList();
     }
 
     /// <summary>
@@ -389,6 +449,7 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
                 p.IsTurnover,
                 p.IsPenalty,
                 p.Yardage,
+                p.YardsAfterCatch,
                 p.TeamId,
                 p.StartSituation,
                 p.EndSituation,
@@ -407,14 +468,27 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
                 p.HomeScore, p.AwayScore, p.IsScoring, p.IsTurnover, p.IsPenalty, p.Yardage, p.TeamId,
                 Read<GamecastSituation>(p.StartSituation), Read<GamecastSituation>(p.EndSituation),
                 (double?)p.HomeWinPct, (double?)p.SpreadCoverPctHome, (double?)p.TotalOverPct,
-                p.Wallclock, p.Modified))
+                p.Wallclock, p.Modified, p.YardsAfterCatch))
             .ToList();
 
         return (list, rows.Count == 0 ? null : rows.Max(p => p.UpdatedAt));
     }
 
-    private static GamecastTeam Team(int id, Team? team)
-        => new(id, team?.Name ?? string.Empty, team?.Abbrev ?? string.Empty);
+    /// <summary>
+    /// The side as the window labels it. Its colours are ESPN's, so a reader who may not see ESPN's
+    /// columns (ADR 0024) is handed none, and the field draws its end zones in the plain token.
+    /// </summary>
+    private static GamecastTeam Team(int id, Team? team, XLines.Core.Contracts.IDataTier tier)
+    {
+        var coloured = tier.CanSeePersonalUseSources;
+
+        return new GamecastTeam(
+            id,
+            team?.Name ?? string.Empty,
+            team?.Abbrev ?? string.Empty,
+            coloured ? Core.Entities.Team.ValidColor(team?.Color) : null,
+            coloured ? Core.Entities.Team.ValidColor(team?.AlternateColor) : null);
+    }
 
     /// <summary>A small jsonb object as its record, or null when there is none or it cannot be read.</summary>
     private static T? Read<T>(string? json) where T : class

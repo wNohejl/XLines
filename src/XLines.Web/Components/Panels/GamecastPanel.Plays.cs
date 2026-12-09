@@ -134,6 +134,46 @@ public partial class GamecastPanel
         }
 
         (_driveBySequence, _driveOf, _byDrive) = (bySequence, driveOf, byDrive);
+        RebuildSwings();
+    }
+
+    // ---- The plays that moved the game -----------------------------------------------------
+
+    /// <summary>Every play's swing in the home side's win probability, in points, by play id: the field's labels and the log's.</summary>
+    private IReadOnlyDictionary<long, double> _swings = new Dictionary<long, double>();
+
+    /// <summary>Each drive's net swing for the side that had the ball, in points, by drive sequence: the drive chart's figure.</summary>
+    private IReadOnlyDictionary<int, double> _driveSwings = new Dictionary<int, double>();
+
+    /// <summary>Where each drive earned its first downs, yard lines on the home-goal frame, by drive sequence: the drive chart's ticks.</summary>
+    private IReadOnlyDictionary<int, IReadOnlyList<int>> _driveDowns = new Dictionary<int, IReadOnlyList<int>>();
+
+    /// <summary>
+    /// The swings and the first-down spots, measured once a load or an append (with the indexes)
+    /// over the plays held, so neither the field, the log nor the chart measures them per render.
+    /// </summary>
+    private void RebuildSwings()
+    {
+        _swings = GamecastTelemetry.WinSwings(_plays);
+
+        if (_header is null)
+        {
+            _driveSwings = new Dictionary<int, double>();
+            _driveDowns = new Dictionary<int, IReadOnlyList<int>>();
+            return;
+        }
+
+        _driveSwings = GamecastTelemetry.DriveSwings(_plays, _drives, _header.Home.Id);
+
+        var downs = new Dictionary<int, IReadOnlyList<int>>();
+        foreach (var drive in _drives)
+        {
+            if (SideOf(drive) is { } home && _byDrive.TryGetValue(drive.Sequence, out var plays)
+                && GamecastTelemetry.FirstDownSpots(plays, home) is { Count: > 0 } spots)
+                downs.TryAdd(drive.Sequence, spots);
+        }
+
+        _driveDowns = downs;
     }
 
     /// <summary>The drive a play held is drawn under, from the index.</summary>

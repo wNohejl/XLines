@@ -129,6 +129,7 @@ public partial class GamecastPanel
     /// </summary>
     private void SelectDrive(int sequence)
     {
+        _chosenPlay = null;
         _driveChosen = true;
         _openDrive = sequence;
 
@@ -140,10 +141,41 @@ public partial class GamecastPanel
     /// <summary>Back to the drive in progress: the field follows it again, and the log opens it again.</summary>
     private void FollowLiveDrive()
     {
+        _chosenPlay = null;
         _fieldChosen = false;
         _fieldDrive = null;
         _driveChosen = false;
         _openDrive = null;
+    }
+
+    // ---- A play on the field and its row in the log -----------------------------------------
+
+    /// <summary>The play pointed at, on the field or in the log: one for the window, shared by the two.</summary>
+    private readonly PlayPointer _pointer = new();
+
+    /// <summary>The play last pressed on the field, by <see cref="GamecastPlay.Sequence"/>: its row in the log is marked.</summary>
+    private long? _chosenPlay;
+
+    /// <summary>
+    /// A play pressed on the field: its row is marked, the Plays tab comes up, and its drive opens
+    /// in the log when it is not already open, so the row is there to be brought into view (the
+    /// field scrolls to it once this render lands). The field already shows the drive, so nothing
+    /// else moves.
+    /// </summary>
+    private void ChoosePlay(long sequence)
+    {
+        _chosenPlay = sequence;
+        _view = View.Plays;
+
+        if (_everyPlay || _plays.FirstOrDefault(p => p.Sequence == sequence) is not { } play)
+            return;
+
+        var drive = DriveKeyOf(play);
+        if (OpenDrive != drive)
+        {
+            _driveChosen = true;
+            _openDrive = drive;
+        }
     }
 
     /// <summary>True when the drive was the home side's, false for the away side's, null for neither.</summary>

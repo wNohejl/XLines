@@ -48,6 +48,7 @@ public record CanonicalPlaySituation(
     string? PossessionText,
     string? SourceTeamId);
 
+/// <param name="YardsAfterCatch">ESPN's <c>yardsAfterCatch</c> on a completed pass; null on every other play.</param>
 public record CanonicalPlay(
     string SourcePlayId,
     long Sequence,
@@ -71,4 +72,5 @@ public record CanonicalPlay(
     decimal? SpreadCoverPctHome,
     decimal? TotalOverPct,
     DateTimeOffset? Wallclock,
-    DateTimeOffset? Modified);
+    DateTimeOffset? Modified,
+    int? YardsAfterCatch = null);

@@ -112,17 +112,42 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock)
             {
                 SportId = sport.Id,
                 Name = UnusedName(known, reference),
-                Abbrev = reference.Abbrev ?? reference.DeskAbbrev ?? Abbreviate(reference.Name)
+                Abbrev = reference.Abbrev ?? reference.DeskAbbrev ?? Abbreviate(reference.Name),
+                Color = Team.ValidColor(reference.Color),
+                AlternateColor = Team.ValidColor(reference.AlternateColor)
             };
             db.Teams.Add(team);
             await db.SaveChangesAsync(ct);
         }
-        else if (reference.Abbrev is { Length: > 0 } official && team.Abbrev != official)
+        else
         {
-            // A team first seen through a source with no abbreviation carries a derived one;
-            // the first source that knows the real one corrects it.
-            team.Abbrev = official;
-            await db.SaveChangesAsync(ct);
+            var moved = false;
+
+            if (reference.Abbrev is { Length: > 0 } official && team.Abbrev != official)
+            {
+                // A team first seen through a source with no abbreviation carries a derived one;
+                // the first source that knows the real one corrects it.
+                team.Abbrev = official;
+                moved = true;
+            }
+
+            // The club's colours, from the one source that states them (ESPN's scoreboard). Taken
+            // only when they read as six hex digits, and a source that sends none — a book, The
+            // Odds API, a player upsert by name — never clears the ones held.
+            if (Team.ValidColor(reference.Color) is { } colour && team.Color != colour)
+            {
+                team.Color = colour;
+                moved = true;
+            }
+
+            if (Team.ValidColor(reference.AlternateColor) is { } alternate && team.AlternateColor != alternate)
+            {
+                team.AlternateColor = alternate;
+                moved = true;
+            }
+
+            if (moved)
+                await db.SaveChangesAsync(ct);
         }
 
         // The external id is the provider's id when there is one. Storing the name here — which
@@ -452,6 +477,7 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock)
         Set(game.HomeTimeouts, inPlay ? live.HomeTimeouts : null, v => game.HomeTimeouts = v);
         Set(game.AwayTimeouts, inPlay ? live.AwayTimeouts : null, v => game.AwayTimeouts = v);
         Set(game.LastPlay, inPlay ? live.LastPlay : null, v => game.LastPlay = v);
+        SetJson(game.LastPlayAthletes, inPlay ? live.LastPlayAthletesJson : null, v => game.LastPlayAthletes = v);
         SetJson(game.Situation, inPlay ? live.SituationJson : null, v => game.Situation = v);
 
         return moved;

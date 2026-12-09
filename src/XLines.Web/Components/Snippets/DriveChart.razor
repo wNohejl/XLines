@@ -11,21 +11,34 @@
     heavier, a turnover the negative; a punt or downs keeps the side's ink. NFL.com's and ESPN's
     drive lists are this as twenty disclosures; here it is one look.
 
-    Behind the rows the field itself — the two end zones, a hairline at each ten and the fifty
-    stronger — drawn once for the whole chart, so the bars read as ground covered and not as a
+    Behind the rows the field itself — the two end zones, tinted with their clubs' colours as the
+    field graphic's are when the desk holds them (HomeColor, AwayColor), a hairline at each ten and
+    the fifty stronger — drawn once for the whole chart, so the bars read as ground covered and not as a
     bar chart. A quiet line between quarters, with the quarter's name, when the period changes.
+    Across a bar, a quiet tick at each first down the drive earned (FirstDowns, the field's own
+    GamecastTelemetry.FirstDownOn, handed in per drive by the window), drawn over the bar and
+    standing a little above and below it in the bar's tone: through a solid bar it is a notch in
+    the field's fill, through a hollow one a line in the side's tone. A drive with no plays held has none.
+
+    On a wide card (600px or more of its group, a container query) the drive's figures follow
+    the result as four narrow columns — plays, yards, time, and the drive's net swing in the win
+    probability for the side that had the ball ("+12", "−8"; Swings, GamecastTelemetry.DriveSwings,
+    handed in by the window; blank when unknown, a weight heavier at ten points or more) — with
+    their names over them in the key's line. On a narrow card the row is the three columns alone.
 
     Each row is a real button: its focus the desk's inset ring, the chosen one aria-pressed and
     washed in the accent (selection is what the accent is for), and its name the drive in a
-    sentence — "Drive 4, WSH, 6 plays, 25 yards, Punt" — because the bar alone says nothing to a
+    sentence — "Drive 4, WSH, 6 plays, 25 yards, Punt, WSH win probability up 12 points" — because
+    the bar alone, and the figures shown only on a wide card, say nothing to a
     reader who cannot see it. The list is one Tab stop (a roving tabindex, on the chosen drive or
     the first): Down and Up move a row, Home and End to the ends, and Enter or Space — the
     button's own keys — presses it, so twenty-odd drives are not twenty-odd stops. Pressing one
     hands its Sequence to OnSelect; what that selects is the window's business, and the group the
     window marks with RevealAttribute for that drive (its plays, in the drive log) is scrolled into
     view. A drive with no start or no end still has its row, with no bar and its result in words.
-    Rows are one line of caption type at a 28px target, the whole row the button. No edge: the card
-    holding it is the group.
+    Rows are one line of caption type at a 28px target, the whole row the button. The side column
+    is wide enough for a 14px crest and a four-letter abbreviation, so neither is cut. No edge: the
+    card holding it is the group.
 
     Not by colour alone: the home side's bar is solid and the away side's hollow, an inset line in
     its tone, as the key above the field says — away on the left, where its end zone is.
@@ -33,16 +46,28 @@
 
 @if (Drives is { Count: > 0 })
 {
+    @* The key over the field's two ends and, on a wide card, the figures' names over their columns:
+       laid out on the rows' own grid, so each sits over what it names. *@
     <p class="drivechart__legend" aria-hidden="true">
-        <span class="drivechart__keyitem"><span class="drivechart__swatch drivechart__swatch--away"></span>@AwayAbbrev</span>
-        <span class="drivechart__keyitem"><span class="drivechart__swatch drivechart__swatch--home"></span>@HomeAbbrev</span>
+        <span></span>
+        <span class="drivechart__keys">
+            <span class="drivechart__keyitem"><span class="drivechart__swatch drivechart__swatch--away"></span>@AwayAbbrev</span>
+            <span class="drivechart__keyitem"><span class="drivechart__swatch drivechart__swatch--home"></span>@HomeAbbrev</span>
+        </span>
+        <span></span>
+        <span class="drivechart__fig drivechart__fighead">Plays</span>
+        <span class="drivechart__fig drivechart__fighead">Yds</span>
+        <span class="drivechart__fig drivechart__fighead">Time</span>
+        <span class="drivechart__fig drivechart__fighead">Win</span>
     </p>
     <ol class="drivechart" aria-label="Drive chart" @ref="_list" @onkeydown="OnKeyDownAsync">
         <li class="drivechart__field" aria-hidden="true">
             <span class="drivechart__ground">
-                <span class="drivechart__zone drivechart__zone--away"></span>
+                <span class="drivechart__zone drivechart__zone--away @(GamecastTelemetry.ZoneStyle(AwayColor) is not null ? "drivechart__zone--club" : null)"
+                      style="@GamecastTelemetry.ZoneStyle(AwayColor)"></span>
                 <span class="drivechart__mid"></span>
-                <span class="drivechart__zone drivechart__zone--home"></span>
+                <span class="drivechart__zone drivechart__zone--home @(GamecastTelemetry.ZoneStyle(HomeColor) is not null ? "drivechart__zone--club" : null)"
+                      style="@GamecastTelemetry.ZoneStyle(HomeColor)"></span>
             </span>
         </li>
 
@@ -58,6 +83,8 @@
             var shortResult = GamecastTelemetry.ShortResult(drive.Result, drive.IsCurrent);
             var selected = Selected == drive.Sequence;
             var sequence = drive.Sequence;
+            var swing = SwingOf(drive);
+            var downs = bar is not null && sided && FirstDowns?.GetValueOrDefault(drive.Sequence) is { Count: > 0 } d ? d : null;
 
             if (period is not null && drive.StartPeriod is { } p && p != period)
             {
@@ -87,11 +114,24 @@
                         {
                             <span class="drivechart__bar"
                                   style="--left:@N(bar.Left); --width:@N(bar.Width)"></span>
+                            @if (downs is not null)
+                            {
+                                @* Each first down earned, a tick at its spot, over the bar: a notch through a solid one. *@
+                                @foreach (var spot in downs)
+                                {
+                                    <span class="drivechart__down" style="--at:@N(GamecastTelemetry.ChartSpot(spot))"></span>
+                                }
+                            }
                             <span class="drivechart__end @(bar.Leftward ? "drivechart__end--left" : "drivechart__end--right")"
                                   style="--end:@N(bar.End)"></span>
                         }
                     </span>
                     <span class="drivechart__result" aria-hidden="true">@shortResult</span>
+                    <span class="drivechart__fig drivechart__fig--plays" aria-hidden="true">@Num(PlaysOf(drive))</span>
+                    <span class="drivechart__fig drivechart__fig--yards" aria-hidden="true">@(drive.Yards is { } y ? GamecastTelemetry.Signed(y).TrimStart('+') : null)</span>
+                    <span class="drivechart__fig drivechart__fig--time" aria-hidden="true">@drive.TimeElapsed?.Trim()</span>
+                    <span class="drivechart__fig drivechart__fig--swing @(swing is { } big && GamecastTelemetry.IsBig(big) ? "drivechart__fig--big" : null)"
+                          aria-hidden="true">@(swing is { } s ? GamecastTelemetry.Signed(GamecastTelemetry.SwingPoints(s)) : null)</span>
                 </button>
             </li>
         }
@@ -109,6 +149,16 @@
 
     [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
 
+    /// <summary>
+    /// The home club's colour, six hex digits: its end zone behind the rows takes the same tint
+    /// the field graphic's does (<see cref="GamecastTelemetry.ZoneStyle"/>). Null, or anything that
+    /// is not six hex digits, leaves it the token fill.
+    /// </summary>
+    [Parameter] public string? HomeColor { get; set; }
+
+    /// <inheritdoc cref="HomeColor"/>
+    [Parameter] public string? AwayColor { get; set; }
+
     /// <summary>The chosen drive's <see cref="GamecastDrive.Sequence"/>; null chooses none.</summary>
     [Parameter] public int? Selected { get; set; }
 
@@ -124,6 +174,20 @@
     /// where it is.
     /// </summary>
     [Parameter] public string? RevealAttribute { get; set; } = "data-drive";
+
+    /// <summary>
+    /// Each drive's net swing in the win probability for the side that had the ball, in points, by
+    /// <see cref="GamecastDrive.Sequence"/> (<see cref="GamecastTelemetry.DriveSwings"/>, worked out by
+    /// the window from the plays it holds); a drive absent from it, or none handed in, shows no swing.
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<int, double>? Swings { get; set; }
+
+    /// <summary>
+    /// Where each drive earned its first downs, yard lines on the home-goal frame, by
+    /// <see cref="GamecastDrive.Sequence"/> (<see cref="GamecastTelemetry.FirstDownSpots"/>); a drive
+    /// absent from it draws no ticks.
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<int, IReadOnlyList<int>>? FirstDowns { get; set; }
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
@@ -237,15 +301,28 @@
         _ => "other",
     };
 
-    /// <summary>The row in a sentence: "Drive 4, WSH, 6 plays, 25 yards, Punt"; a part the data does not hold is left out.</summary>
+    /// <summary>The drive's net swing for its side, when the window measured one and the drive has a side.</summary>
+    private double? SwingOf(GamecastDrive drive)
+        => drive.TeamId is not null && Swings is not null && Swings.TryGetValue(drive.Sequence, out var swing) ? swing : null;
+
+    /// <summary>The drive's plays: ESPN's offensive count, else the plays held under it; null when neither.</summary>
+    private static int? PlaysOf(GamecastDrive drive) => drive.OffensivePlays ?? (drive.PlayCount > 0 ? drive.PlayCount : null);
+
+    private static string? Num(int? value) => value?.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The row in a sentence: "Drive 4, WSH, 6 plays, 25 yards, Punt, WSH win probability up 12
+    /// points"; a part the data does not hold is left out.
+    /// </summary>
     private string Name(GamecastDrive drive, int number)
     {
         var parts = new List<string> { $"Drive {number.ToString(CultureInfo.InvariantCulture)}" };
 
-        if (Abbrev(drive) is { } abbrev)
+        var abbrev = Abbrev(drive);
+        if (abbrev is not null)
             parts.Add(abbrev);
 
-        var plays = drive.OffensivePlays ?? (drive.PlayCount > 0 ? drive.PlayCount : null);
+        var plays = PlaysOf(drive);
         if (plays is { } n)
             parts.Add(n == 1 ? "1 play" : $"{n.ToString(CultureInfo.InvariantCulture)} plays");
 
@@ -256,6 +333,20 @@
             parts.Add(drive.Result.Trim());
         else if (drive.IsCurrent)
             parts.Add("in progress");
+
+        if (SwingOf(drive) is { } swing)
+        {
+            var points = GamecastTelemetry.SwingPoints(swing);
+            var who = abbrev is null ? "win probability" : $"{abbrev} win probability";
+            parts.Add(points switch
+            {
+                0 => $"{who} unchanged",
+                1 => $"{who} up 1 point",
+                -1 => $"{who} down 1 point",
+                > 0 => $"{who} up {points.ToString(CultureInfo.InvariantCulture)} points",
+                _ => $"{who} down {(-points).ToString(CultureInfo.InvariantCulture)} points",
+            });
+        }
 
         return string.Join(", ", parts);
     }
