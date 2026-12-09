@@ -68,6 +68,7 @@ public class DataTierGameColumnReaderTests(PostgresFixture fixture)
             Period = 6,
             StatusDetail = "Top 6th",
             LastPlay = "Ground out to short",
+            LastPlayAthletes = """[{"id":"1","shortName":"B.Batter"}]""",
             Linescore = """{"home":[1,3],"away":[0,2]}""",
             Situation = """{"balls":1,"strikes":2,"outs":1}""",
             LiveUpdatedAt = DateTimeOffset.UtcNow
@@ -135,6 +136,7 @@ public class DataTierGameColumnReaderTests(PostgresFixture fixture)
         Assert.Equal(6, game.Period);
         Assert.Equal("Top 6th", game.StatusDetail);
         Assert.Equal("Ground out to short", game.LastPlay);
+        Assert.NotNull(game.LastPlayAthletes);
         Assert.NotNull(game.Linescore);
         Assert.NotNull(game.Situation);
         Assert.NotNull(game.LiveUpdatedAt);
@@ -147,6 +149,7 @@ public class DataTierGameColumnReaderTests(PostgresFixture fixture)
         Assert.Null(game.Period);
         Assert.Null(game.StatusDetail);
         Assert.Null(game.LastPlay);
+        Assert.Null(game.LastPlayAthletes);
         Assert.Null(game.Linescore);
         Assert.Null(game.Situation);
         Assert.Null(game.LiveUpdatedAt);

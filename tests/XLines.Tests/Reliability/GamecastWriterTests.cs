@@ -38,6 +38,14 @@ public class GamecastWriterTests(PostgresFixture fixture)
 
     private sealed record Seeded(int GameId, int HomeTeamId, int AwayTeamId, string SourceKey);
 
+    /// <summary>A clock the test moves, so a row's stamp can be told from the one before it.</summary>
+    private sealed class ManualClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     /// <summary>A fresh context, the way each poll gets one.</summary>
     private XLinesDbContext Context(params IInterceptor[] interceptors)
         => new(new DbContextOptionsBuilder<XLinesDbContext>()
@@ -158,6 +166,55 @@ public class GamecastWriterTests(PostgresFixture fixture)
         Assert.Equal(new GamecastWriteResult(0, 0, 0, 0), again);
         Assert.False(again.Changed);
         Assert.Equal(0, counter.Saves);
+    }
+
+    /// <summary>
+    /// A pass's yards after the catch are stored, compared like every other column — the same value
+    /// again writes nothing — and a changed value (a correction, or a play first written before the
+    /// column existed and read again) updates the row in place and stamps it.
+    /// </summary>
+    [Fact]
+    public async Task YardsAfterTheCatchAreStoredAndAChangedValueUpdatesThePlay()
+    {
+        var seeded = await SeedAsync();
+        var gamecast = Gamecast() with
+        {
+            Plays = [Play("4018730321001", 1001, "40187303201", "24") with { YardsAfterCatch = 4 }]
+        };
+        var first = new DateTimeOffset(2026, 11, 1, 21, 0, 0, TimeSpan.Zero);
+        var clock = new ManualClock(first);
+
+        await using (var db = Context())
+            await new GamecastWriter(db, clock).WriteAsync(seeded.GameId, seeded.SourceKey, gamecast, CancellationToken.None);
+
+        await using (var read = fixture.CreateContext())
+        {
+            var stored = await read.GamePlays.SingleAsync(p => p.GameId == seeded.GameId);
+            Assert.Equal(4, stored.YardsAfterCatch);
+            Assert.Equal(first, stored.UpdatedAt);
+        }
+
+        // The same value again, a poll later: nothing written, so the stamp stays the first.
+        clock.Now = first.AddSeconds(15);
+        await using (var db = Context())
+            Assert.False((await new GamecastWriter(db, clock).WriteAsync(seeded.GameId, seeded.SourceKey, gamecast, CancellationToken.None)).Changed);
+
+        await using (var read = fixture.CreateContext())
+            Assert.Equal(first, (await read.GamePlays.SingleAsync(p => p.GameId == seeded.GameId)).UpdatedAt);
+
+        var corrected = gamecast with { Plays = [gamecast.Plays[0] with { YardsAfterCatch = 6 }] };
+        var second = first.AddMinutes(1);
+        clock.Now = second;
+        GamecastWriteResult result;
+        await using (var db = Context())
+            result = await new GamecastWriter(db, clock).WriteAsync(seeded.GameId, seeded.SourceKey, corrected, CancellationToken.None);
+
+        Assert.Equal(new GamecastWriteResult(0, 1, 0, 0), result);
+
+        await using var after = fixture.CreateContext();
+        var play = await after.GamePlays.SingleAsync(p => p.GameId == seeded.GameId);
+        Assert.Equal(6, play.YardsAfterCatch);
+        Assert.Equal(second, play.UpdatedAt);
     }
 
     [Fact]

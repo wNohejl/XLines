@@ -235,6 +235,7 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
         moved.Set(row.IsTurnover, play.IsTurnover, v => row.IsTurnover = v);
         moved.Set(row.IsPenalty, play.IsPenalty, v => row.IsPenalty = v);
         moved.Set(row.Yardage, play.Yardage, v => row.Yardage = v);
+        moved.Set(row.YardsAfterCatch, play.YardsAfterCatch, v => row.YardsAfterCatch = v);
         moved.Set(row.TeamId, side(play.SourceTeamId), v => row.TeamId = v);
         moved.SetJson(row.StartSituation, Situation(play.Start, side), v => row.StartSituation = v);
         moved.SetJson(row.EndSituation, Situation(play.End, side), v => row.EndSituation = v);

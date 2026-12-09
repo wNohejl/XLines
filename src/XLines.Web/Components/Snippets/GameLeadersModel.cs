@@ -67,6 +67,30 @@ public static class GameLeadersModel
         return rows;
     }
 
+    /// <summary>
+    /// A player's game so far in the one or two figures that fit what a player at
+    /// <paramref name="position"/> does on a play, from their box-score line, with the same keys
+    /// and readers the leaders use: a passer's completions and attempts and yards ("14/22, 168
+    /// yds"), a rusher's carries and yards ("9 car, 41 yds"), a receiver's catches and yards ("4
+    /// rec, 52 yds"), a defender's tackles ("6 tkl"). Null for a position none of those fits (a
+    /// kicker, a snapper) or a line that holds none of its figures.
+    /// </summary>
+    public static string? FiguresFor(BoxScoreLine line, string? position)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var s = line.Stats;
+
+        return (position ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "QB" => Join(Raw(s, "C/ATT"), Count(s, "passing.YDS", "yds", always: true)),
+            "RB" or "HB" or "FB" => Join(Count(s, "CAR", "car", always: true), Count(s, "rushing.YDS", "yds", always: true)),
+            "WR" or "TE" => Join(Count(s, "receiving.REC", "rec", always: true), Count(s, "receiving.YDS", "yds", always: true)),
+            "LB" or "ILB" or "OLB" or "MLB" or "DE" or "DT" or "NT" or "DL" or "EDGE"
+                or "CB" or "S" or "FS" or "SS" or "DB" => Count(s, "TOT", "tkl", always: true),
+            _ => null,
+        };
+    }
+
     private static GameLeader? Leader(IReadOnlyList<BoxScoreLine> side, Category category)
     {
         BoxScoreLine? best = null;

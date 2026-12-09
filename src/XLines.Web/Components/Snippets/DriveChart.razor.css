@@ -1,4 +1,5 @@
-/* The drive chart (DriveChart.razor). Every fill is a token. The field behind the rows is drawn
+/* The drive chart (DriveChart.razor). Every fill is a token but one: the end zones take their
+   clubs' colours as the field graphic's do. The field behind the rows is drawn
    once, for the whole list — the content fill, the end zones a tier deeper, a hairline at each ten
    and the fifty stronger — so the rows' bars stand on one field and the eye can run down a yard
    line from the first drive to the last. The bars are the sides', as the field graphic spends
@@ -10,22 +11,34 @@
    above the field says which is which. A score's bar and mark are the positive state (an away
    score's bar hollow in it), a turnover's mark the negative.
 
-   A row is a button the width of the chart, 28px tall: a side column, the field, a short result —
-   the whole row the target, not its bar. Its hover
+   A row is a button the width of the chart, 28px tall: a side column, the field, a short result
+   (and on a wide card the drive's figures) — the whole row the target, not its bar. Its hover
    is a faint ink wash and its selection the accent's wash (what the accent is for), both
    translucent so the field's lines show through; its focus the desk's inset ring. No edge: the
    card it sits in is the group, and the quarters are divided by one quiet inset line each.
 
-   The three columns share their widths with the field behind them through three custom
-   properties, so the field's left and right edges sit exactly under every row's track. */
+   The columns share their widths with the field behind them, and with the key's line above it,
+   through custom properties (--dc-cols the grid itself), so the field's left and right edges sit
+   exactly under every row's track and each name in the key over what it names. The side column
+   is sized in the caption's own em: a 14px crest, the gap, and room for four semibold capitals
+   (about 0.8em each at the widest) — at 44px it held the crest and its margin and cut "WSH" to
+   "W…" on every row. On a wide card (a container query on the group, as the field's sheet does)
+   four narrow figure columns follow the result — plays, yards, time, the drive's swing — tabular
+   and right-aligned; the field's right edge moves in by their width (--dc-figs). Across a bar,
+   each first down is a tick in the bar's own tone, drawn over it and standing a little above and
+   below: through a solid bar a notch in the field's fill, through a hollow one the tone itself.
+   (Drawn under the bar in the tertiary ink, as it was, a solid bar hid all but a pixel of it.) */
 
 .drivechart,
 .drivechart__legend {
-    --dc-team: 44px;
+    --dc-team: calc(14px + var(--space-1) + 3.6em);
     --dc-result: 44px;
     --dc-gap: var(--space-2);
     --dc-pad: var(--space-2);
     --dc-row: 28px;
+    --dc-fig: 3.4em;
+    --dc-figs: 0px;
+    --dc-cols: var(--dc-team) minmax(0, 1fr) var(--dc-result);
 }
 
 .drivechart {
@@ -46,7 +59,7 @@
     top: 0;
     bottom: 0;
     left: calc(var(--dc-pad) + var(--dc-team) + var(--dc-gap));
-    right: calc(var(--dc-pad) + var(--dc-result) + var(--dc-gap));
+    right: calc(var(--dc-pad) + var(--dc-result) + var(--dc-gap) + var(--dc-figs));
     pointer-events: none;
 }
 
@@ -66,6 +79,12 @@
     bottom: 0;
     width: calc(100% / 12);
     background: var(--surface-3);
+}
+
+/* A club's colour, where the desk holds one: the field graphic's tint and share (its sheet's
+   header says why the end zones are the one place it is spent). No words sit on it here. */
+.drivechart__zone--club {
+    background: color-mix(in srgb, var(--zone-club) 20%, var(--surface-3));
 }
 
 .drivechart__zone--away {
@@ -92,7 +111,7 @@
 
 .drivechart__row {
     display: grid;
-    grid-template-columns: var(--dc-team) minmax(0, 1fr) var(--dc-result);
+    grid-template-columns: var(--dc-cols);
     column-gap: var(--dc-gap);
     align-items: center;
     width: 100%;
@@ -133,8 +152,11 @@
     white-space: nowrap;
 }
 
+/* The column's gap spaces the crest from its name: the crest's own margin in running text would
+   take a third of the column. */
 .drivechart__team ::deep .teammark--crest {
     --teammark-size: 14px;
+    margin-right: 0;
 }
 
 .drivechart__abbrev {
@@ -155,6 +177,38 @@
     height: 8px;
     transform: translateY(-50%);
     border-radius: var(--radius-xs);
+}
+
+/* A first down earned, at its spot: a 2px tick drawn over the bar, standing 4px above and below
+   its 8px in the bar's tone (--dc-tick), and through the bar in --dc-notch — the field's own fill
+   on a solid bar, so it reads as a notch cut in it, and the tone again on a hollow one, whose clear
+   middle would otherwise show nothing. Its colours are set by the row's side and state below. */
+.drivechart__down {
+    --dc-tick: var(--text-tertiary);
+    --dc-notch: var(--dc-tick);
+    position: absolute;
+    top: 50%;
+    left: calc(var(--at) * 1%);
+    width: 2px;
+    height: 16px;
+    transform: translate(-50%, -50%);
+    background: linear-gradient(to bottom,
+        var(--dc-tick) 0 4px,
+        var(--dc-notch) 4px 12px,
+        var(--dc-tick) 12px 16px);
+}
+
+.drivechart__row--home .drivechart__down {
+    --dc-tick: var(--chart-side-home);
+    --dc-notch: var(--surface-1);
+}
+
+.drivechart__row--away .drivechart__down {
+    --dc-tick: var(--chart-side-away);
+}
+
+.drivechart__row--score .drivechart__down {
+    --dc-tick: var(--state-positive);
 }
 
 /* The end, a point in the way the drive went, on the bar's leading edge. */
@@ -223,6 +277,21 @@
     color: var(--state-negative-ink);
 }
 
+/* The figures, on a wide card only (see the container query above): tabular, right-aligned, in
+   the row's secondary ink; a swing of ten points or more a weight heavier in the primary ink. */
+.drivechart__fig {
+    display: none;
+    overflow: hidden;
+    white-space: nowrap;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+
+.drivechart__fig--big {
+    color: var(--text-primary);
+    font-weight: var(--weight-semibold);
+}
+
 /* ---- Between quarters ---------------------------------------------------------------------- */
 
 .drivechart__period {
@@ -244,15 +313,24 @@
 /* ---- The key ------------------------------------------------------------------------------- */
 
 /* Which side is hollow and which solid, over the field's two ends: the away side's name over the
-   left end zone, the home side's over the right, each after a short bar drawn as its rows' are. */
+   left end zone, the home side's over the right, each after a short bar drawn as its rows' are.
+   The line is the rows' grid, so on a wide card the figures' names sit over their columns. */
 .drivechart__legend {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: var(--dc-cols);
+    column-gap: var(--dc-gap);
+    align-items: center;
     margin: 0 0 var(--space-1);
-    padding: 0 calc(var(--dc-pad) + var(--dc-result) + var(--dc-gap)) 0 calc(var(--dc-pad) + var(--dc-team) + var(--dc-gap));
+    padding: 0 var(--dc-pad);
     color: var(--text-secondary);
     font-size: var(--text-caption);
     font-weight: var(--weight-semibold);
+}
+
+.drivechart__keys {
+    display: flex;
+    justify-content: space-between;
+    min-width: 0;
 }
 
 .drivechart__keyitem {
@@ -275,4 +353,21 @@
 .drivechart__swatch--away {
     background: transparent;
     box-shadow: inset 0 0 0 1.5px var(--chart-side-away);
+}
+
+/* ---- A wide card: the figures ---------------------------------------------------------------- */
+
+/* 600px or more of the group (.wgroup is the container): room for the four figure columns with
+   the field still wider than the rest of the row. Last in the sheet, so it wins over the rules it
+   overrides. */
+@container (min-width: 600px) {
+    .drivechart,
+    .drivechart__legend {
+        --dc-figs: calc(4 * (var(--dc-fig) + var(--dc-gap)));
+        --dc-cols: var(--dc-team) minmax(0, 1fr) var(--dc-result) repeat(4, var(--dc-fig));
+    }
+
+    .drivechart__fig {
+        display: block;
+    }
 }

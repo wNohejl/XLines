@@ -2,8 +2,27 @@ using XLines.Core.Entities;
 
 namespace XLines.Data.Gamecast;
 
-/// <summary>One side of the game, as the window labels it.</summary>
-public sealed record GamecastTeam(int Id, string Name, string Abbrev);
+/// <summary>
+/// One side of the game, as the window labels it. <see cref="Color"/> and <see cref="AlternateColor"/>
+/// are the club's (<see cref="Team.Color"/>): six hex digits, or null where none is held or the
+/// reader may not see what ESPN supplied (ADR 0024).
+/// </summary>
+public sealed record GamecastTeam(int Id, string Name, string Abbrev, string? Color = null, string? AlternateColor = null);
+
+/// <summary>
+/// A player ESPN's scoreboard names on the last play (<see cref="Game.LastPlayAthletes"/>), with
+/// what the desk holds of them: <see cref="TeamId"/> is our team for ESPN's team id when it is one
+/// of this game's two, and <see cref="PlayerId"/> our <see cref="Player"/> for ESPN's athlete id,
+/// both null when they resolve to nothing held.
+/// </summary>
+public sealed record GamecastAthlete(
+    string SourceAthleteId,
+    string? ShortName,
+    string? FullName,
+    string? Jersey,
+    string? Position,
+    int? TeamId,
+    int? PlayerId);
 
 /// <summary>
 /// The pre-game market: the home side's handicap and the total. <see cref="IsClosing"/> is false
@@ -18,7 +37,8 @@ public sealed record GamecastDiamond(
 /// <summary>
 /// The game and its state of play, for the title and the field strip. <see cref="YardLine"/> is
 /// yards from the <b>home</b> goal line (see <see cref="Game.YardLine"/>). The linescores are
-/// empty before a period has been played.
+/// empty before a period has been played. <see cref="LastPlayAthletes"/> are the players on the
+/// last play while the game is in play, in ESPN's order; empty otherwise.
 /// </summary>
 public sealed record GamecastHeader(
     int GameId,
@@ -48,7 +68,8 @@ public sealed record GamecastHeader(
     IReadOnlyList<int> AwayLinescore,
     GamecastDiamond? Diamond,
     DateTimeOffset? LiveUpdatedAt,
-    GamecastClose? Close);
+    GamecastClose? Close,
+    IReadOnlyList<GamecastAthlete>? LastPlayAthletes = null);
 
 /// <summary>
 /// Down, distance and field position either side of a snap. <see cref="YardLine"/> is on the
@@ -63,7 +84,10 @@ public sealed record GamecastSituation(
     string? PossessionText,
     int? TeamId);
 
-/// <summary>One play, as a drive-log row draws it. Probabilities are fractions of one.</summary>
+/// <summary>
+/// One play, as a drive-log row draws it. Probabilities are fractions of one.
+/// <see cref="YardsAfterCatch"/> is ESPN's on a completed pass (<see cref="GamePlay.YardsAfterCatch"/>), else null.
+/// </summary>
 public sealed record GamecastPlay(
     long Id,
     long Sequence,
@@ -86,7 +110,8 @@ public sealed record GamecastPlay(
     double? SpreadCoverPctHome,
     double? TotalOverPct,
     DateTimeOffset? Wallclock,
-    DateTimeOffset? Modified);
+    DateTimeOffset? Modified,
+    int? YardsAfterCatch = null);
 
 /// <summary>
 /// One drive. <see cref="PlayCount"/> and the sequence range are the plays we hold under it

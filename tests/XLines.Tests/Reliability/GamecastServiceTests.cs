@@ -193,6 +193,103 @@ public class GamecastServiceTests(PostgresFixture fixture)
         Assert.Equal(new GamecastDiamond(2, 1, 2, true, false, true, "A.Judge", "G.Cole"), header.Diamond);
     }
 
+    /// <summary>
+    /// The clubs' colours ride on the header's teams; a team with none, or a value that is not six
+    /// hex digits (written round the resolver), arrives as none.
+    /// </summary>
+    [Fact]
+    public async Task TheHeadersTeamsCarryTheirColours_AndAnUnreadableOneIsNone()
+    {
+        var s = await SeedAsync();
+
+        await using (var db = fixture.CreateContext())
+        {
+            var home = await db.Teams.SingleAsync(t => t.Id == s.HomeTeamId);
+            var away = await db.Teams.SingleAsync(t => t.Id == s.AwayTeamId);
+            (home.Color, home.AlternateColor) = ("003594", "ffd100");
+            away.Color = "zz80c6";
+            await db.SaveChangesAsync();
+        }
+
+        var header = await Service().HeaderAsync(s.GameId);
+
+        Assert.NotNull(header);
+        Assert.Equal(("003594", "ffd100"), (header.Home.Color, header.Home.AlternateColor));
+        Assert.Equal(((string?)null, (string?)null), (header.Away.Color, header.Away.AlternateColor));
+    }
+
+    /// <summary>
+    /// The players on the last play arrive with their side, by ESPN's team id, and the player the
+    /// desk holds for ESPN's athlete id; one the desk does not hold arrives with no player, and an
+    /// unknown team id with no side. Only the named ids are looked up: a teammate not on the play,
+    /// and one held under no ESPN id, are left alone.
+    /// </summary>
+    [Fact]
+    public async Task TheLastPlaysAthletesResolveToTheirSideAndThePlayersHeld()
+    {
+        var s = await SeedAsync(g => g.LastPlayAthletes =
+            """[{"id":"4429201","shortName":"O.Hampton","fullName":"Omarion Hampton","jersey":"28","position":"RB","teamId":"24"},"""
+            + """{"id":"9999999","shortName":"X.Nobody","jersey":"53","position":"LB","teamId":"77"}]""");
+
+        int hampton;
+        await using (var db = fixture.CreateContext())
+        {
+            var home = await db.Teams.SingleAsync(t => t.Id == s.HomeTeamId);
+            var away = await db.Teams.SingleAsync(t => t.Id == s.AwayTeamId);
+            home.ExternalIds = new() { ["espn"] = "14" };
+            away.ExternalIds = new() { ["espn"] = "24" };
+
+            var player = new Player { SportId = away.SportId, TeamId = away.Id, FullName = "Omarion Hampton", Position = "RB", ExternalIds = new() { ["espn"] = "4429201" } };
+            db.Players.Add(player);
+            db.Players.Add(new Player { SportId = away.SportId, TeamId = away.Id, FullName = "Not On The Play", Position = "WR", ExternalIds = new() { ["espn"] = "1111111" } });
+            db.Players.Add(new Player { SportId = home.SportId, TeamId = home.Id, FullName = "No ESPN Id", Position = "LB", ExternalIds = new() { ["bdl"] = "9999999" } });
+            await db.SaveChangesAsync();
+            hampton = player.Id;
+        }
+
+        var header = await Service().HeaderAsync(s.GameId);
+
+        Assert.NotNull(header);
+        Assert.Equal(
+            [
+                new GamecastAthlete("4429201", "O.Hampton", "Omarion Hampton", "28", "RB", s.AwayTeamId, hampton),
+                new GamecastAthlete("9999999", "X.Nobody", null, "53", "LB", null, null),
+            ],
+            header.LastPlayAthletes);
+    }
+
+    /// <summary>A final names nobody on a last play, whatever the column was left holding.</summary>
+    [Fact]
+    public async Task AFinalsHeaderHasNoLastPlayAthletes()
+    {
+        var s = await SeedAsync(g =>
+        {
+            g.Status = GameStatus.Final;
+            g.LastPlayAthletes = """[{"id":"4429201","shortName":"O.Hampton"}]""";
+        });
+
+        var header = await Service().HeaderAsync(s.GameId);
+
+        Assert.NotNull(header);
+        Assert.Empty(header.LastPlayAthletes!);
+    }
+
+    /// <summary>A reception's yards after the catch reach the window's record; any other play's are none.</summary>
+    [Fact]
+    public async Task APlaysYardsAfterTheCatchAreProjected()
+    {
+        var s = await SeedAsync();
+        var catchPlay = Play(s, 1, null);
+        catchPlay.Type = "Pass Reception";
+        catchPlay.Yardage = 16;
+        catchPlay.YardsAfterCatch = 7;
+        await AddAsync(catchPlay, Play(s, 2, null));
+
+        var plays = await Service().PlaysAsync(s.GameId);
+
+        Assert.Equal([7, null], plays.Select(p => p.YardsAfterCatch));
+    }
+
     [Fact]
     public async Task AGameThatDoesNotExistHasNoHeader()
         => Assert.Null(await Service().HeaderAsync(int.MaxValue));

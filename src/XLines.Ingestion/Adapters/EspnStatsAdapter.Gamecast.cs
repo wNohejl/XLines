@@ -403,7 +403,9 @@ public partial class EspnStatsAdapter : IGamecastSource
             null,
             null,
             GamecastJson.Time(p, "wallclock"),
-            GamecastJson.Time(p, "modified"));
+            GamecastJson.Time(p, "modified"),
+            // On a completed pass, beside statYardage: the yards run after the catch.
+            GamecastJson.Int(p, "yardsAfterCatch"));
     }
 
     /// <summary>

@@ -313,6 +313,134 @@ public class DriveChartTests : DeskTestContext
         Assert.Single(module.Invocations, i => i.Identifier == "revealNear");
     }
 
+    /// <summary>
+    /// Each row carries the drive's figures — plays, yards, time — and the net swing the window
+    /// measured for the side with the ball, signed with a true minus, blank where unknown; the
+    /// figures' names sit in the key's line. A swing of ten or more is a weight heavier.
+    /// </summary>
+    [Fact]
+    public void A_row_carries_its_figures_and_its_net_swing_for_the_side_with_the_ball()
+    {
+        var drives = Game.Select(d => d.Sequence == 10 ? d with { TimeElapsed = "4:02" } : d).ToList();
+        var cut = Render(drives, p => p.Add(s => s.Swings, new Dictionary<int, double> { [10] = 23.6, [3] = -8.2, [1] = 0.3 }));
+        var rows = cut.FindAll("button.drivechart__row");
+
+        string[] Figs(int i) => rows[i].QuerySelectorAll(".drivechart__fig").Select(f => f.TextContent.Trim()).ToArray();
+
+        Assert.Equal(new[] { "9", "79", "4:02", "+24" }, Figs(5));
+        Assert.Equal(new[] { "6", "−6", "", "−8" }, Figs(2));
+        Assert.Equal(new[] { "3", "0", "", "0" }, Figs(0));
+        Assert.Equal(new[] { "6", "25", "", "" }, Figs(3));
+        Assert.All(rows, r => Assert.All(r.QuerySelectorAll(".drivechart__fig"), f => Assert.Equal("true", f.GetAttribute("aria-hidden"))));
+
+        Assert.Contains("drivechart__fig--big", rows[5].QuerySelector(".drivechart__fig--swing")!.ClassName);
+        Assert.DoesNotContain("drivechart__fig--big", rows[2].QuerySelector(".drivechart__fig--swing")!.ClassName);
+
+        Assert.Equal(new[] { "Plays", "Yds", "Time", "Win" },
+            cut.FindAll(".drivechart__legend .drivechart__fighead").Select(h => h.TextContent.Trim()));
+    }
+
+    /// <summary>The row's sentence ends with the swing, from the side that had the ball, when it is known.</summary>
+    [Fact]
+    public void The_row_s_sentence_says_the_swing_when_it_is_known()
+    {
+        var cut = Render(more: p => p.Add(s => s.Swings, new Dictionary<int, double> { [10] = 23.6, [3] = -8.2, [1] = 0.3, [2] = 1 }));
+        var rows = cut.FindAll("button.drivechart__row");
+
+        Assert.Equal("Drive 6, WSH, 9 plays, 79 yards, Touchdown, WSH win probability up 24 points", rows[5].GetAttribute("aria-label"));
+        Assert.Equal("Drive 3, CIN, 6 plays, -6 yards, Punt, CIN win probability down 8 points", rows[2].GetAttribute("aria-label"));
+        Assert.Equal("Drive 1, CIN, 3 plays, 0 yards, Punt, CIN win probability unchanged", rows[0].GetAttribute("aria-label"));
+        Assert.Equal("Drive 2, WSH, 3 plays, 1 yard, Punt, WSH win probability up 1 point", rows[1].GetAttribute("aria-label"));
+        Assert.Equal("Drive 4, WSH, 6 plays, 25 yards, Punt", rows[3].GetAttribute("aria-label"));
+    }
+
+    /// <summary>
+    /// Each first down a drive earned is a tick across its bar at its spot on the same frame,
+    /// drawn over the bar (under it, a solid bar hid it) and under the end mark; a drive with no
+    /// bar, or none handed in, has none.
+    /// </summary>
+    [Fact]
+    public void A_drive_s_first_downs_are_ticks_at_their_spots_across_its_bar()
+    {
+        var cut = Render(
+        [
+            Drive(10, Home, 21, 100, "Touchdown", plays: 9, yards: 79, score: true),
+            Drive(11, Away, null, 40, "Punt"),
+            Drive(12, Away, 75, 70, "Punt"),
+            Drive(13, Away, 75, 40, "Punt"),
+        ], p => p.Add(s => s.FirstDowns, new Dictionary<int, IReadOnlyList<int>> { [10] = [32, 47, 80], [11] = [60], [13] = [62] }));
+        var rows = cut.FindAll("button.drivechart__row");
+
+        var ticks = rows[0].QuerySelectorAll(".drivechart__down");
+        Assert.Equal(new[] { "--at:65", "--at:52.5", "--at:25" }, ticks.Select(t => t.GetAttribute("style")));
+        var track = rows[0].QuerySelector(".drivechart__track")!;
+        Assert.Equal(
+            new[] { "drivechart__bar", "drivechart__down", "drivechart__down", "drivechart__down", "drivechart__end" },
+            track.Children.Select(c => c.ClassList[0]));
+
+        Assert.Empty(rows[1].QuerySelectorAll(".drivechart__down"));
+        Assert.Empty(rows[2].QuerySelectorAll(".drivechart__down"));
+
+        // The away side's hollow bar carries its tick the same way, over the bar.
+        var away = rows[3].QuerySelector(".drivechart__track")!;
+        Assert.Equal(new[] { "drivechart__bar", "drivechart__down", "drivechart__end" }, away.Children.Select(c => c.ClassList[0]));
+    }
+
+    /// <summary>
+    /// A tick reads on both sides' bars: in the bar's tone above and below it, and through a solid
+    /// (home) bar a notch in the field's own fill, through a hollow (away) one the tone again — and
+    /// the positive state on a score. Tokens only, no literal colour.
+    /// </summary>
+    [Fact]
+    public void A_first_down_tick_reads_as_a_notch_in_a_solid_bar_and_a_line_through_a_hollow_one()
+    {
+        var css = Sheet();
+
+        Assert.Matches(@"\.drivechart__down\s*\{[^}]*height:\s*16px[^}]*background:\s*linear-gradient\(to bottom,\s*var\(--dc-tick\) 0 4px,\s*var\(--dc-notch\) 4px 12px,\s*var\(--dc-tick\) 12px 16px\)", css);
+        Assert.Matches(@"\.drivechart__bar\s*\{[^}]*height:\s*8px", css);
+        Assert.Matches(@"\.drivechart__row--home \.drivechart__down\s*\{[^}]*--dc-tick:\s*var\(--chart-side-home\);\s*--dc-notch:\s*var\(--surface-1\)", css);
+        Assert.Matches(@"\.drivechart__row--away \.drivechart__down\s*\{[^}]*--dc-tick:\s*var\(--chart-side-away\)", css);
+        Assert.Matches(@"\.drivechart__row--score \.drivechart__down\s*\{[^}]*--dc-tick:\s*var\(--state-positive\)", css);
+        Assert.DoesNotMatch(@"#[0-9A-Fa-f]{3,8}\b|rgba?\(", css);
+    }
+
+    /// <summary>
+    /// The side column holds a 14px crest and a four-letter abbreviation (it was 44px, the crest's
+    /// margin included, and cut "WSH" to "W…"); the field, the key and the figures share the
+    /// rows' widths, and the figures show only on a wide card.
+    /// </summary>
+    [Fact]
+    public void The_side_column_fits_a_crest_and_four_letters_and_the_figures_wait_for_a_wide_card()
+    {
+        var css = Sheet();
+
+        Assert.Matches(@"--dc-team:\s*calc\(14px \+ var\(--space-1\) \+ 3\.\d+em\)", css);
+        Assert.Matches(@"\.drivechart__team ::deep \.teammark--crest\s*\{[^}]*margin-right:\s*0", css);
+        Assert.Matches(@"\.drivechart__row\s*\{[^}]*grid-template-columns:\s*var\(--dc-cols\)", css);
+        Assert.Matches(@"\.drivechart__legend\s*\{[^}]*grid-template-columns:\s*var\(--dc-cols\)", css);
+        Assert.Matches(@"\.drivechart__field\s*\{[^}]*right:\s*calc\([^;]*var\(--dc-figs\)\)", css);
+        Assert.Matches(@"\.drivechart__fig\s*\{[^}]*display:\s*none", css);
+
+        // The wide card's query comes after the rule it overrides, and turns the figures on.
+        var query = css.IndexOf("@container (min-width: 600px)", StringComparison.Ordinal);
+        Assert.True(query > css.IndexOf(".drivechart__fig {", StringComparison.Ordinal));
+        Assert.Matches(@"@container \(min-width: 600px\)[\s\S]*\.drivechart__fig\s*\{\s*display:\s*block", css);
+    }
+
     private static string Sheet()
         => File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "Components", "Snippets", "DriveChart.razor.css"));
+
+    /// <summary>The chart's end zones take the field's tint, from six hex digits only; none held, none drawn.</summary>
+    [Fact]
+    public void The_end_zones_take_their_clubs_tint_from_six_hex_digits_only()
+    {
+        var tinted = Render(more: p => p.Add(s => s.HomeColor, "5a1414").Add(s => s.AwayColor, "orange"));
+
+        Assert.Equal("--zone-club: #5a1414", tinted.Find(".drivechart__zone--home").GetAttribute("style"));
+        Assert.Contains("drivechart__zone--club", tinted.Find(".drivechart__zone--home").ClassList);
+        Assert.Null(tinted.Find(".drivechart__zone--away").GetAttribute("style"));
+        Assert.DoesNotContain("drivechart__zone--club", tinted.Find(".drivechart__zone--away").ClassList);
+
+        Assert.Empty(Render().FindAll(".drivechart__zone--club"));
+    }
 }

@@ -222,7 +222,10 @@ public class DataTierRemainingReaderTests(PostgresFixture fixture)
         }
     }
 
-    /// <summary>The gamecast's header is the board's game, so it is blanked with it.</summary>
+    /// <summary>
+    /// The gamecast's header is the board's game, so it is blanked with it: no state of play, no
+    /// players named on the last play, and no club colours, which are ESPN's too.
+    /// </summary>
     [Fact]
     public async Task The_gamecast_header_carries_no_state_of_play_for_a_visitor()
     {
@@ -230,11 +233,19 @@ public class DataTierRemainingReaderTests(PostgresFixture fixture)
         var s = await SeedAsync(db);
         var contexts = new Contexts(fixture);
 
+        (s.Home.Color, s.Home.AlternateColor) = ("003594", "ffd100");
+        (s.Away.Color, s.Away.AlternateColor) = ("0080c6", "ffc20e");
+        s.Game.LastPlayAthletes = """[{"id":"4429201","shortName":"O.Hampton","jersey":"28","position":"RB"}]""";
+        await db.SaveChangesAsync();
+
         var operatorHeader = (await new GamecastService(contexts, Operator).HeaderAsync(s.Game.Id))!;
         Assert.Equal("A pass incomplete short left", operatorHeader.LastPlay);
         Assert.Equal([10, 0], operatorHeader.HomeLinescore);
         Assert.NotNull(operatorHeader.Diamond);
         Assert.Equal(2, operatorHeader.Down);
+        Assert.Equal(("003594", "ffd100"), (operatorHeader.Home.Color, operatorHeader.Home.AlternateColor));
+        Assert.Equal("0080c6", operatorHeader.Away.Color);
+        Assert.Equal("O.Hampton", Assert.Single(operatorHeader.LastPlayAthletes!).ShortName);
 
         var visitorHeader = (await new GamecastService(contexts, Guest).HeaderAsync(s.Game.Id))!;
         Assert.Null(visitorHeader.LastPlay);
@@ -247,6 +258,9 @@ public class DataTierRemainingReaderTests(PostgresFixture fixture)
         Assert.Empty(visitorHeader.HomeLinescore);
         Assert.Empty(visitorHeader.AwayLinescore);
         Assert.Equal(10, visitorHeader.HomeScore);
+        Assert.Equal(((string?)null, (string?)null), (visitorHeader.Home.Color, visitorHeader.Home.AlternateColor));
+        Assert.Equal(((string?)null, (string?)null), (visitorHeader.Away.Color, visitorHeader.Away.AlternateColor));
+        Assert.Empty(visitorHeader.LastPlayAthletes!);
     }
 
     /// <summary>The helper changes nothing for a reader who may see everything.</summary>

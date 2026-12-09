@@ -142,7 +142,8 @@ public partial class GamecastPanelTests : DeskTestContext
     {
         var source = File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "Components", "Snippets", "PlayLog.razor"));
 
-        Assert.Contains("<li class=\"gc__play @(play.IsScoring ? \"gc__play--score\" : null) @(play.Id == Fresh ? \"gc__play--new\" : null)\" @key=\"play.Id\"", source);
+        Assert.Contains("<li class=\"gc__play @(play.IsScoring ? \"gc__play--score\" : null) @(play.Id == Fresh ? \"gc__play--new\" : null)", source);
+        Assert.Contains("@key=\"play.Id\" data-seq=\"@play.Sequence\"", source);
     }
 
     [Fact]
@@ -583,6 +584,9 @@ public partial class GamecastPanelTests : DeskTestContext
         var card = cut.Find("section.wsection.gc__fieldcard");
         Assert.Equal("Field", card.QuerySelector(".wgroup__bar .wgroup__title")!.TextContent.Trim());
 
+        // The window's one large picture: two tracks of the flow once two fit, the whole row below that.
+        Assert.Contains("wsection--pair", card.ClassList);
+
         var graphic = cut.FindComponent<FieldGraphic>().Instance;
         Assert.Equal("Field: PHI ball, 2nd and 6 at WSH 34", graphic.Label);
         Assert.Equal((34, 6, (bool?)false), (graphic.YardLine, graphic.Distance, graphic.HomeBall));
@@ -641,6 +645,39 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.Empty(cut.FindComponents<FieldGraphic>());
     }
 
+    /// <summary>
+    /// Live, the players on the last play are set under the field and the clubs' colours reach the
+    /// field and the chart; the window hands them on as the header has them.
+    /// </summary>
+    [Fact]
+    public void Live_the_last_plays_players_sit_under_the_field_and_the_clubs_colours_reach_it()
+    {
+        var header = FakeGamecastData.Live();
+        _data.Header = header with
+        {
+            Home = header.Home with { Color = "5a1414" },
+            Away = header.Away with { Color = "004c54" },
+            LastPlayAthletes = [new XLines.Data.Gamecast.GamecastAthlete("4040715", "J.Hurts", "Jalen Hurts", "1", "QB", FakeGamecastData.AwayId, null)]
+        };
+        var cut = Render();
+
+        Assert.Equal("4040715", cut.Find(".gc__fieldcard .lastplayers__who").GetAttribute("data-athlete"));
+        Assert.Equal(("5a1414", "004c54"), (Field(cut).HomeColor, Field(cut).AwayColor));
+    }
+
+    [Fact]
+    public void A_final_draws_no_players_on_a_last_play()
+    {
+        ThreeFinishedDrives();
+        _data.Header = _data.Header! with
+        {
+            LastPlayAthletes = [new XLines.Data.Gamecast.GamecastAthlete("4040715", "J.Hurts", "Jalen Hurts", "1", "QB", FakeGamecastData.AwayId, null)]
+        };
+        var cut = Render();
+
+        Assert.Empty(cut.FindAll(".lastplayers"));
+    }
+
     // ---- One drive selected: the log, the chart and the field ------------------------------
 
     /// <summary>
@@ -695,6 +732,32 @@ public partial class GamecastPanelTests : DeskTestContext
         // A final has no live drive to return to; the chart marks the drive on the field.
         Assert.Empty(LiveDriveKeys(cut));
         Assert.Equal("true", cut.Find(".drivechart__row[data-sequence='1']").GetAttribute("aria-pressed"));
+    }
+
+    /// <summary>
+    /// A play pressed on the field is chosen: its drive opens in the log, its row is marked as the
+    /// current one, and the field and the log share the window's one pointer. Choosing another
+    /// drive lets the play go.
+    /// </summary>
+    [Fact]
+    public void Pressing_a_play_on_the_field_opens_its_drive_in_the_log_and_marks_its_row()
+    {
+        ThreeFinishedDrives();
+        var cut = Render();
+
+        var field = cut.FindComponent<FieldGraphic>();
+        Assert.NotNull(field.Instance.Pointer);
+        Assert.Equal(1, field.Instance.Drive);
+
+        cut.InvokeAsync(() => field.Instance.OnPlay.InvokeAsync(2));
+
+        var row = cut.WaitForElement(".gc__play--chosen");
+        Assert.Equal("2", row.GetAttribute("data-seq"));
+        Assert.Equal("true", row.GetAttribute("aria-current"));
+        Assert.Same(field.Instance.Pointer, cut.FindComponent<PlayLog>().Instance.Pointer);
+
+        cut.Find(".drivechart__row[data-sequence='2']").Click();
+        Assert.Empty(cut.FindAll(".gc__play--chosen"));
     }
 
     [Fact]
@@ -846,6 +909,48 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.Equal("Drive chart", card.QuerySelector(".wgroup__bar .wgroup__title")!.TextContent.Trim());
         var chart = cut.FindComponent<DriveChart>().Instance;
         Assert.Equal((FakeGamecastData.HomeId, "WSH", "PHI", (int?)2), (chart.HomeTeamId, chart.HomeAbbrev, chart.AwayAbbrev, chart.Selected));
+    }
+
+    /// <summary>
+    /// The plays that moved the game, measured once from the plays held: every play's swing goes to
+    /// the field and the log alike, and each drive's net swing for its side and its first downs'
+    /// spots to the chart. PHI's opening drive has nothing before it to measure from; WSH's moved
+    /// its chance from .40 to .60, and converted a third down at its 40.
+    /// </summary>
+    [Fact]
+    public void The_window_measures_the_swings_once_and_hands_them_to_the_field_the_log_and_the_chart()
+    {
+        _data.Header = FakeGamecastData.Live(status: GameStatus.Final);
+        _data.Plays.AddRange([
+            FakeGamecastData.Play(1, 1, "J.Hurts run for 4 yards", win: .50),
+            FakeGamecastData.Play(2, 1, "J.Hurts pass incomplete", win: .40),
+            FakeGamecastData.Play(3, 2, "B.Robinson run for 2 yards", win: .45) with { TeamId = FakeGamecastData.HomeId },
+            FakeGamecastData.Play(4, 2, "J.Daniels pass short left to T.McLaurin for 12 yards", win: .60) with
+            {
+                TeamId = FakeGamecastData.HomeId,
+                Start = new XLines.Data.Gamecast.GamecastSituation(3, 4, 28, null, "3rd & 4 at WSH 28", null, FakeGamecastData.HomeId),
+                End = new XLines.Data.Gamecast.GamecastSituation(1, 10, 40, null, "1st & 10 at WSH 40", null, FakeGamecastData.HomeId),
+            },
+        ]);
+        _data.Drives.AddRange([
+            FakeGamecastData.Drive(1, 1, 2, current: false, result: "Punt", plays: 2, yards: 4),
+            FakeGamecastData.Drive(2, 3, 4, current: false, result: "Punt", plays: 2, yards: 14)
+                with { TeamId = FakeGamecastData.HomeId, TeamAbbrev = "WSH", StartYardLine = 26, EndYardLine = 40 },
+        ]);
+        var cut = Render();
+
+        var chart = cut.FindComponent<DriveChart>().Instance;
+        Assert.False(chart.Swings!.ContainsKey(1));
+        Assert.Equal(20, chart.Swings[2], 6);
+        Assert.Equal(new[] { 40 }, chart.FirstDowns![2]);
+        Assert.False(chart.FirstDowns.ContainsKey(1));
+
+        var swings = Field(cut).Swings!;
+        Assert.Equal(-10, swings[1002], 6);
+        Assert.Equal(15, swings[1004], 6);
+
+        cut.Find(".drivechart__row[data-sequence='2']").Click();
+        Assert.Same(swings, cut.FindComponent<PlayLog>().Instance.Swings);
     }
 
     // ---- Game leaders ----------------------------------------------------------------------

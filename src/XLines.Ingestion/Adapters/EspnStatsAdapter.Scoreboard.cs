@@ -115,6 +115,11 @@ public partial class EspnStatsAdapter
     /// Before the start ESPN still sends period 0 and a "0:00" clock. Those are placeholders, not a
     /// state of play, so a game that has not begun carries only its status line ("11/1 - 8:20 PM").
     /// </para>
+    ///
+    /// <para>
+    /// The last play brings its words and the players it names (<see cref="ReadLastPlayAthletes"/>),
+    /// both from the same <c>situation.lastPlay</c> this document has always carried.
+    /// </para>
     /// </summary>
     internal static CanonicalLive? ReadLive(
         JsonElement competition, IReadOnlyList<int>? homeLines, IReadOnlyList<int>? awayLines)
@@ -146,6 +151,10 @@ public partial class EspnStatsAdapter
         if (!competition.TryGetProperty("situation", out var s) || s.ValueKind != JsonValueKind.Object)
             return live;
 
+        JsonElement? lastPlay = s.TryGetProperty("lastPlay", out var last) && last.ValueKind == JsonValueKind.Object
+            ? last
+            : null;
+
         return live with
         {
             PossessionSourceTeamId = s.TryGetProperty("possession", out var p)
@@ -164,9 +173,8 @@ public partial class EspnStatsAdapter
             IsRedZone = JsonRead.Bool(s, "isRedZone"),
             HomeTimeouts = JsonRead.Int(s, "homeTimeouts"),
             AwayTimeouts = JsonRead.Int(s, "awayTimeouts"),
-            LastPlay = s.TryGetProperty("lastPlay", out var lp) && lp.ValueKind == JsonValueKind.Object
-                ? JsonRead.String(lp, "text")
-                : null,
+            LastPlay = lastPlay is { } lp ? JsonRead.String(lp, "text") : null,
+            LastPlayAthletesJson = lastPlay is { } who ? ReadLastPlayAthletes(who) : null,
             SituationJson = ReadDiamond(s)
         };
     }
@@ -278,8 +286,63 @@ public partial class EspnStatsAdapter
         var id = team.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
         var abbrev = team.TryGetProperty("abbreviation", out var ab) ? ab.GetString() : null;
 
-        return new CanonicalTeamRef(name, id, abbrev);
+        // The club's colours ride on the same object ("5a1414", "ffb612"); anything that is not
+        // six hex digits reads as none, and none never clears a colour the team holds.
+        return new CanonicalTeamRef(name, id, abbrev)
+        {
+            Color = Team.ValidColor(JsonRead.String(team, "color")),
+            AlternateColor = Team.ValidColor(JsonRead.String(team, "alternateColor"))
+        };
     }
+
+    /// <summary>
+    /// The players ESPN names on the last play (<c>lastPlay.athletesInvolved[]</c>), as
+    /// <see cref="Game.LastPlayAthletes"/>' jsonb array: id, short and full name, jersey, position
+    /// and team id, in ESPN's order. The headshot ESPN sends beside them is not read: the project
+    /// neither stores nor hotlinks ESPN's images. An athlete without an id is passed over; null
+    /// when none is left.
+    /// </summary>
+    internal static string? ReadLastPlayAthletes(JsonElement lastPlay)
+    {
+        if (!lastPlay.TryGetProperty("athletesInvolved", out var athletes) || athletes.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var read = new List<LastPlayAthlete>();
+
+        foreach (var a in athletes.EnumerateArray())
+        {
+            if (a.ValueKind != JsonValueKind.Object || Text(a, "id") is not { } id)
+                continue;
+
+            read.Add(new LastPlayAthlete(
+                id,
+                Text(a, "shortName"),
+                Text(a, "fullName") ?? Text(a, "displayName"),
+                Text(a, "jersey"),
+                a.TryGetProperty("position", out var position) && position.ValueKind == JsonValueKind.Object
+                    ? Text(position, "abbreviation")
+                    : Text(a, "position"),
+                a.TryGetProperty("team", out var team) && team.ValueKind == JsonValueKind.Object ? Text(team, "id") : null));
+        }
+
+        return read.Count == 0 ? null : JsonSerializer.Serialize(read, AthleteJson);
+
+        // ESPN states an id as a string in one document and a number in the next.
+        static string? Text(JsonElement e, string name)
+            => e.TryGetProperty(name, out var v)
+                ? v.ValueKind switch
+                {
+                    JsonValueKind.String when !string.IsNullOrWhiteSpace(v.GetString()) => v.GetString()!.Trim(),
+                    JsonValueKind.Number => v.GetRawText(),
+                    _ => null
+                }
+                : null;
+    }
+
+    private static readonly JsonSerializerOptions AthleteJson = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    };
 
     /// <summary>
     /// Whether this event is an exhibition rather than a game that counted.

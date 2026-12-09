@@ -211,6 +211,15 @@ UPDATE "Games" SET "LastPlay" = NULL, "Situation" = NULL, "Linescore" = NULL, "S
   "DownDistanceText" = NULL, "PossessionText" = NULL,
   "HomeProbablePitcher" = NULL, "AwayProbablePitcher" = NULL;
 UPDATE "Players" SET "InjuryStatus" = NULL, "InjuryNote" = NULL, "InjuryUpdatedAt" = NULL;
+-- ESPN's players named on the last play (athlete ids and names) and its club colours. A database
+-- from before migration YardsAfterCatchClubColoursLastPlayAthletes has none of these columns. Plays
+-- (and their yards after the catch) need nothing here: GamePlays' rows are never in a snapshot.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'Games' AND column_name = 'LastPlayAthletes') THEN
+    UPDATE "Games" SET "LastPlayAthletes" = NULL;
+    UPDATE "Teams" SET "Color" = NULL, "AlternateColor" = NULL;
+  END IF;
+END $$;
 
 -- Refuse rather than publish if anything personal-use is left. By licence, as the deletes above
 -- are: a displayable stats source's box scores may stay (the exclusions still leave the table's

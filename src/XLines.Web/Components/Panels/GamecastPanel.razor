@@ -34,8 +34,26 @@
     scoring drive, the moment a game is usually remembered by, else on its last drive with a
     play held.
 
+    The field is the window's one large picture, so its card takes two tracks of the flow once
+    two fit (.wsection--pair) and the whole row below that; the drive chart sits beside it in a
+    flow of three. Its plays and the log's rows are one: a play under the pointer on either lights
+    on both (PlayPointer, one per window, so pointing redraws the two parts and not the window),
+    and pressing a play on the field chooses it — the Plays tab comes up, its drive opens in the
+    log if it is not open, and its row is marked and brought into view (FieldGraphic scrolls to
+    it). Choosing another drive lets the chosen play go.
+
+    The plays that moved the game are measured once a load or an append (RebuildSwings), from the
+    win probability the plays already carry: each play's swing for the home side, handed to the
+    field (a label at a big play's end, the swing in the line under it) and the log (the swing at
+    a row's end); and each drive's net swing for the side with the ball and the spots of its first
+    downs, handed to the drive chart (a figure on a wide card, ticks in the bar). Nothing is read
+    for them.
+
     While the field follows the drive in progress, a strip over it gives each side's timeouts left
-    as pips beside its abbreviation and a "Red zone" tag while the ball is inside the twenty. A
+    as pips beside its abbreviation and a "Red zone" tag while the ball is inside the twenty, and
+    under it the players ESPN's scoreboard names on the last play, a row each (LastPlayPlayers). The
+    field's and the chart's end zones take a little of their clubs' colours where the desk holds
+    them; nothing else on either does. A
     play appended to a live game is said once in a hidden polite status (its headline and the
     situation it left) and its log row is marked, washed briefly under reduced motion where the
     field's arc does not draw in. A scoring row leads with its headline and its drive's figures,
@@ -172,7 +190,7 @@ else
                    the game is read in turn, and nothing while they arrive at full pace. A drive
                    replayed is named under the field in the drive log's own words; while the game
                    is on, the card's one key brings the field back to the drive in progress. *@
-                <FormGroup Title="Field" Class="gc__fieldcard"
+                <FormGroup Title="Field" Class="gc__fieldcard wsection--pair"
                            Keys="@(isLive && replay is not null ? LiveDriveKey : null)"
                            Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
                            Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
@@ -180,11 +198,13 @@ else
                         @if (replay is not null)
                         {
                             <FieldGraphic HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
+                                          HomeColor="@_header.Home.Color" AwayColor="@_header.Away.Color"
                                           Replay="true" HomeBall="@SideOf(replay)" Label="@ReplayLabel(replay)"
                                           Sport="@_header.SportKey"
-                                          DrivePlays="@PlaysOf(replay.Sequence)"
+                                          DrivePlays="@PlaysOf(replay.Sequence)" Drive="replay.Sequence"
                                           DriveStartYardLine="replay.StartYardLine" DriveEndYardLine="replay.EndYardLine"
-                                          DriveResult="@replay.Result" />
+                                          DriveResult="@replay.Result"
+                                          Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay" />
                             <p class="gc__fielddrive">
                                 @if (isLive)
                                 {
@@ -197,10 +217,17 @@ else
                         {
                             @* The strip and the field touch: no whitespace between them, as when the strip was a fragment. *@
                             <GamecastFieldStatus Header="_header" /><FieldGraphic HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
+                                          HomeColor="@_header.Home.Color" AwayColor="@_header.Away.Color"
                                           YardLine="@_header.YardLine" Distance="@_header.Distance"
                                           HomeBall="@GamecastText.HomeBall(_header)" Label="@GamecastText.FieldLabel(game, situation)"
                                           Sport="@_header.SportKey"
-                                          DrivePlays="drivePlays" DriveStartYardLine="driveStart" />
+                                          DrivePlays="drivePlays" DriveStartYardLine="driveStart" Drive="frame.FieldSequence"
+                                          Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay" />
+                            @* Who was on the last play, while the field follows the live drive. *@
+                            <LastPlayPlayers Live="isLive" Athletes="_header.LastPlayAthletes" Box="_box"
+                                             HomeTeamId="_header.Home.Id" AwayTeamId="_header.Away.Id"
+                                             HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
+                                             Sport="@_header.SportKey" OnPlayer="OpenPlayer" />
                         }
                     </div>
                 </FormGroup>
@@ -214,7 +241,9 @@ else
                     <div class="gc__cardbody">
                         <DriveChart Drives="_drives" HomeTeamId="@_header.Home.Id"
                                     HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
-                                    Selected="@frame.FieldSequence" OnSelect="SelectDrive" Sport="@_header.SportKey" />
+                                    HomeColor="@_header.Home.Color" AwayColor="@_header.Away.Color"
+                                    Selected="@frame.FieldSequence" OnSelect="SelectDrive" Sport="@_header.SportKey"
+                                    Swings="_driveSwings" FirstDowns="_driveDowns" />
                     </div>
                 </FormGroup>
             }
@@ -494,7 +523,8 @@ else
 
     /// <summary>Plays in the order given: the shared play log, virtualised past <see cref="VirtualizeAt"/>.</summary>
     private RenderFragment RenderPlays(List<GamecastPlay> plays)
-        => @<PlayLog Plays="plays" Sport="@_game?.Sport?.Key" VirtualizeAt="VirtualizeAt" Fresh="_freshPlay" HomeAbbrev="@_header?.Home.Abbrev" AwayAbbrev="@_header?.Away.Abbrev" Game="_plays" />;
+        => @<PlayLog Plays="plays" Sport="@_game?.Sport?.Key" VirtualizeAt="VirtualizeAt" Fresh="_freshPlay" HomeAbbrev="@_header?.Home.Abbrev" AwayAbbrev="@_header?.Away.Abbrev" Game="_plays"
+                     Swings="_swings" Pointer="_pointer" Chosen="_chosenPlay" />;
 
     // ---- Scoring -------------------------------------------------------------------------
 

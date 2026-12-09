@@ -202,4 +202,121 @@ public class EspnLiveStateTests
         Assert.Equal(Game.DownDistanceTextLength, game.FindProperty(nameof(Game.DownDistanceText))!.GetMaxLength());
         Assert.Equal(Game.PossessionTextLength, game.FindProperty(nameof(Game.PossessionText))!.GetMaxLength());
     }
+
+    // ---- The players on the last play ------------------------------------------------------------
+
+    private static readonly LastPlayAthlete[] NoAthletes = [];
+
+    private static IReadOnlyList<LastPlayAthlete> Athletes(string? json)
+        => json is null
+            ? NoAthletes
+            : JsonSerializer.Deserialize<List<LastPlayAthlete>>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+
+    /// <summary>
+    /// The last play's athletes are kept — id, names, jersey, position and team id, numbers as
+    /// strings or not — and the headshot ESPN sends beside them is not: the project neither stores
+    /// nor hotlinks ESPN's images. An athlete with no id is passed over.
+    /// </summary>
+    [Fact]
+    public void TheLastPlaysAthletesAreKeptWithoutTheirHeadshots()
+    {
+        var root = Edited("espn.nfl.scoreboard.live.json", "401873032", c =>
+            c["situation"]!["lastPlay"]!["athletesInvolved"] = JsonNode.Parse("""
+                [
+                  { "id": "4429201", "fullName": "Omarion Hampton", "displayName": "Omarion Hampton", "shortName": "O.Hampton",
+                    "jersey": "28", "position": "RB", "team": { "id": "24" },
+                    "headshot": "https://a.espncdn.example/i/headshots/nfl/players/full/4429201.png" },
+                  { "id": 3916387, "fullName": "Nate Landman", "shortName": "N.Landman", "jersey": 53,
+                    "position": { "abbreviation": "LB" }, "team": { "id": 14 } },
+                  { "fullName": "Nobody", "jersey": "0" }
+                ]
+                """));
+
+        var live = EspnStatsAdapter.ParseScoreboard(root, "nfl", DateTimeOffset.UtcNow).Single(g => g.SourceGameId == "401873032").Live!;
+
+        Assert.NotNull(live.LastPlayAthletesJson);
+        Assert.DoesNotContain("headshot", live.LastPlayAthletesJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("espncdn", live.LastPlayAthletesJson, StringComparison.OrdinalIgnoreCase);
+
+        var athletes = Athletes(live.LastPlayAthletesJson);
+        Assert.Equal(
+            [
+                new LastPlayAthlete("4429201", "O.Hampton", "Omarion Hampton", "28", "RB", "24"),
+                new LastPlayAthlete("3916387", "N.Landman", "Nate Landman", "53", "LB", "14"),
+            ],
+            athletes);
+    }
+
+    /// <summary>A last play that names nobody — the capture's timeout — and an empty list both read as none.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("[]")]
+    public void ALastPlayNamingNobodyHasNoAthletes(string? athletesJson)
+    {
+        var root = Edited("espn.nfl.scoreboard.live.json", "401873032", c =>
+        {
+            if (athletesJson is not null)
+                c["situation"]!["lastPlay"]!["athletesInvolved"] = JsonNode.Parse(athletesJson);
+        });
+
+        var live = EspnStatsAdapter.ParseScoreboard(root, "nfl", DateTimeOffset.UtcNow).Single(g => g.SourceGameId == "401873032").Live!;
+
+        Assert.Null(live.LastPlayAthletesJson);
+        Assert.Equal("Official Timeout at 08:26.", live.LastPlay);
+    }
+
+    // ---- The clubs' colours ---------------------------------------------------------------------
+
+    /// <summary>
+    /// A competitor's team carries its colours beside its abbreviation; they ride on the team
+    /// reference lower-cased, and anything that is not six hex digits — a '#', a short form, a
+    /// name, a number — reads as none.
+    /// </summary>
+    [Fact]
+    public void ATeamsColoursRideOnItsReference_AndAnythingButSixHexDigitsIsNone()
+    {
+        var root = Edited("espn.nfl.scoreboard.live.json", "401873032", c =>
+        {
+            var competitors = c["competitors"]!.AsArray();
+            var lar = competitors.Single(x => (string?)x!["team"]!["id"] == "14")!["team"]!;
+            var lac = competitors.Single(x => (string?)x!["team"]!["id"] == "24")!["team"]!;
+            lar["color"] = "003594";
+            lar["alternateColor"] = "FFD100";
+            lac["color"] = "#0080c6";
+            lac["alternateColor"] = 123456;
+        });
+
+        var game = EspnStatsAdapter.ParseScoreboard(root, "nfl", DateTimeOffset.UtcNow).Single(g => g.SourceGameId == "401873032");
+        var (home, away) = (game.Home!, game.Away!);
+
+        Assert.Equal("LAR", home.Abbrev);
+        Assert.Equal(("003594", "ffd100"), (home.Color, home.AlternateColor));
+        Assert.Equal(("LAC", (string?)null, (string?)null), (away.Abbrev, away.Color, away.AlternateColor));
+    }
+
+    [Theory]
+    [InlineData("5a1414", "5a1414")]
+    [InlineData("FFB612", "ffb612")]
+    [InlineData("#5a1414", null)]
+    [InlineData("fff", null)]
+    [InlineData("5a14145", null)]
+    [InlineData("5a141g", null)]
+    [InlineData(" 5a141", null)]
+    [InlineData("red", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void AColourIsSixHexDigitsOrNothing(string? given, string? held)
+        => Assert.Equal(held, Team.ValidColor(given));
+
+    [Fact]
+    public void TheColourColumnsAreAsLongAsAColour()
+    {
+        using var db = new XLines.Data.XLinesDbContext(
+            new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<XLines.Data.XLinesDbContext>()
+                .UseNpgsql("Host=unused").Options);
+        var team = db.Model.FindEntityType(typeof(Team))!;
+
+        Assert.Equal(Team.ColorLength, team.FindProperty(nameof(Team.Color))!.GetMaxLength());
+        Assert.Equal(Team.ColorLength, team.FindProperty(nameof(Team.AlternateColor))!.GetMaxLength());
+    }
 }
