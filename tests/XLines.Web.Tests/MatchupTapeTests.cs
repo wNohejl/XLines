@@ -258,18 +258,22 @@ public class MatchupTapeTests : DeskTestContext
     }
 
     [Fact]
-    public void A_games_score_and_a_form_tag_open_the_game_window()
+    public async Task A_games_score_and_a_form_tag_open_the_game_window()
     {
         var cut = RenderComponent<MatchupTapeView>(p => p.Add(x => x.Data, Tape()));
         var manager = Services.GetRequiredService<WindowManager>();
 
-        cut.Find("button.mtape__toggle").Click();
-        cut.FindAll(".mtape__games button").First(b => b.TextContent.Contains("24-17")).Click();
+        // Each press awaited to the end of its handler, and each read after one a wait: Click()
+        // only starts the dispatch, and on a busy runner the next line read the desk before it.
+        await cut.Find("button.mtape__toggle").ClickAsync(new());
+        await cut.FindAll(".mtape__games button").First(b => b.TextContent.Contains("24-17")).ClickAsync(new());
 
-        Assert.Single(manager.Windows, w => w.Definition.Key == WindowCatalog.Game && (int)w.Parameters["GameId"] == 107);
+        cut.WaitForAssertion(() =>
+            Assert.Single(manager.Windows, w => w.Definition.Key == WindowCatalog.Game && (int)w.Parameters["GameId"] == 107));
 
         // The away club's one game is its only tag, and the second is the home club's.
-        cut.FindAll(".formrun button")[1].Click();
-        Assert.Contains(manager.Windows, w => w.Definition.Key == WindowCatalog.Game && (int)w.Parameters["GameId"] == 108);
+        await cut.FindAll(".formrun button")[1].ClickAsync(new());
+        cut.WaitForAssertion(() =>
+            Assert.Contains(manager.Windows, w => w.Definition.Key == WindowCatalog.Game && (int)w.Parameters["GameId"] == 108));
     }
 }
