@@ -290,6 +290,100 @@ public class GamecastServiceTests(PostgresFixture fixture)
         Assert.Equal([7, null], plays.Select(p => p.YardsAfterCatch));
     }
 
+    /// <summary>
+    /// A basketball shot reaches the window's record under no drive with its place, worth, points
+    /// and players; a football play's are none and false.
+    /// </summary>
+    [Fact]
+    public async Task ABasketballShotsPlaceWorthAndPlayersAreProjected()
+    {
+        var s = await SeedAsync();
+        var shot = Play(s, 1, null);
+        shot.Type = "Jump Shot";
+        shot.Yardage = null;
+        (shot.CoordX, shot.CoordY, shot.ScoreValue, shot.PointsAttempted, shot.IsShot) = (3, 4, 3, 3, true);
+        (shot.SourceAthleteId, shot.AssistAthleteId) = ("9100011", "9100012");
+        await AddAsync(shot, Play(s, 2, null));
+
+        var plays = await Service().PlaysAsync(s.GameId);
+
+        var made = plays[0];
+        Assert.Null(made.DriveSeq);
+        Assert.Equal((3, 4, 3, 3, true), (made.CoordX, made.CoordY, made.ScoreValue, made.PointsAttempted, made.IsShot));
+        Assert.Equal(("9100011", "9100012"), (made.SourceAthleteId, made.AssistAthleteId));
+
+        var other = plays[1];
+        Assert.Equal(((int?)null, (int?)null, (int?)null, (int?)null, false), (other.CoordX, other.CoordY, other.ScoreValue, other.PointsAttempted, other.IsShot));
+        Assert.Null(other.SourceAthleteId);
+    }
+
+    /// <summary>
+    /// A game with plays and no drives — basketball's — snapshots whole with no drives, and its
+    /// scoring plays and probability line read from the plays alone.
+    /// </summary>
+    [Fact]
+    public async Task AGameWithPlaysAndNoDrivesSnapshotsWholeAndReadsItsScoresAndProbabilities()
+    {
+        var s = await SeedAsync();
+        var made = Play(s, 1, null);
+        (made.IsScoring, made.IsShot, made.ScoreValue, made.HomeWinPct) = (true, true, 2, 0.4631m);
+        var missed = Play(s, 2, null);
+        (missed.IsShot, missed.ScoreValue, missed.HomeWinPct) = (true, 0, 0.4502m);
+        await AddAsync(made, missed);
+
+        var snapshot = await Service().SnapshotAsync(s.GameId);
+        Assert.Equal([1L, 2L], snapshot.Plays.Select(p => p.Sequence));
+        Assert.Empty(snapshot.Drives);
+        Assert.NotNull(snapshot.Watermark);
+
+        Assert.Empty(await Service().DrivesAsync(s.GameId));
+        Assert.Equal([1L], (await Service().ScoringPlaysAsync(s.GameId)).Select(p => p.Sequence));
+        Assert.Equal([0.4631, 0.4502], (await Service().ProbabilitySeriesAsync(s.GameId)).Select(p => p.HomeWin!.Value));
+    }
+
+    /// <summary>
+    /// The players held for the athlete ids a window names, keyed by that id, with their side: only
+    /// the ids asked for, only among the game's two sides, and an id the desk does not hold is absent.
+    /// </summary>
+    [Fact]
+    public async Task PlayersAreLookedUpByTheirEspnIdsAmongTheGamesTwoSides()
+    {
+        var s = await SeedAsync();
+        int reyes, voss;
+
+        await using (var db = fixture.CreateContext())
+        {
+            var home = await db.Teams.SingleAsync(t => t.Id == s.HomeTeamId);
+            var stranger = new Team { SportId = home.SportId, Name = $"Elsewhere {Guid.NewGuid():N}", Abbrev = "ELS" };
+            db.Teams.Add(stranger);
+            await db.SaveChangesAsync();
+
+            var a = new Player { SportId = home.SportId, TeamId = s.HomeTeamId, FullName = "Tobin Reyes", Position = "G", ExternalIds = new() { ["espn"] = "9100011" } };
+            var b = new Player { SportId = home.SportId, TeamId = s.AwayTeamId, FullName = "Lena Voss", Position = "F", ExternalIds = new() { ["espn"] = "9100022" } };
+            db.Players.AddRange(a, b,
+                new Player { SportId = home.SportId, TeamId = s.HomeTeamId, FullName = "Not Asked For", ExternalIds = new() { ["espn"] = "9100099" } },
+                new Player { SportId = home.SportId, TeamId = stranger.Id, FullName = "Other Game", ExternalIds = new() { ["espn"] = "9100033" } });
+            await db.SaveChangesAsync();
+            (reyes, voss) = (a.Id, b.Id);
+        }
+
+        var players = await Service().PlayersAsync(s.GameId, ["9100011", "9100022", "9100033", "9100404", "", "9100011"]);
+
+        Assert.Equal(["9100011", "9100022"], players.Keys.Order());
+        Assert.Equal(new GamecastPlayer("9100011", reyes, "Tobin Reyes", "G", s.HomeTeamId), players["9100011"]);
+        Assert.Equal(new GamecastPlayer("9100022", voss, "Lena Voss", "F", s.AwayTeamId), players["9100022"]);
+
+        Assert.Empty(await Service().PlayersAsync(s.GameId, []));
+        Assert.Empty(await Service().PlayersAsync(int.MaxValue, ["9100011"]));
+        Assert.Empty(await new GamecastService(new Factory(fixture), new NoPersonalUse()).PlayersAsync(s.GameId, ["9100011"]));
+    }
+
+    /// <summary>A visitor to a shared desk (ADR 0024): no personal-use source is visible.</summary>
+    private sealed class NoPersonalUse : XLines.Core.Contracts.IDataTier
+    {
+        public bool CanSeePersonalUseSources => false;
+    }
+
     [Fact]
     public async Task AGameThatDoesNotExistHasNoHeader()
         => Assert.Null(await Service().HeaderAsync(int.MaxValue));

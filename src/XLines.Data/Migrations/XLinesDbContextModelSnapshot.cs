@@ -729,6 +729,10 @@ namespace XLines.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("AssistAthleteId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<int?>("AwayScore")
                         .HasColumnType("integer");
 
@@ -737,6 +741,12 @@ namespace XLines.Data.Migrations
                         .HasColumnType("character varying(16)");
 
                     b.Property<int?>("ClockSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CoordX")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CoordY")
                         .HasColumnType("integer");
 
                     b.Property<int?>("DriveSeq")
@@ -761,6 +771,9 @@ namespace XLines.Data.Migrations
                     b.Property<bool>("IsScoring")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsShot")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsTurnover")
                         .HasColumnType("boolean");
 
@@ -770,8 +783,18 @@ namespace XLines.Data.Migrations
                     b.Property<int?>("Period")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("PointsAttempted")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ScoreValue")
+                        .HasColumnType("integer");
+
                     b.Property<long>("Sequence")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("SourceAthleteId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<int>("SourceId")
                         .HasColumnType("integer");

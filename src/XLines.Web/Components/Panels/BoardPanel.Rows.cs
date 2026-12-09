@@ -148,7 +148,7 @@ public partial class BoardPanel
             }
         };
 
-        // A live NFL game can be followed play by play. A destination, not a glance: the drive
+        // A live NFL or NBA game can be followed play by play. A destination, not a glance: the drive
         // log and the field are somewhere to watch from for a whole half, so it opens a desk
         // window, as the matchup's own link opens the Game window, rather than a follow-up dialog.
         if (row.Game.Status == GameStatus.Live && GamecastPanel.Offered(row.Game))
@@ -157,7 +157,7 @@ public partial class BoardPanel
             {
                 Key = "gamecast",
                 Label = "Gamecast",
-                Icon = DeskIcons.SportsFootball,
+                Icon = GamecastSports.Icon(row.Game.Sport?.Key),
                 OpenWindow = Command(() => Manager.OpenGamecast(id, WindowShortcuts.Describe(row.Game)))
             });
         }

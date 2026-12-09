@@ -10,8 +10,9 @@ public sealed record GameLeader(int PlayerId, string Name, string Value, string?
 public sealed record GameLeadersRow(string Label, GameLeader? Away, GameLeader? Home);
 
 /// <summary>
-/// ESPN's "Game leaders", read from the box score the Gamecast already holds: passing, rushing and
-/// receiving yards, then sacks and tackles, each side's top line in each.
+/// ESPN's "Game leaders", read from the box score the Gamecast already holds: for football passing,
+/// rushing and receiving yards, then sacks and tackles; for basketball points, rebounds and
+/// assists, then steals and blocks (<see cref="BasketballCategories"/>); each side's top line in each.
 ///
 /// <para>
 /// The keys are the ones <see cref="GameBoxScore"/> hands out after <see cref="StatLineKeys"/> has
@@ -31,7 +32,7 @@ public sealed record GameLeadersRow(string Label, GameLeader? Away, GameLeader? 
 /// still has a rushing leader); a count of sacks or tackles leads only above zero, since "0 sacks"
 /// names no one. A figure that does not read as a number is passed over rather than guessed at.
 /// A side with no leader is null (the row draws a dash); a category neither side leads is left out;
-/// and an empty box, or a league whose box is not football's, has no rows at all.
+/// and an empty box, or a league whose box is neither football's nor basketball's, has no rows at all.
 /// </para>
 /// </summary>
 public static class GameLeadersModel
@@ -47,15 +48,41 @@ public static class GameLeadersModel
         new("Tackles", "TOT", true, s => Join(Count(s, "SOLO", "solo", always: true), Sacks(s))),
     ];
 
-    /// <summary>The rows to draw, in ESPN's order; none for an empty or missing box, or a league that is not football.</summary>
+    /// <summary>
+    /// Basketball's leaders, from the one group ESPN's NBA box prints, so its labels arrive bare
+    /// (<c>PTS</c>, <c>REB</c>, <c>AST</c>, <c>STL</c>, <c>BLK</c>, and the made-attempted pairs
+    /// <c>FG</c>, <c>3PT</c>, <c>FT</c>, "9-17"), the keys the Teams section's leaders read too:
+    /// points, rebounds and assists, then steals and blocks where the box holds them. A count leads
+    /// only above zero.
+    /// </summary>
+    private static readonly Category[] BasketballCategories =
+    [
+        new("Points", "PTS", true, s => Join(Pair(s, "FG", "FG"), Pair(s, "3PT", "3PT"))),
+        new("Rebounds", "REB", true, s => Join(Count(s, "OREB", "off"), Count(s, "DREB", "def"))),
+        new("Assists", "AST", true, s => Join(Count(s, "MIN", "min"), Count(s, "TO", "TO"))),
+        new("Steals", "STL", true, s => null),
+        new("Blocks", "BLK", true, s => null),
+    ];
+
+    /// <summary>
+    /// The rows to draw, in ESPN's order; none for an empty or missing box, or a league that is
+    /// neither football nor basketball.
+    /// </summary>
     public static IReadOnlyList<GameLeadersRow> For(GameBoxScore? box, string? sport = null)
     {
-        if (box is null || box.IsEmpty || sport is not (null or "nfl" or "ncaaf"))
+        if (box is null || box.IsEmpty)
+            return [];
+
+        var categories = sport is null || GamecastSports.IsFootball(sport) ? Categories
+            : GamecastSports.IsBasketball(sport) ? BasketballCategories
+            : null;
+
+        if (categories is null)
             return [];
 
         var rows = new List<GameLeadersRow>();
 
-        foreach (var category in Categories)
+        foreach (var category in categories)
         {
             var away = Leader(box.Away, category);
             var home = Leader(box.Home, category);
@@ -75,10 +102,15 @@ public static class GameLeadersModel
     /// rec, 52 yds"), a defender's tackles ("6 tkl"). Null for a position none of those fits (a
     /// kicker, a snapper) or a line that holds none of its figures.
     /// </summary>
-    public static string? FiguresFor(BoxScoreLine line, string? position)
+    public static string? FiguresFor(BoxScoreLine line, string? position, string? sport = null)
     {
         ArgumentNullException.ThrowIfNull(line);
         var s = line.Stats;
+
+        // A basketball player does everything on a play, whatever the position: their points,
+        // rebounds and assists so far ("18 pts, 7 reb, 4 ast").
+        if (GamecastSports.IsBasketball(sport))
+            return Join(Count(s, "PTS", "pts", always: true), Count(s, "REB", "reb", always: true), Count(s, "AST", "ast", always: true));
 
         return (position ?? string.Empty).Trim().ToUpperInvariant() switch
         {
@@ -126,6 +158,10 @@ public static class GameLeadersModel
     /// <summary>"2 TD"; nothing for a zero unless <paramref name="always"/>, so the line names what happened and not what did not.</summary>
     private static string? Count(IReadOnlyDictionary<string, string> stats, string key, string unit, bool always = false)
         => Number(stats, key) is { } n && (always || n > 0) ? $"{Raw(stats, key)} {unit}" : null;
+
+    /// <summary>A made-attempted pair as the box prints it, "9-17 FG"; nothing where the box holds none.</summary>
+    private static string? Pair(IReadOnlyDictionary<string, string> stats, string key, string unit)
+        => Raw(stats, key) is { } raw ? $"{raw} {unit}" : null;
 
     private static string? Sacks(IReadOnlyDictionary<string, string> stats)
         => Number(stats, "defensive.SACKS") is { } n && n > 0

@@ -236,6 +236,13 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
         moved.Set(row.IsPenalty, play.IsPenalty, v => row.IsPenalty = v);
         moved.Set(row.Yardage, play.Yardage, v => row.Yardage = v);
         moved.Set(row.YardsAfterCatch, play.YardsAfterCatch, v => row.YardsAfterCatch = v);
+        moved.Set(row.CoordX, play.CoordX, v => row.CoordX = v);
+        moved.Set(row.CoordY, play.CoordY, v => row.CoordY = v);
+        moved.Set(row.ScoreValue, play.ScoreValue, v => row.ScoreValue = v);
+        moved.Set(row.PointsAttempted, play.PointsAttempted, v => row.PointsAttempted = v);
+        moved.Set(row.IsShot, play.IsShot, v => row.IsShot = v);
+        moved.Set(row.SourceAthleteId, ColumnText.Fit(play.SourceAthleteId, columns.AthleteId), v => row.SourceAthleteId = v);
+        moved.Set(row.AssistAthleteId, ColumnText.Fit(play.AssistAthleteId, columns.AthleteId), v => row.AssistAthleteId = v);
         moved.Set(row.TeamId, side(play.SourceTeamId), v => row.TeamId = v);
         moved.SetJson(row.StartSituation, Situation(play.Start, side), v => row.StartSituation = v);
         moved.SetJson(row.EndSituation, Situation(play.End, side), v => row.EndSituation = v);
@@ -271,7 +278,7 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
     /// they are stated is the context's configuration, and the writer cuts to whatever it says.
     /// </summary>
     private sealed record Columns(
-        int PlayId, int Clock, int TypeId, int Type,
+        int PlayId, int Clock, int TypeId, int Type, int AthleteId,
         int DriveId, int DriveResult, int TimeElapsed, int StartClock, int EndClock)
     {
         private static readonly ConditionalWeakTable<IModel, Columns> Known = new();
@@ -288,6 +295,7 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
                 Length(play, nameof(GamePlay.Clock)),
                 Length(play, nameof(GamePlay.TypeId)),
                 Length(play, nameof(GamePlay.Type)),
+                Length(play, nameof(GamePlay.SourceAthleteId)),
                 Length(drive, nameof(GameDrive.SourceDriveId)),
                 Length(drive, nameof(GameDrive.Result)),
                 Length(drive, nameof(GameDrive.TimeElapsed)),

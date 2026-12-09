@@ -111,9 +111,8 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
     /// The players on the last play while the game is in play (<see cref="Game.LastPlayAthletes"/>),
     /// each with its side — this game's home or away, by the ESPN id each was resolved under — and
     /// the <see cref="Player"/> we hold for its ESPN athlete id. Only the ids named are looked up,
-    /// among the two sides' players, with the ESPN id read out of the jsonb in the query
-    /// (<c>"ExternalIds" -&gt;&gt; 'espn' = ANY(…)</c>, raw SQL as ReferenceResolver's id lookups are),
-    /// so a header read on every live notice fetches the two or three rows it names, not both rosters. Empty for a game not in play, a reader who
+    /// among the two sides' players (<see cref="HeldPlayersAsync"/>), so a header read on every live
+    /// notice fetches the two or three rows it names, not both rosters. Empty for a game not in play, a reader who
     /// may not see ESPN's columns (the board's game arrives blanked), or a value that does not read.
     /// </summary>
     private static async Task<IReadOnlyList<GamecastAthlete>> AthletesAsync(XLinesDbContext db, Game game, CancellationToken ct)
@@ -128,37 +127,77 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
                 sides.TryAdd(espn, id);
         }
 
-        var ids = named.Select(a => a.Id).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToArray();
-        if (ids.Length == 0)
-            return [];
-
-        // The ESPN id read out of the jsonb in Postgres (EF cannot translate the dictionary's
-        // indexer inside a Contains), so only the named players' rows come back.
-        var players = await db.Players
-            .FromSql($"""
-                SELECT * FROM "Players"
-                WHERE ("TeamId" = {game.HomeTeamId} OR "TeamId" = {game.AwayTeamId})
-                  AND "ExternalIds" ->> {AthleteSource} = ANY({ids})
-                """)
-            .AsNoTracking()
-            .OrderBy(p => p.Id)
-            .Select(p => new { p.Id, p.ExternalIds })
-            .ToListAsync(ct);
-
-        var held = new Dictionary<string, int>();
-        foreach (var p in players)
-        {
-            if (p.ExternalIds.TryGetValue(AthleteSource, out var espn))
-                held.TryAdd(espn, p.Id);
-        }
+        var held = await HeldPlayersAsync(db, game.HomeTeamId, game.AwayTeamId, named.Select(a => a.Id), ct);
 
         return named
             .Where(a => !string.IsNullOrWhiteSpace(a.Id))
             .Select(a => new GamecastAthlete(
                 a.Id, a.ShortName, a.FullName, a.Jersey, a.Position,
                 a.TeamId is { } t && sides.TryGetValue(t, out var side) ? side : null,
-                held.TryGetValue(a.Id, out var player) ? player : null))
+                held.TryGetValue(a.Id, out var player) ? player.PlayerId : null))
             .ToList();
+    }
+
+    /// <summary>
+    /// The players the desk holds for the ESPN athlete ids named on this game's plays
+    /// (<see cref="GamecastPlay.SourceAthleteId"/>, <see cref="GamecastPlay.AssistAthleteId"/>), keyed
+    /// by that id: what a shot chart prints its shooters with. Only the ids asked for, among the two
+    /// sides' players, so a window asks for the handful it draws rather than both rosters; an id the
+    /// desk does not hold is simply absent. Empty for a game that does not exist, and for a reader
+    /// who may not see ESPN's rows (ADR 0024) — the plays naming these ids are withheld from them too.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, GamecastPlayer>> PlayersAsync(
+        int gameId, IEnumerable<string> sourceAthleteIds, CancellationToken ct = default)
+    {
+        if (!Tier.CanSeePersonalUseSources)
+            return new Dictionary<string, GamecastPlayer>();
+
+        await using var db = await contexts.CreateDbContextAsync(ct);
+
+        var game = await db.Games.AsNoTracking()
+            .Where(g => g.Id == gameId)
+            .Select(g => new { g.HomeTeamId, g.AwayTeamId })
+            .FirstOrDefaultAsync(ct);
+
+        return game is null
+            ? new Dictionary<string, GamecastPlayer>()
+            : await HeldPlayersAsync(db, game.HomeTeamId, game.AwayTeamId, sourceAthleteIds, ct);
+    }
+
+    /// <summary>
+    /// The two sides' players held under the given ESPN athlete ids, keyed by that id. The id is read
+    /// out of the jsonb in Postgres (<c>"ExternalIds" -&gt;&gt; 'espn' = ANY(…)</c>, raw SQL as
+    /// ReferenceResolver's id lookups are: EF cannot translate the dictionary's indexer inside a
+    /// Contains), so only the named players' rows come back. Where two rows claim one id, the
+    /// first by id wins.
+    /// </summary>
+    private static async Task<Dictionary<string, GamecastPlayer>> HeldPlayersAsync(
+        XLinesDbContext db, int homeTeamId, int awayTeamId, IEnumerable<string?> sourceAthleteIds, CancellationToken ct)
+    {
+        var ids = sourceAthleteIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToArray();
+        var held = new Dictionary<string, GamecastPlayer>();
+
+        if (ids.Length == 0)
+            return held;
+
+        var players = await db.Players
+            .FromSql($"""
+                SELECT * FROM "Players"
+                WHERE ("TeamId" = {homeTeamId} OR "TeamId" = {awayTeamId})
+                  AND "ExternalIds" ->> {AthleteSource} = ANY({ids})
+                """)
+            .AsNoTracking()
+            .OrderBy(p => p.Id)
+            .Select(p => new { p.Id, p.FullName, p.Position, p.TeamId, p.ExternalIds })
+            .ToListAsync(ct);
+
+        foreach (var p in players)
+        {
+            if (p.ExternalIds.TryGetValue(AthleteSource, out var espn) && p.TeamId is { } team)
+                held.TryAdd(espn, new GamecastPlayer(espn, p.Id, p.FullName, p.Position, team));
+        }
+
+        return held;
     }
 
     /// <summary>
@@ -450,6 +489,13 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
                 p.IsPenalty,
                 p.Yardage,
                 p.YardsAfterCatch,
+                p.CoordX,
+                p.CoordY,
+                p.ScoreValue,
+                p.PointsAttempted,
+                p.IsShot,
+                p.SourceAthleteId,
+                p.AssistAthleteId,
                 p.TeamId,
                 p.StartSituation,
                 p.EndSituation,
@@ -468,7 +514,8 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
                 p.HomeScore, p.AwayScore, p.IsScoring, p.IsTurnover, p.IsPenalty, p.Yardage, p.TeamId,
                 Read<GamecastSituation>(p.StartSituation), Read<GamecastSituation>(p.EndSituation),
                 (double?)p.HomeWinPct, (double?)p.SpreadCoverPctHome, (double?)p.TotalOverPct,
-                p.Wallclock, p.Modified, p.YardsAfterCatch))
+                p.Wallclock, p.Modified, p.YardsAfterCatch,
+                p.CoordX, p.CoordY, p.ScoreValue, p.PointsAttempted, p.IsShot, p.SourceAthleteId, p.AssistAthleteId))
             .ToList();
 
         return (list, rows.Count == 0 ? null : rows.Max(p => p.UpdatedAt));

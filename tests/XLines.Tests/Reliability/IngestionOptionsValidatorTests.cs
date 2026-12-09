@@ -103,6 +103,20 @@ public class IngestionOptionsValidatorTests
         Assert.Empty(IngestionOptionsValidator.Failures(options));
         Assert.Equal(["mlb", "nba", "nfl", "ufc"], options.Sports);
         Assert.Equal(["mlb", "nba", "nfl", "ufc"], IngestionOptionsValidator.BackfillLeagues(options));
+
+        // The gamecast follows football and basketball, each from a season start the backport reads.
+        Assert.Equal(["nfl", "nba"], options.Gamecast.EffectiveSports);
+        Assert.All(options.Gamecast.EffectiveSports, league => Assert.True(options.Backfill.Seasons.ContainsKey(league)));
+        Assert.Equal(new DateOnly(2026, 10, 20), options.Backfill.Seasons["nba"]);
+    }
+
+    /// <summary>A section naming no gamecast leagues follows the two ESPN narrates play by play.</summary>
+    [Fact]
+    public void TheGamecastFollowsTheNflAndTheNbaByDefault()
+    {
+        Assert.Equal(["nfl", "nba"], GamecastOptions.DefaultSports);
+        Assert.Equal(["nfl", "nba"], new GamecastOptions().EffectiveSports);
+        Assert.Equal(["nba"], new GamecastOptions { Sports = ["nba"] }.EffectiveSports);
     }
 
     [Theory]

@@ -134,6 +134,14 @@ button.gc__toggle:hover {
     font-weight: var(--weight-semibold);
 }
 
+/* A basketball period's name at the head of its row, where a drive's side sits. */
+.gc__periodname {
+    flex: 0 0 auto;
+    min-width: 11ch;
+    white-space: nowrap;
+    font-weight: var(--weight-semibold);
+}
+
 .gc__result {
     min-width: 0;
     overflow: hidden;

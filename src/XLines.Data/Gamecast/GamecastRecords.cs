@@ -87,6 +87,13 @@ public sealed record GamecastSituation(
 /// <summary>
 /// One play, as a drive-log row draws it. Probabilities are fractions of one.
 /// <see cref="YardsAfterCatch"/> is ESPN's on a completed pass (<see cref="GamePlay.YardsAfterCatch"/>), else null.
+/// The rest of the trailing fields are basketball's and none or false on a football play:
+/// <see cref="CoordX"/>/<see cref="CoordY"/> the shot's place in feet in the acting side's own half
+/// (<see cref="GamePlay.CoordX"/>), <see cref="ScoreValue"/> the points it scored,
+/// <see cref="PointsAttempted"/> what it was worth (1–3, 0 when not a shot), <see cref="IsShot"/> a
+/// field goal or free throw, and <see cref="SourceAthleteId"/>/<see cref="AssistAthleteId"/> ESPN's
+/// ids for the shooter and the assist, resolved to players by <see cref="GamecastService.PlayersAsync"/>.
+/// A basketball play has no <see cref="DriveSeq"/>.
 /// </summary>
 public sealed record GamecastPlay(
     long Id,
@@ -111,7 +118,21 @@ public sealed record GamecastPlay(
     double? TotalOverPct,
     DateTimeOffset? Wallclock,
     DateTimeOffset? Modified,
-    int? YardsAfterCatch = null);
+    int? YardsAfterCatch = null,
+    int? CoordX = null,
+    int? CoordY = null,
+    int? ScoreValue = null,
+    int? PointsAttempted = null,
+    bool IsShot = false,
+    string? SourceAthleteId = null,
+    string? AssistAthleteId = null);
+
+/// <summary>
+/// A player the desk holds for a provider's athlete id named on a play
+/// (<see cref="GamecastPlay.SourceAthleteId"/>): our <see cref="Player"/>, the name to print and the
+/// side (<see cref="TeamId"/>, always one of the game's two: only their players are looked among).
+/// </summary>
+public sealed record GamecastPlayer(string SourceAthleteId, int PlayerId, string FullName, string? Position, int TeamId);
 
 /// <summary>
 /// One drive. <see cref="PlayCount"/> and the sequence range are the plays we hold under it

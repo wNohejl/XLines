@@ -178,14 +178,254 @@ public class EspnGamecastTests
     }
 
     [Fact]
-    public void ParseGamecast_ASummaryWithNoDrivesIsAnEmptyGamecast()
+    public void ParseGamecast_ASummaryWithNoDrivesAndNoPlaysIsAnEmptyGamecast()
     {
-        // The box-score fixture: no drives, no win probability, no header.
+        // The box-score fixture: no drives, no plays at the top, no win probability, no header.
         var cast = EspnStatsAdapter.ParseGamecast(Fixtures.Json("espn.summary.json"), "game-1");
 
         Assert.Equal("game-1", cast.SourceGameId);
         Assert.Empty(cast.Drives);
         Assert.Empty(cast.Plays);
+    }
+
+    /// <summary>
+    /// Drives win where a summary states both: a top-level <c>plays[]</c> beside football's drives is
+    /// not read, so the NFL's parse is what it was.
+    /// </summary>
+    [Fact]
+    public void ParseGamecast_ReadsTheDrivesAndNotTheTopLevelPlaysWhereASummaryHasBoth()
+    {
+        const string summary = """
+            {
+              "drives": { "previous": [ { "id": "d1", "plays": [ { "id": "p1", "sequenceNumber": "1", "type": { "text": "Rush" } } ] } ] },
+              "plays": [ { "id": "loose", "sequenceNumber": "2", "type": { "text": "Jump Shot" }, "shootingPlay": true } ]
+            }
+            """;
+
+        var cast = EspnStatsAdapter.ParseGamecast(JsonDocument.Parse(summary).RootElement, GameId);
+
+        Assert.Equal(["p1"], cast.Plays.Select(p => p.SourcePlayId));
+        Assert.Equal("d1", cast.Plays[0].SourceDriveId);
+    }
+
+    // ---- Basketball: no drives, one run of plays ------------------------------------------------
+
+    /// <summary>The synthetic NBA summary (invented teams, players and ids; ESPN's shape).</summary>
+    private static CanonicalGamecast Court()
+        => EspnStatsAdapter.ParseGamecast(Fixtures.Json("espn.nba.summary.json"), "900000001");
+
+    [Fact]
+    public void ParseGamecast_ReadsABasketballSummarysPlaysWithNoDrivesInSequenceOrder()
+    {
+        var cast = Court();
+
+        Assert.Equal("live", cast.State);
+        Assert.Empty(cast.Drives);
+        Assert.Equal(10, cast.Plays.Count);
+        Assert.Equal(Enumerable.Range(101, 10).Select(n => (long)n), cast.Plays.Select(p => p.Sequence));
+        Assert.All(cast.Plays, p => Assert.Null(p.SourceDriveId));
+
+        // Nothing of football's is stated on a basketball play.
+        Assert.All(cast.Plays, p => Assert.Null(p.Yardage));
+        Assert.All(cast.Plays, p => Assert.Null(p.Start));
+        Assert.All(cast.Plays, p => Assert.Null(p.YardsAfterCatch));
+
+        Assert.Equal([0, 0, 0, 2], cast.HomeLinescore);
+        Assert.Equal("0:45 - 4th", cast.StatusDetail);
+    }
+
+    [Fact]
+    public void ParseGamecast_ReadsAMadeTwoWithItsPlaceShooterAndAssist()
+    {
+        var play = Court().Plays.Single(p => p.SourcePlayId == "900000001102");
+
+        Assert.Equal("Jump Shot", play.Type);
+        Assert.Equal("902", play.SourceTeamId);
+        Assert.True(play.IsShot);
+        Assert.True(play.IsScoring);
+        Assert.Equal(2, play.ScoreValue);
+        Assert.Equal(2, play.PointsAttempted);
+        Assert.Equal((11, 14), (play.CoordX, play.CoordY));
+        Assert.Equal(("9100021", "9100022"), (play.SourceAthleteId, play.AssistAthleteId));
+        Assert.Equal((0, 2), (play.HomeScore, play.AwayScore));
+        Assert.Equal(1, play.Period);
+        Assert.Equal(701, play.ClockSeconds);
+        Assert.Equal(new DateTimeOffset(2026, 12, 1, 0, 10, 52, TimeSpan.Zero), play.Wallclock);
+    }
+
+    /// <summary>A missed three: no points, worth three, from the corner, one player named.</summary>
+    [Fact]
+    public void ParseGamecast_ReadsAMissedThreeAsAShotWorthThreeThatScoredNothing()
+    {
+        var play = Court().Plays.Single(p => p.SourcePlayId == "900000001103");
+
+        Assert.True(play.IsShot);
+        Assert.False(play.IsScoring);
+        Assert.Equal(0, play.ScoreValue);
+        Assert.Equal(3, play.PointsAttempted);
+        Assert.Equal((3, 4), (play.CoordX, play.CoordY));
+        Assert.Equal(("9100011", (string?)null), (play.SourceAthleteId, play.AssistAthleteId));
+    }
+
+    /// <summary>
+    /// A free throw is a shot worth one with no place on the court: ESPN's sentinel coordinate is
+    /// read as none, made or missed.
+    /// </summary>
+    [Fact]
+    public void ParseGamecast_ReadsAFreeThrowsSentinelCoordinateAsNoPlace()
+    {
+        var plays = Court().Plays.ToDictionary(p => p.SourcePlayId);
+
+        var made = plays["900000001107"];
+        Assert.True(made.IsShot);
+        Assert.True(made.IsScoring);
+        Assert.Equal((1, 1), (made.ScoreValue, made.PointsAttempted));
+        Assert.Equal(((int?)null, (int?)null), (made.CoordX, made.CoordY));
+
+        var missed = plays["900000001108"];
+        Assert.True(missed.IsShot);
+        Assert.False(missed.IsScoring);
+        Assert.Equal((0, 1), (missed.ScoreValue, missed.PointsAttempted));
+        Assert.Null(missed.CoordX);
+    }
+
+    /// <summary>
+    /// No turnover or penalty flag is set on a basketball play, so both are read from the type: a
+    /// turnover's names it (over two lines, which the type is read as one), a foul's names a foul.
+    /// Neither is a shot, and a rebound is neither.
+    /// </summary>
+    [Fact]
+    public void ParseGamecast_ReadsATurnoverAndAFoulFromTheirTypes()
+    {
+        var plays = Court().Plays.ToDictionary(p => p.SourcePlayId);
+
+        var turnover = plays["900000001105"];
+        Assert.True(turnover.IsTurnover);
+        Assert.False(turnover.IsPenalty);
+        Assert.False(turnover.IsShot);
+        Assert.Equal("Bad Pass Turnover", turnover.Type);
+        Assert.Equal(("9100021", "9100012"), (turnover.SourceAthleteId, turnover.AssistAthleteId));
+
+        var foul = plays["900000001106"];
+        Assert.True(foul.IsPenalty);
+        Assert.False(foul.IsTurnover);
+        Assert.Equal("901", foul.SourceTeamId);
+
+        var rebound = plays["900000001104"];
+        Assert.False(rebound.IsTurnover || rebound.IsPenalty || rebound.IsShot);
+        Assert.Equal((6, 5), (rebound.CoordX, rebound.CoordY));
+        Assert.Equal(0, rebound.PointsAttempted);
+    }
+
+    /// <summary>Where a play does state the flags, they stand over its type.</summary>
+    [Fact]
+    public void ParseGamecast_TakesAStatedTurnoverFlagOverTheType()
+    {
+        const string summary = """
+            { "plays": [
+              { "id": "a", "sequenceNumber": "1", "type": { "text": "Lost Ball Turnover" }, "isTurnover": false },
+              { "id": "b", "sequenceNumber": "2", "type": { "text": "Kicked Ball Violation" }, "isTurnover": true, "isPenalty": true }
+            ] }
+            """;
+
+        var plays = EspnStatsAdapter.ParseGamecast(JsonDocument.Parse(summary).RootElement, GameId).Plays.ToDictionary(p => p.SourcePlayId);
+
+        Assert.False(plays["a"].IsTurnover);
+        Assert.True(plays["b"].IsTurnover);
+        Assert.True(plays["b"].IsPenalty);
+    }
+
+    /// <summary>The last minute is stated in seconds and tenths: "45.2" is 45 seconds left.</summary>
+    [Fact]
+    public void ParseGamecast_ReadsASubMinuteClockAsItsWholeSeconds()
+    {
+        var play = Court().Plays.Single(p => p.SourcePlayId == "900000001109");
+
+        Assert.Equal(4, play.Period);
+        Assert.Equal("45.2", play.Clock);
+        Assert.Equal(45, play.ClockSeconds);
+        Assert.Equal((2, 3), (play.HomeScore, play.AwayScore));
+    }
+
+    /// <summary>
+    /// The m:ss reading is unchanged, and the seconds-and-tenths reading takes nothing that is not a
+    /// clock under a minute.
+    /// </summary>
+    [Theory]
+    [InlineData("10:06", 606)]
+    [InlineData("0:07", 7)]
+    [InlineData("45.2", 45)]
+    [InlineData("0.0", 0)]
+    [InlineData("9.95", 9)]
+    [InlineData("75.0", null)]
+    [InlineData("-3.1", null)]
+    [InlineData("45", null)]
+    [InlineData("1:2:3", null)]
+    [InlineData("", null)]
+    public void ParseGamecast_ReadsAClockToTheSecondsLeftOrToNothing(string clock, int? seconds)
+    {
+        var summary = $$"""{ "plays": [ { "id": "c", "sequenceNumber": "1", "clock": { "displayValue": "{{clock}}" } } ] }""";
+
+        var play = Assert.Single(EspnStatsAdapter.ParseGamecast(JsonDocument.Parse(summary).RootElement, GameId).Plays);
+
+        Assert.Equal(seconds, play.ClockSeconds);
+    }
+
+    /// <summary>
+    /// A play that acts for nobody — the jump ball here, an end of period — has no <c>team</c>, and
+    /// reads as no side; a timeout names no player.
+    /// </summary>
+    [Fact]
+    public void ParseGamecast_ReadsAPlayWithoutATeamAsNoSide_AndATimeoutAsNamingNobody()
+    {
+        var plays = Court().Plays.ToDictionary(p => p.SourcePlayId);
+
+        var jump = plays["900000001101"];
+        Assert.Null(jump.SourceTeamId);
+        Assert.Null(jump.CoordX);
+        Assert.Equal("9100021", jump.SourceAthleteId);
+
+        var timeout = plays["900000001110"];
+        Assert.Equal("902", timeout.SourceTeamId);
+        Assert.Equal(((string?)null, (string?)null), (timeout.SourceAthleteId, timeout.AssistAthleteId));
+        Assert.False(timeout.IsShot);
+    }
+
+    /// <summary>Win probability is paired by play id, as football's is; a play without a row has none.</summary>
+    [Fact]
+    public void ParseGamecast_PairsABasketballPlaysWinProbabilityByPlayId()
+    {
+        var plays = Court().Plays.ToDictionary(p => p.SourcePlayId);
+
+        Assert.Equal(0.463m, plays["900000001102"].HomeWinPct);
+        Assert.Equal(0.318m, plays["900000001109"].HomeWinPct);
+        Assert.Null(plays["900000001104"].HomeWinPct);
+        Assert.DoesNotContain("900000009999", plays.Keys);
+    }
+
+    /// <summary>The NBA's summary and probabilities are asked at basketball's path, one request each.</summary>
+    [Fact]
+    public async Task FetchGamecastAsync_ReadsAnNbaSummaryAtBasketballsPath()
+    {
+        var summary = Fixtures.Text("espn.nba.summary.json");
+        var handler = new StubHttp(url => url.Contains("/probabilities") ? """{ "count": 0, "items": [] }""" : summary);
+        IGamecastSource source = new EspnStatsAdapter(
+            handler.Client("https://site.api.espn.com/apis/site/v2/sports/"), NullLogger<EspnStatsAdapter>.Instance, TimeProvider.System);
+
+        var cast = await source.FetchGamecastAsync("nba", "900000001", CancellationToken.None);
+        var rows = await source.FetchProbabilitiesAsync("nba", "900000001", CancellationToken.None);
+
+        Assert.Equal(
+            [
+                "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=900000001",
+                "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/900000001/competitions/900000001/probabilities?limit=1000"
+            ],
+            handler.Urls);
+        Assert.Equal(10, cast!.Plays.Count);
+        Assert.Empty(rows);
+
+        // Nothing from the core page: the summary's own win probability stands.
+        Assert.Equal(0.463m, EspnStatsAdapter.MergeProbabilities(cast, rows).Plays.Single(p => p.SourcePlayId == "900000001102").HomeWinPct);
     }
 
     [Fact]

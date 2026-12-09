@@ -1,0 +1,395 @@
+@using System.Globalization
+@using XLines.Core.Analytics
+@using XLines.Data.Gamecast
+@implements IDisposable
+
+@*
+    A basketball game's flow: the drive chart's counterpart, since a game of two hundred scores has
+    no drive to draw a row for. The scoring margin over game time as a step line (GameFlowModel,
+    FlowChart): along from the tip to each change of score and straight up or down to the new
+    margin, the home side's lead above the centre line and the away side's below, each side's
+    ground washed in its side's ink from the desk's chart-side pair and its stretch of line drawn in
+    it, so a lead is read by where it is before by colour. Each side is named at its edge of the
+    plot. The four quarters always span the plot, and every overtime played; a hairline marks each
+    period's start and its mark (Periods.Mark: "Q1", "OT") sits under it, and a live game's line
+    stops where the game has got to. The scale is the larger lead rounded up to five, ten at least,
+    with its figure at the top and the bottom.
+
+    Under the chart, the game's story in words, which a reader who cannot see the chart reads as
+    well: each side's largest lead, the lead changes, the ties, and each side's longest run of
+    unanswered points.
+
+    The changes of score answer the pointer and the keyboard as the field's plays do: each owns
+    the band of the plot nearest it, and under the pointer its point is marked and its row in the
+    play log lights (PlayPointer); a scoring row under the pointer in the log marks its point here.
+    Pressing hands the play to OnPlay, which opens its row in the log. For the keyboard the chart is
+    one Tab stop, a slider over the changes of score (fieldmap.js holds its keys), whose value says
+    the score each left. No edge and no card: the window's card holds it.
+*@
+
+@{
+    var flow = _flow;
+    var scale = _scale;
+    var points = flow.Points;
+    var interactive = points.Count > 0;
+    var value = Value;
+    var pointedIndex = _pointer.Sequence is { } p && _index.TryGetValue(p, out var at) ? at : (int?)null;
+    _lit = pointedIndex is { } pi ? points[pi].Sequence : null;
+    var mark = pointedIndex ?? _cursor;
+}
+
+<div class="gameflow">
+    <svg class="gameflow__svg" viewBox="0 0 @N(FlowChart.Width) @N(FlowChart.Height)"
+         @ref="_svg"
+         role="@(interactive ? "slider" : "img")"
+         aria-label="@AccessibleName()"
+         tabindex="0"
+         aria-orientation="@(interactive ? "horizontal" : null)"
+         aria-valuemin="@(interactive ? "1" : null)"
+         aria-valuemax="@(interactive ? Count(points.Count) : null)"
+         aria-valuenow="@(interactive ? Count(value + 1) : null)"
+         aria-valuetext="@(interactive ? ValueText(value) : null)"
+         @onkeydown="OnKeyDownAsync"
+         @onblur="OnBlur">
+        <defs>
+            <clipPath id="@($"{_id}-home")">
+                <rect x="0" y="0" width="@N(FlowChart.Width)" height="@N(FlowChart.Mid)" />
+            </clipPath>
+            <clipPath id="@($"{_id}-away")">
+                <rect x="0" y="@N(FlowChart.Mid)" width="@N(FlowChart.Width)" height="@N(FlowChart.Height - FlowChart.Mid)" />
+            </clipPath>
+        </defs>
+
+        @* The periods: a hairline at each start after the tip, the mark under each. *@
+        <g class="gameflow__periods" aria-hidden="true">
+            @foreach (var span in flow.PeriodSpans)
+            {
+                var x0 = FlowChart.X(span.Start, flow.Length);
+                var x1 = FlowChart.X(span.Start + span.Seconds, flow.Length);
+                @if (span.Period > 1)
+                {
+                    <line class="gameflow__grid" x1="@N(x0)" x2="@N(x0)" y1="@N(FlowChart.Top)" y2="@N(FlowChart.Bottom)" />
+                }
+                <g class="gameflow__marks">
+                    <text class="gameflow__period" x="@N((x0 + x1) / 2)" y="@N(FlowChart.PeriodLabelY)">@Periods.Mark(GamecastSports.Nba, span.Period)</text>
+                </g>
+            }
+        </g>
+
+        @* The scale, and each side named at its edge. *@
+        <g class="gameflow__scale" aria-hidden="true">
+            <text class="gameflow__figure" x="@N(FlowChart.Left - 4)" y="@N(FlowChart.Top)">@Count(scale)</text>
+            <text class="gameflow__figure" x="@N(FlowChart.Left - 4)" y="@N(FlowChart.Mid)">0</text>
+            <text class="gameflow__figure" x="@N(FlowChart.Left - 4)" y="@N(FlowChart.Bottom)">@Count(scale)</text>
+            <text class="gameflow__side" x="@N(FlowChart.Left + 4)" y="@N(FlowChart.Top + 6)">@HomeAbbrev</text>
+            <text class="gameflow__side" x="@N(FlowChart.Left + 4)" y="@N(FlowChart.Bottom - 6)">@AwayAbbrev</text>
+        </g>
+
+        <line class="gameflow__level" x1="@N(FlowChart.Left)" x2="@N(FlowChart.Right)" y1="@N(FlowChart.Mid)" y2="@N(FlowChart.Mid)" />
+
+        @if (interactive)
+        {
+            <g aria-hidden="true">
+                <path class="gameflow__area gameflow__area--home" d="@_area" clip-path="url(#@($"{_id}-home"))" />
+                <path class="gameflow__area gameflow__area--away" d="@_area" clip-path="url(#@($"{_id}-away"))" />
+                <path class="gameflow__line gameflow__line--home" d="@_step" clip-path="url(#@($"{_id}-home"))" />
+                <path class="gameflow__line gameflow__line--away" d="@_step" clip-path="url(#@($"{_id}-away"))" />
+            </g>
+
+            @if (mark is { } m && m < points.Count)
+            {
+                var point = points[m];
+                var x = FlowChart.X(point.Seconds, flow.Length);
+                var y = FlowChart.Y(point.Margin, scale);
+                <g class="gameflow__cursor" data-sequence="@point.Sequence" aria-hidden="true">
+                    <line x1="@N(x)" x2="@N(x)" y1="@N(FlowChart.Top)" y2="@N(FlowChart.Bottom)" />
+                    <circle class="gameflow__dot @(point.Margin >= 0 ? "gameflow__dot--home" : "gameflow__dot--away")" cx="@N(x)" cy="@N(y)" r="2.6" />
+                </g>
+            }
+
+            @* Each change of score's band of the plot, for the pointer: never painted. *@
+            <g class="gameflow__bands">
+                @for (var i = 0; i < points.Count; i++)
+                {
+                    var (from, to) = _bands[i];
+                    var hands = Hands(points[i].Sequence);
+                    <rect class="gameflow__band" data-sequence="@points[i].Sequence" @key="points[i].Sequence"
+                          x="@N(from)" y="@N(FlowChart.Top)" width="@N(Math.Max(0.5, to - from))" height="@N(FlowChart.Bottom - FlowChart.Top)"
+                          @onmouseenter="hands.Enter" @onmouseleave="hands.Leave" @onclick="hands.Press" />
+                }
+            </g>
+        }
+    </svg>
+
+    <p class="gameflow__words">@(mark is { } w && w < points.Count ? PointWords(points[w]) : null)</p>
+
+    @if (interactive)
+    {
+        <dl class="gameflow__facts">
+            <div class="gameflow__fact">
+                <dt>Largest lead</dt>
+                <dd>@Lead(AwayAbbrev, flow.AwayLargestLead) · @Lead(HomeAbbrev, flow.HomeLargestLead)</dd>
+            </div>
+            <div class="gameflow__fact">
+                <dt>Lead changes</dt>
+                <dd>@Count(flow.LeadChanges)</dd>
+            </div>
+            <div class="gameflow__fact">
+                <dt>Ties</dt>
+                <dd>@Count(flow.Ties)</dd>
+            </div>
+            <div class="gameflow__fact">
+                <dt>Longest run</dt>
+                <dd>@Run(AwayAbbrev, flow.AwayRun) · @Run(HomeAbbrev, flow.HomeRun)</dd>
+            </div>
+        </dl>
+    }
+    else
+    {
+        <p class="gameflow__words">No score yet.</p>
+    }
+</div>
+
+@code {
+    /// <summary>The plays held, in any order; the flow is built from the scores they carry.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<GamecastPlay> Plays { get; set; } = [];
+
+    /// <summary>Whether the game is over: its line then runs to the end of the last period.</summary>
+    [Parameter] public bool Final { get; set; }
+
+    [Parameter] public string HomeAbbrev { get; set; } = "HOME";
+
+    [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
+
+    /// <summary>The play pointed at, shared with the play log; null keeps the chart's own.</summary>
+    [Parameter] public PlayPointer? Pointer { get; set; }
+
+    /// <summary>Called with a change of score's <see cref="GamecastPlay.Sequence"/> when it is pressed, or Enter or Space is pressed on it.</summary>
+    [Parameter] public EventCallback<long> OnPlay { get; set; }
+
+    /// <summary>The attribute the log marks each play's row with, so a pressed point's row is scrolled into view.</summary>
+    [Parameter] public string? RevealAttribute { get; set; } = "data-seq";
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private static int _instances;
+
+    /// <summary>This chart's own prefix for its clip paths, which are ids on the page every window shares.</summary>
+    private readonly string _id = $"gameflow-{Interlocked.Increment(ref _instances).ToString(CultureInfo.InvariantCulture)}";
+
+    private readonly PlayPointer _own = new();
+    private PlayPointer _pointer = default!;
+    private PlayPointer? _listening;
+
+    private object? _read;
+    private bool _readFinal;
+    private GameFlowModel _flow = GameFlowModel.Empty;
+    private int _scale = 10;
+    private string _step = string.Empty;
+    private string _area = string.Empty;
+    private IReadOnlyList<(double From, double To)> _bands = [];
+    private Dictionary<long, int> _index = [];
+
+    private int? _cursor;
+    private long? _keyed;
+    private long? _lit;
+    private long? _reveal;
+    private bool _held;
+    private ElementReference _svg;
+
+    private readonly Dictionary<long, PointHands> _hands = [];
+
+    private sealed record PointHands(Action Enter, Action Leave, Func<Task> Press);
+
+    protected override void OnParametersSet()
+    {
+        _pointer = Pointer ?? _own;
+        if (!ReferenceEquals(_listening, _pointer))
+        {
+            if (_listening is not null)
+                _listening.Changed -= OnPointed;
+            _pointer.Changed += OnPointed;
+            _listening = _pointer;
+        }
+
+        if (ReferenceEquals(_read, Plays) && _readFinal == Final)
+            return;
+
+        (_read, _readFinal) = (Plays, Final);
+        _flow = GameFlowModel.Build(Plays, Final);
+        _scale = FlowChart.Scale(_flow);
+        _step = FlowChart.Step(_flow, _scale);
+        _area = FlowChart.Area(_flow, _scale);
+        _bands = FlowChart.Bands(_flow);
+        _index = new Dictionary<long, int>(_flow.Points.Count);
+        for (var i = 0; i < _flow.Points.Count; i++)
+            _index.TryAdd(_flow.Points[i].Sequence, i);
+
+        if (_cursor >= _flow.Points.Count)
+            _cursor = null;
+    }
+
+    private int Value => Math.Max(0, _cursor ?? _flow.Points.Count - 1);
+
+    private void OnPointed() => InvokeAsync(() =>
+    {
+        var now = _pointer.Sequence is { } s && _index.ContainsKey(s) ? s : (long?)null;
+        if (now == _lit)
+            return;
+
+        _lit = now;
+        StateHasChanged();
+    });
+
+    private string AccessibleName()
+    {
+        var f = _flow;
+        if (f.Points.Count == 0)
+            return $"Game flow: {AwayAbbrev} and {HomeAbbrev}, no score yet";
+
+        return $"Game flow: the scoring margin over the game, {HomeAbbrev} ahead above the line, {AwayAbbrev} below. "
+               + $"Largest lead {Lead(AwayAbbrev, f.AwayLargestLead)}, {Lead(HomeAbbrev, f.HomeLargestLead)}; "
+               + $"{Times(f.LeadChanges, "lead change", "lead changes")}; tied {Times(f.Ties, "time", "times")}";
+    }
+
+    private string ValueText(int index)
+    {
+        var count = $"Score {Count(index + 1)} of {Count(_flow.Points.Count)}";
+        return index < _flow.Points.Count ? $"{count}: {PointWords(_flow.Points[index])}" : count;
+    }
+
+    /// <summary>A change of score in words: "Q3 4:12 · PHI 54–50 WSH · PHI by 4".</summary>
+    private string PointWords(FlowPoint point)
+    {
+        var play = Plays.FirstOrDefault(p => p.Sequence == point.Sequence);
+        var when = play is null ? null : PlayLog.When(GamecastSports.Nba, play);
+        var score = $"{AwayAbbrev} {Count(point.Away)}–{Count(point.Home)} {HomeAbbrev}";
+        var margin = point.Margin switch
+        {
+            > 0 => $"{HomeAbbrev} by {Count(point.Margin)}",
+            < 0 => $"{AwayAbbrev} by {Count(-point.Margin)}",
+            _ => "Level",
+        };
+
+        return string.IsNullOrEmpty(when) ? $"{score} · {margin}" : $"{when} · {score} · {margin}";
+    }
+
+    private static string Lead(string side, int lead) => lead > 0 ? $"{side} {Count(lead)}" : $"{side} never led";
+
+    private static string Run(string side, FlowRun? run) => run is { Points: > 0 } r ? $"{side} {Count(r.Points)}–0" : $"{side} none";
+
+    private static string Times(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{Count(n)} {many}";
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        var count = _flow.Points.Count;
+        if (count == 0 || Roving.IsShortcut(e))
+            return;
+
+        var current = Value;
+        if (e.Key is "Enter" or " ")
+        {
+            await PressAsync(_flow.Points[current].Sequence);
+            return;
+        }
+
+        if (FieldGraphic.SliderStep(current, count, e.Key) is not { } next || next == current)
+            return;
+
+        _cursor = next;
+        _keyed = _flow.Points[next].Sequence;
+        _pointer.Point(_keyed);
+    }
+
+    private void OnBlur()
+    {
+        if (_keyed is { } keyed)
+            _pointer.Leave(keyed);
+        _keyed = null;
+        _cursor = null;
+    }
+
+    private PointHands Hands(long sequence)
+    {
+        if (!_hands.TryGetValue(sequence, out var hands))
+        {
+            hands = new PointHands(
+                () => _pointer.Point(sequence),
+                () => _pointer.Leave(sequence),
+                () => PressAsync(sequence));
+            _hands[sequence] = hands;
+        }
+
+        return hands;
+    }
+
+    private async Task PressAsync(long sequence)
+    {
+        _reveal = sequence;
+        await OnPlay.InvokeAsync(sequence);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_held)
+        {
+            _held = true;
+            await CallAsync(FieldGraphic.KeysModule, "holdKeys", _svg);
+        }
+
+        if (_reveal is not { } sequence)
+            return;
+
+        _reveal = null;
+        if (string.IsNullOrWhiteSpace(RevealAttribute))
+            return;
+
+        var selector = $"[{RevealAttribute}=\"{sequence.ToString(CultureInfo.InvariantCulture)}\"]";
+        await CallAsync(DriveChart.RevealModule, "revealNear", _svg, selector, "center");
+    }
+
+    /// <summary>One call into a browser module; a nicety either way, so a page that is not there or will not load it is let be.</summary>
+    private async Task CallAsync(string path, string function, params object?[] args)
+    {
+        try
+        {
+            var module = await JS.InvokeAsync<IJSObjectReference>("import", path);
+
+            // A runtime with no browser behind it (a render test that set nothing up) hands back no module.
+            if (module is null)
+                return;
+
+            await using (module)
+                await module.InvokeVoidAsync(function, args);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit went: there is no page.
+        }
+        catch (InvalidOperationException)
+        {
+            // Prerendering, or the runtime or the module went with the component.
+        }
+        catch (JSException)
+        {
+            // The module would not load (a stale asset after a deploy) or threw.
+        }
+        catch (OperationCanceledException)
+        {
+            // The interop call timed out or was called off.
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_listening is not null)
+            _listening.Changed -= OnPointed;
+
+        if (_keyed is { } keyed)
+            _listening?.Leave(keyed);
+    }
+
+    private static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string N(double value) => FlowChart.N(value);
+}

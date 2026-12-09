@@ -2,7 +2,7 @@
 
 @*
     ESPN's "Game leaders": a row per category — passing, rushing and receiving yards, then sacks
-    and tackles — with the away side's leader at the leading edge and the home side's at the
+    and tackles; for basketball points, rebounds, assists, steals and blocks — with the away side's leader at the leading edge and the home side's at the
     trailing edge, as the field, the title and the team comparison have them. Each leader is the
     figure, the player's name (pressable, to the Player window, as a box score's names are) and a
     quiet line of what else the box holds for them ("28/40, 2 TD", "6 car", "9 rec, 1 TD").
@@ -46,7 +46,7 @@
 
     [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
 
-    /// <summary>The league's key, for the teams' marks; a league whose box is not football's draws nothing.</summary>
+    /// <summary>The league's key, for the teams' marks; and which categories lead (football's or basketball's); any other league's box draws nothing.</summary>
     [Parameter] public string? Sport { get; set; }
 
     /// <summary>A leader's name pressed: their id and name, for the host to open the Player window.</summary>

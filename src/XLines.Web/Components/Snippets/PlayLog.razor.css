@@ -66,6 +66,13 @@
     white-space: nowrap;
 }
 
+/* A basketball make's score: the figures of the title, quiet, since the headline already says it scored. */
+.gc__made {
+    color: var(--text-secondary);
+    font-size: var(--text-footnote);
+    font-variant-numeric: tabular-nums;
+}
+
 .gc__yards {
     min-width: 4ch;
     text-align: right;

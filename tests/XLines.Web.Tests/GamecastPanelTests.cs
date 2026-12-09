@@ -1008,12 +1008,12 @@ public partial class GamecastPanelTests : DeskTestContext
     }
 
     [Fact]
-    public void Another_league_says_the_gamecast_is_for_the_nfl_and_reads_no_plays()
+    public void Another_league_says_what_the_gamecast_covers_and_reads_no_plays()
     {
         _data.Header = FakeGamecastData.Live(sport: "mlb");
         var cut = Render();
 
-        Assert.Contains("The gamecast covers NFL games.", cut.Markup);
+        Assert.Contains("The gamecast covers NFL and NBA games.", cut.Markup);
         Assert.Equal(0, _data.RowReads);
     }
 
@@ -1641,8 +1641,12 @@ public partial class GamecastPanelTests : DeskTestContext
     [InlineData("nfl", GameStatus.Live, true)]
     [InlineData("nfl", GameStatus.Final, true)]
     [InlineData("nfl", GameStatus.Scheduled, false)]
+    [InlineData("nba", GameStatus.Live, true)]
+    [InlineData("nba", GameStatus.Final, true)]
+    [InlineData("nba", GameStatus.Scheduled, false)]
     [InlineData("mlb", GameStatus.Live, false)]
-    public void The_gamecast_is_offered_for_an_nfl_game_once_it_has_kicked_off(string sport, GameStatus status, bool offered)
+    [InlineData("ufc", GameStatus.Live, false)]
+    public void The_gamecast_is_offered_for_an_nfl_or_nba_game_once_it_has_started(string sport, GameStatus status, bool offered)
     {
         var game = BoardRows.Game();
         game.Sport = new Sport { Key = sport };

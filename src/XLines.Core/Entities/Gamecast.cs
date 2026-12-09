@@ -65,6 +65,54 @@ public class GamePlay : Contracts.IFromSource
     /// </summary>
     public int? YardsAfterCatch { get; set; }
 
+    /// <summary>The length of a provider's athlete id in <see cref="SourceAthleteId"/> and <see cref="AssistAthleteId"/>.</summary>
+    public const int AthleteIdLength = 32;
+
+    /// <summary>
+    /// Where on the court the play happened, by ESPN's basketball <c>coordinate</c>: feet across the
+    /// court (0–50, the hoop at about 25), always in the acting side's own attacking half. Null
+    /// where ESPN states no place — a free throw, a timeout, any football play — which it marks
+    /// with a sentinel in the hundreds of millions that the parse reads as none.
+    /// </summary>
+    public int? CoordX { get; set; }
+
+    /// <summary>
+    /// The other half of <see cref="CoordX"/>: feet out from the hoop's baseline towards half
+    /// court (the hoop at about 0; a heave can be past 47). Null on the same plays.
+    /// </summary>
+    public int? CoordY { get; set; }
+
+    /// <summary>
+    /// The points the play scored, as ESPN's basketball <c>scoreValue</c> states them: 0 on a miss
+    /// and on anything that is not a shot, 1–3 on a make. Null where the provider states none, as
+    /// football's plays do (their points are in the scores either side of the play).
+    /// </summary>
+    public int? ScoreValue { get; set; }
+
+    /// <summary>
+    /// What the shot was worth had it gone in (<c>pointsAttempted</c>): 1 for a free throw, 2 or 3
+    /// for a field goal, 0 on a play that was not a shot. What tells a missed three from a missed
+    /// two, which <see cref="ScoreValue"/> cannot. Null where the provider states none.
+    /// </summary>
+    public int? PointsAttempted { get; set; }
+
+    /// <summary>
+    /// A shot at the basket — a field goal or a free throw, made or missed (ESPN's
+    /// <c>shootingPlay</c>). False on everything else, football included.
+    /// </summary>
+    public bool IsShot { get; set; }
+
+    /// <summary>
+    /// The provider's id for the player who made the play — the shooter, the rebounder, the one
+    /// who lost the ball — ESPN's first participant. An id, not a <see cref="Player"/>: a play can
+    /// name an athlete the desk does not hold, and the window resolves the ids it draws
+    /// (<c>GamecastService.PlayersAsync</c>). Null where the play names nobody.
+    /// </summary>
+    public string? SourceAthleteId { get; set; }
+
+    /// <summary>The provider's id for the second player named on the play — on a made basket, the assist. Null where there is none.</summary>
+    public string? AssistAthleteId { get; set; }
+
     /// <summary>The side with the ball — one of this game's two teams, or null when the provider named neither.</summary>
     public int? TeamId { get; set; }
     public Team? Team { get; set; }

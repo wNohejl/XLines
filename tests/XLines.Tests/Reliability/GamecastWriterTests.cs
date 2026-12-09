@@ -217,6 +217,80 @@ public class GamecastWriterTests(PostgresFixture fixture)
         Assert.Equal(second, play.UpdatedAt);
     }
 
+    /// <summary>A basketball shot: under no drive, from a place on the court, naming a shooter and an assist.</summary>
+    private static CanonicalPlay Shot(string id, long sequence, string team, int? x, int? y, int scored, int worth)
+        => new(id, sequence, SourceDriveId: null, Period: 1, Clock: "45.2", ClockSeconds: 45, TypeId: "131", Type: "Jump Shot",
+            Text: "makes 14-foot jumper", HomeScore: 0, AwayScore: scored, IsScoring: scored > 0, IsTurnover: false, IsPenalty: false,
+            Yardage: null, SourceTeamId: team, Start: null, End: null, HomeWinPct: 0.4631m, SpreadCoverPctHome: null, TotalOverPct: null,
+            Wallclock: Kickoff, Modified: null,
+            CoordX: x, CoordY: y, ScoreValue: scored, PointsAttempted: worth, IsShot: true,
+            SourceAthleteId: "9100021", AssistAthleteId: scored > 0 ? "9100022" : null);
+
+    /// <summary>
+    /// A gamecast with no drives — basketball's — writes its plays under no drive, with the shot's
+    /// place, worth, points and players; the same again writes nothing, and a corrected shot (ESPN
+    /// moving a three to a two after a review) updates in place.
+    /// </summary>
+    [Fact]
+    public async Task ABasketballShotIsStoredUnderNoDriveWithItsPlaceAndPlayers_AndACorrectionUpdatesIt()
+    {
+        var seeded = await SeedAsync();
+        var gamecast = new CanonicalGamecast("900000001", "live", [],
+            [Shot("900000001102", 102, "24", 11, 14, scored: 3, worth: 3), Shot("900000001103", 103, "14", null, null, scored: 0, worth: 1)]);
+
+        GamecastWriteResult first;
+        await using (var db = Context())
+            first = await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, gamecast, CancellationToken.None);
+
+        Assert.Equal(new GamecastWriteResult(2, 0, 0, 0), first);
+
+        await using (var read = fixture.CreateContext())
+        {
+            var plays = await read.GamePlays.Where(p => p.GameId == seeded.GameId).OrderBy(p => p.Sequence).ToListAsync();
+
+            Assert.All(plays, p => Assert.Null(p.DriveSeq));
+            Assert.All(plays, p => Assert.True(p.IsShot));
+            Assert.Equal((11, 14, 3, 3), (plays[0].CoordX, plays[0].CoordY, plays[0].ScoreValue, plays[0].PointsAttempted));
+            Assert.Equal(("9100021", "9100022"), (plays[0].SourceAthleteId, plays[0].AssistAthleteId));
+            Assert.Equal(seeded.AwayTeamId, plays[0].TeamId);
+            Assert.Equal(((int?)null, (int?)null, 0, 1), (plays[1].CoordX, plays[1].CoordY, plays[1].ScoreValue, plays[1].PointsAttempted));
+            Assert.Null(plays[1].AssistAthleteId);
+            Assert.Equal(45, plays[1].ClockSeconds);
+        }
+
+        await using (var db = Context())
+            Assert.False((await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, gamecast, CancellationToken.None)).Changed);
+
+        var reviewed = gamecast with { Plays = [gamecast.Plays[0] with { ScoreValue = 2, PointsAttempted = 2, CoordY = 13 }, gamecast.Plays[1]] };
+        GamecastWriteResult corrected;
+        await using (var db = Context())
+            corrected = await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, reviewed, CancellationToken.None);
+
+        Assert.Equal(new GamecastWriteResult(0, 1, 0, 0), corrected);
+
+        await using var after = fixture.CreateContext();
+        var shot = await after.GamePlays.SingleAsync(p => p.GameId == seeded.GameId && p.SourcePlayId == "900000001102");
+        Assert.Equal((13, 2, 2), (shot.CoordY, shot.ScoreValue, shot.PointsAttempted));
+    }
+
+    /// <summary>An athlete id over its column is cut to fit, and the cut is what the next poll compares against.</summary>
+    [Fact]
+    public async Task AnAthleteIdLongerThanItsColumnIsCutToFit()
+    {
+        var seeded = await SeedAsync();
+        var gamecast = new CanonicalGamecast("900000001", "live", [],
+            [Shot("900000001102", 102, "24", 11, 14, 2, 2) with { SourceAthleteId = new string('7', 80) }]);
+
+        await using (var db = Context())
+            await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, gamecast, CancellationToken.None);
+
+        await using (var read = fixture.CreateContext())
+            Assert.Equal(new string('7', GamePlay.AthleteIdLength), (await read.GamePlays.SingleAsync(p => p.GameId == seeded.GameId)).SourceAthleteId);
+
+        await using (var db = Context())
+            Assert.False((await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, gamecast, CancellationToken.None)).Changed);
+    }
+
     [Fact]
     public async Task AStringLongerThanItsColumnIsCutToFitRatherThanFailingTheSave()
     {

@@ -1,0 +1,40 @@
+/* The players on the last play (LastPlayPlayers.razor), under the live field. No edge and no
+   card: the field's card holds it. One row a player, wrapping as a line of text does: the crest,
+   the jersey and the position in the secondary ink, the name in the primary, the figures quiet in
+   the secondary at footnote size. Every figure is tabular. Nothing is coloured: the accent arrives
+   only on a held player's name under the pointer or the focus, which is the link resolving. */
+
+.lastplayers {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-subheadline);
+    line-height: var(--leading-body);
+    font-variant-numeric: tabular-nums;
+}
+
+.lastplayers__who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-2);
+    min-width: 0;
+}
+
+.lastplayers__jersey,
+.lastplayers__pos {
+    color: var(--text-secondary);
+}
+
+.lastplayers__name {
+    min-width: 0;
+    color: var(--text-primary);
+}
+
+.lastplayers__figs {
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+}

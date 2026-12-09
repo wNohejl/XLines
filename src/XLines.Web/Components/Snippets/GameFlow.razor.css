@@ -1,0 +1,167 @@
+/* The game flow (GameFlow.razor). The drive chart's inks: the desk's chart-side pair for the two
+   sides, opaque, and no state colour, since neither side's lead is a state. Each side's ground is
+   a wash of its ink mixed into the content fill rather than a translucent one, so it is the same
+   tone wherever it lies; its stretch of the line is the ink itself. Where a lead is — above the
+   centre line or below it — says whose it is before the ink does, and each side is named at its
+   edge. Hairlines for the level line and the periods; the figures and names in the text inks.
+
+   Words in the chart are sized in the viewBox's units (320 across), so they are set larger as the
+   card narrows to stay 11px or more. No edge: the window's card is the group. */
+
+.gameflow {
+    width: 100%;
+    max-width: 720px;
+}
+
+.gameflow__svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-sm);
+}
+
+.gameflow__svg:focus {
+    outline: none;
+}
+
+.gameflow__svg:focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
+.gameflow__grid {
+    stroke: var(--separator);
+    stroke-width: 0.75;
+}
+
+.gameflow__level {
+    stroke: var(--separator-strong);
+    stroke-width: 0.75;
+}
+
+.gameflow__period,
+.gameflow__figure,
+.gameflow__side {
+    font-family: var(--face-ui);
+    font-size: 6px;
+    font-variant-numeric: tabular-nums;
+    dominant-baseline: central;
+}
+
+.gameflow__period {
+    fill: var(--text-secondary);
+    text-anchor: middle;
+}
+
+.gameflow__figure {
+    fill: var(--text-tertiary);
+    text-anchor: end;
+}
+
+.gameflow__side {
+    fill: var(--text-secondary);
+    font-weight: var(--weight-semibold);
+}
+
+.gameflow__area {
+    stroke: none;
+}
+
+.gameflow__area--home {
+    fill: color-mix(in srgb, var(--chart-side-home) 22%, var(--surface-1));
+}
+
+.gameflow__area--away {
+    fill: color-mix(in srgb, var(--chart-side-away) 22%, var(--surface-1));
+}
+
+.gameflow__line {
+    fill: none;
+    stroke-width: 1.25;
+    stroke-linejoin: round;
+}
+
+.gameflow__line--home {
+    stroke: var(--chart-side-home);
+}
+
+.gameflow__line--away {
+    stroke: var(--chart-side-away);
+}
+
+/* The change of score pointed at: a hairline through it and a dot on the line, ringed in the
+   content fill so it reads over the line beneath. */
+.gameflow__cursor line {
+    stroke: var(--text-tertiary);
+    stroke-width: 0.75;
+}
+
+.gameflow__dot {
+    stroke: var(--surface-1);
+    stroke-width: 1;
+}
+
+.gameflow__dot--home {
+    fill: var(--chart-side-home);
+}
+
+.gameflow__dot--away {
+    fill: var(--chart-side-away);
+}
+
+.gameflow__band {
+    fill: var(--surface-1);
+    fill-opacity: 0;
+    cursor: pointer;
+}
+
+/* The change pointed at, in words: one line, cut to fit, so the card does not change height. */
+.gameflow__words {
+    min-height: calc(var(--text-subheadline) * var(--leading-body));
+    margin: var(--space-2) 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-subheadline);
+    line-height: var(--leading-body);
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The story in words: a label column and its figures, the drive chart's footnote size. */
+.gameflow__facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-footnote);
+    font-variant-numeric: tabular-nums;
+}
+
+.gameflow__fact {
+    display: contents;
+}
+
+.gameflow__fact dt {
+    color: var(--text-secondary);
+}
+
+.gameflow__fact dd {
+    margin: 0;
+    color: var(--text-primary);
+}
+
+@container (max-width: 560px) {
+    .gameflow__period,
+    .gameflow__figure,
+    .gameflow__side {
+        font-size: 9px;
+    }
+}
+
+@container (max-width: 400px) {
+    .gameflow__period,
+    .gameflow__figure,
+    .gameflow__side {
+        font-size: 11px;
+    }
+}

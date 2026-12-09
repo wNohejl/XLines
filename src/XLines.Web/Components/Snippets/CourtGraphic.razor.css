@@ -1,0 +1,315 @@
+/* The shot chart (CourtGraphic.razor). The field's rules (FieldGraphic.razor.css), spent on a
+   court: every fill and stroke a token, so it re-themes with the desk, and no wood — a court's
+   colour would blur the inks that say something. The floor is the content fill, the lanes a tier
+   deeper, the markings hairlines, the dashed half of each free-throw circle fainter.
+
+   One exception, as on the field: a lane whose club's colour the desk holds is tinted with 20% of
+   it mixed into the lane's own token, handed in as --zone-club on that rect and nowhere else. The
+   lane is the club's painted ground, as an end zone is; the marks over it keep a halo of the
+   floor's fill (a made dot's edge, a ring's own fill), so they sit on the theme's own contrast
+   whatever the tint beneath does.
+
+   The marks are the shooting side's, in the desk's chart-side pair (--chart-side-home,
+   --chart-side-away), opaque, and not by colour alone: each side shoots at its own basket, so the
+   half a mark is in says whose it is; and shape says what happened — a made shot is a filled dot,
+   a miss a hollow ring of the floor's fill. Under the pointer or the keyboard a mark grows and the
+   rest fade back, found by weight and contrast rather than a colour of its own. The accent is spent
+   only by the focus ring round the court when the keyboard is on it. No edge: the window's card is
+   the group. */
+
+.court {
+    width: 100%;
+    max-width: 1040px;
+}
+
+.court__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
+}
+
+.court__svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-sm);
+    background: var(--surface-1);
+}
+
+.court__svg:focus {
+    outline: none;
+}
+
+.court__svg:focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
+.court__floor {
+    fill: var(--surface-1);
+}
+
+.court__lane {
+    fill: var(--surface-3);
+}
+
+.court__lane--club {
+    fill: color-mix(in srgb, var(--zone-club) 20%, var(--surface-3));
+}
+
+.court__line {
+    fill: none;
+    stroke: var(--separator-strong);
+    stroke-width: 0.2;
+}
+
+.court__line--dashed {
+    stroke: var(--separator);
+    stroke-dasharray: 0.8 0.6;
+}
+
+.court__board {
+    stroke: var(--text-tertiary);
+    stroke-width: 0.35;
+    stroke-linecap: round;
+}
+
+.court__hoop {
+    fill: none;
+    stroke: var(--text-tertiary);
+    stroke-width: 0.2;
+}
+
+.court__name {
+    fill: var(--text-secondary);
+    font-family: var(--face-ui);
+    font-size: 3.4px;
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.3px;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+/* ---- The shots ---------------------------------------------------------------------------- */
+
+.court__shot {
+    cursor: pointer;
+    transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.court__shots--pointing .court__shot:not(.court__shot--pointed) {
+    opacity: 0.3;
+}
+
+/* The pointer's aim: a wider circle round the mark, never painted. */
+.court__hit {
+    fill: var(--surface-1);
+    fill-opacity: 0;
+    pointer-events: all;
+}
+
+.court__mark {
+    stroke-width: 0.22;
+    transition: r var(--dur-fast) var(--ease-standard);
+}
+
+/* A made shot: a filled dot in the side's ink, its edge the floor's fill, so two dots touching stay two. */
+.court__shot--made .court__mark {
+    stroke: var(--surface-1);
+}
+
+.court__shot--made.court__shot--away .court__mark {
+    fill: var(--chart-side-away);
+}
+
+.court__shot--made.court__shot--home .court__mark {
+    fill: var(--chart-side-home);
+}
+
+/* A miss: a hollow ring in the side's ink, the floor's fill inside it. */
+.court__shot--missed .court__mark {
+    fill: var(--surface-1);
+    stroke-width: 0.3;
+}
+
+.court__shot--missed.court__shot--away .court__mark {
+    stroke: var(--chart-side-away);
+}
+
+.court__shot--missed.court__shot--home .court__mark {
+    stroke: var(--chart-side-home);
+}
+
+.court__shot--pointed .court__mark {
+    r: 1.1;
+}
+
+/* A live game's latest shot, ringed in its side's ink; the ring breathes out once motion is allowed. */
+.court__pulse {
+    fill: none;
+    stroke-width: 0.25;
+    pointer-events: none;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: court-pulse calc(var(--dur-slow) * 6) var(--ease-standard) infinite;
+}
+
+.court__pulse--away {
+    stroke: var(--chart-side-away);
+}
+
+.court__pulse--home {
+    stroke: var(--chart-side-home);
+}
+
+@keyframes court-pulse {
+    0% {
+        transform: scale(0.7);
+        opacity: 1;
+    }
+
+    70%,
+    100% {
+        transform: scale(1.6);
+        opacity: 0;
+    }
+}
+
+/* A shot's swing by its mark: the field's own words and inks (FieldGraphic.razor.css), laid out at
+   its size (GamecastTelemetry.LabelFontSize, 2.2 units): change one, change the other. */
+.court__swings {
+    pointer-events: none;
+}
+
+.court__swing text {
+    fill: var(--text-secondary);
+    stroke: var(--surface-1);
+    stroke-width: 0.6;
+    stroke-linejoin: round;
+    paint-order: stroke;
+    font-family: var(--face-ui);
+    font-size: 2.2px;
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+.court__swing--big text {
+    fill: var(--text-primary);
+    font-weight: var(--weight-semibold);
+}
+
+/* ---- Under the court ----------------------------------------------------------------------- */
+
+/* The shot in words: one line, cut to fit, so the card does not change height as the pointer moves. */
+.court__words {
+    min-height: calc(var(--text-subheadline) * var(--leading-body));
+    margin: var(--space-2) 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-subheadline);
+    line-height: var(--leading-body);
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.court__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+    margin-top: var(--space-2);
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.court__totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: 0;
+}
+
+.court__total {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.court__total dt {
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+}
+
+.court__total dd {
+    margin: 0;
+}
+
+.court__key {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0;
+}
+
+/* The key's two marks, drawn as the court draws them, in the quiet ink rather than a side's. */
+.court__keymark {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.court__keymark--made {
+    background: var(--text-secondary);
+}
+
+.court__keymark--missed {
+    margin-left: var(--space-2);
+    box-shadow: inset 0 0 0 1.5px var(--text-secondary);
+}
+
+/* A narrow card. At ~340px a foot is about three pixels, so the marks grow to stay marks, the
+   names and the swing grow to read at 11px or more, and of the swings only the biggest stays: the
+   labels go before the marks do. The group (.wgroup) is the container. */
+@container (max-width: 480px) {
+    .court__mark {
+        r: 1.05;
+    }
+
+    .court__shot--pointed .court__mark {
+        r: 1.4;
+    }
+
+    .court__hit {
+        r: 1.9;
+    }
+
+    .court__name {
+        font-size: 4.4px;
+    }
+
+    .court__swing text {
+        font-size: 3.8px;
+        stroke-width: 1;
+    }
+
+    .court__swing:not(.court__swing--lead) {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .court__shot,
+    .court__mark {
+        transition: none;
+    }
+
+    .court__pulse {
+        animation: none;
+    }
+}
