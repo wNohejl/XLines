@@ -93,6 +93,12 @@ public record CanonicalPlayProbability(
 /// the drive and its plays are emitted once, marked current. And a play's win probability is
 /// not on the play: it is in <c>winprobability[]</c>, paired by <c>playId</c>.
 /// </para>
+///
+/// <para>
+/// Basketball's summary has no drives. Its plays are one flat <c>plays[]</c> at the top, each with
+/// the place on the court it happened, what the shot was worth and who took it, and its win
+/// probability in the same <c>winprobability[]</c>; so one summary is still the whole game.
+/// </para>
 /// </summary>
 public partial class EspnStatsAdapter : IGamecastSource
 {
@@ -142,8 +148,8 @@ public partial class EspnStatsAdapter : IGamecastSource
             || path.Split('/') is not [var sport, var league])
             return new Dictionary<string, CanonicalPlayProbability>();
 
-        // One page, whole: a long NFL game is under two hundred plays, and the default page of
-        // twenty-five would make a game a dozen requests.
+        // One page, whole: a long NFL game is under two hundred plays and an NBA game about five
+        // hundred, and the default page of twenty-five would make a game a dozen requests or twenty.
         var url = $"https://sports.core.api.espn.com/v2/sports/{sport}/leagues/{league}"
                   + $"/events/{sourceGameId}/competitions/{sourceGameId}/probabilities?limit=1000";
 
@@ -154,8 +160,11 @@ public partial class EspnStatsAdapter : IGamecastSource
 
     /// <summary>
     /// The drives, in the order ESPN lists them, and every play in them once, in sequence
-    /// order. A summary without drives — a game not started, or a sport ESPN does not narrate
-    /// play by play — is an empty gamecast rather than an error.
+    /// order. Basketball has no drives: its summary lists every play at the top, in
+    /// <c>plays[]</c>, and those are read instead, each under no drive (<see cref="ReadCourtPlay"/>).
+    /// Drives win where a summary states both, so football reads exactly as it did. A summary with
+    /// neither — a game not started, or a sport ESPN does not narrate play by play — is an empty
+    /// gamecast rather than an error.
     /// </summary>
     internal static CanonicalGamecast ParseGamecast(JsonElement root, string sourceGameId)
     {
@@ -231,6 +240,19 @@ public partial class EspnStatsAdapter : IGamecastSource
             foreach (var p in playNodes.EnumerateArray())
             {
                 if (ReadPlay(p, driveId, winPct, scoringIds) is { } play)
+                    plays[play.SourcePlayId] = play;
+            }
+        }
+
+        // No drives read: the driveless shape, basketball's, with its plays at the top. A play
+        // listed twice keeps its later listing, as a drive's plays do.
+        if (parsedDrives.Count == 0
+            && root.TryGetProperty("plays", out var courtPlays)
+            && courtPlays.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var p in courtPlays.EnumerateArray())
+            {
+                if (ReadCourtPlay(p, winPct, scoringIds) is { } play)
                     plays[play.SourcePlayId] = play;
             }
         }
@@ -371,8 +393,71 @@ public partial class EspnStatsAdapter : IGamecastSource
             GamecastJson.Int(end, "yardLine"));
     }
 
+    /// <summary>A play in a drive: football's, with its yardage, the side with the ball and the situation either side.</summary>
     private static CanonicalPlay? ReadPlay(
         JsonElement p, string driveId, Dictionary<string, decimal> winPct, HashSet<string> scoringIds)
+    {
+        if (ReadCommonPlay(p, winPct, scoringIds) is not { } play)
+            return null;
+
+        return play with
+        {
+            SourceDriveId = driveId,
+            IsTurnover = GamecastJson.Bool(p, "isTurnover"),
+            IsPenalty = GamecastJson.Bool(p, "isPenalty"),
+            Yardage = GamecastJson.Int(p, "statYardage"),
+            SourceTeamId = GamecastJson.Offence(p),
+            Start = GamecastJson.Situation(p, "start"),
+            End = GamecastJson.Situation(p, "end"),
+            // On a completed pass, beside statYardage: the yards run after the catch.
+            YardsAfterCatch = GamecastJson.Int(p, "yardsAfterCatch")
+        };
+    }
+
+    /// <summary>
+    /// A play from the top-level <c>plays[]</c>: basketball's, under no drive. Where it differs from
+    /// football's it is read here — the acting side is <c>team.id</c> (absent on a timeout or the end
+    /// of a period, which act for nobody); the shot's place, worth and points; the players it names
+    /// (shooter first, the assist second). ESPN sets no turnover or penalty flag on these, so they
+    /// are read from the type where it does not: a type naming a turnover is one ("Lost Ball
+    /// Turnover", "Traveling Turnover"), and one naming a foul is the court's penalty.
+    /// </summary>
+    private static CanonicalPlay? ReadCourtPlay(
+        JsonElement p, Dictionary<string, decimal> winPct, HashSet<string> scoringIds)
+    {
+        if (ReadCommonPlay(p, winPct, scoringIds) is not { } play)
+            return null;
+
+        // ESPN breaks a long type over two lines ("Bad Pass\nTurnover"); a type is one line.
+        var type = GamecastJson.OneLine(play.Type);
+        var (x, y) = GamecastJson.Coordinate(p);
+        var (athlete, assist) = GamecastJson.Participants(p);
+
+        return play with
+        {
+            Type = type,
+            IsTurnover = GamecastJson.Flag(p, "isTurnover")
+                         ?? type?.Contains("Turnover", StringComparison.OrdinalIgnoreCase) == true,
+            IsPenalty = GamecastJson.Flag(p, "isPenalty")
+                        ?? type?.Contains("Foul", StringComparison.OrdinalIgnoreCase) == true,
+            SourceTeamId = p.TryGetProperty("team", out var team) ? GamecastJson.Str(team, "id") : null,
+            CoordX = x,
+            CoordY = y,
+            ScoreValue = GamecastJson.Int(p, "scoreValue"),
+            PointsAttempted = GamecastJson.Int(p, "pointsAttempted"),
+            IsShot = GamecastJson.Bool(p, "shootingPlay"),
+            SourceAthleteId = athlete,
+            AssistAthleteId = assist
+        };
+    }
+
+    /// <summary>
+    /// What every play states however its sport groups them: id and order, period and clock, type
+    /// and words, the score after it, whether it scored, its win probability and its times. The
+    /// sport's own reading (<see cref="ReadPlay"/>, <see cref="ReadCourtPlay"/>) lays the rest on.
+    /// </summary>
+    private static CanonicalPlay? ReadCommonPlay(
+        JsonElement p, Dictionary<string, decimal> winPct, HashSet<string> scoringIds)
     {
         if (GamecastJson.Str(p, "id") is not { } id)
             return null;
@@ -383,7 +468,7 @@ public partial class EspnStatsAdapter : IGamecastSource
         return new CanonicalPlay(
             id,
             GamecastJson.Long(p, "sequenceNumber") ?? 0,
-            driveId,
+            SourceDriveId: null,
             GamecastJson.Period(p),
             clock,
             GamecastJson.ClockSeconds(clock),
@@ -393,19 +478,17 @@ public partial class EspnStatsAdapter : IGamecastSource
             GamecastJson.Int(p, "homeScore"),
             GamecastJson.Int(p, "awayScore"),
             GamecastJson.Bool(p, "scoringPlay") || scoringIds.Contains(id),
-            GamecastJson.Bool(p, "isTurnover"),
-            GamecastJson.Bool(p, "isPenalty"),
-            GamecastJson.Int(p, "statYardage"),
-            GamecastJson.Offence(p),
-            GamecastJson.Situation(p, "start"),
-            GamecastJson.Situation(p, "end"),
+            IsTurnover: false,
+            IsPenalty: false,
+            Yardage: null,
+            SourceTeamId: null,
+            Start: null,
+            End: null,
             winPct.TryGetValue(id, out var pct) ? pct : null,
-            null,
-            null,
+            SpreadCoverPctHome: null,
+            TotalOverPct: null,
             GamecastJson.Time(p, "wallclock"),
-            GamecastJson.Time(p, "modified"),
-            // On a completed pass, beside statYardage: the yards run after the catch.
-            GamecastJson.Int(p, "yardsAfterCatch"));
+            GamecastJson.Time(p, "modified"));
     }
 
     /// <summary>
@@ -471,13 +554,87 @@ public partial class EspnStatsAdapter : IGamecastSource
                 ? Str(clock, "displayValue")
                 : null;
 
-        /// <summary>"10:06" is 606 seconds left in the period; anything else is unknown.</summary>
-        public static int? ClockSeconds(string? clock)
-            => clock?.Split(':') is [var m, var s]
-               && int.TryParse(m, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes)
-               && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
-                ? minutes * 60 + seconds
+        /// <summary>A flag as stated — true or false — or null where the play does not state it at all.</summary>
+        public static bool? Flag(JsonElement e, string name)
+            => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v)
+                ? v.ValueKind switch
+                {
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    _ => null
+                }
                 : null;
+
+        /// <summary>
+        /// "10:06" is 606 seconds left in the period. Basketball's last minute is stated in seconds
+        /// and tenths — "45.2" — which is 45: the whole seconds left, as a clock under a minute
+        /// reads before it shows its tenths. Anything else is unknown.
+        /// </summary>
+        public static int? ClockSeconds(string? clock)
+        {
+            if (clock?.Split(':') is [var m, var s])
+            {
+                return int.TryParse(m, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes)
+                       && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+                    ? minutes * 60 + seconds
+                    : null;
+            }
+
+            return clock is { Length: > 0 } && clock.Contains('.')
+                   && decimal.TryParse(clock, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var left)
+                   && left < 60
+                ? (int)Math.Floor(left)
+                : null;
+        }
+
+        /// <summary>Text with every run of whitespace, line breaks included, as one space; null stays null.</summary>
+        public static string? OneLine(string? text)
+            => text is null ? null : string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        /// <summary>
+        /// The furthest a real court coordinate can be from the hoop, in feet, with room to spare for a
+        /// heave from the far baseline. ESPN marks a play with no place by a value near
+        /// <see cref="int.MinValue"/> (x −214748340, y −214748365), far past this.
+        /// </summary>
+        private const decimal CourtReach = 1000m;
+
+        /// <summary>
+        /// Basketball's <c>{ "coordinate": { "x": 25, "y": 18 } }</c>, rounded to the foot; both null
+        /// when either is missing or is ESPN's no-place sentinel, as on a free throw or a timeout.
+        /// </summary>
+        public static (int? X, int? Y) Coordinate(JsonElement p)
+        {
+            if (p.ValueKind != JsonValueKind.Object
+                || !p.TryGetProperty("coordinate", out var at)
+                || Dec(at, "x") is not { } x
+                || Dec(at, "y") is not { } y
+                || Math.Abs(x) > CourtReach
+                || Math.Abs(y) > CourtReach)
+                return (null, null);
+
+            return ((int)Math.Round(x, MidpointRounding.AwayFromZero), (int)Math.Round(y, MidpointRounding.AwayFromZero));
+        }
+
+        /// <summary>
+        /// The first two athletes named in <c>participants[]</c> — on a shot, the shooter and the
+        /// assist — by ESPN's id. A play naming nobody, as a timeout does, is neither.
+        /// </summary>
+        public static (string? First, string? Second) Participants(JsonElement p)
+        {
+            if (p.ValueKind != JsonValueKind.Object
+                || !p.TryGetProperty("participants", out var parts)
+                || parts.ValueKind != JsonValueKind.Array)
+                return (null, null);
+
+            var ids = parts.EnumerateArray()
+                .Select(part => part.ValueKind == JsonValueKind.Object && part.TryGetProperty("athlete", out var athlete)
+                    ? Str(athlete, "id")
+                    : null)
+                .Take(2)
+                .ToList();
+
+            return (ids.ElementAtOrDefault(0), ids.ElementAtOrDefault(1));
+        }
 
         /// <summary>
         /// The side with the ball on the play, which ESPN names as the offence among the play's

@@ -7,9 +7,11 @@
 
     A football play leads with its headline (PlayHeadline: "16-yard pass", "Punt, 48 yards"),
     as NFL.com's Game Center heads each play, so the log scans down its first words and ESPN's
-    sentence stays beneath for the detail. Only football: the headline table is the NFL's types,
-    and another league's "End Period" is not a quarter. A play with nothing worth heading draws
-    no headline, and its row is the down and the sentence as before.
+    sentence stays beneath for the detail. A basketball play leads with its own (CourtHeadline:
+    "3PT made · 23 ft", "Defensive rebound", "Free throw 1 of 2 made"), and a made shot carries the
+    score it left where football's scoring play carries a tag, since every other basketball play
+    scores. Each league's table is its own types; any other league's plays are not headed. A play
+    with nothing worth heading draws no headline, and its row is the down and the sentence as before.
 
     The order is the caller's — newest first for a game that is on, from the kickoff down for one
     that is over — and so is the grouping: the Gamecast gives it one drive at a time, or every
@@ -203,8 +205,15 @@
         => _swings.TryGetValue(play.Id, out var swing) && GamecastTelemetry.IsNotable(swing)
            && GamecastTelemetry.SwingPoints(swing) != 0 ? swing : null;
 
-    /// <summary>Whether the plays are football's, the only league whose plays are headed.</summary>
-    private bool Football => Sport is "nfl" or "ncaaf";
+    /// <summary>Whether the plays are football's, headed from the NFL's types.</summary>
+    private bool Football => GamecastSports.IsFootball(Sport);
+
+    /// <summary>Whether the plays are basketball's, headed from the NBA's types, and whose made shots carry the score.</summary>
+    private bool Basketball => GamecastSports.IsBasketball(Sport);
+
+    /// <summary>A play's headline in its league's words; none for a league neither table knows.</summary>
+    private string? Headline(GamecastPlay play)
+        => Football ? PlayHeadline.For(play) : Basketball ? CourtHeadline.For(play) : null;
 
     private RenderFragment Row(GamecastPlay play) => @<text>
         <li class="gc__play @(play.IsScoring ? "gc__play--score" : null) @(play.Id == Fresh ? "gc__play--new" : null) @(play.Sequence == Chosen ? "gc__play--chosen" : null) @(Pointer is not null && play.Sequence == Pointer.Sequence ? "gc__play--pointed" : null)"
@@ -213,7 +222,7 @@
             @attributes="Hover(play.Sequence)">
             <span class="gc__when">@When(Sport, play)</span>
             <span class="gc__body">
-                @if (Football && PlayHeadline.For(play) is { } headline)
+                @if (Headline(play) is { } headline)
                 {
                     <span class="gc__headline">@headline</span>
                 }
@@ -224,7 +233,13 @@
                 <span class="gc__text">@(play.Text ?? play.Type ?? "Play")</span>
             </span>
             <span class="gc__trail">
-                @if (play.IsScoring)
+                @if (play.IsScoring && Basketball && play.AwayScore is { } away && play.HomeScore is { } home)
+                {
+                    @* Every other basketball play scores, so a tag on each would be noise: a make
+                       carries the score it left instead, away first as the title has it. *@
+                    <span class="gc__made" data-score="@away-@home">@AwayAbbrev @away–@home @HomeAbbrev</span>
+                }
+                else if (play.IsScoring)
                 {
                     <Tag State="DeskState.Positive">Score</Tag>
                 }

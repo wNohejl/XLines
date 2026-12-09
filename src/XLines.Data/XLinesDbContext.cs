@@ -277,6 +277,8 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.Property(x => x.Clock).HasMaxLength(16);
             e.Property(x => x.TypeId).HasMaxLength(16);
             e.Property(x => x.Type).HasMaxLength(64);
+            e.Property(x => x.SourceAthleteId).HasMaxLength(GamePlay.AthleteIdLength);
+            e.Property(x => x.AssistAthleteId).HasMaxLength(GamePlay.AthleteIdLength);
             e.Property(x => x.StartSituation).HasColumnType("jsonb");
             e.Property(x => x.EndSituation).HasColumnType("jsonb");
 

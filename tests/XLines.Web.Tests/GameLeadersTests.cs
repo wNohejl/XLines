@@ -181,6 +181,6 @@ public class GameLeadersTests : DeskTestContext
     }
 
     [Fact]
-    public void A_league_whose_box_is_not_football_s_draws_nothing()
-        => Assert.Equal(string.Empty, Render(Final, "nba").Markup.Trim());
+    public void A_league_whose_box_is_neither_football_s_nor_basketball_s_draws_nothing()
+        => Assert.Equal(string.Empty, Render(Final, "mlb").Markup.Trim());
 }

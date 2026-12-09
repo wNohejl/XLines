@@ -9,8 +9,18 @@
 @implements IAsyncDisposable
 
 @*
-    One NFL game, play by play, while it is on and once it is over (spec 2026-10-24 §6.1, §6.4;
-    the drive chart, the replayed field and the leaders are spec 2026-11-26 §3).
+    One NFL or NBA game, play by play, while it is on and once it is over (spec 2026-10-24 §6.1,
+    §6.4; the drive chart, the replayed field and the leaders are spec 2026-11-26 §3; the court and
+    the game flow spec 2026-12-08).
+
+    The base is shared and the game's shape is not (GamecastSports). Both leagues have the title,
+    the clock, the score by period, the team comparison and the leaders (each in its own rows), the
+    play log with its swings and its pointer, the win probability and the box score. Football adds
+    the field, its status strip, the drive chart and a log by drive, described below. Basketball
+    has the shot chart where the field is (CourtGraphic, the same pair of tracks), the game flow
+    where the drive chart is (GameFlow), and a log by quarter rather than by drive, the latest
+    open; it has no Scoring section, since every other play scores. Pressing a shot or a point on
+    the flow opens its quarter in the log and marks its row, as a play pressed on the field does.
 
     The anatomy is ADR 0020's: the title is the matchup and the score with the period and the
     clock as tags and the situation as its one quiet line. Under it, a flow of cards (ADR 0032):
@@ -156,20 +166,16 @@ else
         </Keys>
     </PanelTitle>
 
-    @if (game.Sport?.Key != Nfl)
+    @if (!GamecastSports.Covers(game.Sport?.Key))
     {
-        <EmptyState>The gamecast covers NFL games.</EmptyState>
+        <EmptyState>@GamecastSports.CoversSentence</EmptyState>
     }
     else
     {
         var now = Now;
         var feed = Data.Feed(GameId);
         var state = StateOf(game.Status, feed, QuietFor(game, now), GamecastText.IsBreak(game));
-        @* The field's drive, worked out once a render (Frame) rather than once per mention. *@
-        var frame = Frame;
-        var (drivePlays, driveStart) = (frame.FieldPlays, frame.FieldStart);
-        var replay = frame.Replay;
-        var fieldShown = isLive || replay is not null;
+        var basketball = GamecastSports.IsBasketball(game.Sport?.Key);
         var hasLinescore = _header.AwayLinescore is { Count: > 0 } || _header.HomeLinescore is { Count: > 0 };
         var compared = (game.Status is GameStatus.Live or GameStatus.Final) && _comparison.Count > 0;
 
@@ -183,6 +189,17 @@ else
            a short card keeping its own height beside a tall one. The sections take the whole row
            beneath them (.wsection--span), as the Game window's box score does. *@
         <div class="wflow gc__flow">
+            @if (basketball)
+            {
+                @RenderCourtCards(game, isLive, state, feed, now)
+            }
+            else
+            {
+            @* The field's drive, worked out once a render (Frame) rather than once per mention. *@
+            var frame = Frame;
+            var (drivePlays, driveStart) = (frame.FieldPlays, frame.FieldStart);
+            var replay = frame.Replay;
+            var fieldShown = isLive || replay is not null;
             @if (fieldShown)
             {
                 @* The field, and how its plays are arriving: a warning note about the card when
@@ -247,6 +264,7 @@ else
                     </div>
                 </FormGroup>
             }
+            }
 
             @if (hasLinescore)
             {
@@ -293,6 +311,10 @@ else
                 @if (_plays.Count == 0)
                 {
                     <EmptyState>@(state == FeedState.Final ? NoPlaysHeld(_miss, now) : NoPlays(state))</EmptyState>
+                }
+                else if (basketball)
+                {
+                    @RenderPeriods()
                 }
                 else
                 {
@@ -525,6 +547,110 @@ else
     private RenderFragment RenderPlays(List<GamecastPlay> plays)
         => @<PlayLog Plays="plays" Sport="@_game?.Sport?.Key" VirtualizeAt="VirtualizeAt" Fresh="_freshPlay" HomeAbbrev="@_header?.Home.Abbrev" AwayAbbrev="@_header?.Away.Abbrev" Game="_plays"
                      Swings="_swings" Pointer="_pointer" Chosen="_chosenPlay" />;
+
+    // ---- Basketball: the court, the game flow, the log by period ---------------------------
+
+    /// <summary>
+    /// A basketball game's cards, where football's field and drive chart sit: the shot chart in the
+    /// field's pair of tracks, with how the plays are arriving said about it as the field's is and
+    /// the players on the last play under it while the game is on; and the game flow beside it, where
+    /// the drive chart would be, once a play carries a score. The shot chart waits for a play, or
+    /// the game to be on.
+    /// </summary>
+    private RenderFragment RenderCourtCards(Game game, bool isLive, FeedState state, GamecastFeedReading feed, DateTimeOffset now) => @<text>
+        @if (_plays.Count > 0 || isLive)
+        {
+            <FormGroup Title="Shot chart" Class="gc__courtcard wsection--pair"
+                       Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
+                       Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
+                <div class="gc__cardbody">
+                    <CourtGraphic Plays="_plays" HomeTeamId="@_header!.Home.Id" AwayTeamId="@_header.Away.Id"
+                                  HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
+                                  HomeColor="@_header.Home.Color" AwayColor="@_header.Away.Color"
+                                  Live="isLive" Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay" />
+                    <LastPlayPlayers Live="isLive" Athletes="_header.LastPlayAthletes" Box="_box"
+                                     HomeTeamId="_header.Home.Id" AwayTeamId="_header.Away.Id"
+                                     HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
+                                     Sport="@_header.SportKey" OnPlayer="OpenPlayer" />
+                </div>
+            </FormGroup>
+        }
+
+        @if (_hasFlow)
+        {
+            <FormGroup Title="Game flow" Class="gc__flowcard">
+                <div class="gc__cardbody">
+                    <GameFlow Plays="_plays" Final="@(game.Status == GameStatus.Final)"
+                              HomeAbbrev="@_header!.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
+                              Pointer="_pointer" OnPlay="ChoosePlay" />
+                </div>
+            </FormGroup>
+        }
+    </text>;
+
+    /// <summary>
+    /// A basketball game's plays under a disclosure per period — four hundred and more plays have
+    /// no drives to fold them into — newest first while the game is on, from the tip down once it is
+    /// over, as the drives are. One period is open at a time, the latest until another is chosen,
+    /// so a tick redraws the hundred-odd rows of the open quarter and not the game's; a closed period
+    /// is its name, its count of plays and the score it left. "Every play" opens them all.
+    /// </summary>
+    private RenderFragment RenderPeriods() => @<text>
+        @{
+            var newestFirst = NewestFirst;
+            var open = OpenPeriod;
+        }
+        <div class="wgroup gc__drives">
+            <div class="wgroup__bar">
+                <h3 class="wgroup__title">Quarters</h3>
+                <div class="wgroup__keys">
+                    <DeskToggle Label="Every play" Checked="_everyPlay" CheckedChanged="@((bool on) => _everyPlay = on)"
+                                Title="Open every quarter, so the whole game reads top to bottom" />
+                </div>
+            </div>
+            @foreach (var period in newestFirst ? _periods.Reverse() : _periods)
+            {
+                var held = _byPeriod.GetValueOrDefault(period) ?? [];
+                var isOpen = _everyPlay || open == period;
+                var region = $"gcperiod-{WindowId}-{period}";
+                var key = period;
+                var count = held.Count == 1 ? "1 play" : $"{held.Count} plays";
+                var tally = PeriodTally(held);
+
+                <div class="wgroup__row gc__drive @(isOpen ? "gc__drive--open" : null)" @key="@($"period-{period}")" data-period="@period">
+                    @if (_everyPlay)
+                    {
+                        <span class="gc__toggle gc__toggle--still">@RenderPeriodLead(period, count)</span>
+                    }
+                    else
+                    {
+                        <button type="button" class="gc__toggle disclosure__summary"
+                                aria-expanded="@(isOpen ? "true" : "false")" aria-controls="@region"
+                                @onclick="() => TogglePeriod(key)">
+                            <span class="disclosure__triangle" aria-hidden="true"><Glyph Icon="@DeskIcons.ArrowRight" /></span>
+                            @RenderPeriodLead(period, count)
+                        </button>
+                    }
+                    @if (tally is not null)
+                    {
+                        <span class="gc__drive-trail"><span class="gc__tally">@tally</span></span>
+                    }
+                </div>
+                @if (isOpen)
+                {
+                    <div class="wgroup__row gc__plays" id="@region" @key="@($"period-{period}-plays")">
+                        @RenderPlays(newestFirst ? held.AsEnumerable().Reverse().ToList() : held)
+                    </div>
+                }
+            }
+        </div>
+    </text>;
+
+    /// <summary>A period's name and its count of plays: the words of its row.</summary>
+    private RenderFragment RenderPeriodLead(int period, string count) => @<text>
+        <span class="gc__periodname">@PeriodName(period)</span>
+        <span class="gc__result">@count</span>
+    </text>;
 
     // ---- Scoring -------------------------------------------------------------------------
 

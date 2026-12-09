@@ -179,10 +179,14 @@ public class GamecastOptions
     /// </summary>
     public string[] Sports { get; set; } = [];
 
-    /// <summary>The leagues to follow, falling back to football — the one ESPN narrates in drives.</summary>
+    /// <summary>
+    /// The leagues to follow, falling back to the two ESPN narrates play by play: football in drives,
+    /// basketball as one run of plays with each shot's place on the court. Baseball's summary is
+    /// at-bats and UFC has none, so neither is a default.
+    /// </summary>
     public string[] EffectiveSports => Sports.Length > 0 ? Sports : DefaultSports;
 
-    public static readonly string[] DefaultSports = ["nfl"];
+    public static readonly string[] DefaultSports = ["nfl", "nba"];
 
     /// <summary>
     /// Finished games one backport run fills (<c>GamecastBackport</c>), newest first: two requests

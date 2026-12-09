@@ -46,7 +46,9 @@ public partial class GamecastPanel
             return;
 
         _freshPlay = newest.Id;
-        _announcement = Announcement(newest, _game);
+        _announcement = GamecastSports.IsBasketball(_game.Sport?.Key)
+            ? CourtAnnouncement(newest, _game)
+            : Announcement(newest, _game);
     }
 
     /// <summary>
@@ -134,6 +136,7 @@ public partial class GamecastPanel
         }
 
         (_driveBySequence, _driveOf, _byDrive) = (bySequence, driveOf, byDrive);
+        ReindexPeriods();
         RebuildSwings();
     }
 

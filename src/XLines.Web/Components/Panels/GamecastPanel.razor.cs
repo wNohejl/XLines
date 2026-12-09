@@ -35,8 +35,6 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     /// <summary>The window's clock, which <see cref="Now"/> reads.</summary>
     [Inject] private TimeProvider Clock { get; set; } = default!;
 
-    private const string Nfl = "nfl";
-
     /// <summary>Past this many rows an open drive's plays are virtualised (spec §6.4).</summary>
     public const int VirtualizeAt = 150;
 
@@ -70,13 +68,16 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     protected virtual DateTimeOffset Now => Clock.GetUtcNow();
 
     /// <summary>
-    /// Whether a game has a gamecast to open: an NFL game once it has kicked off. A final keeps it,
-    /// because its plays stay stored. Asked by the Game window's keys and the Board's row actions,
-    /// which only have the game, so it costs no query: an NFL final the feed never followed opens
-    /// onto the window's own empty state.
+    /// Whether a game has a gamecast to open: an NFL or NBA game (<see cref="GamecastSports.Covers"/>)
+    /// once it has started. A final keeps it, because its plays stay stored. Asked by the Game
+    /// window's keys and the Board's row actions, which only have the game, so it costs no query: a
+    /// final the feed never followed opens onto the window's own empty state.
     /// </summary>
     public static bool Offered(Game game)
-        => game.Sport?.Key == Nfl && game.Status is GameStatus.Live or GameStatus.Final;
+        => GamecastSports.Covers(game.Sport?.Key) && game.Status is GameStatus.Live or GameStatus.Final;
+
+    /// <summary>Whether the game on the window is basketball's: the court and the game flow, not the field and the drives.</summary>
+    private bool Basketball => GamecastSports.IsBasketball(_header?.SportKey);
 
     [Parameter, EditorRequired] public int GameId { get; set; }
 
@@ -172,7 +173,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 DateTimeOffset? boxAt = null;
                 GamecastMiss? miss = null;
 
-                if (header is not null && header.SportKey == Nfl)
+                if (header is not null && GamecastSports.Covers(header.SportKey))
                 {
                     // The game's shared snapshot: a final's is held for hours, so a second window
                     // on it reads no play or drive at all.
@@ -209,7 +210,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                     _loading = false;
             }
 
-            if (_appendWaiting && _header?.SportKey == Nfl)
+            if (_appendWaiting && GamecastSports.Covers(_header?.SportKey))
             {
                 _appendWaiting = false;
                 try
@@ -295,7 +296,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
             }
         }
 
-        if (_header?.SportKey == Nfl
+        if (GamecastSports.Covers(_header?.SportKey)
             && (heard.Contains(DataTopics.Plays) || heard.Contains(DataTopics.Address(DataTopics.Plays, _gameKey))))
         {
             try
@@ -321,7 +322,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     /// </summary>
     private async Task ReadBoxIfDueAsync(GamecastHeader header)
     {
-        if (header.SportKey != Nfl)
+        if (!GamecastSports.Covers(header.SportKey))
             return;
 
         var now = Now;

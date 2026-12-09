@@ -180,11 +180,11 @@ public partial class GamecastPanel
     public static readonly TimeSpan WatchBefore = TimeSpan.FromHours(1);
 
     /// <summary>
-    /// Whether the window should hold the feed's interest in the game: an NFL game that is live, or
-    /// scheduled to start within <see cref="WatchBefore"/>.
+    /// Whether the window should hold the feed's interest in the game: a game the gamecast covers
+    /// (<see cref="GamecastSports.Covers"/>) that is live, or scheduled to start within <see cref="WatchBefore"/>.
     /// </summary>
     public static bool Interested(GamecastHeader? header, DateTimeOffset now)
-        => header is { SportKey: Nfl }
+        => header is not null && GamecastSports.Covers(header.SportKey)
            && (header.Status == GameStatus.Live
                || (header.Status == GameStatus.Scheduled && header.StartsAt - now <= WatchBefore));
 

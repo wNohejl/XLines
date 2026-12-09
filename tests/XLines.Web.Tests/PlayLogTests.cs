@@ -45,9 +45,9 @@ public class PlayLogTests : DeskTestContext
     }
 
     [Fact]
-    public void Another_league_s_plays_are_not_headed()
+    public void A_league_with_no_headline_table_is_not_headed()
     {
-        var cut = Render([FakeGamecastData.Play(1, 1, "END PERIOD") with { Type = "End Period" }], sport: "nba");
+        var cut = Render([FakeGamecastData.Play(1, 1, "END PERIOD") with { Type = "End Period" }], sport: "mlb");
 
         Assert.Empty(cut.FindAll(".gc__headline"));
     }

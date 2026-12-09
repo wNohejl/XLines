@@ -81,7 +81,9 @@ public partial class GamecastPanel
 
     private void RebuildComparison()
     {
-        _comparison = _header is null ? [] : GamecastTelemetry.Compare(_header, _drives, _plays, _box);
+        _comparison = _header is null ? []
+            : Basketball ? CourtTelemetry.Compare(_header, _plays, _box)
+            : GamecastTelemetry.Compare(_header, _drives, _plays, _box);
         _hasLeaders = GameLeadersModel.For(_box, _header?.SportKey).Count > 0;
     }
 
@@ -169,6 +171,13 @@ public partial class GamecastPanel
 
         if (_everyPlay || _plays.FirstOrDefault(p => p.Sequence == sequence) is not { } play)
             return;
+
+        // Basketball's log is grouped by period, not drive: the play's period opens.
+        if (Basketball)
+        {
+            OpenPeriodOf(play);
+            return;
+        }
 
         var drive = DriveKeyOf(play);
         if (OpenDrive != drive)
@@ -262,14 +271,24 @@ public partial class GamecastPanel
 
     private View _view = View.Plays;
 
-    /// <summary>The sections this game has. Scoring and the probability wait for a play to draw from.</summary>
-    private IReadOnlyList<DeskTab<View>> Views() =>
-    [
-        new(View.Plays, "Plays"),
-        new(View.Scoring, "Scoring", _plays.Count > 0),
-        new(View.Probability, "Win probability", _series.Count > 0),
-        new(View.Box, "Box score")
-    ];
+    /// <summary>
+    /// The sections this game has. Scoring and the probability wait for a play to draw from. A
+    /// basketball game has no Scoring: every other play scores, so it would be most of the log again.
+    /// </summary>
+    private IReadOnlyList<DeskTab<View>> Views() => Basketball
+        ?
+        [
+            new(View.Plays, "Plays"),
+            new(View.Probability, "Win probability", _series.Count > 0),
+            new(View.Box, "Box score")
+        ]
+        :
+        [
+            new(View.Plays, "Plays"),
+            new(View.Scoring, "Scoring", _plays.Count > 0),
+            new(View.Probability, "Win probability", _series.Count > 0),
+            new(View.Box, "Box score")
+        ];
 
     /// <summary>
     /// Where a drive ran, as a start and a length in hundredths of the field measured from the

@@ -139,11 +139,11 @@ else
                season switch sits in the two blocks it chooses for (Team data, Players). *@
             <DeskRow data-glide="">
                 @* The game play by play, in a window of its own beside this one. Offered for an
-                   NFL game once it has kicked off (GamecastPanel.Offered): a final keeps the key,
+                   NFL or NBA game once it has started (GamecastPanel.Offered): a final keeps the key,
                    because its plays stay stored. Tinted, as a key opening a window is. *@
                 @if (GamecastPanel.Offered(game))
                 {
-                    <DeskButton Icon="@DeskIcons.SportsFootball" Emphasis="DeskEmphasis.Tinted"
+                    <DeskButton Icon="@GamecastSports.Icon(game.Sport?.Key)" Emphasis="DeskEmphasis.Tinted"
                                 Title="Follow this game play by play in the Gamecast window"
                                 OnClick="() => Manager.OpenGamecast(game.Id, WindowShortcuts.Describe(game))">
                         Gamecast
