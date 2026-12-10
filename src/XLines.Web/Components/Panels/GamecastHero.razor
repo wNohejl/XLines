@@ -1,0 +1,71 @@
+@using XLines.Data.Gamecast
+@using XLines.Web.Components.Snippets
+
+@*
+    The latest play, at the head of a live game's window, as a league's own gamecast leads (spec
+    2026-12-09, live gamecast): the headline (PlayHeadline, CourtHeadline), ESPN's sentence beneath,
+    and above them the side's mark, when, and the score it left. The window keys it by the play, so a
+    new play is a new block that comes in once — from above, where the log's newest row also enters —
+    and a redraw of the same play runs nothing. A scoring play takes a Score tag and the score in the
+    primary ink. Not a live region: the window's one polite status says the play already.
+
+    One height, play after play (review 2026-12-09 §3.5): the headline is one size and one line, and
+    the sentence has two lines kept for it whether it fills them or not, so a short play after a long
+    one does not pull the window up under the reader. A play with no headline of its own is headed by
+    its type, and its sentence sits where every other play's does.
+*@
+
+<section class="wgroup gc__hero @(Play.IsScoring ? "gc__hero--score" : null)" aria-label="Latest play" data-play="@Play.Id">
+    <div class="gc__hero-meta">
+        @if (Abbrev.Length > 0)
+        {
+            <span class="gc__hero-side"><TeamMark Sport="@Sport" Abbrev="@Abbrev" />@Abbrev</span>
+        }
+        @if (When.Length > 0)
+        {
+            <span class="gc__hero-when">@When</span>
+        }
+        @if (Play.IsScoring)
+        {
+            <Tag State="DeskState.Positive">Score</Tag>
+        }
+        else if (Play.IsTurnover)
+        {
+            <Tag State="DeskState.Negative">Turnover</Tag>
+        }
+        @if (Play.AwayScore is { } a && Play.HomeScore is { } h)
+        {
+            <span class="gc__hero-score">@AwayAbbrev @a–@h @HomeAbbrev</span>
+        }
+    </div>
+    <p class="gc__hero-headline">@Lead</p>
+    <p class="gc__hero-text">@Sentence</p>
+</section>
+
+@code {
+    /// <summary>The play to lead with: the newest held of a live game.</summary>
+    [Parameter, EditorRequired] public GamecastPlay Play { get; set; } = default!;
+
+    /// <summary>The league's key, for the side's mark and how the period is stamped.</summary>
+    [Parameter] public string? Sport { get; set; }
+
+    /// <summary>The play's headline in its league's words, or null when it has none.</summary>
+    [Parameter] public string? Headline { get; set; }
+
+    /// <summary>The acting side's short name; empty for neither side.</summary>
+    [Parameter] public string Abbrev { get; set; } = string.Empty;
+
+    [Parameter] public string? AwayAbbrev { get; set; }
+
+    [Parameter] public string? HomeAbbrev { get; set; }
+
+    private string When => PlayLog.When(Sport, Play);
+
+    private string? Text => (Play.Text ?? Play.Type)?.Trim() is { Length: > 0 } text ? text : null;
+
+    /// <summary>The headline, else the play's type, else its sentence when it has nothing else.</summary>
+    private string Lead => Headline ?? (Play.Type is { Length: > 0 } type && type != Text ? type : null) ?? Text ?? "Play";
+
+    /// <summary>ESPN's sentence, unless the headline line already is it.</summary>
+    private string? Sentence => Text is { } text && text != Lead ? text : null;
+}

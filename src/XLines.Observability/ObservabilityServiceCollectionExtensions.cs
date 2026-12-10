@@ -32,14 +32,16 @@ public static class ObservabilityServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<KpiSnapshotCache>();
 
-        // The gauges read the cache, so they are meaningless without the thing that fills it.
-        // Both are registered together rather than separately for that reason.
         services.AddSingleton(sp => new XLinesGauges(
             sp.GetRequiredService<KpiSnapshotCache>(), sp.GetRequiredService<TimeProvider>()));
-        services.AddHostedService<KpiMetricsPublisher>();
 
+        // Nothing exports the gauges with Observability off, so nothing samples for them either:
+        // the publisher is about nine queries a source every thirty seconds, read by no one. The
+        // cache stays registered and reads as never sampled (snapshot age -1).
         if (!options.Enabled)
             return services;
+
+        services.AddHostedService<KpiMetricsPublisher>();
 
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource

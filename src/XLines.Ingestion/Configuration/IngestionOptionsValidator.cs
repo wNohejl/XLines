@@ -60,6 +60,7 @@ public sealed class IngestionOptionsValidator : IValidateOptions<IngestionOption
                      ("Gamecast:ReadTimeout", options.Gamecast.ReadTimeout),
                      ("Gamecast:UnwatchedPoll", options.Gamecast.UnwatchedPoll),
                      ("Gamecast:BreakPoll", options.Gamecast.BreakPoll),
+                     ("Gamecast:WatchedPoll", options.Gamecast.WatchedPoll),
                      ("Gamecast:BackportInterval", options.Gamecast.BackportInterval),
                      ("Gamecast:BackportRetryAfter", options.Gamecast.BackportRetryAfter),
                      ("OddsRetention:Interval", options.OddsRetention.Interval),
@@ -68,6 +69,24 @@ public sealed class IngestionOptionsValidator : IValidateOptions<IngestionOption
         {
             if (value <= TimeSpan.Zero)
                 yield return $"{root}:{key} must be positive; it is {value}.";
+        }
+
+        // The watched fast lane: an address asking ESPN for a summary more often than this is the
+        // profile that gets blocked, and the summary is cached for four seconds anyway.
+        if (options.Gamecast.WatchedPoll > TimeSpan.Zero && options.Gamecast.WatchedPoll < GamecastOptions.MinWatchedPoll)
+            yield return $"{root}:Gamecast:WatchedPoll must be at least {GamecastOptions.MinWatchedPoll}; it is {options.Gamecast.WatchedPoll}.";
+
+        if (options.Gamecast.MaxWatchedFast < 0)
+            yield return $"{root}:Gamecast:MaxWatchedFast must not be negative; it is {options.Gamecast.MaxWatchedFast}.";
+
+        // The lane's beats carry the polls: a poll falls on the beat that reaches its time, so a
+        // Poll that is not a whole number of WatchedPolls would land polls on uneven beats.
+        if (options.Gamecast is { MaxWatchedFast: > 0, Poll: var poll, WatchedPoll: var watched }
+            && watched >= GamecastOptions.MinWatchedPoll && poll > watched && poll.Ticks % watched.Ticks != 0)
+        {
+            yield return $"{root}:Gamecast:Poll ({poll}) must be a whole multiple of {root}:Gamecast:WatchedPoll ({watched}) "
+                         + "while the watched fast lane is on (WatchedPoll under Poll, MaxWatchedFast above 0), "
+                         + "or the polls fall on uneven beats. Set MaxWatchedFast to 0 to turn the lane off.";
         }
 
         if (options.LinePolling.MinimumInterval > options.LinePolling.MaximumInterval)

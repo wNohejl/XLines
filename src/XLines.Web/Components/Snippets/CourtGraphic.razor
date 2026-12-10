@@ -1,6 +1,5 @@
 @using System.Globalization
 @using XLines.Data.Gamecast
-@implements IDisposable
 
 @*
     The court, drawn as a court and seen from above (CourtGeometry): ninety-four feet between the
@@ -27,7 +26,7 @@
     A shot whose swing in the home side's win probability was ten points or more is named by its
     mark ("BOS +12"), at most three and none on another, by the field's own layout
     (GamecastTelemetry.PlaceSwingLabels); a narrow card keeps the biggest alone. While the game is
-    on, the latest shot is ringed by a pulse, still under reduced motion, and the line under the
+    on, the latest shot is ringed (still under reduced motion), and the line under the
     court says it until another is pointed at.
 
     The marks answer the pointer and the keyboard as the field's plays do. Under the pointer a mark
@@ -39,21 +38,68 @@
     Space presses the shot it is on (fieldmap.js holds those keys from the page beneath). The court
     redraws for the pointer only when the shot pointed at, or the one it had lit, is among its marks.
     No edge and no card: the window's card holds it.
+
+    Live, each play is played out as it lands, as a broadcast's overhead camera would show it. A
+    shot flies (CourtFlight): the ball crosses the floor from where it was taken to its basket, its
+    shadow beneath it, larger and lifted toward the top of its arc and longer in the air for a three;
+    a make flashes the rim and its "+2" rises from the hoop, a miss kicks off the rim, a block is
+    stopped short and knocked aside, and its mark settles where it was taken. A free throw is shot
+    from its side's line. Any other play worth a word is called over the half it happened in
+    (CourtCall: "BOS steal", "Timeout"), and fades; only the latest play has one. Under the court a
+    side on a run of eight or more unanswered is named ("BOS 10–0 run", GameFlowModel.Moment), and a
+    lead change or a tie is marked as it happens. Each animated element — the flight, the call, the
+    turn, a settling mark's own circle — is keyed on its play and a count of takes, so it runs once
+    as it is created and never again on a redraw for the pointer, and a change of filter lets it go.
+    Only what the court shows is played out on it: with Q1 chosen during Q3, a Q3 shot neither flies
+    nor is called here (the window's head and log tell it). "Replay" plays the latest shown out
+    again. The flights are a drawing, not ESPN's tracking — a free throw's spot, a miss's kick and a
+    block's path are worked out here — and the key line under the court says so.
+
+    A final, or a quarter of a live game that is over, can be watched back: Play steps through the
+    shots shown in order (Autoplay, AutoplayRunner: the field's own stepper), each flying as it did,
+    the court filling as it goes, with the score it left beside the key; a step by hand or a change
+    of filter pauses or stops it, and its timer goes with the component. Under reduced motion nothing
+    travels or flashes: the mark is there at once and a call simply appears. The slider, its value
+    and the window's announcement are as they were; nothing here is a live region.
+
+    A quarter of a live game is over once a later period is held; with overtime, every overtime is
+    one position of the filter, so while a second overtime is played the first's shots (those
+    before the period under way, which come first in play order) are the ones watched back, and a
+    shot of the period under way waits as one still to come. A live shot that lands while shots are
+    watched back is told by the window's head and log and does not take the flight away; a change
+    to the shots being watched (a correction) stops it. A step that breaks ends the watch: Play is
+    offered again, and the failure is logged (GraphicScrubber).
+
+    The latest shot's ring breathes twice and then rests (WCAG 2.2.2: nothing moves for more than
+    five seconds unasked); it is keyed on its shot and the take, so the next shot's ring breathes
+    again, and one round a shot still in the air waits for it to land. A court with no shot that
+    the filters keep is an image, not a slider, and no Tab stop.
+
+    The parts: the shot in the air is CourtShotFlight, with its sheet; the slider, the pointer,
+    pressing and watching back are GraphicScrubber's, shared with the field and the game flow. The
+    window stamps the lists it hands in with Version (GraphicScrubber, RenderGate): the court then
+    redraws for its window's render only when the stamp or one of its values moved.
 *@
+
+@inherits GraphicScrubber
 
 @{
     var shown = _shown;
     var interactive = shown.Count > 0;
     var value = Value;
-    var pointed = _pointer.Sequence is { } p && _shownSet.Contains(p) ? p : (long?)null;
+    var pointed = Pointed.Sequence is { } p && _shownSet.Contains(p) ? p : (long?)null;
     var latest = shown.Count > 0 ? shown[^1] : null;
-    var told = pointed ?? (_cursor is { } c && c < shown.Count ? shown[c].Sequence : latest?.Sequence);
+    var told = pointed ?? (Cursor is { } c && c < shown.Count ? shown[c].Sequence : latest?.Sequence);
     var words = told is { } t ? Words(t) : null;
-    _lit = pointed;
+    Lit = pointed;
     var awayTint = GamecastTelemetry.ZoneStyle(AwayColor);
     var homeTint = GamecastTelemetry.ZoneStyle(HomeColor);
     var left = CourtGeometry.Left;
     var right = CourtGeometry.Right;
+    var flight = _flight;
+    var call = _call;
+    var moment = Moment();
+    var playable = Playable;
 }
 
 <div class="court">
@@ -70,11 +116,12 @@
                         Label="Shots shown" Size="DeskKeySize.Small" />
         </div>
 
+        <div class="court__stage">
         <svg class="court__svg" viewBox="0 0 @N(CourtGeometry.Width) @N(CourtGeometry.Height)"
-             @ref="_svg"
+             @ref="Slider"
              role="@(interactive ? "slider" : "img")"
              aria-label="@AccessibleName()"
-             tabindex="0"
+             tabindex="@(interactive ? "0" : null)"
              aria-orientation="@(interactive ? "horizontal" : null)"
              aria-valuemin="@(interactive ? "1" : null)"
              aria-valuemax="@(interactive ? Count(shown.Count) : null)"
@@ -113,31 +160,46 @@
 
             @* The shots, in play order: a new one is appended as a new element. *@
             <g class="court__shots @(pointed is not null ? "court__shots--pointing" : null)">
-                @foreach (var shot in shown)
+                @for (var i = 0; i < shown.Count; i++)
                 {
+                    var shot = shown[i];
                     var hands = Hands(shot.Sequence);
-                    <g class="court__shot court__shot--@(shot.Home ? "home" : "away") @(shot.Made ? "court__shot--made" : "court__shot--missed") @(pointed == shot.Sequence ? "court__shot--pointed" : null)"
+                    var landing = _landing == shot.Sequence && flight is not null;
+                    <g class="court__shot court__shot--@(shot.Home ? "home" : "away") @(shot.Made ? "court__shot--made" : "court__shot--missed") @(pointed == shot.Sequence ? "court__shot--pointed" : null) @(Autoplay.Ahead(i) ? "court__shot--ahead" : null) @(landing ? "court__shot--landing" : null)"
+                       style="@(landing ? $"--land: {flight!.LandMs.ToString(CultureInfo.InvariantCulture)}ms" : null)"
                        data-sequence="@shot.Sequence" data-made="@(shot.Made ? "true" : "false")"
                        @key="shot.Sequence"
                        @onmouseenter="hands.Enter"
                        @onmouseleave="hands.Leave"
                        @onclick="hands.Press">
-                        <circle class="court__hit" cx="@N(shot.X)" cy="@N(shot.Y)" r="@N(HitRadius)" />
-                        <circle class="court__mark" cx="@N(shot.X)" cy="@N(shot.Y)" r="@N(MarkRadius)" />
+                        <circle class="court__hit" cx="@N(shot.X)" cy="@N(shot.Y)" r="@N(HitRadius)" @key="@("hit")" />
+                        @* A settling mark is keyed on the take, so each take is a new element and its animation runs once more; the group keeps its element and its handlers. *@
+                        <circle class="court__mark" cx="@N(shot.X)" cy="@N(shot.Y)" r="@N(MarkRadius)"
+                                data-take="@(landing ? Count(_take) : null)" @key="@(landing ? $"mark-{_take}" : "mark")" />
                     </g>
                 }
             </g>
 
-            @if (Live && latest is not null)
+            @if (Live && latest is not null && !Autoplay.Active)
             {
-                @* The latest shot, ringed while the game is on: it pulses once motion is allowed. *@
-                <circle class="court__pulse court__pulse--@(latest.Home ? "home" : "away")" data-sequence="@latest.Sequence"
+                @* The latest shot, ringed while the game is on: it breathes twice once motion is allowed, and once its flight has landed.
+                   Keyed on the shot and the take, so a new shot's ring is a new element and breathes again. *@
+                var waiting = _landing == latest.Sequence && flight is not null;
+                <circle @key="@($"pulse-{latest.Sequence.ToString(CultureInfo.InvariantCulture)}-{Count(_take)}")"
+                        class="court__pulse court__pulse--@(latest.Home ? "home" : "away") @(waiting ? "court__pulse--waiting" : null)" data-sequence="@latest.Sequence"
+                        style="@(waiting ? $"--land: {flight!.LandMs.ToString(CultureInfo.InvariantCulture)}ms" : null)"
                         cx="@N(latest.X)" cy="@N(latest.Y)" r="@N(PulseRadius)" />
             }
 
-            @* The shots that moved the game, named by their marks, laid out clear of one another. *@
+            @if (flight is not null)
+            {
+                @* The shot in the air: created once a take. *@
+                <CourtShotFlight @key="@($"flight-{flight.Sequence}-{_take}")" Flight="flight" />
+            }
+
+            @* The shots that moved the game, named by their marks, laid out clear of one another; not while watching back, which would name shots still to come. *@
             <g class="court__swings" aria-hidden="true">
-                @foreach (var label in _labels)
+                @foreach (var label in Autoplay.Active ? Array.Empty<SwingLabel>() : _labels)
                 {
                     <g class="court__swing @(label.Big ? "court__swing--big" : null) @(label.Lead ? "court__swing--lead" : null)" data-sequence="@label.Sequence">
                         <text x="@N(label.X)" y="@N(label.Y)">@label.Text</text>
@@ -145,6 +207,51 @@
                 }
             </g>
         </svg>
+
+        @if (call is not null)
+        {
+            @* The play called over the half it happened in; the window's live region already says it. *@
+            var (cx, cy) = call.Spot;
+            <span class="court__call @(call.Home is { } h ? $"court__call--{(h ? "home" : "away")}" : null)" aria-hidden="true"
+                  data-sequence="@call.Sequence" data-kind="@call.Kind"
+                  style="left: @Percent(cx, CourtGeometry.Width); top: @Percent(cy, CourtGeometry.Height); --delay: @(CallDelay.ToString(CultureInfo.InvariantCulture))ms"
+                  @key="@($"call-{call.Sequence}-{_take}")">@call.Text</span>
+        }
+
+        @if (moment is not null && (moment.NamedRun || _turn is not null))
+        {
+            <div class="court__moments">
+                @if (moment.NamedRun)
+                {
+                    <span class="court__run court__run--@(moment.RunSide > 0 ? "home" : "away")" data-from="@moment.RunFrom" @key="@($"run-{moment.RunFrom}")">@RunWords(moment)</span>
+                }
+                @if (_turn is { } turn)
+                {
+                    <span class="court__turn" data-sequence="@turn.Sequence" @key="@($"turn-{turn.Sequence}-{_take}")">@TurnWords(turn)</span>
+                }
+            </div>
+        }
+        </div>
+
+        @if (Live || playable)
+        {
+            <div class="court__deck">
+                @if (Live)
+                {
+                    <DeskButton Size="DeskKeySize.Small" Disabled="@(LatestTold() is null)" OnClick="ReplayLatest" data-key="replay"
+                                Title="Play the latest play out again">Replay</DeskButton>
+                }
+                @if (playable)
+                {
+                    <DeskButton Size="DeskKeySize.Small" OnClick="TogglePlay" data-key="play"
+                                Title="@(Autoplay.Playing ? "Hold on this shot" : "Watch the shots shown again, one at a time")">@(Autoplay.Playing ? "Pause" : "Play")</DeskButton>
+                }
+                @if (ReplayLine() is { } running)
+                {
+                    <span class="court__running">@running</span>
+                }
+            </div>
+        }
 
         <p class="court__words">@(words ?? (interactive ? null : "No shots match what is shown."))</p>
 
@@ -159,312 +266,7 @@
                     <dd>@CourtTelemetry.TotalsLine(_totals.Home)</dd>
                 </div>
             </dl>
-            <p class="court__key"><span class="court__keymark court__keymark--made" aria-hidden="true"></span>Made <span class="court__keymark court__keymark--missed" aria-hidden="true"></span>Missed</p>
+            <p class="court__key"><span class="court__keymark court__keymark--made" aria-hidden="true"></span>Made <span class="court__keymark court__keymark--missed" aria-hidden="true"></span>Missed@(Live || playable ? " · Flights are illustrative; free throws are drawn from the line" : null)</p>
         </div>
     }
 </div>
-
-@code {
-    [Parameter, EditorRequired] public IReadOnlyList<GamecastPlay> Plays { get; set; } = [];
-
-    [Parameter] public int HomeTeamId { get; set; }
-
-    [Parameter] public int AwayTeamId { get; set; }
-
-    [Parameter] public string HomeAbbrev { get; set; } = "HOME";
-
-    [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
-
-    /// <summary>The home club's colour, six hex digits: its lane is tinted with it (<see cref="GamecastTelemetry.ZoneStyle"/>).</summary>
-    [Parameter] public string? HomeColor { get; set; }
-
-    /// <inheritdoc cref="HomeColor"/>
-    [Parameter] public string? AwayColor { get; set; }
-
-    /// <summary>Whether the game is on: the latest shot is ringed and the line under the court follows it.</summary>
-    [Parameter] public bool Live { get; set; }
-
-    /// <summary>Every play's swing in the home side's win probability, by <see cref="GamecastPlay.Id"/>, measured once by the window; null measures the plays here.</summary>
-    [Parameter] public IReadOnlyDictionary<long, double>? Swings { get; set; }
-
-    /// <summary>The play pointed at, shared with the play log; null keeps the court's own.</summary>
-    [Parameter] public PlayPointer? Pointer { get; set; }
-
-    /// <summary>Called with a shot's <see cref="GamecastPlay.Sequence"/> when its mark is pressed, or Enter or Space is pressed on it.</summary>
-    [Parameter] public EventCallback<long> OnPlay { get; set; }
-
-    /// <summary>The attribute the log marks each play's row with, so a pressed shot's row is scrolled into view; null leaves the page where it is.</summary>
-    [Parameter] public string? RevealAttribute { get; set; } = "data-seq";
-
-    [Inject] private IJSRuntime JS { get; set; } = default!;
-
-    /// <summary>A mark's radius in feet; a narrow card sets it larger in the sheet, so a mark stays a mark.</summary>
-    public const double MarkRadius = 0.75;
-
-    /// <summary>The pointer's aim round a mark, never painted.</summary>
-    public const double HitRadius = 1.5;
-
-    /// <summary>The ring round a live game's latest shot.</summary>
-    public const double PulseRadius = 1.5;
-
-    private static readonly IReadOnlyList<CourtGeometry.CourtEnd> Ends = [CourtGeometry.Left, CourtGeometry.Right];
-
-    private static readonly IReadOnlyList<DeskSwitchOption<ShotFilter>> OutcomeOptions =
-    [
-        new(ShotFilter.All, "All", "Every shot"),
-        new(ShotFilter.Made, "Made", "Shots that went in"),
-        new(ShotFilter.Missed, "Missed", "Shots that did not"),
-    ];
-
-    private readonly PlayPointer _own = new();
-    private PlayPointer _pointer = default!;
-    private PlayPointer? _listening;
-
-    private object? _readPlays;
-    private object? _readSwings;
-    private IReadOnlyList<CourtShot> _all = [];
-    private IReadOnlyList<CourtShot> _shown = [];
-    private HashSet<long> _shownSet = [];
-    private IReadOnlyList<SwingLabel> _labels = [];
-    private Dictionary<long, GamecastPlay> _bySequence = [];
-    private IReadOnlyDictionary<long, double> _swings = new Dictionary<long, double>();
-    private (ShotTotals Away, ShotTotals Home) _totals = (new(0, 0, 0, 0, 0, 0), new(0, 0, 0, 0, 0, 0));
-    private IReadOnlyList<DeskSwitchOption<int>> _periodOptions = [];
-
-    private int _period = CourtTelemetry.AllPeriods;
-    private ShotFilter _outcome = ShotFilter.All;
-
-    /// <summary>Where the keyboard is among the shots shown; null until it has moved, which is the latest.</summary>
-    private int? _cursor;
-
-    /// <summary>The shot the keyboard last pointed at, let go when focus leaves the court or the shots shown change.</summary>
-    private long? _keyed;
-
-    /// <summary>The shot drawn lit at the last render; null when none was.</summary>
-    private long? _lit;
-
-    /// <summary>A shot just pressed, whose row is to be brought into view once this render reaches the browser.</summary>
-    private long? _reveal;
-
-    private ElementReference _svg;
-
-    /// <summary>Each mark's handlers, made once a shot rather than three lambdas a shot a render (FieldGraphic's economy).</summary>
-    private readonly Dictionary<long, ShotHands> _hands = [];
-
-    private sealed record ShotHands(Action Enter, Action Leave, Func<Task> Press);
-
-    protected override void OnParametersSet()
-    {
-        _pointer = Pointer ?? _own;
-        if (!ReferenceEquals(_listening, _pointer))
-        {
-            if (_listening is not null)
-                _listening.Changed -= OnPointed;
-            _pointer.Changed += OnPointed;
-            _listening = _pointer;
-        }
-
-        // The plays are swapped whole by the window on a load or an append, never changed in
-        // place, so the shots are placed again only when the list or the swings are new.
-        if (ReferenceEquals(_readPlays, Plays) && ReferenceEquals(_readSwings, Swings))
-            return;
-
-        _readPlays = Plays;
-        _readSwings = Swings;
-        _swings = Swings ?? GamecastTelemetry.WinSwings(Plays);
-        _all = CourtTelemetry.Shots(Plays, HomeTeamId, AwayTeamId);
-        _bySequence = new Dictionary<long, GamecastPlay>(Plays.Count);
-        foreach (var play in Plays)
-            _bySequence.TryAdd(play.Sequence, play);
-
-        _periodOptions = CourtTelemetry.PeriodOptions(Plays).Select(o => new DeskSwitchOption<int>(o.Value, o.Label, o.Title)).ToList();
-        if (!_periodOptions.Any(o => o.Value == _period))
-            _period = CourtTelemetry.AllPeriods;
-
-        Filter();
-    }
-
-    /// <summary>The shots the two filters keep, their labels and the totals under the court, worked out once a change.</summary>
-    private void Filter()
-    {
-        _shown = _all.Where(s => CourtTelemetry.InPeriod(s.Period, _period) && CourtTelemetry.Kept(s, _outcome)).ToList();
-        _shownSet = _shown.Select(s => s.Sequence).ToHashSet();
-        _labels = CourtTelemetry.SwingLabels(_shown, _swings, HomeAbbrev, AwayAbbrev);
-        _totals = CourtTelemetry.Totals(Plays, HomeTeamId, AwayTeamId, _period);
-
-        if (_cursor >= _shown.Count)
-            _cursor = null;
-        if (_keyed is { } keyed && !_shownSet.Contains(keyed))
-            ReleaseKeyed();
-    }
-
-    private void SetPeriod(int period)
-    {
-        _period = period;
-        _cursor = null;
-        Filter();
-    }
-
-    private void SetOutcome(ShotFilter outcome)
-    {
-        _outcome = outcome;
-        _cursor = null;
-        Filter();
-    }
-
-    /// <summary>The slider's place among the shots shown: the keyboard's, else the latest.</summary>
-    private int Value => Math.Max(0, _cursor ?? _shown.Count - 1);
-
-    /// <summary>The pointer moved: the court redraws only when the shot pointed at is, or the one it had lit was, among its marks.</summary>
-    private void OnPointed() => InvokeAsync(() =>
-    {
-        var now = _pointer.Sequence is { } s && _shownSet.Contains(s) ? s : (long?)null;
-        if (now == _lit)
-            return;
-
-        _lit = now;
-        StateHasChanged();
-    });
-
-    private string AccessibleName()
-    {
-        var made = _shown.Count(s => s.Made);
-        var shots = _shown.Count == 1 ? "1 shot" : $"{Count(_shown.Count)} shots";
-        return $"Shot chart: {AwayAbbrev} shooting at the left basket, {HomeAbbrev} at the right; {shots} shown, {Count(made)} made";
-    }
-
-    private string ValueText(int index)
-    {
-        var count = $"Shot {Count(index + 1)} of {Count(_shown.Count)}";
-        return index < _shown.Count && Words(_shown[index].Sequence) is { } words ? $"{count}: {words}" : count;
-    }
-
-    private string? Words(long sequence)
-        => _bySequence.TryGetValue(sequence, out var play)
-            ? CourtTelemetry.ShotWords(play, _swings.TryGetValue(play.Id, out var swing) ? swing : null, HomeAbbrev, AwayAbbrev)
-            : null;
-
-    private async Task OnKeyDownAsync(KeyboardEventArgs e)
-    {
-        if (_shown.Count == 0 || Roving.IsShortcut(e))
-            return;
-
-        var current = Value;
-
-        if (e.Key is "Enter" or " ")
-        {
-            await PressAsync(_shown[current].Sequence);
-            return;
-        }
-
-        if (FieldGraphic.SliderStep(current, _shown.Count, e.Key) is not { } next || next == current)
-            return;
-
-        _cursor = next;
-        _keyed = _shown[next].Sequence;
-        _pointer.Point(_keyed);
-    }
-
-    /// <summary>The keyboard leaves the court: the shot it pointed at is let go, and the slider goes back to the latest.</summary>
-    private void OnBlur()
-    {
-        ReleaseKeyed();
-        _cursor = null;
-    }
-
-    private void ReleaseKeyed()
-    {
-        if (_keyed is { } keyed)
-            _pointer.Leave(keyed);
-        _keyed = null;
-    }
-
-    private ShotHands Hands(long sequence)
-    {
-        if (!_hands.TryGetValue(sequence, out var hands))
-        {
-            hands = new ShotHands(
-                () => _pointer.Point(sequence),
-                () => _pointer.Leave(sequence),
-                () => PressAsync(sequence));
-            _hands[sequence] = hands;
-        }
-
-        return hands;
-    }
-
-    private async Task PressAsync(long sequence)
-    {
-        _reveal = sequence;
-        await OnPlay.InvokeAsync(sequence);
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        // Once, the first render that draws the court: a game whose first shot is placed later
-        // draws an empty state until then, and has no slider to hold keys for.
-        if (!_held && _all.Count > 0)
-        {
-            _held = true;
-            await CallAsync(FieldGraphic.KeysModule, "holdKeys", _svg);
-        }
-
-        if (_reveal is not { } sequence)
-            return;
-
-        _reveal = null;
-        if (string.IsNullOrWhiteSpace(RevealAttribute))
-            return;
-
-        var selector = $"[{RevealAttribute}=\"{sequence.ToString(CultureInfo.InvariantCulture)}\"]";
-        await CallAsync(DriveChart.RevealModule, "revealNear", _svg, selector, "center");
-    }
-
-    /// <summary>Whether the slider's keys have been asked to be held: the court is drawn only once a shot is placed, so not always on the first render.</summary>
-    private bool _held;
-
-    /// <summary>One call into a browser module; a nicety either way, so a page that is not there or will not load it is let be.</summary>
-    private async Task CallAsync(string path, string function, params object?[] args)
-    {
-        try
-        {
-            var module = await JS.InvokeAsync<IJSObjectReference>("import", path);
-
-            // A runtime with no browser behind it (a render test that set nothing up) hands back no module.
-            if (module is null)
-                return;
-
-            await using (module)
-                await module.InvokeVoidAsync(function, args);
-        }
-        catch (JSDisconnectedException)
-        {
-            // The circuit went: there is no page.
-        }
-        catch (InvalidOperationException)
-        {
-            // Prerendering, or the runtime or the module went with the component.
-        }
-        catch (JSException)
-        {
-            // The module would not load (a stale asset after a deploy) or threw.
-        }
-        catch (OperationCanceledException)
-        {
-            // The interop call timed out or was called off.
-        }
-    }
-
-    public void Dispose()
-    {
-        if (_listening is not null)
-            _listening.Changed -= OnPointed;
-
-        if (_keyed is { } keyed)
-            _listening?.Leave(keyed);
-    }
-
-    private static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
-
-    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
-}

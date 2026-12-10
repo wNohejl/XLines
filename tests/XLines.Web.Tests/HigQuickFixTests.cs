@@ -60,7 +60,8 @@ public class HigQuickFixTests
 
     /// <summary>
     /// HIG 7: a switch keeps every position on the panel, which is right up to about five; past
-    /// that the season is a select.
+    /// that the season is a select. The rule is SeasonPicker's (SeasonPickerTests render it), and
+    /// these windows draw their season with it.
     /// </summary>
     [Theory]
     [InlineData("TeamPanel")]
@@ -68,9 +69,12 @@ public class HigQuickFixTests
     public void A_long_season_history_is_a_select(string panel)
     {
         var source = Web("Panels", panel + ".razor");
+        var picker = Web("Desk", "SeasonPicker.razor");
 
-        Assert.Contains("_seasonOptions.Count > 5", source);
-        Assert.Contains("<DeskSelect TValue=\"int\" aria-label=\"Season\"", source);
+        Assert.Contains("<SeasonPicker Options=\"_seasonOptions\"", source);
+        Assert.Contains("Options.Count > MostPositions", picker);
+        Assert.Contains("public const int MostPositions = 5;", picker);
+        Assert.Contains("<DeskSelect TValue=\"int\" aria-label=\"@Label\"", picker);
     }
 
     /// <summary>HIG 21: the copy says what it means.</summary>

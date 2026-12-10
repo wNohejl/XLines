@@ -217,14 +217,15 @@ public class BoardToolbarTests : DeskTestContext
         var source = BoardSource();
         var overflow = Slot(source, "Overflow");
 
-        Assert.Contains("_sportOptions", overflow);
+        Assert.Contains("<SportPicker Sports=\"_sportOptions\"", overflow);
         Assert.Contains("Options=\"Horizons\"", overflow);
         Assert.Contains("Options=\"_phaseOptions\"", overflow);
         Assert.Contains("<BoardValueFilter", overflow);
         Assert.DoesNotContain("<DeskSearch", overflow);
         Assert.DoesNotContain("DeskJobMenu", overflow);
 
-        // Each folded control carries the label it shows as a row of the More panel.
-        Assert.Contains("class=\"ptoolbar__label\" aria-hidden=\"true\">Sport<", overflow);
+        // Each folded control carries the label it shows as a row of the More panel: the sport
+        // picker its own (SportPickerTests), the rest beside them here.
+        Assert.Contains("class=\"ptoolbar__label\" aria-hidden=\"true\">Horizon<", overflow);
     }
 }

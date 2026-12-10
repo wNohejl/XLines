@@ -213,9 +213,9 @@
 
     private Task CancelAsync() => OnCancel.InvokeAsync();
 
-    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string Iso(DateOnly day) => DisplayTime.Iso(day);
 
-    private static string Short(DateOnly day) => day.ToString("MMM d", CultureInfo.InvariantCulture);
+    private static string Short(DateOnly day) => DisplayTime.Day(day);
 
     private static DateOnly? Parse(string? raw)
         => DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)

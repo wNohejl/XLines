@@ -138,14 +138,15 @@ else
                Head to head in its own card, in place rather than in windows of their own; the
                season switch sits in the two blocks it chooses for (Team data, Players). *@
             <DeskRow data-glide="">
-                @* The game play by play, in a window of its own beside this one. Offered for an
-                   NFL or NBA game once it has started (GamecastPanel.Offered): a final keeps the key,
-                   because its plays stay stored. Tinted, as a key opening a window is. *@
-                @if (GamecastPanel.Offered(game))
+                @* The game play by play, in a window of its own beside this one — another column,
+                   never a tab over this window (WindowShortcuts.OpenGamecast). Offered for an NFL or
+                   NBA game once it has started (GamecastOffer): a final keeps the key, because its
+                   plays stay stored. Tinted, as a key opening a window is. *@
+                @if (XLines.Web.Services.GamecastOffer.Offered(game))
                 {
                     <DeskButton Icon="@GamecastSports.Icon(game.Sport?.Key)" Emphasis="DeskEmphasis.Tinted"
                                 Title="Follow this game play by play in the Gamecast window"
-                                OnClick="() => Manager.OpenGamecast(game.Id, WindowShortcuts.Describe(game))">
+                                OnClick="() => Manager.OpenGamecast(game.Id, WindowShortcuts.Describe(game), WindowId)">
                         Gamecast
                     </DeskButton>
                 }
@@ -276,14 +277,11 @@ else
     private RenderFragment RenderBetsCard() => @<text>
         @if (_bets.Count > 0)
         {
-            <section class="wsection gamebets" aria-labelledby="@BetsHeadingId">
-                <div class="wgroup">
-                    <div class="wgroup__bar">
-                        <h3 class="wgroup__title" id="@BetsHeadingId">Your bets on this game</h3>
-                        <div class="wgroup__keys">
-                            <DeskLink Destination="journal" OnClick="() => Manager.OpenJournal()">Journal</DeskLink>
-                        </div>
-                    </div>
+            <FormGroup Title="Your bets on this game" Class="gamebets">
+                <Keys>
+                    <DeskLink Destination="journal" OnClick="() => Manager.OpenJournal()">Journal</DeskLink>
+                </Keys>
+                <ChildContent>
                     @if (_bets.Count >= FoldBetsAt)
                     {
                         <div class="wgroup__row gamebets__fold">
@@ -296,8 +294,8 @@ else
                     {
                         @RenderBets()
                     }
-                </div>
-            </section>
+                </ChildContent>
+            </FormGroup>
         }
     </text>;
 
@@ -314,14 +312,9 @@ else
     private RenderFragment RenderMarkets(bool isLive) => @<text>
         @if (_row!.Unpriced is { } reason)
         {
-            <section class="wsection gamelines" aria-labelledby="@LinesHeadingId">
-                <div class="wgroup">
-                    <div class="wgroup__bar">
-                        <h3 class="wgroup__title" id="@LinesHeadingId">@(isLive ? "Top bets" : "Lines")</h3>
-                    </div>
-                    <EmptyState>@reason</EmptyState>
-                </div>
-            </section>
+            <FormGroup Title="@(isLive ? "Top bets" : "Lines")" Class="gamelines">
+                <EmptyState>@reason</EmptyState>
+            </FormGroup>
         }
         else
         {
@@ -338,30 +331,24 @@ else
                 disclosure under its row, and the Line movement window. A live price is a door: pressed, it opens the wager
                 window on that side at that book, as the Board's prices do.
             *@
-            <section class="wsection gamelines gamewin__pair" aria-labelledby="@LinesHeadingId">
-                <div class="wgroup">
-                    <div class="wgroup__bar">
-                        <h3 class="wgroup__title" id="@LinesHeadingId">@(isLive ? "Top bets" : "Lines")</h3>
-                    </div>
-                    @* A game reads away then home, as its title does; a fight reads red corner
-                       (home) first, as its card bills it and the Board's row now leads (ADR 0021). *@
-                    @if (_bout is null)
-                    {
-                        @LineRow("Moneyline", _row.Moneyline.Second, _row.Moneyline.First, SideName(false), SideName(true), total: false, SideAbbrev(false), SideAbbrev(true))
-                    }
-                    else
-                    {
-                        @LineRow("Moneyline", _row.Moneyline.First, _row.Moneyline.Second, SideName(true), SideName(false), total: false, SideAbbrev(true), SideAbbrev(false))
-                    }
-                    @* A fight has no spread (ADR 0021). *@
-                    @if (_bout is null)
-                    {
-                        @LineRow("Spread", _row.Spread.Second, _row.Spread.First, SideName(false), SideName(true), total: false, SideAbbrev(false), SideAbbrev(true))
-                    }
-                    @LineRow(_bout is null ? "Total" : "Total rounds", _row.Total.First, _row.Total.Second, "Over", "Under", total: true)
-                </div>
-                <p class="wgroup__foot">@LinesFoot</p>
-            </section>
+            <FormGroup Title="@(isLive ? "Top bets" : "Lines")" Class="gamelines gamewin__pair" Footer="@LinesFootContent">
+                @* A game reads away then home, as its title does; a fight reads red corner
+                   (home) first, as its card bills it and the Board's row now leads (ADR 0021). *@
+                @if (_bout is null)
+                {
+                    @LineRow("Moneyline", _row.Moneyline.Second, _row.Moneyline.First, SideName(false), SideName(true), total: false, SideAbbrev(false), SideAbbrev(true))
+                }
+                else
+                {
+                    @LineRow("Moneyline", _row.Moneyline.First, _row.Moneyline.Second, SideName(true), SideName(false), total: false, SideAbbrev(true), SideAbbrev(false))
+                }
+                @* A fight has no spread (ADR 0021). *@
+                @if (_bout is null)
+                {
+                    @LineRow("Spread", _row.Spread.Second, _row.Spread.First, SideName(false), SideName(true), total: false, SideAbbrev(false), SideAbbrev(true))
+                }
+                @LineRow(_bout is null ? "Total" : "Total rounds", _row.Total.First, _row.Total.Second, "Over", "Under", total: true)
+            </FormGroup>
         }
     </text>;
 
@@ -418,11 +405,10 @@ else
     /// for a fight, which has no season (ADR 0021), and when there is one season to draw on.
     /// </summary>
     private RenderFragment RenderSeason(string label) => @<text>
-        @if (_bout is null && _seasonOptions.Count > 1)
+        @if (_bout is null)
         {
-            <DeskSwitch Options="_seasonOptions" Label="@label" Mono="true"
-                        Size="DeskKeySize.Small"
-                        Value="_seasonYear ?? 0" ValueChanged="@((int year) => SetSeasonAsync(year))" />
+            <SeasonPicker Options="_seasonOptions" Label="@label" Size="DeskKeySize.Small"
+                          Value="@(_seasonYear ?? 0)" ValueChanged="@((int year) => SetSeasonAsync(year))" />
         }
     </text>;
 
@@ -467,19 +453,11 @@ else
     @* One card, a row per side, away then home as the title reads, divided by an inset hairline.
        They were two loose stacks side by side with nothing to say they were one reading. *@
     private RenderFragment RenderTeamData() => @<text>
-        <section class="wsection gameteams" aria-labelledby="@TeamsHeadingId">
-            <div class="wgroup">
-                <div class="wgroup__bar">
-                    <h3 class="wgroup__title" id="@TeamsHeadingId">Team data</h3>
-                    @if (_seasonOptions.Count > 1)
-                    {
-                        <div class="wgroup__keys">@RenderSeason("Season for team data")</div>
-                    }
-                </div>
-                @RenderTeamRecord(_awayTeam, _row!.Game.AwayTeamId, _row.Game.AwayTeam?.Name ?? "Away", SideAbbrev(false))
-                @RenderTeamRecord(_homeTeam, _row.Game.HomeTeamId, _row.Game.HomeTeam?.Name ?? "Home", SideAbbrev(true))
-            </div>
-        </section>
+        <FormGroup Title="Team data" Class="gameteams"
+                   Keys="@(_seasonOptions.Count > 1 ? RenderSeason("Season for team data") : null)">
+            @RenderTeamRecord(_awayTeam, _row!.Game.AwayTeamId, _row.Game.AwayTeam?.Name ?? "Away", SideAbbrev(false))
+            @RenderTeamRecord(_homeTeam, _row.Game.HomeTeamId, _row.Game.HomeTeam?.Name ?? "Home", SideAbbrev(true))
+        </FormGroup>
     </text>;
 
     private RenderFragment RenderTeamRecord(TeamForm? form, int teamId, string name, string? abbrev) => @<text>

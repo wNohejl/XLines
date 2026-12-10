@@ -44,8 +44,49 @@ public sealed class FakeGamecastData : IGamecastData
 
     private int _waiting;
 
-    public int HeaderReads { get; private set; }
-    public int BoxReads { get; private set; }
+    // The reads are counted from whichever thread the window's continuation runs on, and a test reads
+    // them from its own: every counter is interlocked.
+    private int _headerReads, _stateReads, _closeReads, _betReads, _boxReads;
+
+    /// <summary>Whole header reads: the window's open, and a reload.</summary>
+    public int HeaderReads => Volatile.Read(ref _headerReads);
+
+    /// <summary>State-of-play reads: what a <c>games:{id}</c> notice asks.</summary>
+    public int StateReads => Volatile.Read(ref _stateReads);
+
+    /// <summary>Close reads: what an <c>odds:{id}</c> notice asks.</summary>
+    public int CloseReads => Volatile.Read(ref _closeReads);
+
+    /// <summary>Open-bet reads: the window's open on an operator's desk, and a <c>journal</c> notice.</summary>
+    public int BetReads => Volatile.Read(ref _betReads);
+
+    public int BoxReads => Volatile.Read(ref _boxReads);
+
+    /// <summary>Every read of the header's parts, of any kind.</summary>
+    public int TitleReads => HeaderReads + StateReads + CloseReads;
+
+    /// <summary>What <see cref="OpenBetsAsync"/> answers.</summary>
+    public int OpenBets { get; set; }
+
+    public Task<GamecastHeader?> StateAsync(int gameId, CancellationToken ct = default)
+    {
+        Interlocked.Increment(ref _stateReads);
+        return HeaderError is { } error
+            ? Task.FromException<GamecastHeader?>(error)
+            : Task.FromResult(Header is null ? null : Header with { Close = null });
+    }
+
+    public Task<GamecastClose?> CloseAsync(int gameId, CancellationToken ct = default)
+    {
+        Interlocked.Increment(ref _closeReads);
+        return Task.FromResult(Header?.Close);
+    }
+
+    public Task<int> OpenBetsAsync(int gameId, CancellationToken ct = default)
+    {
+        Interlocked.Increment(ref _betReads);
+        return Task.FromResult(OpenBets);
+    }
 
     /// <summary>Snapshot reads: every play and drive, as a window's open asks.</summary>
     public int SnapshotReads { get; private set; }
@@ -61,7 +102,7 @@ public sealed class FakeGamecastData : IGamecastData
 
     public Task<GamecastHeader?> HeaderAsync(int gameId, CancellationToken ct = default)
     {
-        HeaderReads++;
+        Interlocked.Increment(ref _headerReads);
         return HeaderError is { } error ? Task.FromException<GamecastHeader?>(error) : Task.FromResult(Header);
     }
 
@@ -147,7 +188,7 @@ public sealed class FakeGamecastData : IGamecastData
 
     public Task<GameBoxScore?> BoxScoreAsync(int gameId, CancellationToken ct = default)
     {
-        BoxReads++;
+        Interlocked.Increment(ref _boxReads);
         return Task.FromResult(Box);
     }
 

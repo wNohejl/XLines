@@ -74,21 +74,7 @@ else
            a switch is a row of years wider than the title (HIG 7), so it becomes a select of the
            same options, still newest first. *@
         <Keys>
-            @if (_seasonOptions.Count > 5)
-            {
-                <DeskSelect TValue="int" aria-label="Season" Mono="true"
-                            Value="_seasonYear ?? 0" ValueChanged="@((int year) => SetSeasonAsync(year))">
-                    @foreach (var option in _seasonOptions)
-                    {
-                        <option value="@option.Value">@option.Label</option>
-                    }
-                </DeskSelect>
-            }
-            else
-            {
-                <DeskSwitch Options="_seasonOptions" Label="Season" Mono="true"
-                            Value="_seasonYear ?? 0" ValueChanged="@((int year) => SetSeasonAsync(year))" />
-            }
+            <SeasonPicker Options="_seasonOptions" Value="@(_seasonYear ?? 0)" ValueChanged="@((int year) => SetSeasonAsync(year))" />
         </Keys>
     </PanelTitle>
 
@@ -217,6 +203,16 @@ else
                                                 OnClick="() => LaunchMovement(row)">
                                         Line movement
                                     </DeskButton>
+
+                                    @* Play by play beside this window, wherever a game is named (GamecastOffer). *@
+                                    @if (GamecastOffer.Offered(row.SportKey, row.Status))
+                                    {
+                                        <DeskButton Size="DeskKeySize.Small" Emphasis="DeskEmphasis.Tinted"
+                                                    Icon="@GamecastSports.Icon(row.SportKey)" Title="@($"{GamecastOffer.Description} in the Gamecast window")"
+                                                    OnClick="() => Manager.OpenGamecast(row.GameId, GameName(row), WindowId)">
+                                            Gamecast
+                                        </DeskButton>
+                                    }
                                 </DeskRow>
                             </DeskStack>
                         </ChildContent>
@@ -517,6 +513,10 @@ else
 
     /// <summary>How a game reads from this team's side, for a window title.</summary>
     private static string Against(TeamGameLogRow row) => $"{(row.Home ? "vs" : "at")} {row.Opponent}";
+
+    /// <summary>The game named in full, away at home, as the Game window's title names it.</summary>
+    private string GameName(TeamGameLogRow row)
+        => row.Home ? $"{row.Opponent} at {_team?.Name}" : $"{_team?.Name} at {row.Opponent}";
 
     private Task LaunchMovement(TeamGameLogRow row)
     {

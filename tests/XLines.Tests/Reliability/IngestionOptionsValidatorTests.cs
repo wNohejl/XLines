@@ -108,6 +108,10 @@ public class IngestionOptionsValidatorTests
         Assert.Equal(["nfl", "nba"], options.Gamecast.EffectiveSports);
         Assert.All(options.Gamecast.EffectiveSports, league => Assert.True(options.Backfill.Seasons.ContainsKey(league)));
         Assert.Equal(new DateOnly(2026, 10, 20), options.Backfill.Seasons["nba"]);
+
+        // A watched game being played is read every five seconds, two games at most.
+        Assert.Equal(TimeSpan.FromSeconds(5), options.Gamecast.WatchedPoll);
+        Assert.Equal(2, options.Gamecast.MaxWatchedFast);
     }
 
     /// <summary>A section naming no gamecast leagues follows the two ESPN narrates play by play.</summary>
@@ -167,6 +171,93 @@ public class IngestionOptionsValidatorTests
         Assert.Equal(2, failures.Count);
         Assert.Contains(failures, f => f.StartsWith("Ingestion:TickInterval must be positive", StringComparison.Ordinal));
         Assert.Contains(failures, f => f.StartsWith("Ingestion:Gamecast:Poll must be positive", StringComparison.Ordinal));
+    }
+
+    /// <summary>A watched game is read every five seconds, two at most, unless configuration says otherwise.</summary>
+    [Fact]
+    public void TheWatchedFastLaneDefaultsToFiveSecondsForTwoGames()
+    {
+        var gamecast = new GamecastOptions();
+
+        Assert.Equal(TimeSpan.FromSeconds(5), gamecast.WatchedPoll);
+        Assert.Equal(2, gamecast.MaxWatchedFast);
+        Assert.Equal(TimeSpan.FromSeconds(3), GamecastOptions.MinWatchedPoll);
+        Assert.True(gamecast.WatchedPoll < gamecast.Poll);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void AWatchedPollOfZeroOrLessIsRefusedAsACadence(int seconds)
+    {
+        var options = Valid();
+        options.Gamecast.WatchedPoll = TimeSpan.FromSeconds(seconds);
+
+        var failure = Assert.Single(IngestionOptionsValidator.Failures(options));
+        Assert.StartsWith("Ingestion:Gamecast:WatchedPoll must be positive", failure, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AWatchedPollUnderThreeSecondsIsRefused(int seconds)
+    {
+        var options = Valid();
+        options.Gamecast.WatchedPoll = TimeSpan.FromSeconds(seconds);
+
+        var failure = Assert.Single(IngestionOptionsValidator.Failures(options));
+        Assert.StartsWith("Ingestion:Gamecast:WatchedPoll must be at least 00:00:03", failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWatchedPollOfThreeSecondsAndAFastLaneOfNoneArePassed()
+    {
+        var options = Valid();
+        options.Gamecast.WatchedPoll = TimeSpan.FromSeconds(3);
+        options.Gamecast.MaxWatchedFast = 0;
+
+        Assert.Empty(IngestionOptionsValidator.Failures(options));
+    }
+
+    [Theory]
+    [InlineData(15, 4)]
+    [InlineData(15, 6)]
+    [InlineData(20, 3)]
+    public void APollThatIsNotAWholeMultipleOfTheWatchedPollIsRefusedWhileTheLaneIsOn(int poll, int watched)
+    {
+        var options = Valid();
+        options.Gamecast.Poll = TimeSpan.FromSeconds(poll);
+        options.Gamecast.WatchedPoll = TimeSpan.FromSeconds(watched);
+
+        var failure = Assert.Single(IngestionOptionsValidator.Failures(options));
+        Assert.StartsWith($"Ingestion:Gamecast:Poll ({TimeSpan.FromSeconds(poll)}) must be a whole multiple of Ingestion:Gamecast:WatchedPoll",
+            failure, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(15, 5, 2)]    // the shipped pace
+    [InlineData(15, 3, 1)]
+    [InlineData(15, 4, 0)]    // the lane off: the beat is the poll's
+    [InlineData(15, 20, 2)]   // no faster than the poll: the lane switches itself off
+    [InlineData(15, 15, 2)]
+    public void AWholeMultipleOrALaneThatIsOffIsPassed(int poll, int watched, int maxFast)
+    {
+        var options = Valid();
+        options.Gamecast.Poll = TimeSpan.FromSeconds(poll);
+        options.Gamecast.WatchedPoll = TimeSpan.FromSeconds(watched);
+        options.Gamecast.MaxWatchedFast = maxFast;
+
+        Assert.Empty(IngestionOptionsValidator.Failures(options));
+    }
+
+    [Fact]
+    public void ANegativeWatchedFastLaneIsRefused()
+    {
+        var options = Valid();
+        options.Gamecast.MaxWatchedFast = -1;
+
+        var failure = Assert.Single(IngestionOptionsValidator.Failures(options));
+        Assert.StartsWith("Ingestion:Gamecast:MaxWatchedFast must not be negative", failure, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -180,6 +180,9 @@ public class BoardServiceTests(PostgresFixture fixture)
         Assert.Equal(murray.FullName, aged.HomeQuarterback);
         Assert.Equal(Starters.LastGameBasis, aged.HomeQuarterbackBasis);
 
+        // The slate as the Board last read it, before kick-off: a patched row is named from it.
+        var before = await new BoardService(db).GetSlateAsync("nfl", TimeSpan.FromHours(24));
+
         // Kick-off. The game is under way with Wentz in its box score: the row reads tonight's
         // passer from tonight's game, whatever the report or the last game said.
         tonight.StartsAt = now.AddHours(-1);
@@ -190,6 +193,15 @@ public class BoardServiceTests(PostgresFixture fixture)
         var live = (await new BoardService(db).GetAsync("nfl", TimeSpan.FromHours(24))).Single(r => r.Game.Id == tonight.Id);
         Assert.Equal(wentz.FullName, live.HomeQuarterback);
         Assert.Equal(Starters.ThisGameBasis, live.HomeQuarterbackBasis);
+
+        // The Board's one-row patch (§2.3) names him too, from the slate read before kick-off and
+        // tonight's own box score read again — not the scan of every stat line.
+        var patched = await new BoardService(db).GetSlateRowAsync(tonight.Id, before.Passing);
+        Assert.NotNull(patched);
+        Assert.Equal(live.HomeQuarterback, patched.HomeQuarterback);
+        Assert.Equal(live.HomeQuarterbackBasis, patched.HomeQuarterbackBasis);
+        Assert.Equal(live.Game.Status, patched.Game.Status);
+        Assert.Equal(live.AwayQuarterback, patched.AwayQuarterback);
     }
 
     [Fact]

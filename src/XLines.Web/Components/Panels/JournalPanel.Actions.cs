@@ -114,7 +114,7 @@ public partial class JournalPanel
     {
         var confirmed = await Alerts.ConfirmAsync(
             "Delete this entry?",
-            message: $"{Describe(entry)} — {OddsMath.Money(entry.Stake)} at {Price(entry.PriceTaken)}. It leaves the journal and every figure built on it.",
+            message: $"{Describe(entry)} — {OddsText.Money(entry.Stake)} at {Price(entry.PriceTaken)}. It leaves the journal and every figure built on it.",
             confirmLabel: "Delete", destructive: true);
 
         if (!confirmed)
@@ -139,7 +139,7 @@ public partial class JournalPanel
     {
         var confirmed = await Alerts.ConfirmAsync(
             "Delete this parlay?",
-            message: $"{parlay.Legs.Count} legs, {OddsMath.Money(parlay.Stake)}. The parlay and all its legs leave the journal.",
+            message: $"{parlay.Legs.Count} legs, {OddsText.Money(parlay.Stake)}. The parlay and all its legs leave the journal.",
             confirmLabel: "Delete", destructive: true);
 
         if (!confirmed)

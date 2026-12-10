@@ -26,7 +26,7 @@
         {
             <span class="num">@OddsText.Price(bet.PriceTaken)</span>
         }
-        <span class="dim">@(bet.IsParlayLeg ? $"leg of a {(bet.Parlay is { } legOf ? OddsMath.Money(legOf.Stake) : "")} parlay" : OddsMath.Money(bet.Stake))</span>
+        <span class="dim">@(bet.IsParlayLeg ? $"leg of a {(bet.Parlay is { } legOf ? OddsText.Money(legOf.Stake) : "")} parlay" : OddsText.Money(bet.Stake))</span>
         @if (clv is { } c)
         {
             <span class="@(c.BeatClose ? "up" : "down")">

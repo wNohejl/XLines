@@ -70,8 +70,8 @@ public partial class HistoryPanel : PanelBase
     {
         // The range opens on the last week, by the window's clock, which is not injected until now.
         var today = LeagueClock.Today(Clock);
-        _rangeFrom = today.AddDays(-7).ToString("yyyy-MM-dd");
-        _rangeTo = today.ToString("yyyy-MM-dd");
+        _rangeFrom = DisplayTime.Iso(today.AddDays(-7));
+        _rangeTo = DisplayTime.Iso(today);
 
         Coordinator.Changed += OnCoordinatorChanged;
         await LoadAsync();
@@ -194,7 +194,7 @@ public partial class HistoryPanel : PanelBase
     }
 
     /// <summary>A day as the desk writes one with its year: "Sep 4, 2025", never ISO.</summary>
-    private static string LongDay(DateOnly day) => day.ToString("MMM d, yyyy");
+    private static string LongDay(DateOnly day) => DisplayTime.Format(day, "MMM d, yyyy");
 
     /// <summary>Where the walk is: the source, the league and the day it is fetching.</summary>
     private string WalkingAt => Coordinator.Progress is { } p
@@ -269,8 +269,8 @@ public partial class HistoryPanel : PanelBase
     private void SeasonToDate()
     {
         var chosen = _rangeSports.Count > 0 ? _rangeSports : Backfill.Sports.ToHashSet();
-        _rangeFrom = chosen.Select(Backfill.SeasonStart).Min().ToString("yyyy-MM-dd");
-        _rangeTo = LeagueClock.Today(Clock).ToString("yyyy-MM-dd");
+        _rangeFrom = DisplayTime.Iso(chosen.Select(Backfill.SeasonStart).Min());
+        _rangeTo = DisplayTime.Iso(LeagueClock.Today(Clock));
     }
 
     private static DateOnly? Day(string? text)

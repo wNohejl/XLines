@@ -34,31 +34,13 @@ public partial class PerformancePanel
     }
 
     // ---- How this window writes money and rates -------------------------------------------
-    // A figure that can fall below zero carries its sign: a plus when it gained, a true minus
-    // (U+2212) when it lost, thousands separators always. "C0" followed the machine's regional
-    // format, which on Windows writes a loss as "($20)" — the accountant's parentheses, read by
-    // most people as "about $20" or a footnote. An amount that is only ever an amount (staked,
-    // a starting bankroll) has no plus.
-
-    /// <summary>"+$1,240", "−$20", "$0".</summary>
-    public static string Signed(decimal amount) => amount.ToString("+$#,0;−$#,0;$0");
-
-    /// <summary>
-    /// One bet's money, signed as <see cref="Signed"/> is, with its cents when it has them:
-    /// "+$521.75", "−$20", "+$500". A bet at +104.35 nets cents, and the Journal's row says what
-    /// the book paid; the summaries here stay whole dollars.
-    /// </summary>
-    public static string SignedToTheCent(decimal amount)
-    {
-        var cents = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
-        return cents == decimal.Truncate(cents) ? Signed(cents) : cents.ToString("+$#,0.00;−$#,0.00;$0");
-    }
-
-    /// <summary>"$1,240", "−$20", "$0".</summary>
-    public static string Money(decimal amount) => amount.ToString("$#,0;−$#,0;$0");
+    // Money is OddsText's (Signed, Dollars): the summaries here stay whole dollars, signed with a
+    // true minus (U+2212). A rate is signed the same way. "C0" and the regional format wrote a
+    // loss as "($20)" — the accountant's parentheses, read by most people as "about $20".
 
     /// <summary>"+12.3%", "−4.0%", "0.0%".</summary>
-    public static string Percent(decimal rate) => rate.ToString("+0.0%;−0.0%;0.0%");
+    public static string Percent(decimal rate)
+        => rate.ToString($"+0.0%;{OddsText.Minus}0.0%;0.0%", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// A market by the name the desk gives it — "ML", "Spread", "Total", as the Journal writes

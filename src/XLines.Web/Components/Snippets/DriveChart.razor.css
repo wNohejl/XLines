@@ -20,7 +20,7 @@
    The columns share their widths with the field behind them, and with the key's line above it,
    through custom properties (--dc-cols the grid itself), so the field's left and right edges sit
    exactly under every row's track and each name in the key over what it names. The side column
-   is sized in the caption's own em: a 14px crest, the gap, and room for four semibold capitals
+   is sized in the rows' own em (footnote type, 11px, the house floor): a 14px crest, the gap, and room for four semibold capitals
    (about 0.8em each at the widest) — at 44px it held the crest and its margin and cut "WSH" to
    "W…" on every row. On a wide card (a container query on the group, as the field's sheet does)
    four narrow figure columns follow the result — plays, yards, time, the drive's swing — tabular
@@ -48,7 +48,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: var(--text-caption);
+    font-size: var(--text-footnote);
     font-variant-numeric: tabular-nums;
 }
 
@@ -302,7 +302,7 @@
     padding: 0 var(--dc-pad);
     border-top: 1px solid var(--separator);
     color: var(--text-tertiary);
-    font-size: var(--text-caption);
+    font-size: var(--text-footnote);
     font-weight: var(--weight-semibold);
 }
 
@@ -323,7 +323,7 @@
     margin: 0 0 var(--space-1);
     padding: 0 var(--dc-pad);
     color: var(--text-secondary);
-    font-size: var(--text-caption);
+    font-size: var(--text-footnote);
     font-weight: var(--weight-semibold);
 }
 

@@ -27,14 +27,34 @@ public partial class GamecastPanel
     private bool _showCover;
     private bool _showOver;
 
-    // Rebuilt only when the plays or the toggles change: DeskChart redraws on a new reference.
+    // Rebuilt only when the plays or the toggles change, and only while the tab is drawn: DeskChart
+    // redraws on a new reference, and a series built over every play for a tab nobody has open is
+    // an append's worth of work thrown away (review §2.2).
     private List<ChartSeries<double>> _series = [];
     private string[] _labels = [];
+
+    /// <summary>What the series were last built from: the plays list, the home side's name and the two switches.</summary>
+    private (List<GamecastPlay> Plays, string? Home, bool Cover, bool Over)? _seriesOf;
 
     private void ShowSeries(bool? cover = null, bool? over = null)
     {
         _showCover = cover ?? _showCover;
         _showOver = over ?? _showOver;
+        EnsureChart();
+    }
+
+    /// <summary>Whether the chart would draw a series: a reading of a line it shows, kept as the plays are merged.</summary>
+    private bool HasSeries => _anyWin || (_showCover && _anyCover) || (_showOver && _anyOver);
+
+    /// <summary>The chart's series for the plays held, built once per change of them, from the tab's render.</summary>
+    private void EnsureChart()
+    {
+        var home = _header?.Home.Abbrev;
+        if (_seriesOf is { } was && ReferenceEquals(was.Plays, _plays) && was.Home == home
+            && was.Cover == _showCover && was.Over == _showOver)
+            return;
+
+        _seriesOf = (_plays, home, _showCover, _showOver);
         RebuildChart();
     }
 

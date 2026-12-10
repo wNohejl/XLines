@@ -133,7 +133,7 @@
                                    ConfirmEmphasis="DeskEmphasis.Filled"
                                    Busy="_saving" OnConfirm="LogAsync" OnCancel="() => _asking = false"
                                    Class="qtake__confirm">
-                        Log <strong>@OddsMath.Money(_stake)</strong> on @offer.Label at @OddsMath.FormatPrice(offer.PriceAmerican) (@BookNames.Display(offer.Book))?
+                        Log <strong>@OddsText.Money(_stake)</strong> on @offer.Label at @OddsMath.FormatPrice(offer.PriceAmerican) (@BookNames.Display(offer.Book))?
                     </InlineConfirm>
                 </div>
             }

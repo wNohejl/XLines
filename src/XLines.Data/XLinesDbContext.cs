@@ -22,6 +22,7 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
     public DbSet<GamePlay> GamePlays => Set<GamePlay>();
     public DbSet<GameDrive> GameDrives => Set<GameDrive>();
     public DbSet<GamecastBackportMiss> GamecastBackportMisses => Set<GamecastBackportMiss>();
+    public DbSet<Gamecast.GamecastInterest> GamecastInterests => Set<Gamecast.GamecastInterest>();
     public DbSet<GameContext> GameContexts => Set<GameContext>();
     public DbSet<GameOfficial> GameOfficials => Set<GameOfficial>();
 
@@ -334,6 +335,18 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.HasOne(x => x.Game).WithMany().HasForeignKey(x => x.GameId)
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Source).WithMany().HasForeignKey(x => x.SourceId);
+        });
+
+        // A window's interest in a game, one lease per game and host (spec 2026-12-09 §2.1). The
+        // feed asks "is this game leased?" of each game in play, which the key answers; the sweep
+        // of run-out leases reads a table of a few rows. Deleting the game takes its leases.
+        b.Entity<Gamecast.GamecastInterest>(e =>
+        {
+            e.HasKey(x => new { x.GameId, x.Holder });
+            e.Property(x => x.Holder).HasMaxLength(Gamecast.GamecastInterest.HolderLength);
+
+            e.HasOne(x => x.Game).WithMany().HasForeignKey(x => x.GameId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // A game's circumstances as one provider states them: one row per game and source, so two

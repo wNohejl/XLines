@@ -44,6 +44,18 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
         TimeSpan window,
         TimeSpan? lookback = null,
         CancellationToken ct = default)
+        => (await GetSlateAsync(sportKey, window, lookback, ct)).Rows;
+
+    /// <summary>
+    /// <see cref="GetAsync"/>, with the passing lines its quarterbacks were read from, so a window
+    /// that patches one row later (<see cref="GetSlateRowAsync"/>) names them without the scan of
+    /// every stat line again.
+    /// </summary>
+    public async Task<BoardSlate> GetSlateAsync(
+        string? sportKey,
+        TimeSpan window,
+        TimeSpan? lookback = null,
+        CancellationToken ct = default)
     {
         var now = Clock.GetUtcNow();
         var horizon = now + window;
@@ -60,7 +72,7 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
             .ToListAsync(ct);
 
         if (games.Count == 0)
-            return [];
+            return new BoardSlate([], BoardPassing.None);
 
         // ESPN's state of play and MLB's probables are columns, not rows: blanked for a visitor
         // to a shared desk (ADR 0024), unchanged for everyone else.
@@ -109,7 +121,7 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
         foreach (var bout in bouts.Values)
             bout.ForTier(Tier);
 
-        return games
+        var rows = games
             .OrderBy(g => g.StartsAt)
             .ThenBy(g => bouts.GetValueOrDefault(g.Id)?.MatchNumber ?? 0)
             .Select(game => BoardComposer.Compose(
@@ -121,22 +133,32 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
             {
                 Bout = bouts.GetValueOrDefault(game.Id)
             })
-            .Select(row =>
-            {
-                // The report is about the next game, not the last: a game under way or finished
-                // was started by whoever started it, whatever the club said of him since.
-                var report = row.Game.StartsAt > now ? injuries : NoInjuries;
-                var away = Starters.Quarterback(passing, report, row.Game.AwayTeamId, row.Game.StartsAt, row.Game.Id);
-                var home = Starters.Quarterback(passing, report, row.Game.HomeTeamId, row.Game.StartsAt, row.Game.Id);
+            .Select(row => WithQuarterbacks(row, passing, injuries, now))
+            .ToList();
 
-                return row with
-                {
-                    AwayQuarterback = away.Name,
-                    AwayQuarterbackBasis = away.Basis,
-                    HomeQuarterback = home.Name,
-                    HomeQuarterbackBasis = home.Basis
-                };
-            }).ToList();
+        return new BoardSlate(rows, new BoardPassing(passing, injuries));
+    }
+
+    /// <summary>
+    /// The row's quarterbacks (<see cref="Starters.Quarterback"/>). The report is about the next
+    /// game, not the last: a game under way or finished was started by whoever started it,
+    /// whatever the club said of him since.
+    /// </summary>
+    private static BoardRow WithQuarterbacks(
+        BoardRow row, IReadOnlyList<PassingLine> passing,
+        IReadOnlyDictionary<string, (string Status, string? Note)> injuries, DateTimeOffset now)
+    {
+        var report = row.Game.StartsAt > now ? injuries : NoInjuries;
+        var away = Starters.Quarterback(passing, report, row.Game.AwayTeamId, row.Game.StartsAt, row.Game.Id);
+        var home = Starters.Quarterback(passing, report, row.Game.HomeTeamId, row.Game.StartsAt, row.Game.Id);
+
+        return row with
+        {
+            AwayQuarterback = away.Name,
+            AwayQuarterbackBasis = away.Basis,
+            HomeQuarterback = home.Name,
+            HomeQuarterbackBasis = home.Basis
+        };
     }
 
     /// <summary>
@@ -146,10 +168,14 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
     /// finds the quarterback who ended last season. Empty for a slate with no NFL game, which asks
     /// nothing of the database.
     /// </summary>
+    /// <param name="onlyGame">
+    /// One game's own box score and nothing else: a patched row's game under way, whose passer is
+    /// read from tonight's lines (<see cref="GetSlateRowAsync"/>). Null for the slate's 240 days.
+    /// </param>
     private async Task<(List<PassingLine> Lines, Dictionary<string, (string Status, string? Note)> Injuries)> PassingLinesAsync(
-        List<Game> games, DateTimeOffset now, int[]? visible, CancellationToken ct)
+        List<Game> games, DateTimeOffset now, int[]? visible, CancellationToken ct, int? onlyGame = null)
     {
-        var nfl = games.Where(g => string.Equals(g.Sport?.Key, "nfl", StringComparison.OrdinalIgnoreCase)).ToList();
+        var nfl = games.Where(g => IsNfl(g.Sport?.Key)).ToList();
 
         if (nfl.Count == 0)
             return ([], []);
@@ -163,11 +189,15 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
         // handful of passers, since only the clubs were filtered and that after the join.
         var sports = nfl.Select(g => g.SportId).Distinct().ToList();
 
-        var rows = await db.PlayerGameStats.FromVisible(visible)
-            // Through the slate's own games, not just before them: a game under way or over is
-            // read from its own box score (Starters.Quarterback, ThisGameBasis).
-            .Where(s => sports.Contains(s.Game!.SportId))
-            .Where(s => s.Game!.StartsAt >= from && s.Game.StartsAt <= to)
+        var scope = onlyGame is { } only
+            ? db.PlayerGameStats.FromVisible(visible).Where(s => s.GameId == only)
+            : db.PlayerGameStats.FromVisible(visible)
+                // Through the slate's own games, not just before them: a game under way or over is
+                // read from its own box score (Starters.Quarterback, ThisGameBasis).
+                .Where(s => sports.Contains(s.Game!.SportId))
+                .Where(s => s.Game!.StartsAt >= from && s.Game.StartsAt <= to);
+
+        var rows = await scope
             .Where(s => EF.Functions.JsonExists(s.StatLine, "C/ATT"))
             .Select(s => new
             {
@@ -305,6 +335,42 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
     /// and load, rather than closing over a row that a window cannot carry.
     /// </summary>
     public async Task<BoardRow?> GetRowAsync(int gameId, CancellationToken ct = default)
+        => (await ReadRowAsync(gameId, ct)).Row;
+
+    /// <summary>
+    /// One row of a slate read by <see cref="GetSlateAsync"/>, as that read would compose it: the
+    /// Board patching the game a <c>games:{id}</c> notice named rather than reading every row again
+    /// (architecture review 2026-12-09 §2.3). Its quarterbacks come from the slate's
+    /// <paramref name="passing"/>, so the scan of every stat line is not repeated; a game under way
+    /// or over reads only its own box score again, since who is throwing tonight is what changes.
+    /// </summary>
+    /// <param name="passing">
+    /// The slate's passing lines, as <see cref="GetSlateAsync"/> read them for this reader. Read to
+    /// this reader's tier (ADR 0024), so it is only ever handed back to a reader of the same tier.
+    /// </param>
+    public async Task<BoardRow?> GetSlateRowAsync(int gameId, BoardPassing passing, CancellationToken ct = default)
+    {
+        var (row, visible) = await ReadRowAsync(gameId, ct);
+
+        if (row is null)
+            return null;
+
+        var now = Clock.GetUtcNow();
+        var lines = passing.Lines;
+
+        if (IsNfl(row.Game.Sport?.Key) && row.Game.StartsAt <= now)
+        {
+            var (tonight, _) = await PassingLinesAsync([row.Game], now, visible, ct, onlyGame: gameId);
+            lines = [.. lines.Where(l => l.GameId != gameId), .. tonight];
+        }
+
+        return WithQuarterbacks(row, lines, passing.Injuries, now);
+    }
+
+    private static bool IsNfl(string? sportKey) => string.Equals(sportKey, "nfl", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>One game's row without its quarterbacks, and the sources it was read over.</summary>
+    private async Task<(BoardRow? Row, int[]? Visible)> ReadRowAsync(int gameId, CancellationToken ct)
     {
         var game = await db.Games
             .Include(g => g.Sport)
@@ -314,7 +380,7 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
             .FirstOrDefaultAsync(g => g.Id == gameId, ct);
 
         if (game is null)
-            return null;
+            return (null, null);
 
         game.ForTier(Tier);
 
@@ -334,9 +400,30 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
             ? null
             : (await LastPullBySportAsync([game.Sport!], ct)).TryGetValue(game.SportId, out var at) ? at : null;
 
-        return BoardComposer.Compose(game, live, closing, scanned, Clock.GetUtcNow()) with
+        var row = BoardComposer.Compose(game, live, closing, scanned, Clock.GetUtcNow()) with
         {
             Bout = (await db.Bouts.AsNoTracking().FirstOrDefaultAsync(b => b.GameId == gameId, ct)).ForTier(Tier)
         };
+
+        return (row, visible);
     }
+}
+
+/// <summary>A slate's rows, and the passing lines their quarterbacks were named from.</summary>
+public sealed record BoardSlate(IReadOnlyList<BoardRow> Rows, BoardPassing Passing);
+
+/// <summary>
+/// The passing lines and injury words a slate's quarterbacks were read from
+/// (<see cref="BoardService.GetSlateAsync"/>), kept by the window that read them so a one-row patch
+/// (<see cref="BoardService.GetSlateRowAsync"/>) does not scan every stat line again. Read to one
+/// reader's tier (ADR 0024): the lines over the sources that reader may see, the injury report
+/// only for a reader who may see ESPN. Hand it back only to a reader of that tier — the window
+/// that read it, which is one circuit's.
+/// </summary>
+public sealed record BoardPassing(
+    IReadOnlyList<PassingLine> Lines,
+    IReadOnlyDictionary<string, (string Status, string? Note)> Injuries)
+{
+    /// <summary>No NFL game on the slate: nothing to name a quarterback from.</summary>
+    public static readonly BoardPassing None = new([], new Dictionary<string, (string Status, string? Note)>());
 }

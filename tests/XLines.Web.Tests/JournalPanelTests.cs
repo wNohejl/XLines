@@ -248,7 +248,8 @@ public class JournalPanelTests : WagerTestContext
     {
         var source = File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "Components", "Panels", panel));
 
-        Assert.Contains("<DeskSwitch Options=\"SportOptions\" Label=\"Sport\"", source);
+        // The desk's one sport picker, a segment (SportPickerTests), not a pop-up of its own.
+        Assert.Contains("<SportPicker Sports=\"", source);
         Assert.DoesNotContain("All sports", source);
     }
 
@@ -261,9 +262,9 @@ public class JournalPanelTests : WagerTestContext
         var source = File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "Components", "Panels", panel));
         var overflow = BoardToolbarTests.Slot(source, "Overflow");
 
-        Assert.Contains("<DeskSwitch Options=\"SportOptions\" Label=\"Sport\"", overflow);
+        // The sport picker is a toolbar item with its folded label of its own (SportPickerTests).
+        Assert.Contains("<SportPicker Sports=\"", overflow);
         Assert.Contains("All books", overflow);
-        Assert.Contains("class=\"ptoolbar__label\" aria-hidden=\"true\">Sport<", overflow);
         Assert.Contains("class=\"ptoolbar__label\" aria-hidden=\"true\">Book<", overflow);
     }
 

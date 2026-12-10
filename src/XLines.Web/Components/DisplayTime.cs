@@ -45,4 +45,20 @@ public static class DisplayTime
     /// </summary>
     public static string Format(DateTimeOffset at, string format)
         => Clock.Format(at, format);
+
+    /// <summary>
+    /// A league day the desk already holds as a day ("Sep 23"): a <see cref="DateOnly"/> is the
+    /// league's day, so there is no zone to read it in.
+    /// </summary>
+    public static string Day(DateOnly day) => Format(day, "MMM d");
+
+    /// <summary>A league day in any other shape: "Sep 23, 2026". Unlabelled, as a day is.</summary>
+    public static string Format(DateOnly day, string format)
+        => day.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A day as a date field's value and a job's argument: "2026-09-23". A wire format, not a
+    /// reading, so it is the same in every culture.
+    /// </summary>
+    public static string Iso(DateOnly day) => Format(day, "yyyy-MM-dd");
 }

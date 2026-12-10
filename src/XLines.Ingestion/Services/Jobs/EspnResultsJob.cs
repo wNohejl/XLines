@@ -131,11 +131,12 @@ internal sealed class EspnResultsJob(
         var cutoff = clock.GetUtcNow() - settleAfter;
         var sports = _options.EffectiveSports;
 
-        var statsOwed = StatsOwed(db, sports);
+        var since = cutoff - _options.GamePasses.ResultsLookback;
+        var statsOwed = StatsOwed(db, sports, since, cutoff);
 
         var starts = await db.Games
             .Where(g => g.StartsAt <= cutoff
-                        && g.StartsAt >= cutoff - _options.GamePasses.ResultsLookback
+                        && g.StartsAt >= since
                         && g.Status != GameStatus.Postponed
                         && (g.Status != GameStatus.Final || statsOwed.Any(o => o.Id == g.Id)))
             .Select(g => g.StartsAt)
@@ -159,6 +160,22 @@ internal sealed class EspnResultsJob(
         => db.Games.Where(g => g.Status == GameStatus.Final
                                && sports.Contains(g.Sport!.Key)
                                && !db.PlayerGameStats.Any(s => s.GameId == g.Id
+                                   && !db.IngestionRuns.Any(r => r.Id == s.IngestionRunId
+                                                                 && r.JobKey == JobKeys.EspnGamecastLive)));
+
+    /// <summary>
+    /// <see cref="StatsOwed(XLinesDbContext, IReadOnlyList{string})"/> for games starting from
+    /// <paramref name="from"/> to <paramref name="to"/>, with the stat lines it looks through held to
+    /// the same window. The same games — a game's lines share its start — but the planner reads the
+    /// window's lines by their games instead of every line the record holds to anti-join against.
+    /// </summary>
+    public static IQueryable<Game> StatsOwed(
+        XLinesDbContext db, IReadOnlyList<string> sports, DateTimeOffset from, DateTimeOffset to)
+        => db.Games.Where(g => g.Status == GameStatus.Final
+                               && g.StartsAt >= from && g.StartsAt <= to
+                               && sports.Contains(g.Sport!.Key)
+                               && !db.PlayerGameStats.Any(s => s.GameId == g.Id
+                                   && s.Game!.StartsAt >= from && s.Game.StartsAt <= to
                                    && !db.IngestionRuns.Any(r => r.Id == s.IngestionRunId
                                                                  && r.JobKey == JobKeys.EspnGamecastLive)));
 }

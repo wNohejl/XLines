@@ -107,6 +107,14 @@ public class IngestionOptions
 /// <c>Cache-Control: max-age=4</c> and no <c>ETag</c> or <c>Last-Modified</c>, so there is nothing
 /// to revalidate against: every read is the whole document. The ceiling is the only lever.
 /// </para>
+///
+/// <para>
+/// One exception to the fifteen seconds: a game a window has open is read every
+/// <see cref="WatchedPoll"/>, for at most <see cref="MaxWatchedFast"/> games at once, so the
+/// window shows a play ahead of the broadcast. That is the only pace that changes; it adds
+/// <see cref="Poll"/> ÷ <see cref="WatchedPoll"/> − 1 summaries a poll for each of those games —
+/// two each every fifteen seconds at the defaults, four in all — and only while someone is looking.
+/// </para>
 /// </summary>
 public class GamecastOptions
 {
@@ -155,6 +163,34 @@ public class GamecastOptions
     /// Never less than <see cref="Poll"/>; zero or less reads as the default.
     /// </summary>
     public TimeSpan BreakPoll { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Gap between reads of a game a Gamecast window has open, while it is being played: the
+    /// watched fast lane. Five seconds by default, because the window exists to show a play before
+    /// the broadcast does — cable runs seven to ten seconds behind the stadium, streams twenty and
+    /// more — and at <see cref="Poll"/>'s fifteen a play waited seven and a half on average for the
+    /// read alone. ESPN serves the summary with <c>max-age=4</c>, so five is the fastest that reads
+    /// a fresh document each time; faster reads the same one twice. Never less than three seconds
+    /// (refused below that, and read as three by the feed) and never more than <see cref="Poll"/>,
+    /// at which it switches itself off. Only <see cref="MaxWatchedFast"/> games ride it; at a
+    /// break, while its reads fail, or once it leaves play a watched game drops back to
+    /// <see cref="Poll"/>. Every other game keeps the cadences above exactly. Zero or less is refused
+    /// at start, as every cadence here is (<see cref="IngestionOptionsValidator"/>); turn the lane
+    /// off with <see cref="MaxWatchedFast"/> instead.
+    /// </summary>
+    public TimeSpan WatchedPoll { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The least <see cref="WatchedPoll"/> configuration may ask for.</summary>
+    public static readonly TimeSpan MinWatchedPoll = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// The most watched games read every <see cref="WatchedPoll"/> at once, earliest start first;
+    /// any more watched are read every <see cref="Poll"/>, first in it, as before. Two by default:
+    /// a desk with six Gamecast windows open would otherwise ask for six summaries every five
+    /// seconds, which is the request profile that gets an address blocked (spec 2026-10-24 §7).
+    /// Zero switches the watched fast lane off.
+    /// </summary>
+    public int MaxWatchedFast { get; set; } = 2;
 
     /// <summary>
     /// The fast lane: the most games read every poll. Games a window is watching come first

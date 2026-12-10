@@ -55,8 +55,9 @@ public class BoardCellsTests
 
     [Theory]
     [InlineData(GameStatus.Live, DeskState.Warning)]
-    [InlineData(GameStatus.Final, DeskState.Positive)]
-    [InlineData(GameStatus.Postponed, DeskState.Negative)]
+    // One Live tag; Final and Postponed neutral — green and red are for values (review 2026-12-09 §3.6).
+    [InlineData(GameStatus.Final, DeskState.Neutral)]
+    [InlineData(GameStatus.Postponed, DeskState.Neutral)]
     [InlineData(GameStatus.Scheduled, DeskState.Info)]
     public void A_game_s_state_takes_its_tag_s_colour(GameStatus status, DeskState expected)
         => Assert.Equal(expected, BoardCells.StatusState(status));

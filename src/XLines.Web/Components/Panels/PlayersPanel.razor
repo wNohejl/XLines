@@ -22,12 +22,7 @@
 <div class="wmeasure wmeasure--narrow">
 <PanelToolbar Actions="@(Manager.Access.CanOperate ? SyncKey : null)">
     <Overflow>
-        @* All and the enabled leagues: a fixed set, so a segment, as in the Journal. *@
-        <div class="ptoolbar__item">
-            <span class="ptoolbar__label" aria-hidden="true">Sport</span>
-            <DeskSwitch Options="SportOptions" Label="Sport"
-                        Value="_sport" ValueChanged="@((string s) => OnSportChanged(s))" />
-        </div>
+        <SportPicker Sports="@SportChoice.Of(_sports)" Value="@_sport" ValueChanged="@((string s) => OnSportChanged(s))" />
     </Overflow>
     <Search>
         @* Filters as you type, after a pause: two queries per keystroke was a query storm for
@@ -153,11 +148,6 @@ else
 
     private string? _syncError;
 
-    /// <summary>"All", then each enabled league by id — the query filters on SportId — engraved with its key.</summary>
-    private IReadOnlyList<DeskSwitchOption<string>> SportOptions =>
-        [new("", "All", "Every sport"),
-         .. _sports.Select(s => new DeskSwitchOption<string>(s.Id.ToString(), s.Key.ToUpperInvariant(), s.Name))];
-
     protected override string LoadSubject => "The players";
 
     protected override async Task OnInitializedAsync()
@@ -230,7 +220,8 @@ else
     private Task<PlayersRead> ReadAsync(CancellationToken ct)
         => Data.ReadAsync(
             withSports: !_sportsRead,
-            sportId: int.TryParse(_sport, out var sportId) ? sportId : null,
+            // The picker holds the league's key; the query filters on its id.
+            sportId: _sports.FirstOrDefault(s => s.Key == _sport)?.Id,
             search: _search,
             limit: Limit,
             ct);

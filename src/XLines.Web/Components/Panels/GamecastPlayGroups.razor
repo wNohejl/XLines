@@ -1,0 +1,144 @@
+@using XLines.Data.Gamecast
+@using XLines.Web.Components.Snippets
+
+@*
+    The Gamecast's play log, folded: a football game's plays under its drives, a basketball game's
+    under its quarters (GamecastPanel builds the groups; this draws them). Each group is one
+    DeskDisclosure — the desk's one disclosure (review 2026-12-09 §4.1), where the window hand-rolled
+    three — closed to its line (the side and the result, or the quarter and its count) with what it
+    came to at the trailing edge, open onto its plays. One is open at a time, the window's choice
+    until the operator makes one; "Every play" opens them all, and then a group's line is a heading
+    rather than a disclosure, since there is nothing left to fold.
+
+    Every play list is the shared PlayLog, handed its plays newest first while the game is on
+    (GamecastLists.NewestFirst, one copy per list rather than one per render) and stamped with the
+    lists it is drawn from (GamecastLists.Stamp), so a render of the window that changed none of them
+    — a scoreboard pass, the clock — does not redraw a single row (review §2.2).
+*@
+
+<div class="wgroup gc__drives">
+    @* The card's name and its one switch, in its bar (the Desk's section card). *@
+    <div class="wgroup__bar">
+        <h3 class="wgroup__title">@Title</h3>
+        <div class="wgroup__keys">
+            <DeskToggle Label="Every play" Checked="EveryPlay" CheckedChanged="EveryPlayChanged" Title="@EveryPlayTitle" />
+        </div>
+    </div>
+    @foreach (var group in Groups)
+    {
+        @if (group.Heading is { } heading)
+        {
+            <div class="wgroup__row gc__period" role="heading" aria-level="3" @key="@($"heading-{group.Key}")">@heading</div>
+        }
+
+        @if (EveryPlay)
+        {
+            <div class="wgroup__row gc__drive gc__drive--open" @key="group.Key" @attributes="Marked(group)">
+                <span class="gc__toggle gc__toggle--still">@Lead(group)</span>
+                @Trail(group)
+            </div>
+            <div class="wgroup__row gc__plays" @key="(group.Key, true)">@Log(group)</div>
+        }
+        else
+        {
+            var key = group.Key;
+            <DeskDisclosure @key="group.Key" Open="group.Open" OpenChanged="@((bool _) => OnToggle.InvokeAsync(key))"
+                            Class="@($"wgroup__row gc__drive{(group.Open ? " gc__drive--open" : null)}")" SummaryClass="gc__toggle"
+                            @attributes="Marked(group)">
+                <Summary>
+                    <span class="gc__lead">@Lead(group)</span>
+                    @Trail(group)
+                </Summary>
+                <ChildContent>
+                    <div class="gc__plays">@Log(group)</div>
+                </ChildContent>
+            </DeskDisclosure>
+        }
+    }
+</div>
+
+@code {
+    /// <summary>The card's name: "Drives", "Quarters".</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>What "Every play" does, said on its tooltip.</summary>
+    [Parameter] public string? EveryPlayTitle { get; set; }
+
+    /// <summary>The groups, in the order they are read.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<GamecastPlayGroup> Groups { get; set; } = [];
+
+    [Parameter] public bool EveryPlay { get; set; }
+
+    [Parameter] public EventCallback<bool> EveryPlayChanged { get; set; }
+
+    /// <summary>A group's line pressed, by its key: the window opens it, or closes the open one.</summary>
+    [Parameter] public EventCallback<int> OnToggle { get; set; }
+
+    /// <summary>Each group's plays newest first — a game that is on — or from the start down.</summary>
+    [Parameter] public bool NewestFirst { get; set; }
+
+    // ---- What every play list is handed, as PlayLog takes it -------------------------------------
+
+    [Parameter] public string? Sport { get; set; }
+    [Parameter] public long? Fresh { get; set; }
+    [Parameter] public IReadOnlySet<long>? Arrived { get; set; }
+    [Parameter] public string? HomeAbbrev { get; set; }
+    [Parameter] public string? AwayAbbrev { get; set; }
+    [Parameter] public IReadOnlyDictionary<long, double>? Swings { get; set; }
+    [Parameter] public PlayPointer? Pointer { get; set; }
+    [Parameter] public long? Chosen { get; set; }
+
+    /// <summary>A drive's side when the feed named none: drawn as the dash, with no mark.</summary>
+    public const string NoSide = "—";
+
+    /// <summary>The attribute a group is found by: <c>data-drive</c> or <c>data-period</c>, for the graphics' reveal and the tests.</summary>
+    private static Dictionary<string, object> Marked(GamecastPlayGroup group)
+        => new(StringComparer.Ordinal) { [group.Attribute] = group.Value };
+
+    private RenderFragment Lead(GamecastPlayGroup group) => @<text>
+        @if (group.Side is { } side)
+        {
+            <span class="gc__team"><TeamMark Sport="@Sport" Abbrev="@(side == NoSide ? null : side)" />@side</span>
+        }
+        else if (group.Name is { } name)
+        {
+            <span class="gc__periodname">@name</span>
+        }
+        <span class="gc__result">@group.Line</span>
+    </text>;
+
+    private RenderFragment Trail(GamecastPlayGroup group) => @<text>
+        @if (group.Span is not null || group.Tag is not null || group.Tally is not null)
+        {
+            <span class="gc__drive-trail">
+                @if (group.Span is { } ran)
+                {
+                    @* Where on the field the drive ran, away's goal on the left as the field card has
+                       it. The line beside it already says the yards. *@
+                    <FieldSpan From="ran.From" Length="ran.Length" Scored="group.Scored" />
+                }
+                @if (group.Tag is { } tag)
+                {
+                    <Tag State="@(group.Scored ? DeskState.Positive : DeskState.Warning)" Live="@(!group.Scored)">@tag</Tag>
+                }
+                @if (group.Tally is { } tally)
+                {
+                    <span class="gc__tally @(group.TallyQuiet ? "gc__tally--quiet" : null)">@tally</span>
+                }
+            </span>
+        }
+    </text>;
+
+    private RenderFragment Log(GamecastPlayGroup group) => @<text>
+        @if (group.Plays.Count == 0)
+        {
+            <span class="dim">@(group.Empty ?? "No plays held yet.")</span>
+        }
+        else
+        {
+            var plays = NewestFirst ? GamecastLists.NewestFirst(group.Plays) : group.Plays;
+            <PlayLog Plays="plays" Sport="@Sport" Fresh="Fresh" Arrived="Arrived" HomeAbbrev="@HomeAbbrev" AwayAbbrev="@AwayAbbrev"
+                     Swings="Swings" Pointer="Pointer" Chosen="Chosen" Version="@GamecastLists.Stamp(plays, Swings, Arrived)" />
+        }
+    </text>;
+}

@@ -225,12 +225,3 @@ public static class GamecastDrives
 /// last, when it is due again, and why the last ask came away empty ("no plays", or the error).
 /// </summary>
 public sealed record GamecastMiss(int Attempts, DateTimeOffset LastTriedAt, DateTimeOffset RetryAt, string? Reason);
-
-/// <summary>One point on the probability line, at a play. Fractions of one; null where the provider gave none.</summary>
-public sealed record GamecastProbability(
-    long Sequence,
-    int? Period,
-    string? Clock,
-    double? HomeWin,
-    double? SpreadCoverHome,
-    double? TotalOver);

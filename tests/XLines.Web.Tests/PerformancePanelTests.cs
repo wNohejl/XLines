@@ -4,6 +4,7 @@ using Bunit;
 using XLines.Core.Analytics;
 using XLines.Core.Entities;
 using XLines.Ingestion.Services;
+using XLines.Web.Components;
 using XLines.Web.Components.Panels;
 using XLines.Web.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,13 +31,14 @@ public class PerformancePanelTests : DeskTestContext
 
         try
         {
-            Assert.Equal("+$1,240", PerformancePanel.Signed(1240m));
-            Assert.Equal("−$20", PerformancePanel.Signed(-20m));
-            Assert.Equal("$0", PerformancePanel.Signed(0m));
-            Assert.Equal("$0", PerformancePanel.Signed(-0.2m));
+            // The window's money is the desk's (OddsText), whole dollars in its summaries.
+            Assert.Equal("+$1,240", OddsText.Signed(1240m));
+            Assert.Equal("−$20", OddsText.Signed(-20m));
+            Assert.Equal("$0", OddsText.Signed(0m));
+            Assert.Equal("$0", OddsText.Signed(-0.2m));
 
-            Assert.Equal("$12,500", PerformancePanel.Money(12500m));
-            Assert.Equal("−$20", PerformancePanel.Money(-20m));
+            Assert.Equal("$12,500", OddsText.Dollars(12500m));
+            Assert.Equal("−$20", OddsText.Dollars(-20m));
 
             Assert.Equal("+12.3%", PerformancePanel.Percent(0.123m));
             Assert.Equal("−4.0%", PerformancePanel.Percent(-0.04m));

@@ -1,0 +1,99 @@
+/* The latest play at the head of a live game's window (GamecastHero.razor): the desk's group (a
+   fill and its one hairline, .wgroup), holding the headline at title 3 over ESPN's sentence, with
+   the side, when and the score it left on one quiet line above. The window keys it by the play, so a
+   new play is a new block that comes in once from above, where the log's newest row also enters;
+   transform and opacity only, so nothing below it is pushed about while it runs.
+
+   One height whatever the play (review 2026-12-09 §3.5): the headline is one size and one line, cut
+   to fit, and the sentence keeps two lines whether it fills them or not, cut after the second. A
+   scoring play is told by its tag and the score's weight, not by a larger headline. */
+.gc__hero {
+    margin-bottom: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    animation: gc-hero-enter var(--dur-base) var(--ease-enter) both;
+}
+
+.gc__hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.gc__hero-side {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+}
+
+.gc__hero-score {
+    margin-left: auto;
+    white-space: nowrap;
+}
+
+.gc__hero-headline {
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-title3);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gc__hero-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-subheadline);
+    line-height: 1.45;
+    min-height: calc(2 * 1.45em);
+    color: var(--text-secondary);
+    text-wrap: pretty;
+}
+
+/* A score: the score it left in the primary ink and weight, beside the Score tag that says it in
+   words, so the state is never in a colour alone. */
+.gc__hero--score .gc__hero-score {
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+}
+
+@container (max-width: 480px) {
+    .gc__hero {
+        padding-left: var(--space-3);
+        padding-right: var(--space-3);
+    }
+
+    .gc__hero-score {
+        margin-left: 0;
+    }
+}
+
+@keyframes gc-hero-enter {
+    from {
+        opacity: 0;
+        transform: translateY(calc(-1 * var(--space-2)));
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* Reduced motion: the play simply appears. */
+@media (prefers-reduced-motion: reduce) {
+    .gc__hero {
+        animation: none;
+    }
+}

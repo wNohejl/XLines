@@ -28,11 +28,18 @@
    nothing a dot. Hue is spent only where it says something: the line to gain in the warning state,
    as a broadcast's first-down line is the one coloured line on the field; the red zone the
    negative wash once the ball is in it; the play that scored positive, the one that gave the ball
-   away negative. The latest play is heavier, and draws itself in. A play that moved the win
+   away negative. The latest play is heavier, and draws itself in; a play that has just landed is
+   flown by the ball and called on the turf in the text inks, a score's call in the positive
+   state's ink and a turnover's in the negative's, a touchdown's end zone pulsed in the positive
+   state over the club's tint (never instead of it). A play that moved the win
    probability is named at its end in words ("WSH +14"), in the text inks. Beyond the home side's ink,
    which is a series' colour as DeskChart's are, the accent is spent only by the desk's focus ring
    round the field when the keyboard is on it, through its own token. No edge: the window's card
-   is the group, and an outline here would be the box inside the box. */
+   is the group, and an outline here would be the box inside the box.
+
+   Three parts of the field are child components with sheets of their own: the ground and a
+   touchdown's pulse (FieldTurf.razor.css), the ball flying and the call (FieldPlayOut.razor.css),
+   and the words and keys under the field (FieldDeck.razor.css). */
 
 .fieldgraphic {
     width: 100%;
@@ -57,74 +64,6 @@
 
 .fieldgraphic__svg:focus-visible {
     box-shadow: var(--focus-ring);
-}
-
-.fieldgraphic__field {
-    fill: var(--surface-1);
-}
-
-.fieldgraphic__zone {
-    fill: var(--surface-3);
-}
-
-/* The one place a club's colour is spent (the header says why): a little of it in its end zone. */
-.fieldgraphic__zone--club {
-    fill: color-mix(in srgb, var(--zone-club) 20%, var(--surface-3));
-}
-
-.fieldgraphic__red {
-    fill: var(--state-negative-wash);
-}
-
-.fieldgraphic__yard {
-    stroke: var(--separator);
-    stroke-width: 0.25;
-}
-
-.fieldgraphic__yard--mid {
-    stroke: var(--separator-strong);
-}
-
-.fieldgraphic__five {
-    stroke: var(--separator);
-    stroke-width: 0.15;
-}
-
-/* Every yard's ticks, in the hashes and in from each sideline: the quietest line on the field. */
-.fieldgraphic__hash {
-    fill: none;
-    stroke: var(--separator);
-    stroke-width: 0.15;
-}
-
-.fieldgraphic__num {
-    fill: var(--text-tertiary);
-    font-family: var(--face-ui);
-    font-size: 2.6px;
-    font-weight: var(--weight-medium);
-    font-variant-numeric: tabular-nums;
-    text-anchor: middle;
-    dominant-baseline: central;
-}
-
-.fieldgraphic__mark {
-    fill: var(--text-secondary);
-    font-family: var(--face-ui);
-    font-size: 3.4px;
-    font-weight: var(--weight-semibold);
-    letter-spacing: 0.3px;
-    text-anchor: middle;
-    dominant-baseline: central;
-}
-
-/* A name over a tinted end zone: the primary ink, haloed in the field's fill, so it reads
-   whatever the club's colour does to the zone beneath it. */
-.fieldgraphic__mark--club {
-    fill: var(--text-primary);
-    stroke: var(--surface-1);
-    stroke-width: 0.6;
-    stroke-linejoin: round;
-    paint-order: stroke;
 }
 
 /* The ground the drive has covered: a quiet strip along the bottom sideline. */
@@ -370,6 +309,58 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
     }
 }
 
+/* ---- The ball flying the play --------------------------------------------------------------- */
+
+/* A play set flying (FieldGraphic's Fly) plays out: the field's svg carries its times, --fly the
+   whole, --throw the first leg (the throw, or the whole play), --after-catch the run after a
+   catch, all GamecastTelemetry.FlightOf's. Its solid path draws in over the first leg, and the run
+   after the catch over the second, in the same easing as the ball, so the line is laid behind the
+   ball as it goes. A dashed or dotted path (a kick, a flag, an incompletion) keeps its dashes in
+   its own units, so it fades in over the flight instead. The football itself and the call on the
+   turf are FieldPlayOut's (FieldPlayOut.razor.css). Motion that says where the ball went, nothing
+   for decoration; all of it stops under reduced motion (below). */
+.fieldgraphic__play--flying .fieldgraphic__arc--draw,
+.fieldgraphic__play--flying .fieldgraphic__core--draw {
+    animation-duration: var(--throw);
+    animation-timing-function: var(--ease-standard);
+}
+
+.fieldgraphic__play--flying .fieldgraphic__arc--after.fieldgraphic__arc--draw,
+.fieldgraphic__play--flying .fieldgraphic__core--after.fieldgraphic__core--draw {
+    animation-delay: var(--throw);
+    animation-duration: var(--after-catch);
+}
+
+.fieldgraphic__play--flying .fieldgraphic__catch--draw {
+    animation-delay: var(--throw);
+}
+
+.fieldgraphic__play--flying .fieldgraphic__arc:not(.fieldgraphic__arc--draw) {
+    animation: fieldgraphic-reveal var(--fly) linear both;
+}
+
+/* The stop's bar or the incompletion's cross: where the ball came down, once it has. */
+.fieldgraphic__play--flying .fieldgraphic__stop {
+    animation: fieldgraphic-reveal var(--dur-fast) var(--ease-enter) var(--fly) both;
+}
+
+/* What waits for the ball to land: a first down's tick, the landing, the drive's end, the ball
+   at the next snap. A swing's label and the drive's result wait for the call to fade, so the
+   words on the turf are said one at a time. The lines slide once the ball is down. */
+.fieldgraphic__late {
+    animation: fieldgraphic-reveal var(--dur-base) var(--ease-enter) var(--fly, 0s) both;
+}
+
+.fieldgraphic__late--call {
+    animation: fieldgraphic-reveal var(--dur-base) var(--ease-enter) calc(var(--fly, 0s) + var(--dur-breathe)) both;
+}
+
+@keyframes fieldgraphic-reveal {
+    from {
+        opacity: 0;
+    }
+}
+
 /* ---- First downs ------------------------------------------------------------------------------ */
 
 /* Each first down earned: a short upright at its spot, quieter than any play. A third- or
@@ -478,9 +469,17 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
 
 /* ---- Live: the ball and the two lines ---------------------------------------------------- */
 
-/* The ball and the two lines move by a transform, so a new spot slides in from the old one. */
+/* The ball and the two lines move by a transform, so a new spot slides in from the old one. On the
+   render that sets a play flying (--wait, FieldGraphic's moverClass) they wait for it to land; on
+   any later move with no new play they slide at once, though the flight's --fly is still set. A
+   transition takes its delay when it starts, so the class going on the next redraw does not cut
+   one short. */
 .fieldgraphic__mover {
     transition: transform var(--dur-slow) var(--ease-standard);
+}
+
+.fieldgraphic__mover--wait {
+    transition-delay: var(--fly, 0s);
 }
 
 .fieldgraphic__gain line {
@@ -498,97 +497,25 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
     fill: var(--text-primary);
 }
 
-/* ---- Under the field: the play in words, and a finished drive's stepper ------------------------ */
-
-/* One line: the play pointed at, else the latest drawn, cut to fit rather than wrapped, so the
-   card does not change height as the pointer crosses the field; the stepper at its trailing edge. */
-.fieldgraphic__now {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-width: 0;
-    margin-top: var(--space-2);
-}
-
-.fieldgraphic__words {
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: calc(var(--text-subheadline) * var(--leading-body));
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-subheadline);
-    line-height: var(--leading-body);
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-}
-
-.fieldgraphic__steps {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-}
-
-.fieldgraphic__count {
-    min-width: 11ch;
-    text-align: center;
-    font-size: var(--text-footnote);
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-/* The play in words, under the field: the situation, then what happened, at most two lines. */
-.fieldgraphic__caption {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    margin: var(--space-2) 0 0;
-    font-size: var(--text-subheadline);
-    line-height: var(--leading-body);
-    font-variant-numeric: tabular-nums;
-}
-
-.fieldgraphic__situation {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text-primary);
-    font-weight: var(--weight-semibold);
-}
-
-.fieldgraphic__side {
-    color: var(--text-primary);
-}
-
-.fieldgraphic__lastplay {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    color: var(--text-secondary);
-}
-
 /* A narrow card. The words on the turf are sized in the viewBox's units, so in a ~340px card a
    unit is about 2.6px and the 2.6-unit yard numbers drew at 7px. Under 480px of card (its group,
    .wgroup, is the container) the numbers, the end zones' names, a conversion's down and a swing grow to
    read at 11px or more, and of the swings only the drive's biggest stays; the bottom row of numbers goes, since the top row says the same and the
    plays want the room; a replay's result word goes, because the line under the field
-   (.gc__fielddrive) already names the drive and its result, as the image's accessible name does;
-   and the play's words take their own line over the stepper. */
+   (.gc__fielddrive) already names the drive and its result, as the image's accessible name does.
+   The ground's numbers and names are FieldTurf's, reached from here so the narrow card is read in
+   one place; the call's size and the words over the stepper are in FieldPlayOut's and FieldDeck's
+   own sheets. */
 @container (max-width: 480px) {
-    .fieldgraphic__num {
+    .fieldgraphic ::deep .fieldgraphic__num {
         font-size: 4.4px;
     }
 
-    .fieldgraphic__num--bottom {
+    .fieldgraphic ::deep .fieldgraphic__num--bottom {
         display: none;
     }
 
-    .fieldgraphic__mark {
+    .fieldgraphic ::deep .fieldgraphic__mark {
         font-size: 4.8px;
     }
 
@@ -610,14 +537,6 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
     .fieldgraphic__results {
         display: none;
     }
-
-    .fieldgraphic__now {
-        flex-wrap: wrap;
-    }
-
-    .fieldgraphic__words {
-        flex-basis: 100%;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -629,6 +548,15 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
     .fieldgraphic__arc--draw,
     .fieldgraphic__core--draw,
     .fieldgraphic__catch--draw {
+        animation: none;
+    }
+
+    /* No travel: the play's end state at once (the ball and the pulse are FieldPlayOut's and
+       FieldTurf's, and stop in their own sheets). */
+    .fieldgraphic__play--flying .fieldgraphic__arc:not(.fieldgraphic__arc--draw),
+    .fieldgraphic__play--flying .fieldgraphic__stop,
+    .fieldgraphic__late,
+    .fieldgraphic__late--call {
         animation: none;
     }
 }

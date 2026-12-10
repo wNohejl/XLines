@@ -1,0 +1,100 @@
+/* The field's ground (FieldTurf.razor, inside FieldGraphic's svg): FieldGraphic.razor.css's header
+   says why every fill is a token, why there is no turf, and why an end zone may hold a little of its
+   club's colour and nothing else does. The narrow card's larger numbers and names are set with the
+   rest of the narrow card, in FieldGraphic.razor.css. */
+
+.fieldgraphic__field {
+    fill: var(--surface-1);
+}
+
+.fieldgraphic__zone {
+    fill: var(--surface-3);
+}
+
+/* The one place a club's colour is spent (the header says why): a little of it in its end zone. */
+.fieldgraphic__zone--club {
+    fill: color-mix(in srgb, var(--zone-club) 20%, var(--surface-3));
+}
+
+.fieldgraphic__red {
+    fill: var(--state-negative-wash);
+}
+
+.fieldgraphic__yard {
+    stroke: var(--separator);
+    stroke-width: 0.25;
+}
+
+.fieldgraphic__yard--mid {
+    stroke: var(--separator-strong);
+}
+
+.fieldgraphic__five {
+    stroke: var(--separator);
+    stroke-width: 0.15;
+}
+
+/* Every yard's ticks, in the hashes and in from each sideline: the quietest line on the field. */
+.fieldgraphic__hash {
+    fill: none;
+    stroke: var(--separator);
+    stroke-width: 0.15;
+}
+
+.fieldgraphic__num {
+    fill: var(--text-tertiary);
+    font-family: var(--face-ui);
+    font-size: 2.6px;
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+.fieldgraphic__mark {
+    fill: var(--text-secondary);
+    font-family: var(--face-ui);
+    font-size: 3.4px;
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.3px;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+/* A name over a tinted end zone: the primary ink, haloed in the field's fill, so it reads
+   whatever the club's colour does to the zone beneath it. */
+.fieldgraphic__mark--club {
+    fill: var(--text-primary);
+    stroke: var(--surface-1);
+    stroke-width: 0.6;
+    stroke-linejoin: round;
+    paint-order: stroke;
+}
+
+/* A touchdown: the end zone the ball ended in pulses twice in the positive state once it lands,
+   under the zone's name; the zone's own tint, the club's, is untouched beneath it. --fly is the
+   field's svg's, so the pulse waits for the ball. */
+.fieldgraphic__pulse {
+    fill: var(--state-positive);
+    opacity: 0;
+    pointer-events: none;
+    animation: fieldgraphic-pulse var(--dur-breathe) var(--ease-standard) var(--fly, 0s) 2;
+}
+
+@keyframes fieldgraphic-pulse {
+    0%,
+    100% {
+        opacity: 0;
+    }
+
+    50% {
+        opacity: 0.35;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    /* No pulse: the call says the touchdown. */
+    .fieldgraphic__pulse {
+        display: none;
+    }
+}

@@ -148,17 +148,18 @@ public partial class BoardPanel
             }
         };
 
-        // A live NFL or NBA game can be followed play by play. A destination, not a glance: the drive
-        // log and the field are somewhere to watch from for a whole half, so it opens a desk
-        // window, as the matchup's own link opens the Game window, rather than a follow-up dialog.
-        if (row.Game.Status == GameStatus.Live && GamecastPanel.Offered(row.Game))
+        // An NFL or NBA game under way or played can be followed play by play (GamecastOffer, the
+        // rule every place naming a game shares). A destination, not a glance: the drive log and
+        // the field are somewhere to watch from for a whole half, so it opens a desk window beside
+        // the Board, as the matchup's own link opens the Game window, rather than a follow-up dialog.
+        if (GamecastOffer.Offered(row.Game))
         {
             actions.Add(new RowAction
             {
                 Key = "gamecast",
                 Label = "Gamecast",
                 Icon = GamecastSports.Icon(row.Game.Sport?.Key),
-                OpenWindow = Command(() => Manager.OpenGamecast(id, WindowShortcuts.Describe(row.Game)))
+                OpenWindow = Command(() => Manager.OpenGamecast(id, WindowShortcuts.Describe(row.Game), WindowId))
             });
         }
 

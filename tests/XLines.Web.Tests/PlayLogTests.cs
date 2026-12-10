@@ -147,11 +147,11 @@ public class PlayLogTests : DeskTestContext
         var cut = RenderComponent<PlayLog>(p => p
             .Add(l => l.Plays, new List<GamecastPlay> { Pass(1), Pass(2) }).Add(l => l.Sport, "nfl").Add(l => l.Pointer, pointer));
 
-        cut.Find(".gc__play[data-seq='2']").TriggerEvent("onmouseenter", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        cut.InvokeAsync(() => cut.Instance.Hover(2));
         Assert.Equal(2, pointer.Sequence);
         Assert.Contains("gc__play--pointed", cut.Find(".gc__play[data-seq='2']").ClassName);
 
-        cut.Find(".gc__play[data-seq='2']").TriggerEvent("onmouseleave", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        cut.InvokeAsync(() => cut.Instance.Hover(null));
         Assert.Null(pointer.Sequence);
         Assert.Empty(cut.FindAll(".gc__play--pointed"));
 
@@ -188,7 +188,7 @@ public class PlayLogTests : DeskTestContext
         var second = Log(3, 4);
         var (firstRenders, secondRenders) = (first.RenderCount, second.RenderCount);
 
-        first.Find(".gc__play[data-seq='2']").TriggerEvent("onmouseenter", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        first.InvokeAsync(() => first.Instance.Hover(2));
         Assert.Equal(firstRenders + 1, first.RenderCount);
         Assert.Equal(secondRenders, second.RenderCount);
 
@@ -211,18 +211,43 @@ public class PlayLogTests : DeskTestContext
         Assert.Equal(secondRenders + 2, second.RenderCount);
     }
 
-    /// <summary>A log with no pointer carries no hover handlers, so the mouse crossing it sends nothing to the server.</summary>
+    /// <summary>
+    /// The rows carry no pointer handlers of their own: one listener on the list in the browser
+    /// (playhover.js) hears them, and it is attached only for a log that shares a pointer, once.
+    /// </summary>
     [Fact]
-    public void A_log_without_a_pointer_carries_no_hover_handlers()
+    public void Rows_carry_no_hover_handlers_and_only_a_log_with_a_pointer_is_listened_to_once()
     {
         var deaf = Render([Pass(1), Pass(2)]);
         Assert.DoesNotContain("onmouseenter", deaf.Markup);
-        Assert.DoesNotContain("onmouseleave", deaf.Markup);
+        Assert.DoesNotContain(JSInterop.Invocations, i => i.Arguments.Contains(PlayLog.HoverModule));
 
+        var pointer = new PlayPointer();
         var hearing = RenderComponent<PlayLog>(p => p
-            .Add(l => l.Plays, new List<GamecastPlay> { Pass(1) }).Add(l => l.Sport, "nfl").Add(l => l.Pointer, new PlayPointer()));
-        Assert.Contains("blazor:onmouseenter", hearing.Markup);
-        Assert.Contains("blazor:onmouseleave", hearing.Markup);
+            .Add(l => l.Plays, new List<GamecastPlay> { Pass(1) }).Add(l => l.Sport, "nfl").Add(l => l.Pointer, pointer));
+        Assert.DoesNotContain("onmouseenter", hearing.Markup);
+        Assert.DoesNotContain("onmouseleave", hearing.Markup);
+
+        hearing.InvokeAsync(() => pointer.Point(1));
+        hearing.SetParametersAndRender(p => p.Add(l => l.Plays, new List<GamecastPlay> { Pass(1), Pass(2) }));
+        Assert.Single(JSInterop.Invocations, i => i.Arguments.Contains(PlayLog.HoverModule));
+    }
+
+    /// <summary>A row the browser says the pointer settled on is pointed at; moving to another lets the first go; off the rows, none.</summary>
+    [Fact]
+    public void A_row_settled_on_lets_the_last_go()
+    {
+        var pointer = new PlayPointer();
+        var cut = RenderComponent<PlayLog>(p => p
+            .Add(l => l.Plays, new List<GamecastPlay> { Pass(1), Pass(2) }).Add(l => l.Sport, "nfl").Add(l => l.Pointer, pointer));
+
+        cut.InvokeAsync(() => cut.Instance.Hover(1));
+        cut.InvokeAsync(() => cut.Instance.Hover(2));
+        Assert.Equal(2, pointer.Sequence);
+        Assert.Single(cut.FindAll(".gc__play--pointed"));
+
+        cut.InvokeAsync(() => cut.Instance.Hover(null));
+        Assert.Null(pointer.Sequence);
     }
 
     /// <summary>
@@ -236,14 +261,14 @@ public class PlayLogTests : DeskTestContext
         var cut = RenderComponent<PlayLog>(p => p
             .Add(l => l.Plays, new List<GamecastPlay> { Pass(1), Pass(2) }).Add(l => l.Sport, "nfl").Add(l => l.Pointer, pointer));
 
-        cut.Find(".gc__play[data-seq='2']").TriggerEvent("onmouseenter", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        cut.InvokeAsync(() => cut.Instance.Hover(2));
         Assert.Equal(2, pointer.Sequence);
 
         cut.SetParametersAndRender(p => p.Add(l => l.Plays, new List<GamecastPlay> { Pass(1) }));
         Assert.Null(pointer.Sequence);
 
         // Gone with the log: its lit row is let go; a play it never held is left pointed.
-        cut.Find(".gc__play[data-seq='1']").TriggerEvent("onmouseenter", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        cut.InvokeAsync(() => cut.Instance.Hover(1));
         Assert.Equal(1, pointer.Sequence);
         DisposeComponents();
         Assert.Null(pointer.Sequence);
@@ -253,26 +278,6 @@ public class PlayLogTests : DeskTestContext
         other.InvokeAsync(() => pointer.Point(9));
         DisposeComponents();
         Assert.Equal(9, pointer.Sequence);
-    }
-
-    /// <summary>
-    /// A row's hover handlers are made once and kept: a redraw hands the renderer the same
-    /// delegates, so the events keep their ids instead of being registered again each render.
-    /// </summary>
-    [Fact]
-    public void A_redraw_keeps_each_row_s_hover_handlers()
-    {
-        var pointer = new PlayPointer();
-        var cut = RenderComponent<PlayLog>(p => p
-            .Add(l => l.Plays, new List<GamecastPlay> { Pass(1), Pass(2) }).Add(l => l.Sport, "nfl").Add(l => l.Pointer, pointer));
-        string? Id(string evt) => cut.Find(".gc__play[data-seq='1']").GetAttribute($"blazor:{evt}");
-        var before = (Id("onmouseenter"), Id("onmouseleave"));
-        Assert.NotNull(before.Item1);
-
-        cut.InvokeAsync(() => pointer.Point(2));
-        cut.WaitForAssertion(() => Assert.Contains("gc__play--pointed", cut.Find(".gc__play[data-seq='2']").ClassName));
-
-        Assert.Equal(before, (Id("onmouseenter"), Id("onmouseleave")));
     }
 
     [Fact]

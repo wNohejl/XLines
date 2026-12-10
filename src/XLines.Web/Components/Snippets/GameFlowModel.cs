@@ -13,6 +13,20 @@ public sealed record FlowPoint(long Sequence, double Seconds, int Home, int Away
 /// <summary>A side's longest stretch of points the other side did not answer, and the score it began from.</summary>
 public sealed record FlowRun(int Points, long FromSequence, long ToSequence);
 
+/// <summary>What a change of score did to the lead: nothing, put the other side ahead, or drew the game level.</summary>
+public enum FlowTurn { None, LeadChange, Tie }
+
+/// <summary>
+/// The game's momentum as of one change of score (<see cref="GameFlowModel.Moment"/>): the run it
+/// is part of — the side (1 home, −1 away), its unanswered points and where it began — and whether
+/// that change turned the lead.
+/// </summary>
+public sealed record FlowMoment(long Sequence, int RunSide, int RunPoints, long RunFrom, FlowTurn Turn, int Home, int Away)
+{
+    /// <summary>Whether the run is one the court names (<see cref="GameFlowModel.RunWorthNaming"/>).</summary>
+    public bool NamedRun => RunPoints >= GameFlowModel.RunWorthNaming;
+}
+
 /// <summary>
 /// A basketball game's flow (GameFlow): every change of score over game time, the time the chart
 /// spans, where each period starts, and the figures a game story is told by — each side's largest
@@ -129,6 +143,75 @@ public sealed record GameFlowModel(
 
         var drawn = final ? length : Math.Min(length, times.Count > 0 ? times.Max() : 0);
         return new GameFlowModel(points, length, drawn, Spans(lastPeriod), homeLead, awayLead, changes, ties, homeRun, awayRun);
+    }
+
+    /// <summary>
+    /// The unanswered points the court names as a run. Eight: an NBA possession is worth about one
+    /// point, so eight unanswered is four or five straight stops and scores — about where a
+    /// broadcast starts calling a run and a coach reaches for a timeout — while a 6–0 is three
+    /// baskets, which any game of two hundred points strings together many times a night.
+    /// </summary>
+    public const int RunWorthNaming = 8;
+
+    /// <summary>
+    /// The momentum as of the change of score at <paramref name="upTo"/> (its sequence or the last
+    /// before it; the latest when null): the run it belongs to, counted back over the changes before
+    /// it while only that side scored, and whether it turned the lead — a lead change is the other
+    /// side going ahead of the one that led last, through any tie since, as <see cref="Build"/> counts
+    /// them; a tie is a return to level after a lead. Null before the first score.
+    /// </summary>
+    public FlowMoment? Moment(long? upTo = null)
+    {
+        var last = -1;
+        for (var i = 0; i < Points.Count; i++)
+        {
+            if (upTo is { } u && Points[i].Sequence > u)
+                break;
+            last = i;
+        }
+
+        if (last < 0)
+            return null;
+
+        int? lastLeader = null;
+        var turn = FlowTurn.None;
+        int runSide = 0, runPoints = 0;
+        long runFrom = Points[last].Sequence;
+        int home = 0, away = 0;
+
+        for (var i = 0; i <= last; i++)
+        {
+            var point = Points[i];
+            var (dh, da) = (point.Home - home, point.Away - away);
+            (home, away) = (point.Home, point.Away);
+
+            int side = dh > 0 && da == 0 ? 1 : da > 0 && dh == 0 ? -1 : 0;
+            if (side != 0 && side == runSide)
+            {
+                runPoints += side == 1 ? dh : da;
+            }
+            else
+            {
+                (runSide, runPoints, runFrom) = side == 0 ? (0, 0, point.Sequence) : (side, side == 1 ? dh : da, point.Sequence);
+            }
+
+            var margin = point.Margin;
+            turn = FlowTurn.None;
+            if (margin == 0)
+            {
+                if (i > 0 && Points[i - 1].Margin != 0)
+                    turn = FlowTurn.Tie;
+            }
+            else
+            {
+                var now = Math.Sign(margin);
+                if (lastLeader is { } was && was != now)
+                    turn = FlowTurn.LeadChange;
+                lastLeader = now;
+            }
+        }
+
+        return new FlowMoment(Points[last].Sequence, runSide, runPoints, runFrom, turn, home, away);
     }
 
     /// <summary>Every play's time in the game, seconds from the tip, in the order given (see <see cref="Build"/>).</summary>
@@ -270,13 +353,52 @@ public static class FlowChart
     public static string Step(GameFlowModel flow, int scale)
     {
         ArgumentNullException.ThrowIfNull(flow);
-        var path = new System.Text.StringBuilder($"M {N(X(0, flow.Length))} {N(Y(0, scale))}");
-        foreach (var point in flow.Points)
-            path.Append($" H {N(X(point.Seconds, flow.Length))} V {N(Y(point.Margin, scale))}");
-
-        var end = Math.Max(flow.Drawn, flow.Points.Count > 0 ? flow.Points[^1].Seconds : 0);
-        path.Append($" H {N(X(end, flow.Length))}");
+        var path = new System.Text.StringBuilder(Lead(flow, scale, flow.Points.Count));
+        path.Append(Tail(flow));
         return path.ToString();
+    }
+
+    /// <summary>
+    /// The step line up to the change before the newest, stopping there: the newest step is drawn
+    /// apart (<see cref="Newest"/>) so it can draw itself in as it lands. With one change of score,
+    /// the tip's level start alone.
+    /// </summary>
+    public static string Settled(GameFlowModel flow, int scale)
+    {
+        ArgumentNullException.ThrowIfNull(flow);
+        return Lead(flow, scale, Math.Max(0, flow.Points.Count - 1));
+    }
+
+    /// <summary>
+    /// The newest step alone: from the change before it (the tip, for the first) along to the newest,
+    /// up or down to its margin, and along to as far as the game has gone. With <see cref="Settled"/>
+    /// it is the whole of <see cref="Step"/>. Empty before a score.
+    /// </summary>
+    public static string Newest(GameFlowModel flow, int scale)
+    {
+        ArgumentNullException.ThrowIfNull(flow);
+        if (flow.Points.Count == 0)
+            return string.Empty;
+
+        var (x, y) = flow.Points.Count > 1
+            ? (X(flow.Points[^2].Seconds, flow.Length), Y(flow.Points[^2].Margin, scale))
+            : (X(0, flow.Length), Y(0, scale));
+        var last = flow.Points[^1];
+        return $"M {N(x)} {N(y)} H {N(X(last.Seconds, flow.Length))} V {N(Y(last.Margin, scale))}" + Tail(flow);
+    }
+
+    private static string Lead(GameFlowModel flow, int scale, int count)
+    {
+        var path = new System.Text.StringBuilder($"M {N(X(0, flow.Length))} {N(Y(0, scale))}");
+        for (var i = 0; i < count; i++)
+            path.Append($" H {N(X(flow.Points[i].Seconds, flow.Length))} V {N(Y(flow.Points[i].Margin, scale))}");
+        return path.ToString();
+    }
+
+    private static string Tail(GameFlowModel flow)
+    {
+        var end = Math.Max(flow.Drawn, flow.Points.Count > 0 ? flow.Points[^1].Seconds : 0);
+        return $" H {N(X(end, flow.Length))}";
     }
 
     /// <summary>The step line closed back along the centre line: the ground each side's lead covers, split by the centre line's clip.</summary>

@@ -22,11 +22,6 @@ public partial class GamePanel : PanelBase
     [Inject] private XLines.Web.Services.IGameWindowData Data { get; set; } = default!;
     [Inject] private IServiceScopeFactory ScopeFactory { get; set; } = default!;
 
-    /// <summary>The bets card's heading, which names its section; one per window.</summary>
-    private string BetsHeadingId => $"gamebets-{_uid}";
-
-    private readonly string _uid = Guid.NewGuid().ToString("N")[..8];
-
     protected override string LoadSubject => "The game";
 
     protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Games, DataTopics.Odds, DataTopics.Journal };
@@ -279,18 +274,11 @@ public partial class GamePanel : PanelBase
         _seasonOptions = SeasonOptions(_row.Game.Sport?.Key, _seasons);
     }
 
-    private static DeskState StatusState(GameStatus status) => status switch
-    {
-        GameStatus.Live => DeskState.Warning,
-        GameStatus.Final => DeskState.Positive,
-        _ => DeskState.Info
-    };
+    /// <summary>The game's state tag, coloured as the Board's is (<see cref="BoardCells.StatusState"/>).</summary>
+    private static DeskState StatusState(GameStatus status) => BoardCells.StatusState(status);
 
-    /// <summary>The lines card's heading, which names its section; one per window.</summary>
-    private string LinesHeadingId => $"gamelines-{_uid}";
-
-    /// <summary>The team data card's heading.</summary>
-    private string TeamsHeadingId => $"gameteams-{_uid}";
+    /// <summary>The lines card's footer (<see cref="LinesFoot"/>), as the card's FormGroup takes it.</summary>
+    private RenderFragment LinesFootContent => builder => builder.AddContent(0, LinesFoot);
 
     /// <summary>The market open under its row, by key; null when every row is closed.</summary>
     private string? _openMarket;
@@ -327,7 +315,7 @@ public partial class GamePanel : PanelBase
         var parts = new List<string>();
 
         if (pending.Count > 0)
-            parts.Add($"{pending.Count} pending · {OddsMath.Money(pending.Sum(b => b.IsParlayLeg ? 0 : b.Stake))} at risk");
+            parts.Add($"{pending.Count} pending · {OddsText.Money(pending.Sum(b => b.IsParlayLeg ? 0 : b.Stake))} at risk");
 
         foreach (var (result, word) in new[] { (EntryResult.Win, "won"), (EntryResult.Loss, "lost"), (EntryResult.Push, "pushed"), (EntryResult.Void, "void") })
         {

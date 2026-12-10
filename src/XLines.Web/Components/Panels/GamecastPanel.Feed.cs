@@ -87,9 +87,7 @@ public partial class GamecastPanel
     /// <summary>How long since the newest play, or since the kickoff while there is none.</summary>
     private TimeSpan QuietFor(Game game, DateTimeOffset now)
     {
-        var newest = _plays.Count == 0 ? (DateTimeOffset?)null
-            : _plays.Max(p => Later(p.Wallclock, p.Modified));
-
+        var newest = _playsOf == GameId ? _newest : null;
         return now - (newest ?? game.StartsAt);
     }
 
@@ -103,7 +101,10 @@ public partial class GamecastPanel
             ? $"Plays are not arriving. The game kicked off {age} ago and none has landed."
             : $"Plays are not arriving. The newest is {age} old.";
 
-        var why = !feed.Here ? "The feed runs on the machine that runs the schedule."
+        // Not here: this host does not schedule (Ingestion:HostScheduler off), so the feed runs in the
+        // Worker or on the desk that does, and reads this window's interest from the database
+        // (GamecastLeases). Nothing here can say whether it is reading; only that no play has come.
+        var why = !feed.Here ? "The feed runs in the Worker or on the desk that schedules, and has written no play for this game since."
             : feed.Lane == GamecastLane.BackedOff ? "The last reads of this game did not succeed; it is tried again shortly."
             : feed.Lane is null && feed.SlowLanePerPoll <= 0 && feed.InPlay > feed.FastLaneSize
                 ? $"{feed.InPlay} games are on and {feed.FastLaneSize} are read at a time; this one is not among them."
@@ -115,8 +116,9 @@ public partial class GamecastPanel
 
     /// <summary>
     /// The one line under the field while the game is read in turn: how many games are on, how often
-    /// this one is read, and — only when it is so — that with this window open it moves to every
-    /// poll. Every number is the reading's.
+    /// this one is read, and — only when it is so — how often it is read with this window open: every
+    /// watched poll when it will ride the watched fast lane, else every poll
+    /// (<see cref="GamecastFeedReading.WatchedEvery"/>). Every number is the reading's.
     /// </summary>
     public static string SlowLine(GamecastFeedReading feed)
     {
@@ -124,7 +126,7 @@ public partial class GamecastPanel
         var every = feed.SlowEvery is { } turn ? $"This one is read about every {GamecastText.Span(turn)}" : "This one is read in turn with the others";
 
         return feed.Promoted
-            ? $"{on} {every}; with this window open it moves to every {GamecastText.Span(feed.Poll)}."
+            ? $"{on} {every}; with this window open it moves to every {GamecastText.Span(feed.WatchedEvery)}."
             : $"{on} {every}.";
     }
 
@@ -133,9 +135,9 @@ public partial class GamecastPanel
         => since < TimeSpan.FromMinutes(1) ? "under a minute" : Age(since.TotalMinutes);
 
     /// <summary>The plays tab with nothing in it, said for the state the game is in.</summary>
-    public static string NoPlays(FeedState state) => state switch
+    public static string NoPlays(FeedState state, string? sport = null) => state switch
     {
-        FeedState.NotStarted => "Plays appear once the game kicks off.",
+        FeedState.NotStarted => GamecastSports.IsBasketball(sport) ? "Plays appear once the game tips off." : "Plays appear once the game kicks off.",
         FeedState.Final => "No play-by-play is held for this game.",
         _ => "No plays have landed yet."
     };
@@ -171,8 +173,12 @@ public partial class GamecastPanel
         return $"{none} {asked}{(failed ? ", the last failed" : null)}; {next}.";
     }
 
-    /// <summary>The settings behind the note where the feed is not in this process; the sentence itself names none.</summary>
-    private const string QuietKeys = "Ingestion:HostScheduler runs the feed; Ingestion:Gamecast:Enabled turns it on.";
+    /// <summary>
+    /// The settings behind the note where the feed is not in this process — what to check, not a
+    /// fault found: a host with Ingestion:HostScheduler off reads plays the Worker writes. The
+    /// sentence itself names none.
+    /// </summary>
+    private const string QuietKeys = "If no host runs it: Ingestion:HostScheduler on the Worker or one desk runs the feed; Ingestion:Gamecast:Enabled turns it on.";
 
     // ---- Telling the feed the window is open ----------------------------------------------
 

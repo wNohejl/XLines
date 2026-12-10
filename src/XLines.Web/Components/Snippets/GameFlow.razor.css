@@ -88,6 +88,28 @@
     stroke: var(--chart-side-away);
 }
 
+/* The newest step drawing itself in from the step before, as a pen would (its length is one, by
+   pathLength), once as it lands; the rest of the line is already there. */
+.gameflow__line--fresh {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: gameflow-draw calc(var(--dur-slow) * 3) var(--ease-standard) forwards;
+}
+
+@keyframes gameflow-draw {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gameflow__line--fresh {
+        stroke-dasharray: none;
+        stroke-dashoffset: 0;
+        animation: none;
+    }
+}
+
 /* The change of score pointed at: a hairline through it and a dot on the line, ringed in the
    content fill so it reads over the line beneath. */
 .gameflow__cursor line {

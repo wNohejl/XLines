@@ -83,6 +83,11 @@ public static class IngestionServiceCollectionExtensions
         services.AddSingleton<GamecastBackport>();
         services.AddSingleton<GamecastLanes>(); // windows' interest and the feed's lanes; resolvable where the feed does not run
 
+        // Hosted, and on every host: it carries the windows' interest to a feed in another process
+        // through the GamecastInterests table, and writes nothing where the feed here leads.
+        services.AddSingleton<GamecastLeases>();
+        services.AddHostedService(sp => sp.GetRequiredService<GamecastLeases>());
+
         // Singleton: a scope per day, and the one gate that keeps a host to one range at a time,
         // whichever of the desk's sheet and the Worker's --job espn:range asked.
         services.AddSingleton<RangePull>();
@@ -362,9 +367,16 @@ public static class IngestionServiceCollectionExtensions
     /// (<c>Ingestion:HostScheduler</c>), never both. Two feeds would write every play twice over
     /// and spend ESPN's patience doubly, as two schedulers would spend the odds credits.
     /// </para>
+    ///
+    /// <para>
+    /// Configuration says which hosts may schedule; the database says which one does. Both take
+    /// <see cref="SchedulerLeadership"/>, and each polls only while it holds its role's advisory
+    /// lock, so a second host registered by mistake stands by instead of spending twice.
+    /// </para>
     /// </summary>
     public static IServiceCollection AddXLinesIngestionScheduler(this IServiceCollection services)
     {
+        services.TryAddSingleton<SchedulerLeadership>();
         services.AddHostedService<IngestionScheduler>();
         services.AddHostedService<GamecastFeed>();
         return services;

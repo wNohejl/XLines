@@ -1,0 +1,51 @@
+@namespace XLines.Web.Components.Desk
+
+@*
+    The sport a window is narrowed to: one control wherever a window offers it (architecture
+    review 2026-12-09 §4.1). It was a pop-up on the Board, a segmented control on the Journal,
+    Performance and Players, and labelled "League" on Teams, each window spelling its own options.
+
+    A segmented control (HIG): the desk follows four leagues, so "All" and each league fit the
+    two-to-five positions a segment holds, and every choice stays on the panel. A position reads
+    the league's key, "NFL", with its name as the title; a count, where the window has one, rides
+    in the label, so a league with nothing in it says so before it is chosen (ADR 0003's two
+    kinds of zero). The window says which leagues: the enabled ones it read (Sports.Enabled), or
+    the ones it can show at all. "" is "All".
+
+    It is a toolbar item, its folded label included, so it can leave the row for More with the
+    label it shows there. Fewer than two positions is not a choice, and nothing is drawn.
+*@
+
+@if (Options.Count > 1)
+{
+    <div class="ptoolbar__item">
+        <span class="ptoolbar__label" aria-hidden="true">@Label</span>
+        <DeskSwitch Options="Options" Label="@Label" Value="@(Value ?? string.Empty)" ValueChanged="ValueChanged" />
+    </div>
+}
+
+@code {
+    /// <summary>The control's one name, on the row and in More.</summary>
+    public const string Label = "Sport";
+
+    /// <summary>The value of "All": no sport chosen.</summary>
+    public const string All = "";
+
+    /// <summary>The leagues to offer, in the order given.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<SportChoice> Sports { get; set; } = [];
+
+    /// <summary>The chosen league's key, or <see cref="All"/>.</summary>
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>
+    /// Whether "All" is a position. Teams draws one league's table at a time, so it has none.
+    /// </summary>
+    [Parameter] public bool AllowAll { get; set; } = true;
+
+    /// <summary>How many rows "All" stands for, where the window counts them.</summary>
+    [Parameter] public int? AllCount { get; set; }
+
+    private IReadOnlyList<DeskSwitchOption<string>> Options => SportChoice.Options(Sports, AllowAll, AllCount);
+}

@@ -25,7 +25,9 @@ public sealed record GamecastWriteResult(int PlaysInserted, int PlaysUpdated, in
 /// all of it is what the last poll already wrote. So the writer compares before it assigns —
 /// a property moves only when its value differs, <see cref="PlayerGameStat"/>'s pattern and
 /// <see cref="EntityResolver"/>'s live state's — and a poll that saw nothing new leaves every row
-/// unmodified and saves nothing. That matters beyond the write: a save is what raises
+/// unmodified and saves nothing. The stored rows are read untracked and only a row that moved is
+/// handed back to the context, with just its moved columns marked: a game's few hundred plays are
+/// compared every poll, never snapshotted and scanned again at the save. That matters beyond the write: a save is what raises
 /// <c>plays:{GameId}</c>, and the Gamecast window reloads on it. One save per call, so one
 /// notice per poll however many plays it carried.
 /// </para>
@@ -94,7 +96,14 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
         var result = new GamecastWriteResult(playsInserted, playsUpdated, drivesInserted, drivesUpdated);
 
         if (result.Changed)
+        {
             await db.SaveChangesAsync(ct);
+
+            // Let go of what this write tracked: the next write on this context reads the rows
+            // untracked again, and attaching a second instance of a row still held here would throw.
+            foreach (var entry in db.ChangeTracker.Entries().Where(e => e.Entity is GamePlay or GameDrive).ToList())
+                entry.State = EntityState.Detached;
+        }
 
         return result;
     }
@@ -125,7 +134,7 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
         int gameId, int sourceId, IReadOnlyList<CanonicalDrive> drives, Func<string?, int?> side,
         Columns columns, DateTimeOffset now, CancellationToken ct)
     {
-        var stored = await db.GameDrives
+        var stored = await db.GameDrives.AsNoTracking()
             .Where(d => d.GameId == gameId && d.SourceId == sourceId)
             .ToDictionaryAsync(d => d.SourceDriveId, ct);
 
@@ -146,9 +155,10 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
                 db.GameDrives.Add(row);
                 inserted++;
             }
-            else if (Apply(row, drive, side, columns))
+            else if (Apply(row, drive, side, columns) is { Count: > 0 } moved)
             {
                 row.UpdatedAt = now;
+                Track(row, moved);
                 updated++;
             }
         }
@@ -160,7 +170,7 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
         int gameId, int sourceId, IReadOnlyList<CanonicalPlay> plays, IReadOnlyDictionary<string, int> driveSeq,
         Func<string?, int?> side, Columns columns, DateTimeOffset now, CancellationToken ct)
     {
-        var stored = await db.GamePlays
+        var stored = await db.GamePlays.AsNoTracking()
             .Where(p => p.GameId == gameId && p.SourceId == sourceId)
             .ToDictionaryAsync(p => p.SourcePlayId, ct);
 
@@ -182,9 +192,10 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
                 db.GamePlays.Add(row);
                 inserted++;
             }
-            else if (Apply(row, play, drive, side, columns))
+            else if (Apply(row, play, drive, side, columns) is { Count: > 0 } moved)
             {
                 row.UpdatedAt = now;
+                Track(row, moved);
                 updated++;
             }
         }
@@ -192,8 +203,23 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
         return (inserted, updated);
     }
 
-    /// <summary>Copies the drive onto the row, change-only, and says whether anything moved.</summary>
-    private static bool Apply(GameDrive row, CanonicalDrive drive, Func<string?, int?> side, Columns columns)
+    /// <summary>
+    /// Hands a stored row that moved back to the context with just the columns that moved, and its
+    /// stamp, marked modified — the update a tracked read's change detection would have issued,
+    /// without tracking, snapshotting and scanning every play the game holds to find it.
+    /// </summary>
+    private void Track<TRow>(TRow row, IReadOnlyList<string> moved) where TRow : class
+    {
+        var entry = db.Attach(row);
+
+        foreach (var property in moved)
+            entry.Property(property).IsModified = true;
+
+        entry.Property(nameof(GamePlay.UpdatedAt)).IsModified = true;
+    }
+
+    /// <summary>Copies the drive onto the row, change-only, and names the properties that moved.</summary>
+    private static IReadOnlyList<string> Apply(GameDrive row, CanonicalDrive drive, Func<string?, int?> side, Columns columns)
     {
         var moved = new Changes();
 
@@ -213,11 +239,11 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
         moved.Set(row.EndClock, ColumnText.Fit(drive.EndClock, columns.EndClock), v => row.EndClock = v);
         moved.Set(row.EndYardLine, drive.EndYardLine, v => row.EndYardLine = v);
 
-        return moved.Any;
+        return moved.Names;
     }
 
-    /// <summary>Copies the play onto the row, change-only, and says whether anything moved.</summary>
-    private static bool Apply(GamePlay row, CanonicalPlay play, int? driveSeq, Func<string?, int?> side, Columns columns)
+    /// <summary>Copies the play onto the row, change-only, and names the properties that moved.</summary>
+    private static IReadOnlyList<string> Apply(GamePlay row, CanonicalPlay play, int? driveSeq, Func<string?, int?> side, Columns columns)
     {
         var moved = new Changes();
 
@@ -252,7 +278,7 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
         moved.Set(row.Wallclock, Instant(play.Wallclock), v => row.Wallclock = v);
         moved.Set(row.Modified, Instant(play.Modified), v => row.Modified = v);
 
-        return moved.Any;
+        return moved.Names;
     }
 
     /// <summary>
@@ -321,28 +347,37 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
         return new DateTimeOffset(utc.Ticks - utc.Ticks % 10, TimeSpan.Zero);
     }
 
-    /// <summary>Assigns a value only when it differs, and remembers whether any did.</summary>
+    /// <summary>
+    /// Assigns a value only when it differs, and remembers which properties did — named from the
+    /// expression the caller compared (<c>row.Text</c> is <c>Text</c>), so the list cannot drift
+    /// from the assignments.
+    /// </summary>
     private sealed class Changes
     {
-        public bool Any { get; private set; }
+        private readonly List<string> names = [];
 
-        public void Set<T>(T current, T value, Action<T> assign)
+        public IReadOnlyList<string> Names => names;
+
+        public void Set<T>(T current, T value, Action<T> assign, [CallerArgumentExpression(nameof(current))] string property = "")
         {
             if (EqualityComparer<T>.Default.Equals(current, value))
                 return;
 
             assign(value);
-            Any = true;
+            names.Add(Name(property));
         }
 
-        public void SetJson(string? current, string? value, Action<string?> assign)
+        public void SetJson(string? current, string? value, Action<string?> assign, [CallerArgumentExpression(nameof(current))] string property = "")
         {
             if (SameJson(current, value))
                 return;
 
             assign(value);
-            Any = true;
+            names.Add(Name(property));
         }
+
+        /// <summary>The property an expression like <c>row.Text</c> names.</summary>
+        private static string Name(string expression) => expression[(expression.LastIndexOf('.') + 1)..];
 
         /// <summary>Whether two jsonb values say the same thing, whatever their spacing and key order.</summary>
         private static bool SameJson(string? a, string? b)

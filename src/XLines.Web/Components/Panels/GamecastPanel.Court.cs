@@ -39,7 +39,7 @@ public partial class GamecastPanel
 
         foreach (var play in _plays)
         {
-            var period = play.Period is int p && p > 0 ? p : NoPeriod;
+            var period = PeriodKey(play);
             if (!byPeriod.TryGetValue(period, out var list))
                 byPeriod[period] = list = [];
             list.Add(play);
@@ -50,6 +50,9 @@ public partial class GamecastPanel
         _periods = byPeriod.Keys.OrderBy(k => k == NoPeriod ? int.MaxValue : k).ToList();
         _hasFlow = scored;
     }
+
+    /// <summary>The period a play is filed under in the log: its own, else <see cref="NoPeriod"/>.</summary>
+    private static int PeriodKey(GamecastPlay play) => play.Period is int p && p > 0 ? p : NoPeriod;
 
     /// <summary>The latest period with a play held: the one open until another is chosen.</summary>
     private int? LatestPeriod
@@ -80,7 +83,7 @@ public partial class GamecastPanel
     /// <summary>A play chosen on the court or the chart: its period opens in the log, if it is not already open.</summary>
     private void OpenPeriodOf(GamecastPlay play)
     {
-        var period = play.Period is int p && p > 0 ? p : NoPeriod;
+        var period = PeriodKey(play);
         if (OpenPeriod == period)
             return;
 

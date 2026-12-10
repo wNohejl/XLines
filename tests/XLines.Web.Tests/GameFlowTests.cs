@@ -226,6 +226,92 @@ public class GameFlowTests : DeskTestContext
         Assert.Null(pointer.Sequence);
     }
 
+    // ---- Momentum, and the newest step drawing in ----------------------------------------------
+
+    [Fact]
+    public void The_moment_is_the_run_a_change_of_score_belongs_to_and_whether_it_turned_the_lead()
+    {
+        var flow = GameFlowModel.Build(Story(), final: false);
+
+        // PHI's 3, 2 and 2 since WSH last scored: a 7–0 run from the tying three, no turn on the last basket.
+        Assert.Equal(new FlowMoment(8, -1, 7, 6, FlowTurn.None, 5, 9), flow.Moment());
+        Assert.False(flow.Moment()!.NamedRun);
+
+        Assert.Equal(FlowTurn.LeadChange, flow.Moment(3)!.Turn);
+        Assert.Equal(FlowTurn.Tie, flow.Moment(6)!.Turn);
+        Assert.Equal(FlowTurn.LeadChange, flow.Moment(7)!.Turn);
+
+        // The first basket leads from 0–0, which is no lead change; a play between changes is told by the one before it.
+        Assert.Equal(FlowTurn.None, flow.Moment(2)!.Turn);
+        Assert.Equal(3, flow.Moment(4)!.Sequence);
+        Assert.Null(flow.Moment(1));
+        Assert.Null(GameFlowModel.Empty.Moment());
+    }
+
+    [Fact]
+    public void A_run_is_named_from_eight_unanswered_and_a_basket_by_the_other_side_ends_it()
+    {
+        var plays = new List<GamecastPlay>();
+        var home = 0;
+        for (var i = 1; i <= 4; i++)
+        {
+            home += 2;
+            plays.Add(Hoops.Shot(i, Hoops.Home, true, 25, 3, home: home));
+        }
+
+        var flow = GameFlowModel.Build(plays, final: false);
+        Assert.Equal(8, flow.Moment()!.RunPoints);
+        Assert.True(flow.Moment()!.NamedRun);
+        Assert.Equal(1, flow.Moment()!.RunFrom);
+        Assert.False(flow.Moment(3)!.NamedRun);
+
+        plays.Add(Hoops.FreeThrow(5, Hoops.Away, true, home: home, away: 1));
+        var answered = GameFlowModel.Build(plays, final: false).Moment()!;
+        Assert.Equal((-1, 1), (answered.RunSide, answered.RunPoints));
+        Assert.False(answered.NamedRun);
+    }
+
+    [Fact]
+    public void The_settled_line_and_the_newest_step_together_are_the_whole_line()
+    {
+        var flow = GameFlowModel.Build(Story(), final: false);
+        var scale = FlowChart.Scale(flow);
+
+        var step = FlowChart.Step(flow, scale);
+        var settled = FlowChart.Settled(flow, scale);
+        var newest = FlowChart.Newest(flow, scale);
+
+        Assert.StartsWith(settled, step, StringComparison.Ordinal);
+        Assert.EndsWith(newest[newest.IndexOf(" H", StringComparison.Ordinal)..], step, StringComparison.Ordinal);
+        Assert.StartsWith($"M {FlowChart.N(FlowChart.X(780, flow.Length))} {FlowChart.N(FlowChart.Y(-2, scale))}", newest, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, FlowChart.Newest(GameFlowModel.Empty, 10));
+    }
+
+    [Fact]
+    public void A_change_of_score_that_lands_in_a_live_game_draws_its_step_in_once()
+    {
+        var plays = Story();
+        var cut = Render(plays);
+
+        // The first read is history: drawn whole.
+        Assert.Empty(cut.FindAll(".gameflow__fresh"));
+
+        var more = plays.Append(Hoops.Shot(9, Hoops.Home, true, 25, 3, period: 2, clock: "30.0", home: 7, away: 9)).ToList();
+        cut.SetParametersAndRender(p => p.Add(g => g.Plays, more));
+        Assert.Equal("9", cut.Find(".gameflow__fresh").GetAttribute("data-sequence"));
+        Assert.Equal(2, cut.FindAll(".gameflow__line--fresh").Count);
+        Assert.Contains("pathlength=\"1\"", cut.Find(".gameflow__fresh").OuterHtml, StringComparison.OrdinalIgnoreCase);
+
+        // A play with no new score keeps the step drawing, by its key, rather than starting it again.
+        var quiet = more.Append(Hoops.Play(10, "Defensive Rebound", "rebound", Hoops.Away, period: 2, clock: "20.0", home: 7, away: 9)).ToList();
+        cut.SetParametersAndRender(p => p.Add(g => g.Plays, quiet));
+        Assert.Equal("9", cut.Find(".gameflow__fresh").GetAttribute("data-sequence"));
+
+        // Over, it is drawn whole.
+        cut.SetParametersAndRender(p => p.Add(g => g.Final, true));
+        Assert.Empty(cut.FindAll(".gameflow__fresh"));
+    }
+
     [Fact]
     public void An_overtime_gets_its_mark_under_the_chart()
     {

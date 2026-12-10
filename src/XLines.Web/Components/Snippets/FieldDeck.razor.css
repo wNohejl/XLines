@@ -1,0 +1,85 @@
+/* Under the field (FieldDeck.razor): the play in words, the keys, and the situation. Text inks and
+   the type ramp; nothing here moves. */
+
+/* One line: the play pointed at, else the latest drawn, cut to fit rather than wrapped, so the
+   card does not change height as the pointer crosses the field; the stepper at its trailing edge. */
+.fieldgraphic__now {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    margin-top: var(--space-2);
+}
+
+.fieldgraphic__words {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: calc(var(--text-subheadline) * var(--leading-body));
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-subheadline);
+    line-height: var(--leading-body);
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.fieldgraphic__steps {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.fieldgraphic__count {
+    min-width: 11ch;
+    text-align: center;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* The play in words, under the field: the situation, then what happened, at most two lines. */
+.fieldgraphic__caption {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-subheadline);
+    line-height: var(--leading-body);
+    font-variant-numeric: tabular-nums;
+}
+
+.fieldgraphic__situation {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-primary);
+    font-weight: var(--weight-semibold);
+}
+
+.fieldgraphic__side {
+    color: var(--text-primary);
+}
+
+.fieldgraphic__lastplay {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    color: var(--text-secondary);
+}
+
+/* A narrow card (FieldGraphic.razor.css says which): the play's words take their own line over the stepper. */
+@container (max-width: 480px) {
+    .fieldgraphic__now {
+        flex-wrap: wrap;
+    }
+
+    .fieldgraphic__words {
+        flex-basis: 100%;
+    }
+}

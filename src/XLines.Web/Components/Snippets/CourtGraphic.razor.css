@@ -145,14 +145,17 @@
     r: 1.1;
 }
 
-/* A live game's latest shot, ringed in its side's ink; the ring breathes out once motion is allowed. */
+/* A live game's latest shot, ringed in its side's ink; the ring breathes out twice once motion is
+   allowed, 4.2 seconds in all, and then rests as a still ring: nothing moves for more than five
+   seconds unasked (WCAG 2.2.2). The ring is keyed on its shot and the take (CourtGraphic), so each
+   new shot's ring is a new element and breathes again. */
 .court__pulse {
     fill: none;
     stroke-width: 0.25;
     pointer-events: none;
     transform-box: fill-box;
     transform-origin: center;
-    animation: court-pulse calc(var(--dur-slow) * 6) var(--ease-standard) infinite;
+    animation: court-pulse calc(var(--dur-slow) * 6) var(--ease-standard) 2;
 }
 
 .court__pulse--away {
@@ -163,9 +166,20 @@
     stroke: var(--chart-side-home);
 }
 
+/* A pulse round a shot still in the air waits for it to land. */
+.court__pulse--waiting {
+    animation-delay: var(--land);
+    animation-fill-mode: backwards;
+}
+
 @keyframes court-pulse {
     0% {
         transform: scale(0.7);
+        opacity: 0;
+    }
+
+    8% {
+        transform: scale(0.75);
         opacity: 1;
     }
 
@@ -174,6 +188,206 @@
         transform: scale(1.6);
         opacity: 0;
     }
+}
+
+/* ---- A play played out (CourtFlight, CourtCall) ------------------------------------------------
+
+   The shot in the air — the ball, its shadow, the rim's flash, the points — is CourtShotFlight's,
+   in its own sheet (CourtShotFlight.razor.css). Here: the mark settling as it lands, and the call,
+   the run and the turn over the court. Every element is created once a take, so each animation
+   runs once and rests in its end state. */
+
+/* The shot's mark settles where it was taken as the ball reaches the rim: in from larger, as a
+   control settles. The mark's circle is keyed on the take (CourtGraphic's _take), so each take is
+   a new element and the animation runs once more, as every other element played out here does. */
+.court__shot--landing .court__mark {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: court-land var(--dur-slow) var(--ease-spring) var(--land) both;
+}
+
+@keyframes court-land {
+    0% {
+        transform: scale(1.8);
+        opacity: 0;
+    }
+
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+/* Watching back: a shot still to come is not drawn yet, and cannot be pointed at. */
+.court__shot--ahead {
+    visibility: hidden;
+}
+
+/* ---- Over the court: the call, the run, the turn ------------------------------------------------ */
+
+.court__stage {
+    position: relative;
+}
+
+/* A play called over the half it happened in: a chip of the raised fill with a dot of the acting
+   side's ink, set at its spot (CourtCall.Spot) as a share of the court. It is HTML over the SVG
+   rather than text in it, so it keeps the type ramp's size however narrow the card. It appears once
+   the shot before it has landed (--delay), holds, and fades. */
+.court__call {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 2px var(--space-2);
+    transform: translate(-50%, -50%);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    box-shadow: var(--shadow-1);
+    color: var(--text-primary);
+    font-size: var(--text-footnote);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-body);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    animation: court-call calc(var(--dur-slow) * 9) var(--ease-standard) var(--delay) forwards;
+}
+
+.court__call--away::before,
+.court__call--home::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+}
+
+.court__call--away::before {
+    background: var(--chart-side-away);
+}
+
+.court__call--home::before {
+    background: var(--chart-side-home);
+}
+
+@keyframes court-call {
+    0% {
+        transform: translate(-50%, -50%) scale(0.92);
+        opacity: 0;
+    }
+
+    8% {
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 1;
+    }
+
+    80% {
+        opacity: 1;
+    }
+
+    100% {
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 0;
+    }
+}
+
+/* The momentum, along the court's foot: a run worth naming stays while it lasts; a lead change or
+   tie is marked as it happens and fades. */
+.court__moments {
+    position: absolute;
+    left: 50%;
+    bottom: var(--space-2);
+    display: flex;
+    gap: var(--space-2);
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.court__run,
+.court__turn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    box-shadow: var(--shadow-1);
+    color: var(--text-primary);
+    font-size: var(--text-footnote);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-body);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.court__run::before {
+    content: "";
+    width: 3px;
+    align-self: stretch;
+    border-radius: 2px;
+}
+
+.court__run--away::before {
+    background: var(--chart-side-away);
+}
+
+.court__run--home::before {
+    background: var(--chart-side-home);
+}
+
+.court__run {
+    animation: court-rise var(--dur-base) var(--ease-spring) both;
+}
+
+.court__turn {
+    color: var(--text-secondary);
+    animation: court-turn calc(var(--dur-slow) * 9) var(--ease-standard) forwards;
+}
+
+@keyframes court-rise {
+    0% {
+        transform: translateY(4px);
+        opacity: 0;
+    }
+
+    100% {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+@keyframes court-turn {
+    0% {
+        transform: translateY(4px);
+        opacity: 0;
+    }
+
+    8% {
+        transform: translateY(0);
+        opacity: 1;
+    }
+
+    80% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 0;
+    }
+}
+
+/* Under the court: Replay, or Play and Pause with the score the shot being watched left. */
+.court__deck {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-2);
+}
+
+.court__running {
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
 }
 
 /* A shot's swing by its mark: the field's own words and inks (FieldGraphic.razor.css), laid out at
@@ -301,6 +515,12 @@
     .court__swing:not(.court__swing--lead) {
         display: none;
     }
+
+    /* The chips over the court keep the type ramp's size, so the run's sits nearer the sideline to
+       cover less of the floor. (The ball and its points grow in CourtShotFlight's sheet.) */
+    .court__moments {
+        bottom: var(--space-1);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -311,5 +531,19 @@
 
     .court__pulse {
         animation: none;
+    }
+
+    /* Nothing settles from larger: the mark is where it lands at once, a call and a turn simply
+       appear and stay until the next play, and a run is there. (The flight is hidden in
+       CourtShotFlight's sheet.) */
+    .court__shot--landing .court__mark,
+    .court__run {
+        animation: none;
+    }
+
+    .court__call,
+    .court__turn {
+        animation: none;
+        opacity: 1;
     }
 }

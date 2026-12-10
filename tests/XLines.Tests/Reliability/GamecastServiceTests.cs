@@ -285,7 +285,7 @@ public class GamecastServiceTests(PostgresFixture fixture)
         catchPlay.YardsAfterCatch = 7;
         await AddAsync(catchPlay, Play(s, 2, null));
 
-        var plays = await Service().PlaysAsync(s.GameId);
+        var plays = (await Service().SnapshotAsync(s.GameId)).Plays;
 
         Assert.Equal([7, null], plays.Select(p => p.YardsAfterCatch));
     }
@@ -305,7 +305,7 @@ public class GamecastServiceTests(PostgresFixture fixture)
         (shot.SourceAthleteId, shot.AssistAthleteId) = ("9100011", "9100012");
         await AddAsync(shot, Play(s, 2, null));
 
-        var plays = await Service().PlaysAsync(s.GameId);
+        var plays = (await Service().SnapshotAsync(s.GameId)).Plays;
 
         var made = plays[0];
         Assert.Null(made.DriveSeq);
@@ -335,10 +335,7 @@ public class GamecastServiceTests(PostgresFixture fixture)
         Assert.Equal([1L, 2L], snapshot.Plays.Select(p => p.Sequence));
         Assert.Empty(snapshot.Drives);
         Assert.NotNull(snapshot.Watermark);
-
-        Assert.Empty(await Service().DrivesAsync(s.GameId));
-        Assert.Equal([1L], (await Service().ScoringPlaysAsync(s.GameId)).Select(p => p.Sequence));
-        Assert.Equal([0.4631, 0.4502], (await Service().ProbabilitySeriesAsync(s.GameId)).Select(p => p.HomeWin!.Value));
+        Assert.Equal([0.4631, 0.4502], snapshot.Plays.Select(p => p.HomeWinPct!.Value));
     }
 
     /// <summary>
@@ -389,7 +386,7 @@ public class GamecastServiceTests(PostgresFixture fixture)
         => Assert.Null(await Service().HeaderAsync(int.MaxValue));
 
     [Fact]
-    public async Task PlaysSinceReturnsOnlyTheLaterPlaysInSequenceOrder()
+    public async Task TheSnapshotsPlaysAreInSequenceOrderWithTheirJsonParsed()
     {
         var s = await SeedAsync();
         var later = Play(s, 1003, 1);
@@ -399,19 +396,16 @@ public class GamecastServiceTests(PostgresFixture fixture)
         later.IsPenalty = true;
         await AddAsync(Play(s, 1002, 1), later, Play(s, 1001, 1), Play(s, 1004, 2));
 
-        var plays = await Service().PlaysSinceAsync(s.GameId, 1002);
+        var plays = (await Service().SnapshotAsync(s.GameId)).Plays;
 
-        Assert.Equal([1003L, 1004L], plays.Select(p => p.Sequence));
-        var first = plays[0];
+        Assert.Equal([1001L, 1002L, 1003L, 1004L], plays.Select(p => p.Sequence));
+        var first = plays[2];
         Assert.Equal("Play 1003", first.Text);
         Assert.Equal(1, first.DriveSeq);
         Assert.True(first.IsPenalty);
         Assert.Equal(0.5235, first.HomeWinPct!.Value, 4);
         Assert.Equal(new GamecastSituation(1, 10, 75, 75, "1st & 10 at LAC 25", "LAC 25", s.AwayTeamId), first.Start);
         Assert.Null(first.End);
-
-        Assert.Equal(4, (await Service().PlaysAsync(s.GameId)).Count);
-        Assert.Empty(await Service().PlaysSinceAsync(s.GameId, 1004));
     }
 
     /// <summary>
@@ -430,14 +424,11 @@ public class GamecastServiceTests(PostgresFixture fixture)
         await AddAsync(second);
         await AddAsync(Play(s, 5, 1));
 
-        var plays = await Service().PlaysAsync(s.GameId);
+        var plays = (await Service().SnapshotAsync(s.GameId)).Plays;
 
         Assert.Equal([0L, 0L, 5L], plays.Select(p => p.Sequence));
         Assert.True(plays[0].Id < plays[1].Id);
         Assert.Equal(first.Id, plays[0].Id);
-
-        // After a sequence still means strictly after it, ties ordered the same way.
-        Assert.Equal([5L], (await Service().PlaysSinceAsync(s.GameId, 0)).Select(p => p.Sequence));
     }
 
     [Fact]
@@ -450,7 +441,7 @@ public class GamecastServiceTests(PostgresFixture fixture)
             Play(s, 1001, 1), Play(s, 1002, 1), Play(s, 1005, 1),
             Play(s, 1006, 2, s.HomeTeamId));
 
-        var drives = await Service().DrivesAsync(s.GameId);
+        var drives = (await Service().SnapshotAsync(s.GameId)).Drives;
 
         Assert.Equal([1, 2], drives.Select(d => d.Sequence));
         var done = drives[0];
@@ -472,31 +463,11 @@ public class GamecastServiceTests(PostgresFixture fixture)
         var s = await SeedAsync();
         await AddAsync(Drive(s, 1, s.AwayTeamId, current: true));
 
-        var drive = Assert.Single(await Service().DrivesAsync(s.GameId));
+        var drive = Assert.Single((await Service().SnapshotAsync(s.GameId)).Drives);
 
         Assert.Equal(0, drive.PlayCount);
         Assert.Null(drive.FirstSequence);
         Assert.Null(drive.LastSequence);
-    }
-
-    [Fact]
-    public async Task TheProbabilitySeriesSkipsPlaysWithoutAProbability()
-    {
-        var s = await SeedAsync();
-        var a = Play(s, 1001, 1);
-        a.HomeWinPct = 0.5m;
-        a.SpreadCoverPctHome = 0.48m;
-        a.TotalOverPct = 0.51m;
-        var b = Play(s, 1002, 1);
-        var c = Play(s, 1003, 1);
-        c.HomeWinPct = 0.62m;
-        await AddAsync(c, b, a);
-
-        var series = await Service().ProbabilitySeriesAsync(s.GameId);
-
-        Assert.Equal([1001L, 1003L], series.Select(p => p.Sequence));
-        Assert.Equal(new GamecastProbability(1001, 2, "4:12", 0.5, 0.48, 0.51), series[0]);
-        Assert.Null(series[1].SpreadCoverHome);
     }
 
     // ---- The window's reads: the snapshot, and what changed since a watermark -----------------
@@ -679,24 +650,58 @@ public class GamecastServiceTests(PostgresFixture fixture)
                 (drive.PlayCount, drive.FirstSequence, drive.LastSequence));
         }
 
-        // The snapshot's own drives carry the same spans, and so does DrivesAsync.
+        // The snapshot's own drives carry the same spans.
         Assert.Equal(derived, snapshot.Drives);
-        Assert.Equal(derived, await Service().DrivesAsync(s.GameId));
     }
 
+    /// <summary>
+    /// A <c>games:{id}</c> notice reads the state of play alone (review 2026-12-09 §3.1): the same
+    /// header the window opened on, its score and clock moved, with no close — the window keeps the
+    /// one it read, and an <c>odds:{id}</c> notice reads that alone, the board's own number.
+    /// </summary>
     [Fact]
-    public async Task ScoringPlaysAreOnlyTheScoresInOrder()
+    public async Task TheStateAndTheCloseReadApartMakeTheWholeHeader()
+    {
+        var s = await SeedAsync(g =>
+        {
+            g.Period = 2;
+            g.DisplayClock = "4:12";
+            g.Linescore = """{"home":[7,3],"away":[3,0]}""";
+        });
+        await AddAsync(
+            Close(s, "draftkings", Markets.Spread, s.HomeName, -3.5m),
+            Close(s, "draftkings", Markets.Total, "over", 44.5m),
+            Close(s, "draftkings", Markets.Total, "under", 44.5m));
+
+        var whole = await Service().HeaderAsync(s.GameId);
+        var state = await Service().StateAsync(s.GameId);
+        var close = await Service().CloseAsync(s.GameId);
+
+        Assert.NotNull(whole);
+        Assert.NotNull(state);
+        Assert.Null(state.Close);
+        Assert.Equal(whole.Close, close);
+        Assert.Equal(whole with { Close = null, HomeLinescore = [], AwayLinescore = [], LastPlayAthletes = null },
+            state with { HomeLinescore = [], AwayLinescore = [], LastPlayAthletes = null });
+        Assert.Equal(whole.HomeLinescore, state.HomeLinescore);
+
+        Assert.Null(await Service().StateAsync(int.MaxValue));
+        Assert.Null(await Service().CloseAsync(int.MaxValue));
+    }
+
+    /// <summary>The state read blanks what a visitor may not see, as the board's game is (ADR 0024).</summary>
+    [Fact]
+    public async Task AVisitorsStateReadCarriesNoClubColours()
     {
         var s = await SeedAsync();
-        var td = Play(s, 1004, 1);
-        td.IsScoring = true;
-        var fg = Play(s, 1009, 2, s.HomeTeamId);
-        fg.IsScoring = true;
-        await AddAsync(fg, Play(s, 1001, 1), td);
+        await using (var db = fixture.CreateContext())
+        {
+            var home = await db.Teams.SingleAsync(t => t.Id == s.HomeTeamId);
+            home.Color = "003594";
+            await db.SaveChangesAsync();
+        }
 
-        var scores = await Service().ScoringPlaysAsync(s.GameId);
-
-        Assert.Equal([1004L, 1009L], scores.Select(p => p.Sequence));
-        Assert.All(scores, p => Assert.True(p.IsScoring));
+        Assert.Equal("003594", (await Service().StateAsync(s.GameId))!.Home.Color);
+        Assert.Null((await new GamecastService(new Factory(fixture), new NoPersonalUse()).StateAsync(s.GameId))!.Home.Color);
     }
 }

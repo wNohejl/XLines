@@ -118,8 +118,7 @@ else if ((!Loaded && !_movesIn) || _turning)
         {
             @* The list is one card with its name in its bar (ADR 0032): the name stood above the box
                as a grey heading, nearer the prompt than the rows it named. *@
-            <div class="wgroup slatewatch__list">
-                <div class="wgroup__bar"><h3 class="wgroup__title slatewatch__title">Biggest moves today</h3></div>
+            <FormGroup Title="Biggest moves today" GroupClass="slatewatch__list">
                 @foreach (var move in _slate.Moves)
                 {
                     var m = move;
@@ -135,7 +134,7 @@ else if ((!Loaded && !_movesIn) || _turning)
                         </span>
                     </button>
                 }
-            </div>
+            </FormGroup>
         }
         else
         {
@@ -143,8 +142,7 @@ else if ((!Loaded && !_movesIn) || _turning)
 
             @if (_slate.Next.Count > 0)
             {
-                <div class="wgroup slatewatch__list">
-                    <div class="wgroup__bar"><h3 class="wgroup__title slatewatch__title">Next games</h3></div>
+                <FormGroup Title="Next games" GroupClass="slatewatch__list">
                     @foreach (var game in _slate.Next)
                     {
                         var g = game;
@@ -157,7 +155,7 @@ else if ((!Loaded && !_movesIn) || _turning)
                             <span class="slatewatch__move num">@DisplayTime.Stamp(g.StartsAt)</span>
                         </button>
                     }
-                </div>
+                </FormGroup>
             }
             else
             {

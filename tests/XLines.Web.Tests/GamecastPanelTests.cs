@@ -116,8 +116,8 @@ public partial class GamecastPanelTests : DeskTestContext
     {
         TwoDrives();
         var cut = Render();
-        Assert.Equal(2, cut.FindAll("[data-drive='2'] ~ .gc__plays .gc__play").Count);
-        var headers = _data.HeaderReads;
+        Assert.Equal(2, cut.FindAll("[data-drive='2'] .gc__plays .gc__play").Count);
+        var headers = _data.TitleReads;
 
         _data.Plays.Add(FakeGamecastData.Play(5, 2, "S.Barkley run for 11 yards"));
         _data.Drives[1] = FakeGamecastData.Drive(2, 3, 5, current: true, plays: 3, yards: 14);
@@ -131,7 +131,7 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.Equal(1, _data.SnapshotReads);
         var since = Assert.Single(_data.ChangeReadsSince);
         Assert.NotNull(since);
-        Assert.Equal(headers, _data.HeaderReads);
+        Assert.Equal(headers, _data.TitleReads);
 
         // Newest first, and the rows already drawn are the same rows, keyed by the play.
         Assert.Equal(new string?[] { "5", "4", "3" }, Seqs(cut, ".gc__plays .gc__play"));
@@ -214,7 +214,7 @@ public partial class GamecastPanelTests : DeskTestContext
     {
         TwoDrives();
         var cut = Render();
-        var (rows, headers) = (_data.RowReads, _data.HeaderReads);
+        var (rows, states) = (_data.RowReads, _data.StateReads);
 
         Signal("plays", "4123");
         Signal("games", "4123");
@@ -225,21 +225,38 @@ public partial class GamecastPanelTests : DeskTestContext
         Signal("games", Id);
         cut.WaitForAssertion(() => Assert.Contains("14", cut.Find(".ptitle").TextContent), TimeSpan.FromSeconds(5));
 
-        Assert.Equal((rows, headers + 1), (_data.RowReads, _data.HeaderReads));
+        Assert.Equal((rows, states + 1), (_data.RowReads, _data.StateReads));
     }
 
+    /// <summary>
+    /// Each notice reads its own part (review 2026-12-09 §3.1): the window's load reads the whole
+    /// title once, a <c>games</c> notice the game's state row alone (the close carried from the last
+    /// read of the line), and an <c>odds</c> notice the close alone — never the board row per pass.
+    /// </summary>
     [Fact]
-    public void A_games_notice_for_this_game_reads_the_header_alone()
+    public void A_games_notice_reads_the_state_alone_and_an_odds_notice_the_close_alone()
     {
         TwoDrives();
         var cut = Render();
-        var (rows, headers) = (_data.RowReads, _data.HeaderReads);
+        Assert.Equal((1, 0, 0), (_data.HeaderReads, _data.StateReads, _data.CloseReads));
+        var rows = _data.RowReads;
+        Assert.Contains("Closed", cut.Find(".gc__close").TextContent);
 
         _data.Header = FakeGamecastData.Live() with { AwayScore = 14 };
         Signal("games", Id);
 
         cut.WaitForAssertion(() => Assert.Contains("14", cut.Find(".ptitle").TextContent), TimeSpan.FromSeconds(5));
-        Assert.Equal(headers + 1, _data.HeaderReads);
+        Assert.Equal((1, 1, 0), (_data.HeaderReads, _data.StateReads, _data.CloseReads));
+        Assert.Equal(rows, _data.RowReads);
+
+        // The close survives the state read, which carries none of its own.
+        Assert.Contains("Closed", cut.Find(".gc__close").TextContent);
+
+        _data.Header = _data.Header with { Close = new XLines.Data.Gamecast.GamecastClose(-6.5m, 47.5m, true) };
+        Signal("odds", Id);
+
+        cut.WaitForAssertion(() => Assert.Contains("47.5", cut.Find(".gc__close").TextContent), TimeSpan.FromSeconds(5));
+        Assert.Equal((1, 1, 1), (_data.HeaderReads, _data.StateReads, _data.CloseReads));
         Assert.Equal(rows, _data.RowReads);
     }
 
@@ -366,8 +383,8 @@ public partial class GamecastPanelTests : DeskTestContext
         TwoDrives();
         var cut = Render();
 
-        Assert.Equal("true", cut.Find("[data-drive='2'] button").GetAttribute("aria-expanded"));
-        Assert.Equal("false", cut.Find("[data-drive='1'] button").GetAttribute("aria-expanded"));
+        Assert.Equal("true", cut.Find("[data-drive='2'] > summary").GetAttribute("aria-expanded"));
+        Assert.Equal("false", cut.Find("[data-drive='1'] > summary").GetAttribute("aria-expanded"));
         Assert.Contains("7 plays, 62 yds, 3:48 · TD", cut.Find("[data-drive='1']").TextContent);
         Assert.Single(cut.FindAll(".gc__plays"));
 
@@ -381,15 +398,15 @@ public partial class GamecastPanelTests : DeskTestContext
         TwoDrives();
         var cut = Render();
 
-        await cut.Find("[data-drive='1'] button").ClickAsync(new());
+        await cut.Find("[data-drive='1'] > summary").ClickAsync(new());
 
-        Assert.Equal("true", cut.Find("[data-drive='1'] button").GetAttribute("aria-expanded"));
-        Assert.Equal("false", cut.Find("[data-drive='2'] button").GetAttribute("aria-expanded"));
+        Assert.Equal("true", cut.Find("[data-drive='1'] > summary").GetAttribute("aria-expanded"));
+        Assert.Equal("false", cut.Find("[data-drive='2'] > summary").GetAttribute("aria-expanded"));
         Assert.Single(cut.FindAll(".gc__plays"));
         Assert.Equal(new string?[] { "2", "1" }, Seqs(cut, ".gc__plays .gc__play"));
 
         // Pressed again, it closes, and nothing is open.
-        await cut.Find("[data-drive='1'] button").ClickAsync(new());
+        await cut.Find("[data-drive='1'] > summary").ClickAsync(new());
         Assert.Empty(cut.FindAll(".gc__plays"));
     }
 
@@ -418,14 +435,14 @@ public partial class GamecastPanelTests : DeskTestContext
 
         var other = cut.Find("[data-drive='other']");
         Assert.Contains("Other plays", other.TextContent);
-        await other.QuerySelector("button")!.ClickAsync(new());
+        await other.QuerySelector("summary")!.ClickAsync(new());
         Assert.Equal(new string?[] { "9" }, Seqs(cut, ".gc__plays .gc__play"));
     }
 
     [Fact]
     public void A_long_drive_virtualises_its_rows_with_list_item_spacers()
     {
-        for (var s = 1; s <= GamecastPanel.VirtualizeAt + 5; s++)
+        for (var s = 1; s <= PlayLog.DefaultVirtualizeAt + 5; s++)
             _data.Plays.Add(FakeGamecastData.Play(s, null, $"Play {s}"));
 
         var cut = Render();
@@ -467,7 +484,7 @@ public partial class GamecastPanelTests : DeskTestContext
 
         Assert.Equal(new string?[] { "1", "2" }, cut.FindAll(".gc__drive").Select(d => d.GetAttribute("data-drive")).ToArray());
 
-        await cut.Find("[data-drive='1'] button").ClickAsync(new());
+        await cut.Find("[data-drive='1'] > summary").ClickAsync(new());
         Assert.Equal(new string?[] { "1", "2" }, Seqs(cut, ".gc__plays .gc__play"));
     }
 
@@ -480,7 +497,7 @@ public partial class GamecastPanelTests : DeskTestContext
         cut.Find("label[title^='Open every drive'] input").Change(true);
 
         Assert.Equal(new string?[] { "4", "3", "2", "1" }, Seqs(cut, ".gc__plays .gc__play"));
-        Assert.Empty(cut.FindAll(".gc__drive button"));
+        Assert.Empty(cut.FindAll(".gc__drive summary"));
         Assert.Contains("7 plays, 62 yds, 3:48 · TD", cut.Find("[data-drive='1']").TextContent);
     }
 
@@ -787,7 +804,7 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.Equal((true, "Punt"), (graphic.HomeBall!.Value, graphic.DriveResult));
         Assert.Contains("WSH", cut.Find(".gc__fielddrive").TextContent);
 
-        Assert.Equal("true", cut.Find("[data-drive='2'] button").GetAttribute("aria-expanded"));
+        Assert.Equal("true", cut.Find("[data-drive='2'] > summary").GetAttribute("aria-expanded"));
         Assert.Equal(new string?[] { "3", "4" }, Seqs(cut, ".gc__plays .gc__play"));
         Assert.Equal("true", cut.Find(".drivechart__row[data-sequence='2']").GetAttribute("aria-pressed"));
         Assert.Equal("false", cut.Find(".drivechart__row[data-sequence='1']").GetAttribute("aria-pressed"));
@@ -799,12 +816,12 @@ public partial class GamecastPanelTests : DeskTestContext
         ThreeFinishedDrives();
         var cut = Render();
 
-        await cut.Find("[data-drive='3'] button").ClickAsync(new());
+        await cut.Find("[data-drive='3'] > summary").ClickAsync(new());
         Assert.Equal(new long[] { 5 }, FieldSeqs(Field(cut)));
         Assert.Equal("true", cut.Find(".drivechart__row[data-sequence='3']").GetAttribute("aria-pressed"));
 
         // Closed in the log, the drive stays on the field: a final has nothing else to follow.
-        await cut.Find("[data-drive='3'] button").ClickAsync(new());
+        await cut.Find("[data-drive='3'] > summary").ClickAsync(new());
         Assert.Empty(cut.FindAll(".gc__plays"));
         Assert.Equal(new long[] { 5 }, FieldSeqs(Field(cut)));
     }
@@ -838,7 +855,7 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.Empty(cut.FindAll(".gc__fielddrive"));
 
         // A past drive chosen in the log: replayed, and the card offers the way back.
-        await cut.Find("[data-drive='1'] button").ClickAsync(new());
+        await cut.Find("[data-drive='1'] > summary").ClickAsync(new());
         var graphic = Field(cut);
         Assert.True(graphic.Replay);
         Assert.Equal(new long[] { 1, 2 }, FieldSeqs(graphic));
@@ -849,8 +866,8 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.False(Field(cut).Replay);
         Assert.Equal(new long[] { 3, 4 }, FieldSeqs(Field(cut)));
         Assert.Empty(LiveDriveKeys(cut));
-        Assert.Equal("true", cut.Find("[data-drive='2'] button").GetAttribute("aria-expanded"));
-        Assert.Equal("false", cut.Find("[data-drive='1'] button").GetAttribute("aria-expanded"));
+        Assert.Equal("true", cut.Find("[data-drive='2'] > summary").GetAttribute("aria-expanded"));
+        Assert.Equal("false", cut.Find("[data-drive='1'] > summary").GetAttribute("aria-expanded"));
     }
 
     [Fact]
@@ -862,7 +879,7 @@ public partial class GamecastPanelTests : DeskTestContext
         await cut.Find(".drivechart__row[data-sequence='1']").ClickAsync(new());
         Assert.True(Field(cut).Replay);
 
-        await cut.Find("[data-drive='1'] button").ClickAsync(new());
+        await cut.Find("[data-drive='1'] > summary").ClickAsync(new());
         Assert.False(Field(cut).Replay);
         Assert.Equal(new long[] { 3, 4 }, FieldSeqs(Field(cut)));
         Assert.Empty(LiveDriveKeys(cut));
@@ -1025,7 +1042,7 @@ public partial class GamecastPanelTests : DeskTestContext
 
         var note = cut.Find(".gc__quiet");
         Assert.Contains("Plays are not arriving.", note.TextContent);
-        Assert.Contains("The feed runs on the machine that runs the schedule.", note.TextContent);
+        Assert.Contains("The feed runs in the Worker or on the desk that schedules", note.TextContent);
 
         // The configuration keys are on the note, in a line of their own, not in the sentence.
         var keys = cut.Find(".gc__quiet .gc__quiet-keys");
@@ -1158,7 +1175,7 @@ public partial class GamecastPanelTests : DeskTestContext
             note.TextContent.Trim());
         Assert.Empty(cut.FindAll(".gc__quiet-keys"));
         Assert.DoesNotContain("Ingestion:", cut.Markup);
-        Assert.DoesNotContain("machine that runs the schedule", cut.Markup);
+        Assert.DoesNotContain("The feed runs in the Worker", cut.Markup);
     }
 
     [Fact]
@@ -1212,6 +1229,10 @@ public partial class GamecastPanelTests : DeskTestContext
     public void Each_empty_plays_tab_is_said_for_its_state()
     {
         Assert.Equal("Plays appear once the game kicks off.", GamecastPanel.NoPlays(GamecastPanel.FeedState.NotStarted));
+        Assert.Equal("Plays appear once the game kicks off.", GamecastPanel.NoPlays(GamecastPanel.FeedState.NotStarted, "nfl"));
+
+        // A basketball game is not kicked off (review §4.6).
+        Assert.Equal("Plays appear once the game tips off.", GamecastPanel.NoPlays(GamecastPanel.FeedState.NotStarted, "nba"));
         Assert.Equal("No play-by-play is held for this game.", GamecastPanel.NoPlays(GamecastPanel.FeedState.Final));
         Assert.All(new[] { GamecastPanel.FeedState.Live, GamecastPanel.FeedState.Slow, GamecastPanel.FeedState.Quiet },
             s => Assert.Equal("No plays have landed yet.", GamecastPanel.NoPlays(s)));
@@ -1230,10 +1251,12 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.Equal(5, children.Count);
         Assert.Contains("gc__fieldcard", children[0]);
         Assert.Contains("gc__drivecard", children[1]);
-        Assert.Contains("gc__scorecard", children[2]);
-        Assert.Contains("gc__comparecard", children[3]);
-        Assert.Contains("wsection--span", children[4]);
-        Assert.NotEmpty(flow.Children[4].QuerySelectorAll("[role='tab']"));
+
+        // The plays straight under the game's picture, before the cards read less often (review §5).
+        Assert.Contains("wsection--span", children[2]);
+        Assert.NotEmpty(flow.Children[2].QuerySelectorAll("[role='tab']"));
+        Assert.Contains("gc__scorecard", children[3]);
+        Assert.Contains("gc__comparecard", children[4]);
 
         Assert.Equal(new[] { "Field", "Drive chart", "Score by quarter", "Team comparison" },
             cut.FindAll(".gc__flow > section > .wgroup > .wgroup__bar .wgroup__title").Select(t => t.TextContent.Trim()).ToArray());
@@ -1340,8 +1363,10 @@ public partial class GamecastPanelTests : DeskTestContext
         cut.WaitForAssertion(() => Assert.Equal(1, _data.Count("unwatch")), TimeSpan.FromSeconds(5));
         var calls = _data.Interest.Count;
 
+        // Waited for on what the window draws, not on a read counter (review finding e).
+        _data.Header = FakeGamecastData.Live(status: GameStatus.Final) with { HomeScore = 31 };
         Signal("games", Id);
-        cut.WaitForState(() => _data.HeaderReads >= 3, TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("31", cut.Find(".gc__scoreline").TextContent), TimeSpan.FromSeconds(5));
         DisposeComponents();
 
         Assert.Equal(calls, _data.Interest.Count);
@@ -1399,9 +1424,9 @@ public partial class GamecastPanelTests : DeskTestContext
         // Ten seconds on: the header moves, the box waits.
         _time.At = t0.AddSeconds(10);
         _data.Box = Box("181");
-        var headers = _data.HeaderReads;
+        _data.Header = FakeGamecastData.Live() with { HomeScore = 10 };
         Signal("games", Id);
-        cut.WaitForState(() => _data.HeaderReads == headers + 1, TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("10", cut.Find(".gc__scoreline").TextContent), TimeSpan.FromSeconds(5));
         Assert.Equal(1, _data.BoxReads);
 
         // Past the half minute: read again.

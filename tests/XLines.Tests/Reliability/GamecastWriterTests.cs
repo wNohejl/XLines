@@ -375,6 +375,90 @@ public class GamecastWriterTests(PostgresFixture fixture)
         Assert.Equal(Kickoff.AddMinutes(6), play.Modified);
     }
 
+    /// <summary>
+    /// The stored plays are read untracked, so a poll that saw nothing new leaves the context
+    /// holding nothing at all — no play or drive snapshotted for a save that never comes.
+    /// </summary>
+    [Fact]
+    public async Task ANoOpPollTracksNothingAndSavesNothing()
+    {
+        var seeded = await SeedAsync();
+
+        await using (var db = Context())
+            await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, Gamecast(), CancellationToken.None);
+
+        var counter = new RowCounter();
+        await using var again = Context(counter);
+        var result = await new GamecastWriter(again, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, Gamecast(), CancellationToken.None);
+
+        Assert.False(result.Changed);
+        Assert.Equal(0, counter.Saves);
+        Assert.Empty(again.ChangeTracker.Entries<GamePlay>());
+        Assert.Empty(again.ChangeTracker.Entries<GameDrive>());
+    }
+
+    /// <summary>
+    /// A correction to an early play, arriving with later plays and a probability laid on another
+    /// stored one, updates exactly those rows in one save: the untouched rows keep their stamp,
+    /// and only the rows that moved are tracked.
+    /// </summary>
+    [Fact]
+    public async Task ACorrectedEarlierPlayUpdatesOnlyTheRowsThatMoved()
+    {
+        var seeded = await SeedAsync();
+        var first = new DateTimeOffset(2026, 11, 1, 21, 0, 0, TimeSpan.Zero);
+        var clock = new ManualClock(first);
+
+        await using (var db = Context())
+            await new GamecastWriter(db, clock).WriteAsync(seeded.GameId, seeded.SourceKey, Gamecast(), CancellationToken.None);
+
+        // Three polls on: the first play reviewed, the third given a new win probability, a fourth play.
+        var second = first.AddMinutes(1);
+        clock.Now = second;
+        var next = Gamecast(Play("4018730321004", 1004, "40187303202", "14", "Pass deep left")) is var g
+            ? g with
+            {
+                Plays =
+                [
+                    Play("4018730321001", 1001, "40187303201", "24", "Pass short right, INTERCEPTED (overturned)", Kickoff.AddMinutes(9)),
+                    g.Plays[1],
+                    g.Plays[2] with { HomeWinPct = 0.61m },
+                    g.Plays[3]
+                ]
+            }
+            : null!;
+
+        var counter = new RowCounter();
+        await using (var db = Context(counter))
+        {
+            var result = await new GamecastWriter(db, clock).WriteAsync(seeded.GameId, seeded.SourceKey, next, CancellationToken.None);
+
+            Assert.Equal(new GamecastWriteResult(PlaysInserted: 1, PlaysUpdated: 2, DrivesInserted: 0, DrivesUpdated: 0), result);
+            // Let go of once saved, so a second write on this context can attach the rows afresh.
+            Assert.Empty(db.ChangeTracker.Entries<GamePlay>());
+        }
+
+        Assert.Equal(1, counter.Saves);
+        Assert.Equal(3, counter.Rows);
+
+        await using var read = fixture.CreateContext();
+        var plays = await read.GamePlays.Where(p => p.GameId == seeded.GameId).ToDictionaryAsync(p => p.SourcePlayId);
+
+        Assert.Equal(4, plays.Count);
+        Assert.Equal("Pass short right, INTERCEPTED (overturned)", plays["4018730321001"].Text);
+        Assert.Equal(Kickoff.AddMinutes(9), plays["4018730321001"].Modified);
+        Assert.Equal(second, plays["4018730321001"].UpdatedAt);
+        Assert.Equal(0.61m, plays["4018730321003"].HomeWinPct);
+        Assert.Equal("Kickoff returned", plays["4018730321003"].Text);
+        Assert.Equal(second, plays["4018730321003"].UpdatedAt);
+        Assert.Equal(first, plays["4018730321002"].UpdatedAt);
+        Assert.Equal(0.5235m, plays["4018730321001"].HomeWinPct);
+
+        // And what was written reads back equal: the same payload again writes nothing.
+        await using (var db = Context())
+            Assert.False((await new GamecastWriter(db, clock).WriteAsync(seeded.GameId, seeded.SourceKey, next, CancellationToken.None)).Changed);
+    }
+
     [Fact]
     public async Task ANewPlayIsAddedAndNothingIsDeleted()
     {

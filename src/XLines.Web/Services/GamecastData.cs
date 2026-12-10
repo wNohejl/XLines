@@ -1,4 +1,5 @@
 using System.Globalization;
+using XLines.Core.Contracts;
 using XLines.Data.Changes;
 using XLines.Data.CrossReference;
 using XLines.Data.Gamecast;
@@ -24,8 +25,25 @@ namespace XLines.Web.Services;
 /// </summary>
 public interface IGamecastData
 {
-    /// <summary>The game, the state of play and the pre-game close; null when there is no such game.</summary>
+    /// <summary>The game, the state of play and the pre-game close; null when there is no such game. Read once, when the window opens.</summary>
     Task<GamecastHeader?> HeaderAsync(int gameId, CancellationToken ct = default);
+
+    /// <summary>
+    /// The state of play alone, with no close (<see cref="GamecastService.StateAsync"/>): what a
+    /// <c>games:{id}</c> notice reads, one row rather than the board row's prices (review 2026-12-09
+    /// §3.1). Null when there is no such game.
+    /// </summary>
+    Task<GamecastHeader?> StateAsync(int gameId, CancellationToken ct = default);
+
+    /// <summary>The pre-game close alone (<see cref="GamecastService.CloseAsync"/>): what an <c>odds:{id}</c> notice reads.</summary>
+    Task<GamecastClose?> CloseAsync(int gameId, CancellationToken ct = default);
+
+    /// <summary>
+    /// How many of the operator's bets on the game are still open (pending), straight or a leg —
+    /// the Game window's own journal read (<see cref="JournalService.OnGameAsync"/>). Asked only for
+    /// an operator's desk: a visitor's never reads the journal (ADR 0018).
+    /// </summary>
+    Task<int> OpenBetsAsync(int gameId, CancellationToken ct = default);
 
     /// <summary>
     /// Every play and drive the reader may see, the drives with their spans, and the watermark to
@@ -48,9 +66,14 @@ public interface IGamecastData
     Task<GamecastMiss?> BackportMissAsync(int gameId, CancellationToken ct = default);
 
     /// <summary>
-    /// A window is open on this game: the feed in this process reads it first
-    /// (<see cref="GamecastLanes.Watch"/>). Called once per window; renewed with <see cref="Renew"/>
-    /// and given back with <see cref="Unwatch"/>, exactly once each.
+    /// A window is open on this game: the feed reads it first, wherever the feed runs. The interest
+    /// is held in this process (<see cref="GamecastLanes.Watch"/>) and, where the feed is another
+    /// process's — a web host with <c>Ingestion:HostScheduler</c> off and the feed in the Worker —
+    /// carried to it through the database as a lease (<c>GamecastLeases</c>, the
+    /// <c>GamecastInterests</c> table), which the feed reads on its next poll. Called once per window;
+    /// renewed with <see cref="Renew"/> and given back with <see cref="Unwatch"/>, exactly once each.
+    /// While the circuit's connection is down the lease is given back and taken again on reconnect
+    /// (<see cref="GamecastCircuitHandler"/>).
     /// </summary>
     void Watch(int gameId);
 
@@ -60,8 +83,22 @@ public interface IGamecastData
     /// <summary>The window closed, or the game ended: its interest is given back.</summary>
     void Unwatch(int gameId);
 
-    /// <summary>How the feed in this process is reading the game, or that it does not run here.</summary>
+    /// <summary>How the feed in this process is reading the game, or that it runs in another process.</summary>
     GamecastFeedReading Feed(int gameId);
+}
+
+/// <summary>
+/// A circuit's connection went down or came back: the reader holding the circuit's Gamecast
+/// interest gives its leases back while nobody can be watching, and takes them again on reconnect
+/// (<see cref="GamecastCircuitHandler"/>).
+/// </summary>
+public interface IGamecastConnection
+{
+    /// <summary>The connection is down: every lease this reader holds is given back, and renewals wait.</summary>
+    void Suspend();
+
+    /// <summary>The connection is back: every game still held is watched again.</summary>
+    void Resume();
 }
 
 /// <summary>
@@ -69,12 +106,22 @@ public interface IGamecastData
 ///
 /// <para>
 /// <see cref="Here"/> is false on a host whose feed has not polled — the feed runs on the machine
-/// that runs the schedule — and then nothing else but the configuration is known. Otherwise
+/// that runs the schedule, which in the hosted layout is the Worker, reading this window's interest
+/// from the database — and then nothing else but the configuration is known. Otherwise
 /// <see cref="Lane"/> is the game's lane (null when the feed is not reading it),
 /// <see cref="InPlay"/> the games in play, <see cref="FastLaneSize"/> those read every poll and
 /// <see cref="SlowGames"/> those read in turn. <see cref="Poll"/> and <see cref="SlowLanePerPoll"/>
 /// are the configured pace (<see cref="GamecastOptions"/>). <see cref="Promoted"/> says the game
 /// is watched and the watched games fit the fast lane, so its next poll reads it every time.
+/// </para>
+///
+/// <para>
+/// <see cref="WatchedPoll"/> is the watched fast lane's gap as the feed last reported it, null
+/// while the lane is off (<see cref="GamecastFeedSnapshot.WatchedPoll"/>). <see cref="WatchedFast"/>
+/// says the game rides that lane, or — watched and promoted — will on the feed's next poll: the
+/// lane is on and, as of the last poll, has a seat free (<see cref="GamecastOptions.MaxWatchedFast"/>).
+/// It is the last poll's word, so a game at a break or whose reads fail drops back to
+/// <see cref="Poll"/> on its own.
 /// </para>
 /// </summary>
 public sealed record GamecastFeedReading(
@@ -85,9 +132,17 @@ public sealed record GamecastFeedReading(
     int SlowGames,
     TimeSpan Poll,
     int SlowLanePerPoll,
-    bool Promoted)
+    bool Promoted,
+    TimeSpan? WatchedPoll = null,
+    bool WatchedFast = false)
 {
-    /// <summary>The feed does not run in this process: only the configured pace is known.</summary>
+    /// <summary>How often a watched game is read: every <see cref="WatchedPoll"/> while it rides the fast lane, else every <see cref="Poll"/>.</summary>
+    public TimeSpan WatchedEvery => WatchedFast && WatchedPoll is { } fast ? fast : Poll;
+
+    /// <summary>
+    /// The feed does not run in this process — it runs in the Worker, or on the host that runs the
+    /// schedule, and honours this window's lease there: only the configured pace is known here.
+    /// </summary>
     public static GamecastFeedReading NotHere(TimeSpan poll, int slowLanePerPoll)
         => new(false, null, 0, 0, 0, poll, slowLanePerPoll, false);
 
@@ -112,13 +167,104 @@ public sealed class GamecastData(
     IServiceScopeFactory scopes,
     GamecastLanes lanes,
     IOptions<IngestionOptions> options,
-    TimeProvider clock) : IGamecastData
+    TimeProvider clock,
+    IDataTier? tier = null) : IGamecastData, IGamecastConnection
 {
-    public void Watch(int gameId) => lanes.Watch(gameId, clock.GetUtcNow());
+    /// <summary>
+    /// Whether this reader is served the plays the feed writes (ADR 0024): they are ESPN's,
+    /// personal-use, so a visitor to a shared desk sees none of them, and a window that shows none
+    /// must not take a watched slot — read first, every poll, perhaps every five seconds — from the
+    /// operator's. The decision is taken at Watch and kept (<see cref="_held"/>): Renew and Unwatch
+    /// follow it, so the feed's count stays paired even if the reader's tier changes in between.
+    /// </summary>
+    private bool Served => (tier ?? FullDataTier.Instance).CanSeePersonalUseSources;
 
-    public void Renew(int gameId) => lanes.Renew(gameId, clock.GetUtcNow());
+    /// <summary>The watches this reader holds with the feed, per game; one service serves every window of a circuit.</summary>
+    private readonly Dictionary<int, int> _held = [];
+    private readonly Lock _gate = new();
 
-    public void Unwatch(int gameId) => lanes.Unwatch(gameId);
+    /// <summary>
+    /// The circuit's connection is down (<see cref="Suspend"/>): the leases are given back to the
+    /// lanes and <see cref="_held"/> keeps the count, so <see cref="Resume"/> takes exactly as many
+    /// again and an Unwatch meanwhile gives back nothing twice. The lanes are called under the gate
+    /// so a Watch racing a Suspend cannot leave the two counts apart; the lanes take their own lock
+    /// and call nothing back here.
+    /// </summary>
+    private bool _suspended;
+
+    public void Watch(int gameId)
+    {
+        if (!Served)
+            return;
+
+        lock (_gate)
+        {
+            _held[gameId] = _held.GetValueOrDefault(gameId) + 1;
+            if (!_suspended)
+                lanes.Watch(gameId, clock.GetUtcNow());
+        }
+    }
+
+    public void Renew(int gameId)
+    {
+        lock (_gate)
+        {
+            if (_suspended || !_held.ContainsKey(gameId))
+                return;
+
+            lanes.Renew(gameId, clock.GetUtcNow());
+        }
+    }
+
+    public void Unwatch(int gameId)
+    {
+        lock (_gate)
+        {
+            if (!_held.TryGetValue(gameId, out var count))
+                return;
+
+            if (count <= 1)
+                _held.Remove(gameId);
+            else
+                _held[gameId] = count - 1;
+
+            if (!_suspended)
+                lanes.Unwatch(gameId);
+        }
+    }
+
+    public void Suspend()
+    {
+        lock (_gate)
+        {
+            if (_suspended)
+                return;
+
+            _suspended = true;
+            foreach (var (game, count) in _held)
+            {
+                for (var i = 0; i < count; i++)
+                    lanes.Unwatch(game);
+            }
+        }
+    }
+
+    public void Resume()
+    {
+        lock (_gate)
+        {
+            if (!_suspended)
+                return;
+
+            _suspended = false;
+            var now = clock.GetUtcNow();
+            foreach (var (game, count) in _held)
+            {
+                for (var i = 0; i < count; i++)
+                    lanes.Watch(game, now);
+            }
+        }
+    }
 
     public GamecastFeedReading Feed(int gameId)
     {
@@ -129,6 +275,12 @@ public sealed class GamecastData(
             return GamecastFeedReading.NotHere(pace.Poll, pace.SlowLanePerPoll);
 
         var watched = lanes.Watched(clock.GetUtcNow());
+        var promoted = watched.Contains(gameId) && watched.Count <= pace.MaxFollowedGames;
+
+        // Rides the watched fast lane now, or will once promoted: the lane is on and a seat is free.
+        var riding = snapshot.RidesWatchedFast(gameId)
+                     || (promoted && snapshot.WatchedPoll is not null
+                                  && (snapshot.WatchedFast?.Count ?? 0) < pace.MaxWatchedFast);
 
         return new GamecastFeedReading(
             Here: true,
@@ -138,11 +290,26 @@ public sealed class GamecastData(
             SlowGames: snapshot.Games.Values.Count(l => l == GamecastLane.Slow),
             Poll: pace.Poll,
             SlowLanePerPoll: pace.SlowLanePerPoll,
-            Promoted: watched.Contains(gameId) && watched.Count <= pace.MaxFollowedGames);
+            Promoted: promoted,
+            WatchedPoll: snapshot.WatchedPoll,
+            WatchedFast: riding);
     }
 
     public Task<GamecastHeader?> HeaderAsync(int gameId, CancellationToken ct = default)
         => gamecast.HeaderAsync(gameId, ct);
+
+    public Task<GamecastHeader?> StateAsync(int gameId, CancellationToken ct = default)
+        => gamecast.StateAsync(gameId, ct);
+
+    public Task<GamecastClose?> CloseAsync(int gameId, CancellationToken ct = default)
+        => gamecast.CloseAsync(gameId, ct);
+
+    public async Task<int> OpenBetsAsync(int gameId, CancellationToken ct = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var bets = await scope.ServiceProvider.GetRequiredService<JournalService>().OnGameAsync(gameId, ct);
+        return bets.Count(b => b.Result == XLines.Core.Entities.EntryResult.Pending);
+    }
 
     /// <summary>
     /// The shared snapshot, filed under this reader's visible sources: the key is computed here, for

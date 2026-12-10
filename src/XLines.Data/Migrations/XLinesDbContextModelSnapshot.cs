@@ -1572,6 +1572,23 @@ namespace XLines.Data.Migrations
                     b.ToTable("Teams");
                 });
 
+            modelBuilder.Entity("XLines.Data.Gamecast.GamecastInterest", b =>
+                {
+                    b.Property<int>("GameId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Holder")
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)");
+
+                    b.Property<DateTimeOffset>("Until")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("GameId", "Holder");
+
+                    b.ToTable("GamecastInterests");
+                });
+
             modelBuilder.Entity("XLines.Core.Entities.Alert", b =>
                 {
                     b.HasOne("XLines.Core.Entities.Incident", "Incident")
@@ -1966,6 +1983,17 @@ namespace XLines.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Sport");
+                });
+
+            modelBuilder.Entity("XLines.Data.Gamecast.GamecastInterest", b =>
+                {
+                    b.HasOne("XLines.Core.Entities.Game", "Game")
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
                 });
 
             modelBuilder.Entity("XLines.Core.Entities.Incident", b =>

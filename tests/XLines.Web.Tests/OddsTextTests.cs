@@ -49,18 +49,52 @@ public class OddsTextTests
         var clv = new ClvResult(-105m, -120);
 
         Assert.True(clv.SameNumber);
-        Assert.Equal(clv.CentsPercent.ToString("+0.0;-0.0") + "%", OddsText.Clv(clv));
+        Assert.Equal(clv.CentsPercent.ToString("+0.0;−0.0", System.Globalization.CultureInfo.InvariantCulture) + "%", OddsText.Clv(clv));
         Assert.StartsWith("+", OddsText.Clv(clv));
     }
 
     [Theory]
     [InlineData("1.00", "+1 pts")]
-    [InlineData("-1.50", "-1.5 pts")]
+    [InlineData("-1.50", "−1.5 pts")]
     public void Clv_where_the_line_moved_is_points(string points, string expected)
     {
         var clv = new ClvResult(-110m, -110, decimal.Parse(points, System.Globalization.CultureInfo.InvariantCulture));
 
         Assert.False(clv.SameNumber);
         Assert.Equal(expected, OddsText.Clv(clv));
+    }
+
+    /// <summary>
+    /// Money in dollars on any host, with its cents only when it has them, and a loss with a true
+    /// minus: "C0" wrote "¤520" in a Linux container and "($20)" on Windows, and rounded $521.75.
+    /// </summary>
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void Money_is_dollars_on_any_host_with_its_cents_only_when_it_has_them(string culture)
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            Assert.Equal("$520", OddsText.Money(520m));
+            Assert.Equal("$521.75", OddsText.Money(521.75m));
+            Assert.Equal("$1,021.75", OddsText.Money(1021.75m));
+            Assert.Equal("$190.91", OddsText.Money(190.909090m));
+            Assert.Equal("−$20.50", OddsText.Money(-20.5m));
+
+            Assert.Equal("$1,000", OddsText.Dollars(1000m));
+            Assert.Equal("−$20", OddsText.Dollars(-20m));
+
+            Assert.Equal("+$1,240", OddsText.Signed(1240m));
+            Assert.Equal("−$20", OddsText.Signed(-20m));
+            Assert.Equal("+$521.75", OddsText.SignedToTheCent(521.75m));
+            Assert.Equal("−$20", OddsText.SignedToTheCent(-20m));
+            Assert.Equal("+$500", OddsText.SignedToTheCent(500m));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = before;
+        }
     }
 }
