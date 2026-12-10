@@ -1,0 +1,73 @@
+@namespace XLines.Web.Components.Desk
+
+@*
+    The season a window reads: one control wherever a window offers seasons (architecture review
+    2026-12-09 §4.1). Team, Player and Teams each carried the same pair of a switch and a select;
+    Performance had the select alone and Game the switch alone.
+
+    A segmented control while the seasons fit one (two to five positions), a pop-up of the same
+    options, newest first, past that: a strip that long outgrows the title it sits beside (HIG 7).
+    Fewer than two positions is not a choice, and nothing is drawn. The options are the window's —
+    each season by its league's label (PanelBase.SeasonOptions), with Career or All where the
+    window has one — and the figures are tabular, so the years line up as a column does.
+
+    In a toolbar it is an item with its folded label, so it leaves the row for More with the label
+    it shows there; in a title's or a card's keys it is the bare control.
+*@
+
+@if (Options.Count > 1)
+{
+    @if (Toolbar)
+    {
+        <div class="ptoolbar__item">
+            <span class="ptoolbar__label" aria-hidden="true">@Label</span>
+            @Control
+        </div>
+    }
+    else
+    {
+        @Control
+    }
+}
+
+@code {
+    /// <summary>The positions past which the switch becomes a pop-up.</summary>
+    public const int MostPositions = 5;
+
+    /// <summary>The seasons (and Career or All, where the window has one), in the order shown.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<DeskSwitchOption<int>> Options { get; set; } = [];
+
+    [Parameter] public int Value { get; set; }
+
+    [Parameter] public EventCallback<int> ValueChanged { get; set; }
+
+    /// <summary>
+    /// The control's accessible name: "Season", or what the season is for where a window has two
+    /// ("Season for team data").
+    /// </summary>
+    [Parameter] public string Label { get; set; } = "Season";
+
+    /// <summary>A toolbar item, with its folded label, rather than the bare control.</summary>
+    [Parameter] public bool Toolbar { get; set; }
+
+    /// <summary>The switch's size: Small inside a card's bar, as the Game window's cards draw it.</summary>
+    [Parameter] public DeskKeySize Size { get; set; } = DeskKeySize.Medium;
+
+    private RenderFragment Control => @<text>
+        @if (Options.Count > MostPositions)
+        {
+            <DeskSelect TValue="int" aria-label="@Label" Mono="true" Value="Value" ValueChanged="ValueChanged">
+                @foreach (var option in Options)
+                {
+                    @* No title: an option shows none in most browsers, and "MLB 2025 season" only
+                       repeats the label under a select already named Season (HIG 12). *@
+                    <option value="@option.Value">@option.Label</option>
+                }
+            </DeskSelect>
+        }
+        else
+        {
+            <DeskSwitch Options="Options" Label="@Label" Mono="true" Size="Size" Value="Value" ValueChanged="ValueChanged" />
+        }
+    </text>;
+}

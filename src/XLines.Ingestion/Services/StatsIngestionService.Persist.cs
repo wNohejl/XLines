@@ -332,6 +332,14 @@ public partial class StatsIngestionService
         return team.Id == game.HomeTeamId || team.Id == game.AwayTeamId ? team.Id : null;
     }
 
+    /// <summary>Each player's newest stored appearance in the league, among games from <paramref name="since"/> on.</summary>
+    private Task<Dictionary<int, DateTimeOffset>> LatestAppearancesAsync(int sportId, DateTimeOffset since, CancellationToken ct)
+        => db.PlayerGameStats
+            .Where(s => s.Game!.SportId == sportId && s.Game.StartsAt >= since)
+            .GroupBy(s => s.PlayerId)
+            .Select(g => new { g.Key, Latest = g.Max(s => s.Game!.StartsAt) })
+            .ToDictionaryAsync(x => x.Key, x => x.Latest, ct);
+
     private async Task<Dictionary<string, Player>> UpsertPlayersAsync(
         Sport sport,
         string sourceKey,
@@ -350,11 +358,14 @@ public partial class StatsIngestionService
         // history, and history does not get to say where a player is now: a backfill walks
         // newest day first, so letting every day write the team left each player on the
         // oldest club the walk reached.
-        var latest = await db.PlayerGameStats
-            .Where(s => s.Game!.SportId == sport.Id)
-            .GroupBy(s => s.PlayerId)
-            .Select(g => new { g.Key, Latest = g.Max(s => s.Game!.StartsAt) })
-            .ToDictionaryAsync(x => x.Key, x => x.Latest, ct);
+        //
+        // Only an appearance at or after the payload's oldest game can outrank it, so that is all
+        // that is read: a player whose newest line is older reads as having none, and either way
+        // the payload's team stands. Today's box reads today's lines, not the league's every one;
+        // a backfill's older day reads back to that day, as far as it legitimately must.
+        var latest = playedAt.Count == 0
+            ? new Dictionary<int, DateTimeOffset>()
+            : await LatestAppearancesAsync(sport.Id, playedAt.Values.Min(), ct);
 
         foreach (var canonical in canonicals)
         {

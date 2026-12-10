@@ -141,7 +141,7 @@
                             @* The field holds a number the slip refused; the card keeps its stake
                                and says so, rather than letting a $0 sit there looking banked. *@
                             <div class="slip-card__remedy slip-card__zero">
-                                Needs a stake above zero. The slip keeps @OddsMath.Money(item.Stake) until you type one.
+                                Needs a stake above zero. The slip keeps @OddsText.Money(item.Stake) until you type one.
                             </div>
                         }
                     </div>
@@ -476,7 +476,7 @@
 
     private string LogLabel
         => Slip.Mode == SlipMode.Straight
-            ? $"Log {Slip.Ready.Count} ready · {OddsMath.Money(Slip.Ready.Sum(i => i.Stake))}"
+            ? $"Log {Slip.Ready.Count} ready · {OddsText.Money(Slip.Ready.Sum(i => i.Stake))}"
             : $"Log parlay · {(Slip.CombinedPrice is { } combined ? Price(combined) : "—")}";
 
     private async Task LogAsync()
@@ -511,11 +511,11 @@
                     ? $"Left on the slip: {i.Selection} — {(i.IsClosing ? "closing line" : parlay ? $"another leg is on this game's {MarketWord(i.Market)}" : "a parlay leg with no stake")}."
                     : parlay
                         ? $"Leg: {i.Selection} ({i.BookName})."
-                        : $"Logged {OddsMath.Money(i.Stake)} on {i.Selection} ({i.BookName}).")
+                        : $"Logged {OddsText.Money(i.Stake)} on {i.Selection} ({i.BookName}).")
                 .ToList();
 
             if (parlay)
-                steps.Add($"Parlay: {OddsMath.Money(Slip.ParlayStake)} at {(Slip.CombinedPrice is { } c ? Price(c) : "—")} ({Slip.ParlayBook}).");
+                steps.Add($"Parlay: {OddsText.Money(Slip.ParlayStake)} at {(Slip.CombinedPrice is { } c ? Price(c) : "—")} ({Slip.ParlayBook}).");
 
             Slip.Logged(ids);
 

@@ -31,6 +31,14 @@ public partial class GamecastPanel
     private long? _freshPlay;
 
     /// <summary>
+    /// Every play the last append added to a live game — two plays can land in one read — so each
+    /// row enters with the log's arrival mark, not only the newest. Emptied by a load.
+    /// </summary>
+    private IReadOnlySet<long> _arrived = NoneArrived;
+
+    private static readonly IReadOnlySet<long> NoneArrived = new HashSet<long>();
+
+    /// <summary>
     /// After an append that added a play to a live game: the newest of the plays not held before is
     /// announced and marked. A final whose plays arrive later (the backport) is a whole game, not a
     /// play that just happened, so it says nothing.
@@ -46,6 +54,7 @@ public partial class GamecastPanel
             return;
 
         _freshPlay = newest.Id;
+        _arrived = _plays.Where(p => !before.Contains(p.Id)).Select(p => p.Id).ToHashSet();
         _announcement = GamecastSports.IsBasketball(_game.Sport?.Key)
             ? CourtAnnouncement(newest, _game)
             : Announcement(newest, _game);
@@ -138,6 +147,7 @@ public partial class GamecastPanel
         (_driveBySequence, _driveOf, _byDrive) = (bySequence, driveOf, byDrive);
         ReindexPeriods();
         RebuildSwings();
+        MeasureAll();
     }
 
     // ---- The plays that moved the game -----------------------------------------------------

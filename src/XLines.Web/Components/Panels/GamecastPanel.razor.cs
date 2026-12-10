@@ -35,9 +35,6 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     /// <summary>The window's clock, which <see cref="Now"/> reads.</summary>
     [Inject] private TimeProvider Clock { get; set; } = default!;
 
-    /// <summary>Past this many rows an open drive's plays are virtualised (spec §6.4).</summary>
-    public const int VirtualizeAt = 150;
-
     /// <summary>
     /// No play newer than this while the game is live: the feed is not following it. The feed
     /// reads every fifteen seconds, and a play lands at least every minute or so outside the
@@ -73,8 +70,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     /// window's keys and the Board's row actions, which only have the game, so it costs no query: a
     /// final the feed never followed opens onto the window's own empty state.
     /// </summary>
-    public static bool Offered(Game game)
-        => GamecastSports.Covers(game.Sport?.Key) && game.Status is GameStatus.Live or GameStatus.Final;
+    public static bool Offered(Game game) => GamecastOffer.Offered(game);
 
     /// <summary>Whether the game on the window is basketball's: the court and the game flow, not the field and the drives.</summary>
     private bool Basketball => GamecastSports.IsBasketball(_header?.SportKey);
@@ -83,12 +79,18 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
 
     protected override string LoadSubject => "The gamecast";
 
-    protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Games, DataTopics.Plays };
+    /// <summary>
+    /// The game's state and plays, its line (<c>odds</c>, the close in the title) and the journal
+    /// (the open bets beside it). Each refreshes only its own part (<see cref="RefreshPartsAsync"/>).
+    /// </summary>
+    protected override IReadOnlySet<string> Watches { get; } = new HashSet<string>
+        { DataTopics.Games, DataTopics.Plays, DataTopics.Odds, DataTopics.Journal };
 
     /// <summary>
-    /// <c>games</c> and <c>plays</c> for this game only: thirteen NFL games on a Sunday afternoon
-    /// each write a play every half minute, and none but this one is this window's business.
-    /// Built when the game is set, since the Desk reads it on the publisher's thread.
+    /// <c>games</c>, <c>plays</c> and <c>odds</c> for this game only: thirteen NFL games on a Sunday
+    /// afternoon each write a play every half minute, and none but this one is this window's
+    /// business. The journal is not addressed by game, so it is heard whole. Built when the game is
+    /// set, since the Desk reads it on the publisher's thread.
     /// </summary>
     protected override IReadOnlyDictionary<string, IReadOnlySet<string>> WatchesIds => _ids;
 
@@ -119,6 +121,16 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     private int _loads;
     private int _appends;
     private int _headerReads;
+    private int _closeReads;
+
+    /// <summary>
+    /// The game's line, read on load and on its <c>odds</c> notice only, and carried onto every
+    /// state read of the scoreboard pass, which does not move it (review §3.1).
+    /// </summary>
+    private GamecastClose? _close;
+
+    /// <summary>The operator's bets on the game still to settle: the title's "2 open bets". Zero for a visitor.</summary>
+    private int _openBets;
 
     /// <summary>A full load is in flight. An append asked for meanwhile waits for it, then runs.</summary>
     private bool _loading;
@@ -130,7 +142,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
         if (key != _gameKey)
         {
             var mine = new HashSet<string> { key };
-            _ids = new Dictionary<string, IReadOnlySet<string>> { [DataTopics.Games] = mine, [DataTopics.Plays] = mine };
+            _ids = new Dictionary<string, IReadOnlySet<string>> { [DataTopics.Games] = mine, [DataTopics.Plays] = mine, [DataTopics.Odds] = mine };
             _gameKey = key;
             await LoadAsync();
         }
@@ -152,6 +164,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
         await WithActivityAsync(async () =>
         {
             var generation = ++_loads;
+            var gameId = GameId;
             _loading = true;
 
             try
@@ -162,9 +175,13 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 // The title first, so the window has its shape while the plays are read.
                 if (generation == _loads && headerRead == _headerReads)
                 {
+                    _close = header?.Close;
                     SetHeader(header);
                     Follow(renew: false);
                 }
+
+                // The operator's open bets on the game, for the title's line. A visitor has none (ADR 0018).
+                var bets = header is not null && Manager.Access.CanOperate ? await Data.OpenBetsAsync(GameId) : 0;
 
                 List<GamecastPlay> plays = [];
                 IReadOnlyList<GamecastDrive> drives = [];
@@ -193,15 +210,20 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 if (generation != _loads)
                     return;
 
+                _openBets = bets;
                 _miss = miss;
                 _freshPlay = null;
                 _plays = plays;
+                _playsOf = gameId;
                 _drives = drives;
                 _watermark = watermark;
                 Reindex();
+
+                // A load is a fresh start: the title's score is read again and no change marked.
+                (_shownScore, _delta, _arrived) = (null, null, NoneArrived);
+                Rescore();
                 _box = box;
                 _boxReadAt = boxAt;
-                RebuildChart();
                 RebuildComparison();
             }
             finally
@@ -268,16 +290,18 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
             return;
         }
 
-        var failed = new List<string>(2);
+        var failed = new List<string>(4);
         var moved = false;
 
-        if (heard.Contains(DataTopics.Games) || heard.Contains(DataTopics.Address(DataTopics.Games, _gameKey)))
+        if (Heard(heard, DataTopics.Games))
         {
             try
             {
+                // The game's own row only: the close is not the scoreboard pass's to move, so it is
+                // carried from the last read of the line (review §3.1).
                 var headerRead = ++_headerReads;
-                var header = await Data.HeaderAsync(GameId);
-                if (header is null)
+                var state = await Data.StateAsync(GameId);
+                if (state is null)
                 {
                     await LoadAsync();
                     return;
@@ -285,8 +309,8 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
 
                 if (headerRead == _headerReads)
                 {
-                    SetHeader(header);
-                    await ReadBoxIfDueAsync(header);
+                    SetHeader(state with { Close = _close });
+                    await ReadBoxIfDueAsync(state);
                 }
             }
             catch (Exception ex)
@@ -296,8 +320,39 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
             }
         }
 
-        if (GamecastSports.Covers(_header?.SportKey)
-            && (heard.Contains(DataTopics.Plays) || heard.Contains(DataTopics.Address(DataTopics.Plays, _gameKey))))
+        if (Heard(heard, DataTopics.Odds))
+        {
+            try
+            {
+                var closeRead = ++_closeReads;
+                var close = await Data.CloseAsync(GameId);
+                if (closeRead == _closeReads && _header is not null)
+                {
+                    _close = close;
+                    SetHeader(_header with { Close = close });
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning(ex, "The gamecast's line did not refresh");
+                failed.Add("line");
+            }
+        }
+
+        if (heard.Contains(DataTopics.Journal) && Manager.Access.CanOperate)
+        {
+            try
+            {
+                _openBets = await Data.OpenBetsAsync(GameId);
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning(ex, "The gamecast's open bets did not refresh");
+                failed.Add("bets");
+            }
+        }
+
+        if (GamecastSports.Covers(_header?.SportKey) && Heard(heard, DataTopics.Plays))
         {
             try
             {
@@ -311,10 +366,14 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
         }
 
         if (failed.Count > 0)
-            Report(PulseState.Warn, failed.Count == 2 ? "refresh failed" : $"{failed[0]} did not refresh");
+            Report(PulseState.Warn, failed.Count > 1 ? "refresh failed" : $"{failed[0]} did not refresh");
         else if (_game is not null)
             Report(moved ? PulseState.Active : PulseState.Healthy, Pulse(_game));
     }
+
+    /// <summary>Whether a notice names the topic bare (the fallback poll) or addressed to this game.</summary>
+    private bool Heard(IReadOnlySet<string> heard, string topic)
+        => heard.Contains(topic) || heard.Contains(DataTopics.Address(topic, _gameKey));
 
     /// <summary>
     /// The box score again, when it can have moved: every notice of a final, and a live game's
@@ -380,18 +439,17 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
         if (generation != _appends || loads != _loads)
             return false;
 
-        _plays = Merge(held, changes.Plays);
-        var drives = GamecastDrives.WithSpans(MergeDrives(heldDrives, changes.Drives), _plays);
-        var current = CurrentOf(drives);
-        _drives = drives;
+        // Extended where the read only added plays after the last, laid out again otherwise
+        // (GamecastPanel.Append.cs); the chart is built when its tab is drawn (EnsureChart).
+        Apply(held, heldDrives, changes);
+        var current = CurrentDrive;
         _watermark = Later(_watermark, changes.Watermark);
-        Reindex();
+        Rescore();
 
         // The operator left the drive in progress open; when the next one starts, follow it.
         if (_driveChosen && _openDrive == wasCurrent?.Sequence && current?.Sequence != wasCurrent?.Sequence)
             _driveChosen = false;
 
-        RebuildChart();
         RebuildComparison();
 
         var added = _plays.Count > held.Count;
@@ -423,6 +481,9 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
         {
             (_previousReading, _reading) = (_reading, reading);
         }
+
+        // The title's score is the header's or the newest play's, whichever is ahead (LeadScore).
+        Rescore();
     }
 
     /// <summary>

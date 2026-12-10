@@ -38,21 +38,25 @@ public partial class BoardPanel : PanelBase
     /// <summary>
     /// A notice of alerts alone recounts the alerts and nothing else: an alert cannot change a
     /// row, and the whole board — seven to twelve reads — used to be read again every time Ops
-    /// raised or resolved one. Anything else heard, or a refresh that does not say what changed
-    /// (an empty set), reloads the board as before.
+    /// raised or resolved one. A notice naming a few games on the slate re-reads those rows alone
+    /// and patches them in (<see cref="PatchAsync"/>): a live score is one game's business. Anything
+    /// else heard, or a refresh that does not say what changed (an empty set), reloads the board
+    /// as before.
     /// </summary>
     protected override Task RefreshAsync(IReadOnlySet<string> heard)
-        => NoticeTokens.OnlyOf(heard, DataTopics.Alerts)
-            ? RecountAlertsAsync()
+    {
+        if (NoticeTokens.OnlyOf(heard, DataTopics.Alerts))
+            return RecountAlertsAsync();
+
+        return Patchable(heard) is { } ids
+            ? PatchAsync(ids, alerts: heard.Any(t => NoticeTokens.TopicOf(t) == DataTopics.Alerts))
             : LoadAsync();
+    }
 
     protected override string LoadSubject => "The board";
 
     /// <summary>Which part of the day a reader wants on screen.</summary>
     private enum BoardPhase { Any, Upcoming, Live, Played }
-
-    /// <summary>One league on the filter, with what it holds right now.</summary>
-    private record SportOption(string Key, string Label);
 
     /// <summary>
     /// How far back the board reaches: to the start of today, in the leagues' own day.
@@ -78,7 +82,7 @@ public partial class BoardPanel : PanelBase
 
     private List<BoardRow> _rows = [];
     private List<BoardRow> _visible = [];
-    private List<SportOption> _sportOptions = [];
+    private IReadOnlyList<SportChoice> _sportOptions = [];
     private List<DeskSwitchOption<BoardPhase>> _phaseOptions = [];
     private readonly FollowUpLauncher _followUps = new();
     private DeskJobMenu? _pull;
@@ -195,14 +199,29 @@ public partial class BoardPanel : PanelBase
             var ct = _reads.Next();
             var sport = _sport;
 
-            await LatestRead.HandOverAsync(ct,
-                () => Data.ReadAsync(
-                    string.IsNullOrEmpty(sport) ? null : sport,
-                    TimeSpan.FromHours(_windowHours),
-                    Lookback,
-                    ct),
-                read => HandOver([.. read.Rows], read.Port, read.Moves, (read.Alerts.Open, read.Alerts.Critical),
-                    read.Names, read.Polled, read.PaidOnly));
+            // Counted while a load is out, so a games notice heard meanwhile reads the whole board
+            // again rather than patching a row the load in flight may hand over staler.
+            _loadsOut++;
+
+            try
+            {
+                await LatestRead.HandOverAsync(ct,
+                    () => Data.ReadAsync(
+                        string.IsNullOrEmpty(sport) ? null : sport,
+                        TimeSpan.FromHours(_windowHours),
+                        Lookback,
+                        ct),
+                    read =>
+                    {
+                        _passing = read.Passing;
+                        HandOver([.. read.Rows], read.Port, read.Moves, (read.Alerts.Open, read.Alerts.Critical),
+                            read.Names, read.Polled, read.PaidOnly);
+                    });
+            }
+            finally
+            {
+                _loadsOut--;
+            }
         },
         settle: () => _rows.Count == 0 ? PulseState.Idle : PulseState.Healthy,
         status: () => _rows.Count == 0 ? "no games" : $"{_priced}/{_rows.Count} priced");
@@ -213,19 +232,12 @@ public partial class BoardPanel : PanelBase
         List<BoardRow> rows, StatsPort? port, long moves, (int Open, int Critical) alerts, IReadOnlyDictionary<string, string> names,
         IReadOnlyList<string>? polled = null, IReadOnlyList<string>? paidOnly = null)
     {
+        _handOvers++;
         _rows = rows;
         _polled = polled ?? [];
-        _main = MainCoverage.Of(_rows.SelectMany(BookCoverage.Books), _polled, paidOnly);
-        _bookCount = _rows.Count == 0 ? 0 : _rows.Max(r => r.BookCount);
-        _fewestBooks = _rows.Where(r => r.BookCount > 0).Select(r => r.BookCount).DefaultIfEmpty().Min();
-        _priced = _rows.Count(r => r.HasPrices);
-        _unpriced = _rows.Count - _priced;
+        _paidOnly = paidOnly;
         _port = port;
-
-        // Age is only reported for the live market. BoardRow already withholds it from a
-        // closing row, so this reads "how long since anything moved" rather than "how old
-        // is the oldest number on screen".
-        _oldest = _rows.Select(r => r.Age).Where(a => a is not null).DefaultIfEmpty().Max();
+        Recount();
 
         _movesToday = moves;
         (_alerts, _criticalAlerts) = alerts;
@@ -233,6 +245,21 @@ public partial class BoardPanel : PanelBase
         BuildSportOptions(names);
         BuildPhaseOptions();
         ApplyFilter();
+    }
+
+    /// <summary>The tiles and the book counts, over the rows as they stand: after a load, and after a patch.</summary>
+    private void Recount()
+    {
+        _main = MainCoverage.Of(_rows.SelectMany(BookCoverage.Books), _polled, _paidOnly);
+        _bookCount = _rows.Count == 0 ? 0 : _rows.Max(r => r.BookCount);
+        _fewestBooks = _rows.Where(r => r.BookCount > 0).Select(r => r.BookCount).DefaultIfEmpty().Min();
+        _priced = _rows.Count(r => r.HasPrices);
+        _unpriced = _rows.Count - _priced;
+
+        // Age is only reported for the live market. BoardRow already withholds it from a
+        // closing row, so this reads "how long since anything moved" rather than "how old
+        // is the oldest number on screen".
+        _oldest = _rows.Select(r => r.Age).Where(a => a is not null).DefaultIfEmpty().Max();
     }
 
     /// <summary>
@@ -320,13 +347,9 @@ public partial class BoardPanel : PanelBase
             .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        _sportOptions = keys.Select(k =>
-        {
-            var name = names.TryGetValue(k, out var n) ? n : k.ToUpperInvariant();
-            var count = _counts.TryGetValue(k, out var c) ? c : 0;
-
-            return new SportOption(k, count == 0 ? name : $"{name} · {count}");
-        }).ToList();
+        _sportOptions = [.. keys.Select(k => new SportChoice(k,
+            names.TryGetValue(k, out var name) ? name : null,
+            _counts.TryGetValue(k, out var count) ? count : null))];
     }
 
     private Dictionary<string, int> _counts = new(StringComparer.OrdinalIgnoreCase);

@@ -65,7 +65,7 @@
 
     <DeskColumn T="Parlay" TProperty="decimal" Property="p => p.Stake" Title="Stake" Align="Align.Right"
                     HeaderClass="ops-col--fit" CellClass="ops-col--fit">
-        <CellTemplate>@OddsMath.Money(context.Item.Stake)</CellTemplate>
+        <CellTemplate>@OddsText.Money(context.Item.Stake)</CellTemplate>
     </DeskColumn>
 
     <DeskColumn T="Parlay" TProperty="EntryResult" Property="p => p.Result" Title="Result"
@@ -77,9 +77,9 @@
                     HeaderClass="ops-col--fit" CellClass="ops-col--fit">
         <CellTemplate>
             <span class="@(context.Item.NetReturn > 0 ? "up" : context.Item.NetReturn < 0 ? "down" : null)">
-                @* Performance's signed money, so a loss reads "−$20" in both windows: "C0"
+                @* The desk's signed money (OddsText), so a loss reads "−$20" in both windows: "C0"
                    follows the machine's region, and on this one printed "($20)". *@
-                @(context.Item.IsSettled ? PerformancePanel.SignedToTheCent(context.Item.NetReturn) : "—")
+                @(context.Item.IsSettled ? OddsText.SignedToTheCent(context.Item.NetReturn) : "—")
             </span>
         </CellTemplate>
     </DeskColumn>

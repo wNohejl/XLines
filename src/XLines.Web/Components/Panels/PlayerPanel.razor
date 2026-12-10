@@ -81,23 +81,7 @@ else
            before it is a one-season one, and a year is a filter on it. Past five (Career counted)
            it is a select of the same options: a switch that long outgrows the title (HIG 7). *@
         <Keys>
-            @if (_seasonOptions.Count > 5)
-            {
-                <DeskSelect TValue="int" aria-label="Season" Mono="true"
-                            Value="_seasonYear ?? 0" ValueChanged="@((int year) => SetSeasonAsync(year))">
-                    @foreach (var option in _seasonOptions)
-                    {
-                        @* No title: an option shows none in most browsers, and "MLB 2025 season"
-                           only repeats the label under a select already named Season (HIG 12). *@
-                        <option value="@option.Value">@option.Label</option>
-                    }
-                </DeskSelect>
-            }
-            else
-            {
-                <DeskSwitch Options="_seasonOptions" Label="Season" Mono="true"
-                            Value="_seasonYear ?? 0" ValueChanged="@((int year) => SetSeasonAsync(year))" />
-            }
+            <SeasonPicker Options="_seasonOptions" Value="@(_seasonYear ?? 0)" ValueChanged="@((int year) => SetSeasonAsync(year))" />
         </Keys>
     </PanelTitle>
 

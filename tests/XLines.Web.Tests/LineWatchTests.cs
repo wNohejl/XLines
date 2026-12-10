@@ -837,9 +837,9 @@ public class LineWatchTests : WagerTestContext
         panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".slatewatch")), Settle);
 
         Assert.Equal("Press a game or a price on the Board to follow it here.", panel.Find(".slatewatch__prompt").TextContent.Trim());
-        Assert.Equal("Biggest moves today", panel.Find(".slatewatch__title").TextContent.Trim());
+        Assert.Equal("Biggest moves today", panel.Find(".slatewatch__list .wgroup__title").TextContent.Trim());
         // The list's name is inside its card, in the bar (ADR 0032), not a heading above the box.
-        Assert.NotNull(panel.Find(".slatewatch__list.wgroup > .wgroup__bar > h3.wgroup__title.slatewatch__title"));
+        Assert.NotNull(panel.Find("section.wsection > .slatewatch__list.wgroup > .wgroup__bar > h3.wgroup__title"));
         Assert.Contains("+3 -110 → +2.5 -105", Squash(panel.Find(".slatewatch__row").TextContent));
 
         // No game was read as if it were chosen, and none is named as followed.
@@ -913,7 +913,7 @@ public class LineWatchTests : WagerTestContext
         panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".slatewatch")), Settle);
 
         Assert.Equal("Nothing on the slate has moved today.", panel.Find(".slatewatch__none").TextContent.Trim());
-        Assert.Equal("Next games", panel.Find(".slatewatch__title").TextContent.Trim());
+        Assert.Equal("Next games", panel.Find(".slatewatch__list .wgroup__title").TextContent.Trim());
         Assert.Contains("Buffalo Bills at Kansas City Chiefs", panel.Find(".slatewatch__row").TextContent);
     }
 

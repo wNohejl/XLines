@@ -9,6 +9,7 @@ using XLines.Desk;
 using XLines.Desk.Primitives;
 using XLines.Desk.Windowing;
 using XLines.Ingestion.Services;
+using XLines.Web.Components.Desk;
 using XLines.Web.Services;
 
 namespace XLines.Web.Components.Panels;
@@ -67,17 +68,25 @@ public partial class PerformancePanel : PanelBase
     private int? _season;
     private string? _book;
     private string? _market;
-    private List<string> _sports = [];
+    /// <summary>
+    /// Each league with a settled bet, for the sport picker beside "All". With bets in only one
+    /// league it still offers it beside All; with none, the picker draws nothing.
+    /// </summary>
+    private IReadOnlyList<SportChoice> _sports = [];
     private List<int> _seasons = [];
     private List<string> _books = [];
     private List<string> _markets = [];
 
+    /// <summary>The season picker's "All": no season chosen.</summary>
+    private const int AllSeasons = 0;
+
     /// <summary>
-    /// "All", then each league with a settled bet; "" is all. With bets in only one league the
-    /// segment still offers it beside All; with none, the gate draws nothing.
+    /// "All", then each season with a settled bet by its year, newest first. By the year alone:
+    /// the bets span leagues, and a league's label ("2025–26") would name one of them.
     /// </summary>
-    private IReadOnlyList<DeskSwitchOption<string>> SportOptions =>
-        [new("", "All", "Every sport"), .. _sports.Select(s => new DeskSwitchOption<string>(s, s.ToUpperInvariant()))];
+    private IReadOnlyList<DeskSwitchOption<int>> SeasonChoices =>
+        [new(AllSeasons, "All", "Every season"),
+         .. _seasons.Select(y => new DeskSwitchOption<int>(y, y.ToString(System.Globalization.CultureInfo.InvariantCulture), $"{y} season"))];
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -133,7 +142,9 @@ public partial class PerformancePanel : PanelBase
         var now = Clock.GetUtcNow();
 
         _anySettled = settled.Count > 0;
-        _sports = settled.Select(e => e.Game?.Sport?.Key).OfType<string>().Distinct().Order().ToList();
+        // Each enabled league with a settled bet (Sports.Enabled, as every sport picker honours).
+        _sports = SportChoice.Of(settled.Select(e => e.Game?.Sport).OfType<Sport>()
+            .Where(s => s.Enabled).DistinctBy(s => s.Key).OrderBy(s => s.Key, StringComparer.Ordinal));
         _seasons = settled.Select(e => e.Game?.SeasonYear).OfType<int>().Where(y => y > 0).Distinct().OrderDescending().ToList();
         _books = settled.Select(e => e.Book).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
         _markets = settled.Select(e => e.Market).Distinct().Order().ToList();
@@ -230,7 +241,7 @@ public partial class PerformancePanel : PanelBase
         var value = PerformanceAnalytics.ValueAtClose(selections);
         _valueAtClose = value?.Rate;
         _valueNote = value is { } v
-            ? $"{Signed(v.Expected)} expected over {v.Bets:N0} of {readings.Count:N0} bets"
+            ? $"{OddsText.Signed(v.Expected)} expected over {v.Bets:N0} of {readings.Count:N0} bets"
             : null;
 
         // Split by what the fair close was read from, so a headline carried by consensus closes

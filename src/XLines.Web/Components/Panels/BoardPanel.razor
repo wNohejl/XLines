@@ -32,19 +32,11 @@
    toolbars: say in advance what overflows). *@
 <PanelToolbar>
     <Overflow>
-        <div class="ptoolbar__item">
-            <span class="ptoolbar__label" aria-hidden="true">Sport</span>
-            <DeskSelect TValue="string" aria-label="Sport" Value="_sport" ValueChanged="OnSportChanged">
-                @* Requested leagues, not merely the ones with games. A league the desk was told to poll
-                   and has nothing for is a different fact from a league nobody asked about, and the
-                   option says which — see ADR 0003 on the two kinds of zero. *@
-                <option value="">All sports@(_rows.Count > 0 ? $" · {_rows.Count}" : "")</option>
-                @foreach (var option in _sportOptions)
-                {
-                    <option value="@option.Key">@option.Label</option>
-                }
-            </DeskSelect>
-        </div>
+        @* Requested leagues, not merely the ones with games. A league the desk was told to poll
+           and has nothing for is a different fact from a league nobody asked about, and the
+           position says which by its count — see ADR 0003 on the two kinds of zero. *@
+        <SportPicker Sports="_sportOptions" Value="@_sport" ValueChanged="OnSportChanged"
+                     AllCount="@(_rows.Count > 0 ? _rows.Count : null)" />
 
         <div class="ptoolbar__item">
             <span class="ptoolbar__label" aria-hidden="true">Horizon</span>

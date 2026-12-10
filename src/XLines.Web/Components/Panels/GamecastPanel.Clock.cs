@@ -61,10 +61,22 @@ public partial class GamecastPanel
     /// </summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!RendererInfo.IsInteractive || _disposing || !ClockShown || _game is null)
+        if (!RendererInfo.IsInteractive || _disposing || _game is null)
             return;
 
-        if (_import is null && _clockImports >= ClockImportAttempts)
+        await HandClockAsync();
+
+        // The live tag's count rides the module the clock imported; it starts none of its own.
+        if (!_disposing)
+            await HandFreshAsync(FreshAt, _freshCounting);
+    }
+
+    /// <summary>Whether this render drew the live tag's "updated Ns ago" for the browser to count up.</summary>
+    private bool _freshCounting;
+
+    private async Task HandClockAsync()
+    {
+        if (!ClockShown || _game is null)
             return;
 
         var game = _game;
@@ -80,15 +92,12 @@ public partial class GamecastPanel
         if (reading == _clockHanded)
             return;
 
+        if (Module() is not { } import)
+            return;
+
         try
         {
-            if (_import is null)
-            {
-                _clockImports++;
-                _import = JS.InvokeAsync<IJSObjectReference>("import", "./js/gameclock.js").AsTask();
-            }
-
-            var module = await _import;
+            var module = await import;
 
             if (_disposing)
                 return;
@@ -101,12 +110,35 @@ public partial class GamecastPanel
         catch (Exception ex) when (ex is JSException or JSDisconnectedException
                                        or TaskCanceledException or ObjectDisposedException)
         {
-            // A faulted import cached would fail every render after; let it go so one more may try.
-            if (_import is { IsCompleted: true, IsCompletedSuccessfully: false })
-                _import = null;
-
+            ForgetFailedImport();
             Log.LogDebug(ex, "Gamecast {GameId}: the browser clock did not start; the tag shows the server's reading", GameId);
         }
+    }
+
+    /// <summary>
+    /// The window's one import of gameclock.js, shared by the clock and the freshness count: asked
+    /// by whichever needs it first, at most <see cref="ClockImportAttempts"/> times. Null once those
+    /// are spent.
+    /// </summary>
+    private Task<IJSObjectReference>? Module()
+    {
+        if (_import is null)
+        {
+            if (_clockImports >= ClockImportAttempts)
+                return null;
+
+            _clockImports++;
+            _import = JS.InvokeAsync<IJSObjectReference>("import", "./js/gameclock.js").AsTask();
+        }
+
+        return _import;
+    }
+
+    /// <summary>A faulted import cached would fail every render after; let it go so one more may try.</summary>
+    private void ForgetFailedImport()
+    {
+        if (_import is { IsCompleted: true, IsCompletedSuccessfully: false })
+            _import = null;
     }
 
     /// <summary>Everything the browser's clock is started from: a new value of any is a new reading to hand it.</summary>

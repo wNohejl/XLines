@@ -281,7 +281,7 @@ else
                             <span class="tape__fight-opp trunc" tabindex="0">@fight.Opponent</span>
                         </DeskTooltip>
                         <span class="tape__fight-how">@(fight.Method is { } m ? Short(m) : "")@(fight.Round is { } r ? $" R{r} {fight.Clock}" : "")</span>
-                        <span class="tape__fight-date">@fight.Date?.ToString("MMM yyyy")</span>
+                        <span class="tape__fight-date">@(fight.Date is { } fought ? DisplayTime.Format(fought, "MMM yyyy") : null)</span>
                     </div>
                 }
         }

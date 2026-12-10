@@ -115,13 +115,10 @@ else
                 </ChildContent>
                 <Tags>
                     <Tag>@game.Sport?.Key.ToUpperInvariant()</Tag>
-                    @if (game.Status == GameStatus.Live)
+                    @* One Live tag and a neutral Final, as on the Board (BoardCells.StatusState). *@
+                    @if (game.Status != GameStatus.Scheduled)
                     {
-                        <Tag State="DeskState.Warning" Live="true">Live</Tag>
-                    }
-                    else if (game.Status == GameStatus.Final)
-                    {
-                        <Tag>Final</Tag>
+                        <Tag State="@BoardCells.StatusState(game.Status)" Live="@(game.Status == GameStatus.Live)">@TagStates.StatusWord(game.Status)</Tag>
                     }
                 </Tags>
                 <Detail>
@@ -129,6 +126,15 @@ else
                               OnClick="() => Manager.OpenGame(game)">
                         @DisplayTime.Stamp(game.StartsAt)
                     </DeskLink>
+                    @* Play by play beside the bet, wherever a game is named (GamecastOffer). *@
+                    @if (GamecastOffer.Offered(game))
+                    {
+                        <DeskLink Destination="gamecast" Icon="@XLines.Web.Components.Snippets.GamecastSports.Icon(game.Sport?.Key)"
+                                  Tooltip="@($"{GamecastOffer.Description} in the Gamecast window")"
+                                  OnClick="() => Manager.OpenGamecast(game.Id, WindowShortcuts.Describe(game), WindowId)">
+                            Gamecast
+                        </DeskLink>
+                    }
                 </Detail>
                 <Keys>@DuplicateKey</Keys>
             </PanelTitle>
@@ -159,7 +165,7 @@ else
             <span class="wstatus__text">
                 <Tag State="DeskState.Positive">Logged</Tag>
                 <span class="wreceipt__bet">
-                    <strong class="num">@OddsMath.Money(receipt.Stake)</strong> on @receipt.Bet at
+                    <strong class="num">@OddsText.Money(receipt.Stake)</strong> on @receipt.Bet at
                     <span class="num">@Price(receipt.PriceAmerican)</span> · @receipt.Book@(receipt.Manual ? ", your own price" : "")
                 </span>
             </span>
@@ -362,7 +368,7 @@ else
                   OnOpen="() => OpenStep(StakeStep)"
                   Waiting="@(HasSide ? "Finish your bet's price first." : "Pick your bet first.")"
                   Hint="How much you put down. What it returns if it wins updates as you type.">
-            <Summary>@OddsMath.Money(_stake)</Summary>
+            <Summary>@OddsText.Money(_stake)</Summary>
             <ChildContent>
                 @* Two rows of the same grouped form: the amount with its quick values beside
                    the field (HIG: common values sit beside the field), and the note; what the
@@ -423,8 +429,8 @@ else
                     @if (_offer is { PriceAmerican: not 0 } stakedAt && _stake > 0)
                     {
                         <p class="wgroup__foot wstake__win num">
-                            To win <strong>@OddsMath.Money(OddsMath.ProfitOnWin(stakedAt.PriceAmerican, _stake))</strong>
-                            · @OddsMath.Money(OddsMath.PayoutOnWin(stakedAt.PriceAmerican, _stake)) back with the stake
+                            To win <strong>@OddsText.Money(OddsMath.ProfitOnWin(stakedAt.PriceAmerican, _stake))</strong>
+                            · @OddsText.Money(OddsMath.PayoutOnWin(stakedAt.PriceAmerican, _stake)) back with the stake
                         </p>
                     }
                 </section>
@@ -456,11 +462,11 @@ else
             else if (_offer is { } logging && _stake > 0)
             {
                 <p class="wreview">
-                    You are @(Editing ? "saving" : "logging") <strong>@OddsMath.Money(_stake)</strong> on
+                    You are @(Editing ? "saving" : "logging") <strong>@OddsText.Money(_stake)</strong> on
                     <strong>@logging.Label at @Price(logging.PriceAmerican)</strong> with @logging.BookName@(logging.Manual ? ", your own price" : "").
                     @if (logging.PriceAmerican != 0)
                     {
-                        <text>It returns <strong>@OddsMath.Money(OddsMath.PayoutOnWin(logging.PriceAmerican, _stake))</strong> if it wins.</text>
+                        <text>It returns <strong>@OddsText.Money(OddsMath.PayoutOnWin(logging.PriceAmerican, _stake))</strong> if it wins.</text>
                     }
                 </p>
             }

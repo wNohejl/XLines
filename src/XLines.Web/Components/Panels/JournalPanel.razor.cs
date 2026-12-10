@@ -97,7 +97,7 @@ public partial class JournalPanel
     private List<JournalEntry> _entries = [];
     private List<Parlay> _parlays = [];
     private List<string> _books = [];
-    private List<string> _sports = [];
+    private IReadOnlyList<SportChoice> _sports = [];
 
     private JournalStatus _status = JournalStatus.All;
     private int _days;
@@ -115,10 +115,6 @@ public partial class JournalPanel
     private string? _message;
 
     private bool Filtered => _status != JournalStatus.All || _days != 0 || _sport is { Length: > 0 } || _bookFilter is { Length: > 0 };
-
-    /// <summary>"All", then each enabled league; "" is all, as the filter reads it.</summary>
-    private IReadOnlyList<DeskSwitchOption<string>> SportOptions =>
-        [new("", "All", "Every sport"), .. _sports.Select(s => new DeskSwitchOption<string>(s, s.ToUpperInvariant()))];
 
     protected override async Task OnInitializedAsync()
     {
@@ -186,7 +182,7 @@ public partial class JournalPanel
             _parlays = read.Parlays.ToList();
             _held = HeldGames(_entries, _parlays);
             _books = read.Books.ToList();
-            _sports = read.Sports.ToList();
+            _sports = SportChoice.Of(read.Sports);
             _pending = read.Pending;
         });
     }

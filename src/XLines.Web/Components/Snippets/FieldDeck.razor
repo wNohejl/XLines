@@ -1,0 +1,108 @@
+@using System.Globalization
+
+@*
+    Under the field (FieldGraphic's words and keys): one line saying the play pointed at, else the
+    latest drawn (GamecastTelemetry.PlayWords), cut to fit so the card keeps its height; under a live
+    field, Replay, the latest play played out again; under a finished drive of two plays or more,
+    its stepper — Play and Pause, Previous and Next, and "Play n of m". Then the situation and the
+    last play in words.
+
+    "Play n of m" is a polite status only while the drive is not playing itself, so a step by hand
+    (Previous or Next, which hold the focus, not the field whose slider value says it) is announced
+    and a drive playing back does not speak every two seconds over the window's own announcer. The
+    field owns what the keys do; this draws them.
+*@
+
+@if (Shown)
+{
+    <div class="fieldgraphic__now">
+        <p class="fieldgraphic__words">@Words</p>
+        @if (CanReplay)
+        {
+            @* The latest play, played out again. *@
+            <DeskButton Icon="@DeskIcons.Replay" Size="DeskKeySize.Small" Class="fieldgraphic__replay"
+                        Title="Replay the last play" aria-label="Replay the last play" OnClick="OnReplay">Replay</DeskButton>
+        }
+        @if (Stepper)
+        {
+            <div class="fieldgraphic__steps" role="group" aria-label="Step through the drive">
+                @* Play steps through the drive by itself, a play at a time; Pause, or any step, stops it. *@
+                <DeskButton Icon="@(Playing ? null : DeskIcons.PlayArrow)" Size="DeskKeySize.Small" Class="fieldgraphic__autoplay"
+                            Title="@(Playing ? "Pause the drive" : "Play the drive")"
+                            aria-label="@(Playing ? "Pause the drive" : "Play the drive")"
+                            OnClick="OnToggle">@(Playing ? "Pause" : "Play")</DeskButton>
+                <DeskButton Icon="@DeskIcons.ChevronLeft" Size="DeskKeySize.Small" Title="Previous play"
+                            aria-label="Previous play" Disabled="@(Value <= 0)" OnClick="OnBack" />
+                <span class="fieldgraphic__count" role="@(Playing ? null : "status")" aria-live="@(Playing ? null : "polite")">Play @Count(Value + 1) of @Count(Steps)</span>
+                <DeskButton Icon="@DeskIcons.ChevronRight" Size="DeskKeySize.Small" Title="Next play"
+                            aria-label="Next play" Disabled="@(Value >= Steps - 1)" OnClick="OnNext" />
+            </div>
+        }
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(Situation) || !string.IsNullOrWhiteSpace(LastPlay))
+{
+    <p class="fieldgraphic__caption">
+        @if (!string.IsNullOrWhiteSpace(Situation))
+        {
+            <span class="fieldgraphic__situation">
+                @if (Possession is not null)
+                {
+                    <TeamMark Sport="@Sport" Abbrev="@Possession" />
+                    <span class="fieldgraphic__side">@Possession</span>
+                }
+                @Situation
+            </span>
+        }
+        @if (!string.IsNullOrWhiteSpace(LastPlay))
+        {
+            <span class="fieldgraphic__lastplay">@LastPlay</span>
+        }
+    </p>
+}
+
+@code {
+    /// <summary>Whether the field has plays to say and step: the line and its keys are drawn.</summary>
+    [Parameter] public bool Shown { get; set; }
+
+    /// <summary>The play in words: the one pointed at, else the latest drawn.</summary>
+    [Parameter] public string? Words { get; set; }
+
+    /// <summary>Whether Replay is offered: a live field with a play drawn.</summary>
+    [Parameter] public bool CanReplay { get; set; }
+
+    /// <summary>Whether the stepper is drawn: a finished drive of two plays or more.</summary>
+    [Parameter] public bool Stepper { get; set; }
+
+    /// <summary>Whether the drive is playing back by itself.</summary>
+    [Parameter] public bool Playing { get; set; }
+
+    /// <summary>The play the stepper is on, an index.</summary>
+    [Parameter] public int Value { get; set; }
+
+    /// <summary>How many plays the stepper moves over.</summary>
+    [Parameter] public int Steps { get; set; }
+
+    [Parameter] public EventCallback OnReplay { get; set; }
+
+    [Parameter] public EventCallback OnToggle { get; set; }
+
+    [Parameter] public EventCallback OnBack { get; set; }
+
+    [Parameter] public EventCallback OnNext { get; set; }
+
+    /// <summary>The down and the spot in words, "2nd &amp; 6 at PHI 34".</summary>
+    [Parameter] public string? Situation { get; set; }
+
+    /// <summary>The last play in words.</summary>
+    [Parameter] public string? LastPlay { get; set; }
+
+    /// <summary>The side with the ball's abbreviation, for its crest beside the situation; null for none.</summary>
+    [Parameter] public string? Possession { get; set; }
+
+    /// <summary>The league's key, for the crest.</summary>
+    [Parameter] public string? Sport { get; set; }
+
+    private static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
+}

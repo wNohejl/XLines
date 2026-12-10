@@ -20,35 +20,12 @@
 
 <PanelToolbar>
     <Overflow>
-        <div class="ptoolbar__item">
-            <span class="ptoolbar__label" aria-hidden="true">League</span>
-            <DeskSwitch Options="LeagueOptions" Label="League"
-                        Value="_sport" ValueChanged="@((string s) => OnSportChangedAsync(s))" />
-        </div>
+        @* One table at a time, so the picker has no "All". *@
+        <SportPicker Sports="Leagues" AllowAll="false" Value="@_sport" ValueChanged="@((string s) => OnSportChangedAsync(s))" />
 
         @* The season gate, as the Team window's: a strip up to five seasons, a select past that
            (HIG 7). Hidden while there is nothing to choose between. *@
-        @if (_seasonOptions.Count > 1)
-        {
-            <div class="ptoolbar__item">
-                <span class="ptoolbar__label" aria-hidden="true">Season</span>
-                @if (_seasonOptions.Count > 5)
-                {
-                    <DeskSelect TValue="int" aria-label="Season" Mono="true"
-                                Value="_seasonYear ?? 0" ValueChanged="@((int year) => OnSeasonChangedAsync(year))">
-                        @foreach (var option in _seasonOptions)
-                        {
-                            <option value="@option.Value">@option.Label</option>
-                        }
-                    </DeskSelect>
-                }
-                else
-                {
-                    <DeskSwitch Options="_seasonOptions" Label="Season" Mono="true"
-                                Value="_seasonYear ?? 0" ValueChanged="@((int year) => OnSeasonChangedAsync(year))" />
-                }
-            </div>
-        }
+        <SeasonPicker Toolbar="true" Options="_seasonOptions" Value="@(_seasonYear ?? 0)" ValueChanged="@((int year) => OnSeasonChangedAsync(year))" />
     </Overflow>
 </PanelToolbar>
 
@@ -146,8 +123,7 @@ else
     /// already stored, and a league switched off still has them. UFC is left out by
     /// <see cref="LeagueAlignment"/> having no clubs for it.
     /// </summary>
-    private static readonly IReadOnlyList<DeskSwitchOption<string>> LeagueOptions =
-        [.. LeagueAlignment.Sports.Select(s => new DeskSwitchOption<string>(s, s.ToUpperInvariant(), s.ToUpperInvariant()))];
+    private static readonly IReadOnlyList<SportChoice> Leagues = SportChoice.Of(LeagueAlignment.Sports);
 
     private string _sport = LeagueAlignment.Sports[0];
     private int? _seasonYear;

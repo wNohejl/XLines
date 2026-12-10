@@ -128,6 +128,18 @@ public static partial class CourtHeadline
         return play.IsScoring || (play.ScoreValue is > 0) || Makes().IsMatch(play.Text ?? string.Empty);
     }
 
+    /// <summary>
+    /// Whether a field goal was blocked: a miss whose sentence has the word "blocks" ("Ivo Marsh
+    /// blocks Kit Arden 's 20-foot jumper"). The one test the court's flight and its call-out share
+    /// (<see cref="CourtFlight"/>, <see cref="CourtCall"/>), so the ball is stopped short exactly
+    /// when the block is called.
+    /// </summary>
+    public static bool IsBlocked(GamecastPlay play)
+    {
+        ArgumentNullException.ThrowIfNull(play);
+        return IsFieldGoal(play) && !Made(play) && BlocksWord().IsMatch(play.Text ?? string.Empty);
+    }
+
     /// <summary>The distance the sentence gives a shot, in feet: "23-foot" is 23. Null where it gives none.</summary>
     public static int? Distance(GamecastPlay play)
     {
@@ -203,6 +215,9 @@ public static partial class CourtHeadline
 
     [GeneratedRegex(@"\bsteals?\b", RegexOptions.IgnoreCase)]
     private static partial Regex Steal();
+
+    [GeneratedRegex(@"\bblocks\b", RegexOptions.IgnoreCase)]
+    private static partial Regex BlocksWord();
 
     [GeneratedRegex(@"\b(shot|dunk|layup|jumper|hook|tip)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ShotWord();

@@ -145,18 +145,6 @@ public class DataTierRemainingReaderTests(PostgresFixture fixture)
         var operatorCast = new GamecastService(contexts, Operator);
         var visitorCast = new GamecastService(contexts, Guest);
 
-        Assert.Equal(2, (await operatorCast.PlaysAsync(s.Game.Id)).Count);
-        Assert.Single(await operatorCast.PlaysSinceAsync(s.Game.Id, 1001));
-        Assert.Single(await operatorCast.ScoringPlaysAsync(s.Game.Id));
-        Assert.Equal(2, Assert.Single(await operatorCast.DrivesAsync(s.Game.Id)).PlayCount);
-        Assert.Equal(2, (await operatorCast.ProbabilitySeriesAsync(s.Game.Id)).Count);
-
-        Assert.Empty(await visitorCast.PlaysAsync(s.Game.Id));
-        Assert.Empty(await visitorCast.PlaysSinceAsync(s.Game.Id, 0));
-        Assert.Empty(await visitorCast.ScoringPlaysAsync(s.Game.Id));
-        Assert.Empty(await visitorCast.DrivesAsync(s.Game.Id));
-        Assert.Empty(await visitorCast.ProbabilitySeriesAsync(s.Game.Id));
-
         // The window's own reads, whole and since a watermark, keep to the same sources; and the
         // tier key a shared snapshot is filed under differs, so one is never served the other's.
         var operatorRows = await operatorCast.SnapshotAsync(s.Game.Id);

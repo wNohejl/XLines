@@ -1,0 +1,127 @@
+/* A play played out on the field (FieldPlayOut.razor, inside FieldGraphic's svg): the ball flying
+   and the call. The times are the field's svg's custom properties (GamecastTelemetry.FlightOf's):
+   --fly the whole, --throw the first leg; each leg's own are on its element. Motion that says where
+   the ball went, nothing for decoration; all of it stops under reduced motion (below). */
+
+/* The football: carried along its leg's path (offset-path, in the viewBox's units, set on the
+   element), turned the way it travels, seen only while its leg runs. The ink of the ball at the
+   next snap, with a halo of the field's fill so it reads over the line drawing in under it. */
+.fieldgraphic__flights {
+    pointer-events: none;
+}
+
+.fieldgraphic__flight {
+    offset-rotate: auto;
+    offset-distance: 100%;
+    opacity: 0;
+    animation:
+        fieldgraphic-fly var(--leg) var(--ease-standard) var(--leg-delay) both,
+        fieldgraphic-carry var(--leg) linear var(--leg-delay);
+}
+
+.fieldgraphic__football {
+    fill: var(--text-primary);
+    stroke: var(--surface-1);
+    stroke-width: 0.3;
+}
+
+/* The call: the moment named on the turf, set over the play's end once the ball lands, settling
+   from a little smaller and fading after a breath. The primary ink with a halo of the field's
+   fill, as every word on the field; a score in the positive state's ink and a turnover in the
+   negative's, both a size larger and bold — words first, so the hue only confirms them. Its
+   size is GamecastTelemetry.CallFontSize's (and CallNarrowFontSize's on a narrow card), which
+   keeps it in from the field's ends: change one, change the other. */
+.fieldgraphic__calls {
+    pointer-events: none;
+}
+
+.fieldgraphic__call {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: fieldgraphic-call var(--dur-breathe) var(--ease-standard) var(--fly, 0s) both;
+}
+
+.fieldgraphic__call text {
+    fill: var(--text-primary);
+    stroke: var(--surface-1);
+    stroke-width: 1;
+    stroke-linejoin: round;
+    paint-order: stroke;
+    font-family: var(--face-ui);
+    font-size: 4px;
+    font-weight: var(--weight-semibold);
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+.fieldgraphic__call--score text,
+.fieldgraphic__call--turnover text {
+    font-size: 4.8px;
+    font-weight: var(--weight-bold);
+}
+
+.fieldgraphic__call--score text {
+    fill: var(--state-positive-ink);
+}
+
+.fieldgraphic__call--turnover text {
+    fill: var(--state-negative-ink);
+}
+
+@keyframes fieldgraphic-fly {
+    from {
+        offset-distance: 0%;
+    }
+
+    to {
+        offset-distance: 100%;
+    }
+}
+
+@keyframes fieldgraphic-carry {
+    from,
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes fieldgraphic-call {
+    0% {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+
+    15%,
+    80% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    100% {
+        opacity: 0;
+        transform: scale(1);
+    }
+}
+
+/* A narrow card (FieldGraphic.razor.css says why): the call at GamecastTelemetry.CallNarrowFontSize,
+   which keeps it on the field at this size. */
+@container (max-width: 480px) {
+    .fieldgraphic__call text,
+    .fieldgraphic__call--score text,
+    .fieldgraphic__call--turnover text {
+        font-size: 6.4px;
+        stroke-width: 1.4;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    /* No travel: the play's end state at once, and the call simply there. */
+    .fieldgraphic__flights {
+        display: none;
+    }
+
+    .fieldgraphic__flight,
+    .fieldgraphic__call {
+        animation: none;
+    }
+}

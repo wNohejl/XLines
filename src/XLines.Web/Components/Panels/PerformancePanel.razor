@@ -48,25 +48,12 @@ else
                         Value="_days" ValueChanged="@((int d) => FilterAsync(() => _days = d))" />
         </ChildContent>
         <Overflow>
-            @* All and the two leagues: a fixed set of three, so a segment, as in the Journal. *@
-            <div class="ptoolbar__item">
-                <span class="ptoolbar__label" aria-hidden="true">Sport</span>
-                <DeskSwitch Options="SportOptions" Label="Sport"
-                            Value="@(_sport ?? "")" ValueChanged="@((string s) => FilterAsync(() => _sport = s is { Length: > 0 } ? s : null))" />
-            </div>
+            <SportPicker Sports="_sports" Value="@_sport" ValueChanged="@((string s) => FilterAsync(() => _sport = s is { Length: > 0 } ? s : null))" />
+            @* Shown once there is more than one season to cut by; All is the 0 position. *@
             @if (_seasons.Count > 1)
             {
-                <div class="ptoolbar__item">
-                    <span class="ptoolbar__label" aria-hidden="true">Season</span>
-                    <DeskSelect TValue="int?" aria-label="Season"
-                                Value="_season" ValueChanged="@((int? y) => FilterAsync(() => _season = y))">
-                        <option value="">All seasons</option>
-                        @foreach (var year in _seasons)
-                        {
-                            <option value="@year">@year</option>
-                        }
-                    </DeskSelect>
-                </div>
+                <SeasonPicker Toolbar="true" Options="SeasonChoices" Value="@(_season ?? AllSeasons)"
+                              ValueChanged="@((int y) => FilterAsync(() => _season = y == AllSeasons ? null : y))" />
             }
             <div class="ptoolbar__item">
                 <span class="ptoolbar__label" aria-hidden="true">Book</span>
@@ -112,8 +99,8 @@ else
                     Note='@($"{_summary.SettledCount:N0} {(_summary.SettledCount == 1 ? "bet" : "bets")}")'
                     State="@Sign(_summary.Roi)" />
             <Metric Label="Net"
-                    Value="@Signed(_summary.NetProfit)"
-                    Note='@($"on {Money(_summary.TotalStaked)} staked")'
+                    Value="@OddsText.Signed(_summary.NetProfit)"
+                    Note='@($"on {OddsText.Dollars(_summary.TotalStaked)} staked")'
                     State="@Sign(_summary.NetProfit)" />
             <Metric Label="Win rate"
                     Value='@_summary.WinRate.ToString("P0")'
@@ -135,8 +122,8 @@ else
             @if (_startingBankroll > 0)
             {
                 <Metric Label="Bankroll"
-                        Value="@Money(_startingBankroll + _summary.NetProfit)"
-                        Note='@($"from {Money(_startingBankroll)}")'
+                        Value="@OddsText.Dollars(_startingBankroll + _summary.NetProfit)"
+                        Note='@($"from {OddsText.Dollars(_startingBankroll)}")'
                         State="@Sign(_summary.NetProfit)" />
             }
         </MetricRow>
@@ -256,7 +243,7 @@ else
                         @if (context.Item.Value is { } v)
                         {
                             <span class="@(v.Rate > 0 ? "up" : v.Rate < 0 ? "down" : "dim")">@v.Rate.ToString("+0.0%;−0.0%")</span>
-                            <span class="dim">@($" ({Signed(v.Expected)})")</span>
+                            <span class="dim">@($" ({OddsText.Signed(v.Expected)})")</span>
                         }
                         else
                         {
@@ -304,7 +291,7 @@ else
                                 HeaderClass="perf-col--num" CellClass="perf-col--num">
                     <CellTemplate>
                         <span class="@(context.Item.Summary.NetProfit > 0 ? "up" : context.Item.Summary.NetProfit < 0 ? "down" : null)">
-                            @Signed(context.Item.Summary.NetProfit)
+                            @OddsText.Signed(context.Item.Summary.NetProfit)
                         </span>
                     </CellTemplate>
                 </DeskColumn>

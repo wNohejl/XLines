@@ -117,14 +117,39 @@
     box-shadow: inset 2px 0 0 var(--text-secondary);
 }
 
-/* The play that has just landed. With motion on, the field's latest arc drawing itself in is
-   what says a play arrived; under reduced motion that is off, so the row itself is washed in the
-   raised fill a hovered row takes (the accent is kept for what can be pressed) and fades back:
-   a change of colour, not of place. The class stays on the row until the next play takes it, so
-   the wash runs once, when the row is drawn. */
+/* The plays that have just landed (gc__play--arrived: every play of the last append). Each row
+   drops a few pixels into place from above, where it came from, and is washed in the raised fill
+   a hovered row takes (the accent is kept for what can be pressed), which fades back. Transform
+   and colour only, never height: the browser's scroll anchoring then keeps a reader further down
+   exactly where they were. Under reduced motion the drop is gone and the wash alone says it: a
+   change of colour, not of place. The class stays on the row until the next append, and a row is
+   keyed by its play, so the entry runs once, when the row is drawn. */
+.gc__log {
+    overflow-anchor: auto;
+}
+
+.gc__play--arrived {
+    animation:
+        gc-play-enter var(--dur-base) var(--ease-enter) both,
+        gc-play-new calc(var(--dur-slow) * 4) var(--ease-standard) backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .gc__play--new {
-        animation: gc-play-new calc(var(--dur-slow) * 4) var(--ease-standard) both;
+    .gc__play--new,
+    .gc__play--arrived {
+        animation: gc-play-new calc(var(--dur-slow) * 4) var(--ease-standard) backwards;
+    }
+}
+
+@keyframes gc-play-enter {
+    from {
+        opacity: 0;
+        transform: translateY(calc(-1 * var(--space-2)));
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
     }
 }
 

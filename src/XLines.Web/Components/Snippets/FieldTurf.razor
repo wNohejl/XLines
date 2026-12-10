@@ -1,0 +1,86 @@
+@using System.Globalization
+
+@*
+    The field under the plays (FieldGraphic's ground): the hundred yards and the two end zones, an
+    end zone whose club's colour is held tinted with a little of it (GamecastTelemetry.ZoneStyle,
+    the one place a club's colour is spent on the field); a touchdown's pulse over the end zone the
+    ball ended in, once it lands; the red zone once the ball is inside the defence's twenty; the
+    yard lines, the fives fainter, every yard's ticks in one path; the numbers a row in from each
+    sideline; and each side's abbreviation up its end zone.
+
+    Every parameter is a value, so the ground is drawn again only when one changes — a new spot in
+    the red zone, a pulse, a club's colour — and never for a pointer crossing the plays above it.
+    Its elements sit inside FieldGraphic's svg, in the order they always have: under the plays.
+*@
+
+<rect class="fieldgraphic__field" x="@N(FieldGeometry.EndZone)" y="0" width="100" height="@N(GamecastTelemetry.Height)" />
+<rect class="fieldgraphic__zone fieldgraphic__zone--away @(AwayTint is not null ? "fieldgraphic__zone--club" : null)" style="@AwayTint"
+      x="0" y="0" width="@N(FieldGeometry.EndZone)" height="@N(GamecastTelemetry.Height)" />
+<rect class="fieldgraphic__zone fieldgraphic__zone--home @(HomeTint is not null ? "fieldgraphic__zone--club" : null)" style="@HomeTint"
+      x="@N(FieldGeometry.EndZone + 100)" y="0" width="@N(FieldGeometry.EndZone)" height="@N(GamecastTelemetry.Height)" />
+
+@* A touchdown pulses the end zone the ball ended in, once it lands; under the zone's name. Keyed on the flight, so each runs once. *@
+@if (PulseKey is not null)
+{
+    <rect @key="PulseKey" class="fieldgraphic__pulse" data-zone="@(PulseHome ? "home" : "away")"
+          x="@N(PulseHome ? FieldGeometry.EndZone + 100 : 0)" y="0" width="@N(FieldGeometry.EndZone)" height="@N(GamecastTelemetry.Height)" />
+}
+
+@* The red zone, only once the ball is inside the defence's twenty. *@
+@if (RedFrom is { } from && RedTo is { } to)
+{
+    <rect class="fieldgraphic__red" x="@N(from)" y="0" width="@N(to - from)" height="@N(GamecastTelemetry.Height)" />
+}
+
+@* A line at each five, fainter; at each ten, the fifty stronger; and every yard's ticks in one path. *@
+@foreach (var x in GamecastTelemetry.FiveYardLines)
+{
+    <line class="fieldgraphic__five" x1="@N(x)" x2="@N(x)" y1="0" y2="@N(GamecastTelemetry.Height)" />
+}
+
+@foreach (var x in GamecastTelemetry.TenYardLines)
+{
+    <line class="fieldgraphic__yard @(x == GamecastTelemetry.Midfield ? "fieldgraphic__yard--mid" : null)"
+          x1="@N(x)" x2="@N(x)" y1="0" y2="@N(GamecastTelemetry.Height)" />
+}
+
+<path class="fieldgraphic__hash" d="@GamecastTelemetry.HashMarks" />
+
+@foreach (var number in GamecastTelemetry.YardNumbers)
+{
+    @* A group round each pair: Razor reads a bare <text> straight inside a loop as its own tag. *@
+    <g class="fieldgraphic__nums">
+        <text class="fieldgraphic__num" x="@N(number.X)" y="@N(GamecastTelemetry.TopNumberY)">@number.Number</text>
+        <text class="fieldgraphic__num fieldgraphic__num--bottom" x="@N(number.X)" y="@N(GamecastTelemetry.BottomNumberY)">@number.Number</text>
+    </g>
+}
+
+@* Each side's abbreviation, set up its end zone. *@
+<text class="fieldgraphic__mark @(AwayTint is not null ? "fieldgraphic__mark--club" : null)" transform="translate(@N(GamecastTelemetry.AwayMarkX) @N(GamecastTelemetry.Middle)) rotate(-90)">@AwayAbbrev</text>
+<text class="fieldgraphic__mark @(HomeTint is not null ? "fieldgraphic__mark--club" : null)" transform="translate(@N(GamecastTelemetry.HomeMarkX) @N(GamecastTelemetry.Middle)) rotate(90)">@HomeAbbrev</text>
+
+@code {
+    [Parameter] public string HomeAbbrev { get; set; } = "HOME";
+
+    [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
+
+    /// <summary>The home end zone's tint (<see cref="GamecastTelemetry.ZoneStyle"/>); null leaves it the token fill.</summary>
+    [Parameter] public string? HomeTint { get; set; }
+
+    /// <inheritdoc cref="HomeTint"/>
+    [Parameter] public string? AwayTint { get; set; }
+
+    /// <summary>Where the red zone starts and ends across the field, once the ball is in it; null draws none.</summary>
+    [Parameter] public double? RedFrom { get; set; }
+
+    /// <inheritdoc cref="RedFrom"/>
+    [Parameter] public double? RedTo { get; set; }
+
+    /// <summary>The flight a touchdown's pulse belongs to, its key; null pulses nothing.</summary>
+    [Parameter] public string? PulseKey { get; set; }
+
+    /// <summary>Whether the pulse is in the home side's end zone, on the right.</summary>
+    [Parameter] public bool PulseHome { get; set; }
+
+    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

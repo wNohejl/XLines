@@ -8,8 +8,9 @@ namespace XLines.Data.Gamecast;
 
 /// <summary>
 /// What the Gamecast window reads for one game: the header (score, clock, situation and the
-/// pre-game close), its plays, its drives, the probability line and the scoring summary
-/// (spec 2026-10-24 §6.1, §6.4).
+/// pre-game close), the state of play and the close apart, its plays and its drives (spec
+/// 2026-10-24 §6.1, §6.4). The probability line and the scoring summary are drawn by the window
+/// from the plays it holds, so nothing here reads them.
 ///
 /// <para>
 /// The window appends rather than reloads. It opens on <see cref="SnapshotAsync(int, CancellationToken)"/>
@@ -18,7 +19,9 @@ namespace XLines.Data.Gamecast;
 /// stamped since the newest it has read: one query per table down <c>ix_game_play_game_updated</c>
 /// and <c>ix_game_drive_game_updated</c>, untracked, projected straight to records, with no
 /// GROUP BY — the drives' spans are derived from the plays held (<see cref="GamecastDrives"/>).
-/// The header is asked when the window opens and on a <c>games:{id}</c> notice.
+/// The header is asked when the window opens; a <c>games:{id}</c> notice asks for the state of
+/// play alone (<see cref="StateAsync"/>), and an <c>odds:{id}</c> notice for the close alone
+/// (<see cref="CloseAsync"/>).
 /// </para>
 ///
 /// <para>
@@ -61,14 +64,57 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
 
         var row = await new BoardService(db, Tier, clock).GetRowAsync(gameId, ct);
 
-        if (row is null)
-            return null;
+        return row is null ? null : await BuildAsync(db, row.Game, CloseOf(row), ct);
+    }
 
-        var game = row.Game;
-        var (home, away) = Linescores.Parse(game.Linescore);
+    /// <summary>
+    /// The game's state of play alone — the score, the clock, the situation, the players on the last
+    /// play — with no close: what a <c>games:{id}</c> notice moves (review 2026-12-09 §3.1). One read
+    /// of the game with its sport and teams, blanked for the reader as the board's game is
+    /// (<see cref="PersonalUseColumns"/>), and the players on the last play when it names any; the
+    /// prices are not read, since a scoreboard pass does not move them. The window keeps the close it
+    /// read on opening (<see cref="CloseAsync"/>) and lays it over this. Null when there is no such game.
+    /// </summary>
+    public async Task<GamecastHeader?> StateAsync(int gameId, CancellationToken ct = default)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
 
+        var game = await db.Games
+            .Include(g => g.Sport)
+            .Include(g => g.HomeTeam)
+            .Include(g => g.AwayTeam)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(g => g.Id == gameId, ct);
+
+        return game is null ? null : await BuildAsync(db, game.ForTier(Tier), close: null, ct);
+    }
+
+    /// <summary>
+    /// The pre-game close alone, the board's own number for this reader (<see cref="BoardService.GetRowAsync"/>):
+    /// what an <c>odds:{id}</c> notice moves. Null when the game has none, or does not exist.
+    /// </summary>
+    public async Task<GamecastClose?> CloseAsync(int gameId, CancellationToken ct = default)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+
+        var row = await new BoardService(db, Tier, clock).GetRowAsync(gameId, ct);
+
+        return row is null ? null : CloseOf(row);
+    }
+
+    /// <summary>The best home handicap and the best total on a board row, or null when it has neither.</summary>
+    private static GamecastClose? CloseOf(BoardRow row)
+    {
         var spread = row.Spread.First?.Line;
         var total = row.Total.First?.Line ?? row.Total.Second?.Line;
+
+        return spread is null && total is null ? null : new GamecastClose(spread, total, row.PricesAreClosing);
+    }
+
+    /// <summary>The header for a game read and blanked for this reader, with the close given.</summary>
+    private async Task<GamecastHeader> BuildAsync(XLinesDbContext db, Game game, GamecastClose? close, CancellationToken ct)
+    {
+        var (home, away) = Linescores.Parse(game.Linescore);
 
         var athletes = await AthletesAsync(db, game, ct);
 
@@ -100,7 +146,7 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
             AwayLinescore: away,
             Diamond: Read<GamecastDiamond>(game.Situation),
             LiveUpdatedAt: game.LiveUpdatedAt,
-            Close: spread is null && total is null ? null : new GamecastClose(spread, total, row.PricesAreClosing),
+            Close: close,
             LastPlayAthletes: athletes);
     }
 
@@ -198,77 +244,6 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
         }
 
         return held;
-    }
-
-    /// <summary>
-    /// Every play of the game, in the provider's order, ties in the order they were stored. Its
-    /// own read rather than "after zero": the adapter stores a play ESPN sent no sequence for at
-    /// zero, and "after zero" would leave it out.
-    /// </summary>
-    public async Task<IReadOnlyList<GamecastPlay>> PlaysAsync(int gameId, CancellationToken ct = default)
-    {
-        await using var db = await contexts.CreateDbContextAsync(ct);
-
-        return await PlaysAsync((await VisiblePlaysAsync(db, ct)).Where(p => p.GameId == gameId), ct);
-    }
-
-    /// <summary>
-    /// The plays strictly after <paramref name="afterSequence"/>, in the provider's order, ties
-    /// in the order they were stored. The hot path: see the class summary. Every play is
-    /// <see cref="PlaysAsync(int, CancellationToken)"/>.
-    ///
-    /// <para>
-    /// A play ESPN rewrites after a review may keep its sequence or take a new one
-    /// (GamecastWriter updates it in place), so a window that wants corrections reads the drive
-    /// it has open again and matches plays by id.
-    /// </para>
-    /// </summary>
-    public async Task<IReadOnlyList<GamecastPlay>> PlaysSinceAsync(
-        int gameId, long afterSequence, CancellationToken ct = default)
-    {
-        await using var db = await contexts.CreateDbContextAsync(ct);
-
-        return await PlaysAsync((await VisiblePlaysAsync(db, ct)).Where(p => p.GameId == gameId && p.Sequence > afterSequence), ct);
-    }
-
-    /// <summary>The scoring plays, in order: the compact "how it got to 17–20" view.</summary>
-    public async Task<IReadOnlyList<GamecastPlay>> ScoringPlaysAsync(int gameId, CancellationToken ct = default)
-    {
-        await using var db = await contexts.CreateDbContextAsync(ct);
-
-        return await PlaysAsync((await VisiblePlaysAsync(db, ct)).Where(p => p.GameId == gameId && p.IsScoring), ct);
-    }
-
-    /// <summary>
-    /// The drives in order, each with how many of its plays we hold and the sequence range they
-    /// span — enough for a collapsed drive's result line ("7 plays, 62 yds, 3:48 · TD") and for
-    /// opening it onto its plays without a query per drive.
-    ///
-    /// <para>
-    /// <see cref="GamecastDrive.OffensivePlays"/> is the provider's count, which leaves out
-    /// penalties and kicks; <see cref="GamecastDrive.PlayCount"/> is the rows we hold. The result
-    /// line wants the first, the drive's play list the second.
-    /// </para>
-    /// </summary>
-    public async Task<IReadOnlyList<GamecastDrive>> DrivesAsync(int gameId, CancellationToken ct = default)
-    {
-        await using var db = await contexts.CreateDbContextAsync(ct);
-
-        var visible = await db.VisibleSourceIdsAsync(Tier, ct);
-
-        var (drives, _) = await ReadDrivesAsync(db.GameDrives.FromVisible(visible).Where(d => d.GameId == gameId), ct);
-        if (drives.Count == 0)
-            return [];
-
-        // The spans from the plays' sequence and drive alone, derived as the window derives them
-        // (GamecastDrives.WithSpans) rather than grouped in the database.
-        var spans = await db.GamePlays.FromVisible(visible)
-            .AsNoTracking()
-            .Where(p => p.GameId == gameId && p.DriveSeq != null)
-            .Select(p => new { p.Sequence, p.DriveSeq })
-            .ToListAsync(ct);
-
-        return GamecastDrives.WithSpans(drives, spans.Select(p => (p.Sequence, p.DriveSeq)));
     }
 
     // ---- What the window reads: once whole, then what changed --------------------------------
@@ -410,31 +385,6 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
     }
 
     /// <summary>
-    /// The probability line over play sequence, as fractions of one: home win, home covering the
-    /// spread, and the total going over. Plays the provider gave no probability for are left out
-    /// rather than drawn as zero.
-    /// </summary>
-    public async Task<IReadOnlyList<GamecastProbability>> ProbabilitySeriesAsync(
-        int gameId, CancellationToken ct = default)
-    {
-        await using var db = await contexts.CreateDbContextAsync(ct);
-
-        var rows = await (await VisiblePlaysAsync(db, ct))
-            .AsNoTracking()
-            .Where(p => p.GameId == gameId
-                && (p.HomeWinPct != null || p.SpreadCoverPctHome != null || p.TotalOverPct != null))
-            .OrderBy(p => p.Sequence)
-            .Select(p => new { p.Sequence, p.Period, p.Clock, p.HomeWinPct, p.SpreadCoverPctHome, p.TotalOverPct })
-            .ToListAsync(ct);
-
-        return rows
-            .Select(p => new GamecastProbability(
-                p.Sequence, p.Period, p.Clock,
-                (double?)p.HomeWinPct, (double?)p.SpreadCoverPctHome, (double?)p.TotalOverPct))
-            .ToList();
-    }
-
-    /// <summary>
     /// Why a finished game holds no plays, when the backport knows (<see cref="GamecastBackportMiss"/>):
     /// how often it asked, when it asks again and what the last ask came to. Null when it has not
     /// missed the game, or when the reader may not see the source it asked (ADR 0024). Asked only
@@ -452,17 +402,6 @@ public class GamecastService(IDbContextFactory<XLinesDbContext> contexts, XLines
             .Select(m => new GamecastMiss(m.Attempts, m.LastTriedAt, m.RetryAt, m.Reason))
             .FirstOrDefaultAsync(ct);
     }
-
-    /// <summary>
-    /// The plays this reader may see (ADR 0024): every play on a local desk or for the operator,
-    /// whose answer is the table as it was; for a visitor only a displayable source's, which today
-    /// is none, so the window shows the empty state it shows before a game's first play.
-    /// </summary>
-    private async Task<IQueryable<GamePlay>> VisiblePlaysAsync(XLinesDbContext db, CancellationToken ct)
-        => db.GamePlays.FromVisible(await db.VisibleSourceIdsAsync(Tier, ct));
-
-    private static async Task<IReadOnlyList<GamecastPlay>> PlaysAsync(IQueryable<GamePlay> plays, CancellationToken ct)
-        => (await ReadPlaysAsync(plays, ct)).Plays;
 
     /// <summary>The plays in order, as records, and the newest stamp among them.</summary>
     private static async Task<(List<GamecastPlay> Plays, DateTimeOffset? Newest)> ReadPlaysAsync(

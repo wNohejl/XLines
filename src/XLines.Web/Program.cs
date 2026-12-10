@@ -61,6 +61,7 @@ builder.Services.AddScoped<XLines.Web.Services.ILineMovementData, XLines.Web.Ser
 builder.Services.AddScoped<XLines.Web.Services.IMatchupData, XLines.Web.Services.MatchupData>();
 builder.Services.AddScoped<XLines.Web.Services.IGameWindowData, XLines.Web.Services.GameWindowData>();
 builder.Services.AddScoped<XLines.Web.Services.IGamecastData, XLines.Web.Services.GamecastData>();
+builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, XLines.Web.Services.GamecastCircuitHandler>();
 builder.Services.AddXLinesPanelData();
 // One game's plays and drives, read once for every circuit's Gamecast on it and evicted by the
 // same change notices the windows hear (per game and tier; see GamecastSnapshots).

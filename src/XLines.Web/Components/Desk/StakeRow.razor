@@ -34,8 +34,8 @@
         @* Label, figure, detail — stacked, so the figure is the thing the eye lands on. *@
         <span class="stake-row__returns num">
             <span class="stake-row__returns-label">Returns</span>
-            <strong>@OddsMath.Money(OddsMath.PayoutOnWin(price, Stake))</strong>
-            <span class="stake-row__profit">@OddsMath.Money(OddsMath.ProfitOnWin(price, Stake)) profit</span>
+            <strong>@OddsText.Money(OddsMath.PayoutOnWin(price, Stake))</strong>
+            <span class="stake-row__profit">@OddsText.Money(OddsMath.ProfitOnWin(price, Stake)) profit</span>
         </span>
     }
 </div>

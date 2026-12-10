@@ -371,7 +371,7 @@ public partial class QuickTake : ComponentBase
             await Data.LogStraightsAsync([offer.ToDraft(Row.Game.Id, _stake, null)]);
 
             // A typed price is said as the Place wager window says it.
-            var logged = $"Logged {OddsMath.Money(_stake)} on {offer.Label} at {OddsMath.FormatPrice(offer.PriceAmerican)} ({BookNames.Display(offer.Book)})"
+            var logged = $"Logged {OddsText.Money(_stake)} on {offer.Label} at {OddsMath.FormatPrice(offer.PriceAmerican)} ({BookNames.Display(offer.Book)})"
                          + (offer.Manual ? ", your own price." : ".");
             Toasts.Success(logged);
 
@@ -405,7 +405,7 @@ public partial class QuickTake : ComponentBase
             InJournal = _priorRead && _prior is { } prior ? Checks.Prior(prior) : null
         });
 
-        Toasts.Added($"Added {OddsMath.Money(_stake)} on {offer.Label} at {OddsMath.FormatPrice(offer.PriceAmerican)} ({BookNames.Display(offer.Book)}) to the slip.",
+        Toasts.Added($"Added {OddsText.Money(_stake)} on {offer.Label} at {OddsMath.FormatPrice(offer.PriceAmerican)} ({BookNames.Display(offer.Book)}) to the slip.",
             OnViewSlip is null ? null : "View slip", OnViewSlip);
 
         _asking = false;

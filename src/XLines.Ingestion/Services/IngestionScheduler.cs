@@ -60,12 +60,20 @@ namespace XLines.Ingestion.Services;
 /// and never awaits the ones that run for minutes, fighter profiles and the gamecast backport,
 /// which run on a task of their own, one at a time (<see cref="TickAsync"/>).
 /// </para>
+///
+/// <para>
+/// One host schedules at a time (<see cref="SchedulerLeadership"/>): a tick runs only while this
+/// host holds the scheduler's advisory lock, so a second host that came up with the schedule
+/// stands by rather than polling and spending beside the first. Without a leadership — a test
+/// building the scheduler by hand — every tick runs, as before.
+/// </para>
 /// </summary>
 public class IngestionScheduler(
     IServiceScopeFactory scopeFactory,
     IOptions<IngestionOptions> options,
     ILogger<IngestionScheduler> logger,
-    TimeProvider clock) : BackgroundService
+    TimeProvider clock,
+    SchedulerLeadership? leadership = null) : BackgroundService
 {
     private readonly IngestionOptions _options = options.Value;
 
@@ -105,7 +113,7 @@ public class IngestionScheduler(
         // restart during a debugging session billed the provider, and a crash loop would have
         // billed it repeatedly. Its own summary said "runs every job once", which it never did:
         // it ran exactly the one that costs money.
-        if (_options.RunOnStartup)
+        if (_options.RunOnStartup && await LeadsAsync(stoppingToken))
             await RunJobAsync(JobKeys.EspnSlate, stoppingToken);
 
         while (!stoppingToken.IsCancellationRequested)
@@ -113,7 +121,9 @@ public class IngestionScheduler(
             try
             {
                 await Task.Delay(await NextDelayAsync(clock.GetUtcNow(), stoppingToken), stoppingToken);
-                await TickAsync(stoppingToken);
+
+                if (await LeadsAsync(stoppingToken))
+                    await TickAsync(stoppingToken);
             }
             catch (OperationCanceledException)
             {
@@ -130,6 +140,10 @@ public class IngestionScheduler(
 
         logger.LogInformation("Ingestion scheduler stopped");
     }
+
+    /// <summary>Whether this host leads the schedule now; always, with no leadership to ask.</summary>
+    private async Task<bool> LeadsAsync(CancellationToken ct)
+        => leadership is null || await leadership.LeadsAsync(LeaderRole.Scheduler, ct);
 
     /// <summary>
     /// How long to sleep before the next tick: <see cref="EspnScheduleOptions.LivePoll"/> while a

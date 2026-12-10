@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\src\XLines.Data\XLines.Data.csproj" />
     <ProjectReference Include="..\..\src\XLines.Reliability\XLines.Reliability.csproj" />
     <ProjectReference Include="..\..\src\XLines.Ingestion\XLines.Ingestion.csproj" />
+    <ProjectReference Include="..\..\src\XLines.Observability\XLines.Observability.csproj" />
   </ItemGroup>
 
 </Project>

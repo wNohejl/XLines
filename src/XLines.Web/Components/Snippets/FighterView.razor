@@ -55,7 +55,7 @@ else
         }
         else
         {
-            <FormGroup Title="Profile" Footer="@(Words($"From ESPN, {card.Profile.RefreshedAt.ToLocalTime():d MMM yyyy}."))">
+            <FormGroup Title="Profile" Footer="@(Words($"From ESPN, {DisplayTime.Format(card.Profile.RefreshedAt, "d MMM yyyy")}."))">
                 @Fact("Record", card.Record)
                 @Fact("Nickname", card.Profile.Nickname is { } n ? $"“{n}”" : null)
                 @Fact("Weight class", card.Profile.WeightClass)
@@ -100,7 +100,7 @@ else
                                         Open="@(_open == fight.Id)"
                                         OpenChanged="@((bool open) => _open = open ? fight.Id : _open == fight.Id ? null : _open)">
                             <Summary>
-                                <span class="logrow__date dim">@fight.Date?.ToString("d MMM yy")</span>
+                                <span class="logrow__date dim">@(fight.Date is { } fought ? DisplayTime.Format(fought, "d MMM yy") : null)</span>
                                 <ResultTag Result="@(fight.Result switch { "W" => ResultKind.Win, "L" => ResultKind.Loss, "D" => ResultKind.Tie, _ => ResultKind.Push })">@(fight.Result ?? "—")</ResultTag>
                                 <span class="logrow__opp trunc">vs @fight.Opponent</span>
                                 <span class="dim">@fight.Method@(fight.Round is { } round ? $" · R{round} {fight.Clock}" : "")</span>

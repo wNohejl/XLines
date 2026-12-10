@@ -1,7 +1,6 @@
 @using System.Globalization
 @using XLines.Core.Analytics
 @using XLines.Data.Gamecast
-@implements IDisposable
 
 @*
     A basketball game's flow: the drive chart's counterpart, since a game of two hundred scores has
@@ -25,7 +24,18 @@
     Pressing hands the play to OnPlay, which opens its row in the log. For the keyboard the chart is
     one Tab stop, a slider over the changes of score (fieldmap.js holds its keys), whose value says
     the score each left. No edge and no card: the window's card holds it.
+
+    While the game is on, a change of score that lands draws its step in — along to it, up or down
+    to the new margin — from the step before; the rest of the line is already there. Under reduced
+    motion it is simply drawn.
+
+    The slider, the pointer and pressing are GraphicScrubber's, shared with the field and the court.
+    The window stamps the plays it hands in with Version (GraphicScrubber, RenderGate): the chart then
+    redraws for its window's render only when the stamp or one of its values moved, and the flow, its
+    paths and its index are rebuilt only then.
 *@
+
+@inherits GraphicScrubber
 
 @{
     var flow = _flow;
@@ -33,14 +43,14 @@
     var points = flow.Points;
     var interactive = points.Count > 0;
     var value = Value;
-    var pointedIndex = _pointer.Sequence is { } p && _index.TryGetValue(p, out var at) ? at : (int?)null;
-    _lit = pointedIndex is { } pi ? points[pi].Sequence : null;
-    var mark = pointedIndex ?? _cursor;
+    var pointedIndex = Pointed.Sequence is { } p && _index.TryGetValue(p, out var at) ? at : (int?)null;
+    Lit = pointedIndex is { } pi ? points[pi].Sequence : null;
+    var mark = pointedIndex ?? Cursor;
 }
 
 <div class="gameflow">
     <svg class="gameflow__svg" viewBox="0 0 @N(FlowChart.Width) @N(FlowChart.Height)"
-         @ref="_svg"
+         @ref="Slider"
          role="@(interactive ? "slider" : "img")"
          aria-label="@AccessibleName()"
          tabindex="0"
@@ -92,8 +102,21 @@
             <g aria-hidden="true">
                 <path class="gameflow__area gameflow__area--home" d="@_area" clip-path="url(#@($"{_id}-home"))" />
                 <path class="gameflow__area gameflow__area--away" d="@_area" clip-path="url(#@($"{_id}-away"))" />
-                <path class="gameflow__line gameflow__line--home" d="@_step" clip-path="url(#@($"{_id}-home"))" />
-                <path class="gameflow__line gameflow__line--away" d="@_step" clip-path="url(#@($"{_id}-away"))" />
+                @if (_fresh is { } fresh)
+                {
+                    @* The newest step apart from the rest, drawing itself in as it lands: created once a change of score. *@
+                    <path class="gameflow__line gameflow__line--home" d="@_settled" clip-path="url(#@($"{_id}-home"))" />
+                    <path class="gameflow__line gameflow__line--away" d="@_settled" clip-path="url(#@($"{_id}-away"))" />
+                    <g class="gameflow__fresh" data-sequence="@fresh" @key="fresh">
+                        <path class="gameflow__line gameflow__line--home gameflow__line--fresh" d="@_newest" pathLength="1" clip-path="url(#@($"{_id}-home"))" />
+                        <path class="gameflow__line gameflow__line--away gameflow__line--fresh" d="@_newest" pathLength="1" clip-path="url(#@($"{_id}-away"))" />
+                    </g>
+                }
+                else
+                {
+                    <path class="gameflow__line gameflow__line--home" d="@_step" clip-path="url(#@($"{_id}-home"))" />
+                    <path class="gameflow__line gameflow__line--away" d="@_step" clip-path="url(#@($"{_id}-away"))" />
+                }
             </g>
 
             @if (mark is { } m && m < points.Count)
@@ -150,8 +173,9 @@
     }
 </div>
 
+
 @code {
-    /// <summary>The plays held, in any order; the flow is built from the scores they carry.</summary>
+    /// <summary>The plays held, in any order; the flow is built from the scores they carry. Stamped by <see cref="GraphicScrubber.Version"/>.</summary>
     [Parameter, EditorRequired] public IReadOnlyList<GamecastPlay> Plays { get; set; } = [];
 
     /// <summary>Whether the game is over: its line then runs to the end of the last period.</summary>
@@ -161,25 +185,10 @@
 
     [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
 
-    /// <summary>The play pointed at, shared with the play log; null keeps the chart's own.</summary>
-    [Parameter] public PlayPointer? Pointer { get; set; }
-
-    /// <summary>Called with a change of score's <see cref="GamecastPlay.Sequence"/> when it is pressed, or Enter or Space is pressed on it.</summary>
-    [Parameter] public EventCallback<long> OnPlay { get; set; }
-
-    /// <summary>The attribute the log marks each play's row with, so a pressed point's row is scrolled into view.</summary>
-    [Parameter] public string? RevealAttribute { get; set; } = "data-seq";
-
-    [Inject] private IJSRuntime JS { get; set; } = default!;
-
     private static int _instances;
 
     /// <summary>This chart's own prefix for its clip paths, which are ids on the page every window shares.</summary>
     private readonly string _id = $"gameflow-{Interlocked.Increment(ref _instances).ToString(CultureInfo.InvariantCulture)}";
-
-    private readonly PlayPointer _own = new();
-    private PlayPointer _pointer = default!;
-    private PlayPointer? _listening;
 
     private object? _read;
     private bool _readFinal;
@@ -187,59 +196,67 @@
     private int _scale = 10;
     private string _step = string.Empty;
     private string _area = string.Empty;
+
+    /// <summary>The newest change of score while it draws in; null when the line is drawn whole.</summary>
+    private long? _fresh;
+
+    /// <summary>The line up to the change before the newest, and the newest step, while one draws in.</summary>
+    private string _settled = string.Empty;
+    private string _newest = string.Empty;
     private IReadOnlyList<(double From, double To)> _bands = [];
     private Dictionary<long, int> _index = [];
 
-    private int? _cursor;
-    private long? _keyed;
-    private long? _lit;
-    private long? _reveal;
-    private bool _held;
-    private ElementReference _svg;
-
-    private readonly Dictionary<long, PointHands> _hands = [];
-
-    private sealed record PointHands(Action Enter, Action Leave, Func<Task> Press);
-
     protected override void OnParametersSet()
     {
-        _pointer = Pointer ?? _own;
-        if (!ReferenceEquals(_listening, _pointer))
-        {
-            if (_listening is not null)
-                _listening.Changed -= OnPointed;
-            _pointer.Changed += OnPointed;
-            _listening = _pointer;
-        }
+        base.OnParametersSet();
 
-        if (ReferenceEquals(_read, Plays) && _readFinal == Final)
+        // The flow is built again only from new plays: by the window's stamp when it hands one in,
+        // else when the list is another object or the game has ended since.
+        var fresh = Version is null
+            ? !ReferenceEquals(_read, Plays) || _readFinal != Final
+            : Gate.Changed;
+        if (!fresh)
             return;
 
+        var built = _read is not null;
+        var before = _flow.Points.Count;
         (_read, _readFinal) = (Plays, Final);
         _flow = GameFlowModel.Build(Plays, Final);
         _scale = FlowChart.Scale(_flow);
         _step = FlowChart.Step(_flow, _scale);
         _area = FlowChart.Area(_flow, _scale);
+
+        // A change of score landed in a game that is on: its step draws in. The first read is
+        // history and is drawn whole, and so is a final; a read with no new score keeps the step
+        // that was drawing, by its key, so it does not start again.
+        if (Final || !built)
+            _fresh = null;
+        else if (_flow.Points.Count > before)
+            _fresh = _flow.Points[^1].Sequence;
+        else if (_fresh is { } f && (_flow.Points.Count == 0 || _flow.Points[^1].Sequence != f))
+            _fresh = null;
+
+        if (_fresh is not null)
+        {
+            _settled = FlowChart.Settled(_flow, _scale);
+            _newest = FlowChart.Newest(_flow, _scale);
+        }
         _bands = FlowChart.Bands(_flow);
         _index = new Dictionary<long, int>(_flow.Points.Count);
         for (var i = 0; i < _flow.Points.Count; i++)
             _index.TryAdd(_flow.Points[i].Sequence, i);
 
-        if (_cursor >= _flow.Points.Count)
-            _cursor = null;
+        if (Cursor >= _flow.Points.Count)
+            Cursor = null;
     }
 
-    private int Value => Math.Max(0, _cursor ?? _flow.Points.Count - 1);
+    // ---- The slider (GraphicScrubber) -------------------------------------------------------------
 
-    private void OnPointed() => InvokeAsync(() =>
-    {
-        var now = _pointer.Sequence is { } s && _index.ContainsKey(s) ? s : (long?)null;
-        if (now == _lit)
-            return;
+    protected override int Steps => _flow.Points.Count;
 
-        _lit = now;
-        StateHasChanged();
-    });
+    protected override long SequenceAt(int index) => _flow.Points[index].Sequence;
+
+    protected override bool Shows(long sequence) => _index.ContainsKey(sequence);
 
     private string AccessibleName()
     {
@@ -279,115 +296,6 @@
     private static string Run(string side, FlowRun? run) => run is { Points: > 0 } r ? $"{side} {Count(r.Points)}–0" : $"{side} none";
 
     private static string Times(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{Count(n)} {many}";
-
-    private async Task OnKeyDownAsync(KeyboardEventArgs e)
-    {
-        var count = _flow.Points.Count;
-        if (count == 0 || Roving.IsShortcut(e))
-            return;
-
-        var current = Value;
-        if (e.Key is "Enter" or " ")
-        {
-            await PressAsync(_flow.Points[current].Sequence);
-            return;
-        }
-
-        if (FieldGraphic.SliderStep(current, count, e.Key) is not { } next || next == current)
-            return;
-
-        _cursor = next;
-        _keyed = _flow.Points[next].Sequence;
-        _pointer.Point(_keyed);
-    }
-
-    private void OnBlur()
-    {
-        if (_keyed is { } keyed)
-            _pointer.Leave(keyed);
-        _keyed = null;
-        _cursor = null;
-    }
-
-    private PointHands Hands(long sequence)
-    {
-        if (!_hands.TryGetValue(sequence, out var hands))
-        {
-            hands = new PointHands(
-                () => _pointer.Point(sequence),
-                () => _pointer.Leave(sequence),
-                () => PressAsync(sequence));
-            _hands[sequence] = hands;
-        }
-
-        return hands;
-    }
-
-    private async Task PressAsync(long sequence)
-    {
-        _reveal = sequence;
-        await OnPlay.InvokeAsync(sequence);
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!_held)
-        {
-            _held = true;
-            await CallAsync(FieldGraphic.KeysModule, "holdKeys", _svg);
-        }
-
-        if (_reveal is not { } sequence)
-            return;
-
-        _reveal = null;
-        if (string.IsNullOrWhiteSpace(RevealAttribute))
-            return;
-
-        var selector = $"[{RevealAttribute}=\"{sequence.ToString(CultureInfo.InvariantCulture)}\"]";
-        await CallAsync(DriveChart.RevealModule, "revealNear", _svg, selector, "center");
-    }
-
-    /// <summary>One call into a browser module; a nicety either way, so a page that is not there or will not load it is let be.</summary>
-    private async Task CallAsync(string path, string function, params object?[] args)
-    {
-        try
-        {
-            var module = await JS.InvokeAsync<IJSObjectReference>("import", path);
-
-            // A runtime with no browser behind it (a render test that set nothing up) hands back no module.
-            if (module is null)
-                return;
-
-            await using (module)
-                await module.InvokeVoidAsync(function, args);
-        }
-        catch (JSDisconnectedException)
-        {
-            // The circuit went: there is no page.
-        }
-        catch (InvalidOperationException)
-        {
-            // Prerendering, or the runtime or the module went with the component.
-        }
-        catch (JSException)
-        {
-            // The module would not load (a stale asset after a deploy) or threw.
-        }
-        catch (OperationCanceledException)
-        {
-            // The interop call timed out or was called off.
-        }
-    }
-
-    public void Dispose()
-    {
-        if (_listening is not null)
-            _listening.Changed -= OnPointed;
-
-        if (_keyed is { } keyed)
-            _listening?.Leave(keyed);
-    }
 
     private static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
 

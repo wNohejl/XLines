@@ -24,6 +24,14 @@ public interface IBoardData
     /// <param name="sport">The league's key, or null for every league.</param>
     Task<BoardRead> ReadAsync(string? sport, TimeSpan window, TimeSpan lookback, CancellationToken ct = default);
 
+    /// <summary>
+    /// One game's row as the last <see cref="ReadAsync"/> would have composed it, for a
+    /// <c>games:{id}</c> notice: the row alone, its quarterbacks from that read's
+    /// <paramref name="passing"/> (<see cref="BoardService.GetSlateRowAsync"/>). Null for a game
+    /// that is gone.
+    /// </summary>
+    Task<BoardRow?> RowAsync(int gameId, BoardPassing passing, CancellationToken ct = default);
+
     /// <summary>Open alerts and the critical ones among them, each counted on a context of its own so they go out together.</summary>
     Task<AlertCounts> AlertCountsAsync(CancellationToken ct = default);
 }
@@ -35,6 +43,10 @@ public sealed record AlertCounts(int Open, int Critical);
 /// <param name="Port">Which stats source fills the board (ADR 0026); null with no ingestion services.</param>
 /// <param name="Names">The enabled leagues' names by key, for the league filter.</param>
 /// <param name="Polled">The books the desk polls (PolledBooks); empty with no odds provider live.</param>
+/// <param name="Passing">
+/// The passing lines the rows' quarterbacks were named from, kept for a one-row patch
+/// (<see cref="IBoardData.RowAsync"/>); read to this reader's tier (ADR 0024).
+/// </param>
 public sealed record BoardRead(
     IReadOnlyList<BoardRow> Rows,
     StatsPort? Port,
@@ -42,7 +54,8 @@ public sealed record BoardRead(
     AlertCounts Alerts,
     IReadOnlyDictionary<string, string> Names,
     IReadOnlyList<string> Polled,
-    IReadOnlyList<string> PaidOnly);
+    IReadOnlyList<string> PaidOnly,
+    BoardPassing? Passing = null);
 
 /// <summary>The Board's reads, exactly as the window made them before.</summary>
 public sealed class BoardData(
@@ -56,7 +69,7 @@ public sealed class BoardData(
         await using var scope = scopeFactory.CreateAsyncScope();
         var board = scope.ServiceProvider.GetRequiredService<BoardService>();
 
-        var rowsRead = board.GetAsync(sport, window, lookback, ct);
+        var rowsRead = board.GetSlateAsync(sport, window, lookback, ct);
         var movesRead = MovesTodayAsync(ct);
         var alertsRead = AlertCountsAsync(ct);
         var namesRead = SportNamesAsync(ct);
@@ -65,7 +78,8 @@ public sealed class BoardData(
         // not load exactly as it did when they ran one after another.
         await Task.WhenAll(rowsRead, movesRead, alertsRead, namesRead);
 
-        var rows = (await rowsRead).ToList();
+        var slate = await rowsRead;
+        var rows = slate.Rows.ToList();
 
         // Which stats source fills the board (ADR 0026), for the empty state's sentence and key.
         var port = scope.ServiceProvider.GetService<SourceRegistry>()?.Port;
@@ -76,7 +90,14 @@ public sealed class BoardData(
         var polled = PolledBooks.Of(feeds);
         var paidOnly = MainCoverage.PaidOnlyOf(feeds);
 
-        return new BoardRead(rows, port, await movesRead, await alertsRead, await namesRead, polled, paidOnly);
+        return new BoardRead(rows, port, await movesRead, await alertsRead, await namesRead, polled, paidOnly, slate.Passing);
+    }
+
+    public async Task<BoardRow?> RowAsync(int gameId, BoardPassing passing, CancellationToken ct = default)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+
+        return await scope.ServiceProvider.GetRequiredService<BoardService>().GetSlateRowAsync(gameId, passing, ct);
     }
 
     /// <summary>Price moves written today, counted over the scans this reader may see (ADR 0024), as the rows are priced.</summary>

@@ -24,7 +24,7 @@ public partial class GamecastPanelTests
         Signal("plays", Id);
         cut.WaitForState(() => _data.ChangeReadsSince.Count == 1, TimeSpan.FromSeconds(5));
 
-        await cut.Find("[data-drive='1'] button").ClickAsync(new());
+        await cut.Find("[data-drive='1'] > summary").ClickAsync(new());
 
         cut.WaitForAssertion(() => Assert.Contains("spot corrected to 6", cut.Find("[data-seq='1']").TextContent), TimeSpan.FromSeconds(5));
         Assert.Equal(1, _data.SnapshotReads);

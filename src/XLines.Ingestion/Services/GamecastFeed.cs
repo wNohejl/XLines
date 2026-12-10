@@ -58,6 +58,19 @@ namespace XLines.Ingestion.Services;
 /// </para>
 ///
 /// <para>
+/// A watched game being played is read faster still: every <see cref="GamecastOptions.WatchedPoll"/>
+/// (five seconds), on beats between the polls that read nothing else and ask nothing of the
+/// database (<see cref="WatchedPollAsync"/>). The Gamecast window is there to show a play before
+/// the broadcast does, and at the poll's fifteen seconds the read alone cost a play seven and a
+/// half on average. Bounded: at most <see cref="GamecastOptions.MaxWatchedFast"/> games ride it,
+/// earliest start first, and a game rides only while its last read succeeded and called it live
+/// at no break — so a failing game, one at halftime and one leaving play are back at the poll's
+/// pace, and the back-off and the break cadence stay what they were. Each fast read is a watched
+/// read in every way: asked once, <see cref="GamecastOptions.ReadTimeout"/>, first at the pacer,
+/// and the beats are one loop, so a slow read never overlaps the next.
+/// </para>
+///
+/// <para>
 /// When a game goes final the feed writes the final summary, clears the game's current drive —
 /// a drive ESPN stopped calling current can otherwise stay current here for good — and writes the
 /// box score once, through the path the results sweep takes, so the final box is on the desk
@@ -100,13 +113,23 @@ namespace XLines.Ingestion.Services;
 /// for probabilities, the games it has finished with, the games in trouble, the slow lane's turn — is in memory: a
 /// restart re-reads what is on and loses nothing the store does not already hold.
 /// </para>
+///
+/// <para>
+/// A window watching from another process counts as one here (spec 2026-12-09 §2.1): its host
+/// leases the game in <c>GamecastInterests</c> (<see cref="GamecastLeases"/>), and the poll's
+/// in-play query reads the live leases with the games, so a desk whose web host does not schedule
+/// still puts its open game in the watched fast lane of the Worker's feed. And one feed polls at a
+/// time: each beat runs only while this host leads (<see cref="SchedulerLeadership"/>); a host
+/// standing by reads nothing and reports no lanes.
+/// </para>
 /// </summary>
 public partial class GamecastFeed(
     IServiceScopeFactory scopeFactory,
     IOptions<IngestionOptions> options,
     GamecastLanes lanes,
     ILogger<GamecastFeed> logger,
-    TimeProvider? time = null) : BackgroundService
+    TimeProvider? time = null,
+    SchedulerLeadership? leadership = null) : BackgroundService
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -128,16 +151,36 @@ public partial class GamecastFeed(
         }
 
         logger.LogInformation(
-            "Gamecast feed started: {Sports}, every {Poll} for a watched game, {Unwatched} for one nobody watches ({Break} at a break), up to {Max} games every poll and {Slow} more a poll in turn",
-            string.Join(", ", _options.EffectiveSports), Poll, UnwatchedPoll, BreakPoll, _options.MaxFollowedGames, SlowLanePerPoll);
+            "Gamecast feed started: {Sports}, every {Poll} for a watched game ({Watched} for up to {MaxWatched} while played), {Unwatched} for one nobody watches ({Break} at a break), up to {Max} games every poll and {Slow} more a poll in turn",
+            string.Join(", ", _options.EffectiveSports), Poll, (object?)WatchedPoll ?? "off", _options.MaxWatchedFast,
+            UnwatchedPoll, BreakPoll, _options.MaxFollowedGames, SlowLanePerPoll);
 
-        using var timer = new PeriodicTimer(Poll, _time);
+        // The beat is the watched fast lane's while it is on; a full poll falls on the beat that
+        // reaches its time (half a beat early counts, as Due's half poll does), and the beats
+        // between read only the watched games riding the lane. Off, every beat is a poll, as before.
+        var beat = Beat;
+        using var timer = new PeriodicTimer(beat, _time);
+        var nextPoll = _time.GetUtcNow();
 
         do
         {
             try
             {
-                await PollAsync(_time.GetUtcNow(), stoppingToken);
+                // Standing by: another host's feed reads the plays. Asked again on a later beat.
+                if (!await LeadsAsync(stoppingToken))
+                    continue;
+
+                var now = _time.GetUtcNow();
+
+                if (now + beat / 2 >= nextPoll)
+                {
+                    nextPoll = NextPollAfter(nextPoll, now, Poll);
+                    await PollAsync(now, stoppingToken);
+                }
+                else
+                {
+                    await WatchedPollAsync(now, stoppingToken);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -154,9 +197,82 @@ public partial class GamecastFeed(
         logger.LogInformation("Gamecast feed stopped");
     }
 
+    /// <summary>
+    /// The next poll's time: a <paramref name="poll"/> on from the last one due, on its own beat,
+    /// with any polls an overrun passed skipped rather than made up.
+    /// </summary>
+    internal static DateTimeOffset NextPollAfter(DateTimeOffset due, DateTimeOffset now, TimeSpan poll)
+    {
+        var next = due + poll;
+
+        if (next <= now)
+            next += poll * (Math.Floor((now - next) / poll) + 1);
+
+        return next;
+    }
+
+    /// <summary>
+    /// A beat between polls: only the watched games riding the watched fast lane
+    /// (<see cref="Riding"/>) are read, each as a watched read in every way a poll reads it — one
+    /// ask, <see cref="GamecastOptions.ReadTimeout"/>, first at the pacer, the same fingerprint, the
+    /// probability and box cadences on their own clocks. Nothing is asked of the database: the
+    /// games are the ones the last poll found in play. Public so a test can drive the clock.
+    /// </summary>
+    public async Task WatchedPollAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        _passStartedAt = _time.GetUtcNow();
+        var watched = Watched(now);
+        var riding = Riding(watched);
+
+        if (riding.Count == 0)
+        {
+            // Nothing rides the lane now (the window on its last game closed, say), and the
+            // snapshot is told at once rather than at the next poll, so no window keeps saying it is
+            // read every beat. A beat with nothing to clear reports nothing.
+            if (lanes.Snapshot is { WatchedFast.Count: > 0 } stale)
+                lanes.Report(stale with { WatchedFast = riding, WatchedPoll = WatchedPoll });
+
+            return;
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+
+        if (scope.ServiceProvider.GetService<IGamecastSource>() is not { } source)
+            return;
+
+        foreach (var gameId in riding)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (_followed.TryGetValue(gameId, out var game) && !ReadTooRecently(game, now))
+                await FollowAsync(source, gameId, game, leaving: false, watched: true, now, ct);
+        }
+
+        if (lanes.Snapshot is { } last)
+        {
+            lanes.Report(last with
+            {
+                LastReadAt = new Dictionary<int, DateTimeOffset>(_lastReadAt),
+                WatchedFast = Riding(watched),
+                WatchedPoll = WatchedPoll
+            });
+        }
+    }
+
+    /// <summary>
+    /// Whether a beat would read the game too soon after its last read began: a poll that overran
+    /// its tick starts the next beat at once, and without this a watched game read late in the poll
+    /// would be read again a moment later. A fifth of a beat early still counts as on time, as a
+    /// tick a few milliseconds early or a poll that began a little late must not cost a whole beat.
+    /// </summary>
+    private bool ReadTooRecently(Followed game, DateTimeOffset now)
+        => WatchedPoll is { } beat && game.ReadBeganAt is { } began && now - began < beat - beat / 5;
+
     /// <summary>One poll: every game in play read and written once. Public so a test can drive the clock.</summary>
     public async Task PollAsync(DateTimeOffset now, CancellationToken ct)
     {
+        _passStartedAt = _time.GetUtcNow();
+
         // The poll's scope holds the one port every request goes through, so its pacing spans the games.
         await using var scope = scopeFactory.CreateAsyncScope();
 
@@ -174,10 +290,21 @@ public partial class GamecastFeed(
         var inPlay = (await Jobs.EspnLiveJob.InPlay(db, now, _options.EffectiveSports)
                 .OrderBy(g => g.StartsAt)
                 .ThenBy(g => g.Id)
-                .Select(g => new { g.Id, Sport = g.Sport!.Key, g.StartsAt, g.ExternalIds })
+                .Select(g => new
+                {
+                    g.Id,
+                    Sport = g.Sport!.Key,
+                    g.StartsAt,
+                    g.ExternalIds,
+                    // A window on another host watching it (GamecastLeases): one EXISTS on the key.
+                    Leased = GamecastLeases.Leased(db, now).Contains(g.Id)
+                })
                 .ToListAsync(ct))
             .Where(g => g.ExternalIds.ContainsKey(source.Key))
             .ToList();
+
+        _leased = inPlay.Where(g => g.Leased).Select(g => g.Id).ToHashSet();
+        await SweepLeasesAsync(db, now, ct);
 
         var onNow = inPlay.Select(g => g.Id).ToHashSet();
 
@@ -191,7 +318,7 @@ public partial class GamecastFeed(
         // watching it, when every poll is its retry. The fast lane takes the watched games first,
         // then the healthy before the ones still in trouble (stable sorts, so earliest start first
         // within each).
-        var watched = lanes.Watched(now);
+        var watched = Watched(now);
 
         var candidates = inPlay
             .Where(g => !_finished.Contains(g.Id) && (watched.Contains(g.Id) || !BackedOff(g.Id, now)))
@@ -297,294 +424,55 @@ public partial class GamecastFeed(
         }
 
         lanes.Report(new GamecastFeedSnapshot(
-            now, inPlay.Count, fast.Count, games, new Dictionary<int, DateTimeOffset>(_lastReadAt)));
+            now, inPlay.Count, fast.Count, games, new Dictionary<int, DateTimeOffset>(_lastReadAt),
+            Riding(watched), WatchedPoll));
     }
 
     /// <summary>
-    /// Reads and writes one game, finishing it if ESPN calls it final. A failure is this game's
-    /// alone: it is logged, and a game still in play is asked again next poll, or after its
-    /// back-off once it has failed too often.
+    /// The games watched now: this process's windows (<see cref="GamecastLanes.Watched"/>) and the
+    /// leases another host's windows hold, as the last poll read them (<see cref="GamecastLeases"/>).
     /// </summary>
-    private async Task FollowAsync(
-        IGamecastSource source, int gameId, Followed game, bool leaving, bool watched, DateTimeOffset now, CancellationToken ct)
+    private IReadOnlySet<int> Watched(DateTimeOffset now)
     {
-        CanonicalGamecast? gamecast = null;
-        StatsFetchResult? box = null;
+        var here = lanes.Watched(now);
 
-        try
-        {
-            // The game's own requests, marked as a feed read's: asked once with a short timeout, and
-            // ahead of every other ESPN request if a window is watching (GamecastRequest).
-            using (GamecastRequest.Begin(watched, ReadTimeout))
-            {
-                // The box score rides on the summary read anyway, parsed when its cadence is due.
-                if (game.BoxAt is not { } boxed || now - boxed >= BoxPoll)
-                {
-                    var read = await source.FetchGamecastWithBoxAsync(game.Sport, game.EventId, ct);
-                    gamecast = read?.Gamecast;
-                    box = read?.Box;
-                }
-                else
-                {
-                    gamecast = await source.FetchGamecastAsync(game.Sport, game.EventId, ct);
-                }
+        if (_leased.Count == 0)
+            return here;
 
-                if (gamecast is null)
-                {
-                    // The port cannot address this league; asking every fifteen seconds will not change that.
-                    _followed.Remove(gameId);
-                    _trouble.Remove(gameId);
-                    return;
-                }
-
-                _lastReadAt[gameId] = now;
-
-                // Probabilities only once the game is on: a game not started, or stuck before its start, has none.
-                if (gamecast.State == "live" && (game.ProbabilitiesAt is not { } asked || now - asked >= ProbabilityPoll))
-                    await RefreshProbabilitiesAsync(source, game, now, ct);
-            }
-
-            // Nobody watching: a live game waits UnwatchedPoll, or BreakPoll at a break, before its
-            // next read. Anything else — not started, leaving, final — is read again next poll.
-            game.NextReadAt = gamecast.State == "live"
-                ? now + (AtBreak(gamecast) ? BreakPoll : UnwatchedPoll)
-                : null;
-
-            var merged = EspnStatsAdapter.MergeProbabilities(gamecast, game.Probabilities);
-
-            // The same plays, drives and probabilities as the last write that landed: the writer
-            // would load the game's rows only to find nothing to save, so it is not asked.
-            var fingerprint = Fingerprint(merged);
-
-            if (fingerprint != game.Fingerprint)
-            {
-                await using (var scope = scopeFactory.CreateAsyncScope())
-                {
-                    var writer = scope.ServiceProvider.GetRequiredService<GamecastWriter>();
-                    var written = await writer.WriteAsync(gameId, source.Key, merged, ct);
-
-                    if (written.Changed)
-                    {
-                        logger.LogInformation(
-                            "Gamecast {GameId}: {Plays} plays in, {Updated} changed, {Drives} drives written",
-                            gameId, written.PlaysInserted, written.PlaysUpdated, written.DrivesInserted + written.DrivesUpdated);
-                    }
-                }
-
-                game.Fingerprint = fingerprint;
-            }
-
-            // Live only: a final summary's box is the final path's, written whole with the game.
-            // Its own cadence, apart from the fingerprint: a box can move while the plays do not.
-            if (gamecast.State == "live" && box is not null)
-                await WriteLiveBoxAsync(source, gameId, game, box, now, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            // Whatever failed, the next read writes in full and the store decides.
-            game.Fingerprint = null;
-            game.NextReadAt = null;
-
-            Failed(gameId, game, now, ex);
-            gamecast = null;
-
-            if (!leaving)
-                return;
-        }
-
-        if (gamecast?.State == "final")
-        {
-            Recovered(gameId, game);
-            await FinishAsync(gameId, game, source, summaryFinal: true, ct);
-        }
-        else if (gamecast?.State == "postponed")
-        {
-            // Let go for as long as it stays in play here, or it would be taken up every poll.
-            _followed.Remove(gameId);
-            _finished.Add(gameId);
-            _trouble.Remove(gameId);
-        }
-        else if (leaving)
-        {
-            if (++game.ReadsSinceLeaving >= LeavingReads)
-            {
-                await FinishAsync(gameId, game, source, summaryFinal: false, ct);
-            }
-            else
-            {
-                _followed[gameId] = game;
-            }
-        }
-        else
-        {
-            if (gamecast?.State == "scheduled")
-                Stalled(gameId, game, now);
-            else
-                Recovered(gameId, game);
-
-            _followed[gameId] = game;
-        }
+        var all = here.ToHashSet();
+        all.UnionWith(_leased);
+        return all;
     }
 
     /// <summary>
-    /// A read that threw. Said once at Warning, with the stack, and at Debug after that until the
-    /// game recovers, so a stale event id does not write a stack trace every fifteen seconds.
+    /// Run-out leases deleted, at most once a <see cref="GamecastLanes.Lease"/>: the rows of a host
+    /// that stopped without taking them back. Housekeeping, so a failure costs the poll nothing.
     /// </summary>
-    private void Failed(int gameId, Followed game, DateTimeOffset now, Exception ex)
+    private async Task SweepLeasesAsync(XLinesDbContext db, DateTimeOffset now, CancellationToken ct)
     {
-        var trouble = Note(gameId, now);
-
-        if (trouble.Failures == 1)
-            logger.LogWarning(ex, "Gamecast {GameId} ({EventId}): poll failed; continuing", gameId, game.EventId);
-        else
-            logger.LogDebug("Gamecast {GameId} ({EventId}): poll failed again ({Failures} in a row): {Error}",
-                gameId, game.EventId, trouble.Failures, ex.Message);
-    }
-
-    /// <summary>A game past its start whose summary still says "scheduled": delayed or suspended.</summary>
-    private void Stalled(int gameId, Followed game, DateTimeOffset now)
-    {
-        var trouble = Note(gameId, now);
-
-        logger.LogDebug("Gamecast {GameId} ({EventId}): not started on ESPN ({Reads} reads in a row)",
-            gameId, game.EventId, trouble.Failures);
-    }
-
-    /// <summary>Counts a bad read and, past the threshold, sets the next ask a growing while out.</summary>
-    private Trouble Note(int gameId, DateTimeOffset now)
-    {
-        if (!_trouble.TryGetValue(gameId, out var trouble))
-            _trouble[gameId] = trouble = new Trouble();
-
-        trouble.Failures++;
-
-        if (trouble.Failures >= FailuresBeforeBackOff)
-        {
-            // Four polls' worth, doubling: a minute, two, four … at the default cadence, up to the cap.
-            var doublings = Math.Min(trouble.Failures - FailuresBeforeBackOff, 10);
-            var wait = TimeSpan.FromTicks(Math.Min(Poll.Ticks * 4 * (1L << doublings), MaxBackOff.Ticks));
-            trouble.RetryAt = now + wait;
-
-            logger.LogDebug("Gamecast {GameId}: backed off until {RetryAt}", gameId, trouble.RetryAt);
-        }
-
-        return trouble;
-    }
-
-    private void Recovered(int gameId, Followed game)
-    {
-        if (_trouble.Remove(gameId, out var trouble) && trouble.Failures >= FailuresBeforeBackOff)
-        {
-            logger.LogInformation("Gamecast {GameId} ({EventId}): reading again after {Failures} bad reads",
-                gameId, game.EventId, trouble.Failures);
-        }
-    }
-
-    /// <summary>
-    /// The core API's rows for the game, kept for the writes until the next ask. A failure keeps
-    /// the last rows — the plays they describe have not changed — and waits the cadence out.
-    /// </summary>
-    private async Task RefreshProbabilitiesAsync(IGamecastSource source, Followed game, DateTimeOffset now, CancellationToken ct)
-    {
-        game.ProbabilitiesAt = now;
-
-        try
-        {
-            game.Probabilities = await source.FetchProbabilitiesAsync(game.Sport, game.EventId, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Gamecast {EventId}: probabilities unavailable; keeping the last", game.EventId);
-        }
-    }
-
-    /// <summary>
-    /// The box score as it stands, from the summary just read, written through the results pass's
-    /// path under <see cref="JobKeys.EspnGamecastLive"/> — its own job, so a final holding
-    /// only these lines is still owed its stats. The players and their lines only — the game's status and
-    /// score stay the scoreboard pass's — and quietly: a box that moved no line writes no run. A
-    /// failure is logged and waits the cadence out; it does not cost the game its plays.
-    /// </summary>
-    private async Task WriteLiveBoxAsync(
-        IGamecastSource source, int gameId, Followed game, StatsFetchResult box, DateTimeOffset now, CancellationToken ct)
-    {
-        game.BoxAt = now;
-
-        if (box.PlayerStats.Count == 0)
+        if (_leasesSweptAt is { } swept && now - swept < GamecastLanes.Lease)
             return;
 
+        _leasesSweptAt = now;
+
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var stats = scope.ServiceProvider.GetRequiredService<StatsIngestionService>();
-            var outcome = await stats.IngestLiveBoxScoreAsync(source.Key, game.Sport, JobKeys.EspnGamecastLive, box, ct);
-
-            if (outcome.RunId != 0)
-                logger.LogDebug("Gamecast {GameId}: live box score {Status}, {Rows} rows", gameId, outcome.Status, outcome.RowsIngested);
+            await GamecastLeases.SweepAsync(db, now, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Gamecast {GameId} ({EventId}): live box score failed; asked again next cadence",
-                gameId, game.EventId);
+            logger.LogDebug(ex, "Gamecast leases not swept; asked again in {Lease}", GamecastLanes.Lease);
         }
     }
 
     /// <summary>
-    /// A game over: let go, no drive current any more, and the box score asked for once. Run when
-    /// the summary says final, and also when a game that left play never got a final summary in
-    /// its <see cref="LeavingReads"/> — then the box score may well come back empty. A box score
-    /// that will not come is not retried here — the results sweep owes every final its stats
-    /// (<see cref="IngestionJobs.DatesAwaitingResultsAsync"/>) and heals it on its own back-off.
+    /// Whether the feed here leads (<see cref="SchedulerLeadership"/>), told to the lanes so a window
+    /// here knows whether this process reads its plays. Always, with no leadership to ask.
     /// </summary>
-    private async Task FinishAsync(
-        int gameId, Followed game, IGamecastSource source, bool summaryFinal, CancellationToken ct)
+    private async Task<bool> LeadsAsync(CancellationToken ct)
     {
-        _followed.Remove(gameId);
-        _finished.Add(gameId);
-        _trouble.Remove(gameId);
-
-        if (!summaryFinal)
-        {
-            logger.LogInformation(
-                "Gamecast {GameId} ({EventId}): out of play, and the summary never said final in {Reads} reads; finishing it",
-                gameId, game.EventId, LeavingReads);
-        }
-
-        try
-        {
-            await using (var scope = scopeFactory.CreateAsyncScope())
-            {
-                var db = scope.ServiceProvider.GetRequiredService<XLinesDbContext>();
-                var current = await db.GameDrives.Where(d => d.GameId == gameId && d.IsCurrent).ToListAsync(ct);
-
-                if (current.Count > 0)
-                {
-                    foreach (var drive in current)
-                    {
-                        drive.IsCurrent = false;
-                        drive.UpdatedAt = _time.GetUtcNow();
-                    }
-
-                    // Through SaveChanges, not a bulk update, so the window hears plays:{id} and drops the marker.
-                    await db.SaveChangesAsync(ct);
-                }
-            }
-
-            await using (var scope = scopeFactory.CreateAsyncScope())
-            {
-                var stats = scope.ServiceProvider.GetRequiredService<StatsIngestionService>();
-                var outcome = await stats.IngestBoxScoreAsync(
-                    source, game.Sport, JobKey, LeagueClock.DateOf(game.StartsAt), game.EventId, ct);
-
-                logger.LogInformation(
-                    "Gamecast {GameId}: final; box score {Status}, {Rows} rows. No longer followed",
-                    gameId, outcome.Status, outcome.RowsIngested);
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Gamecast {GameId} ({EventId}): finishing failed; the results sweep will heal the box score",
-                gameId, game.EventId);
-        }
+        var leads = leadership is null || await leadership.LeadsAsync(LeaderRole.GamecastFeed, ct);
+        lanes.FeedLeads(leads);
+        return leads;
     }
 }

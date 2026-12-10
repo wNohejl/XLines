@@ -30,9 +30,27 @@ public partial class GamecastFeed
         public string Sport { get; } = sport;
         public string EventId { get; } = eventId;
         public DateTimeOffset StartsAt { get; } = startsAt;
+
+        /// <summary>When probabilities were last asked for, whether or not the ask came back.</summary>
         public DateTimeOffset? ProbabilitiesAt { get; set; }
+
         public IReadOnlyDictionary<string, CanonicalPlayProbability> Probabilities { get; set; }
             = new Dictionary<string, CanonicalPlayProbability>();
+
+        /// <summary>
+        /// Whether an ask for probabilities has come back since the game was taken up. Until one
+        /// has, the asks come every <see cref="ProbabilityRetry"/> rather than every
+        /// <see cref="GamecastOptions.ProbabilityPoll"/>, and the writes lay the stored numbers on
+        /// (<see cref="ProbabilitiesSeeded"/>), never none.
+        /// </summary>
+        public bool ProbabilitiesHeld { get; set; }
+
+        /// <summary>
+        /// Whether <see cref="Probabilities"/> has been filled from the play store, which the first
+        /// write before any ask has come back does: a gamecast written with nothing laid on would
+        /// clear every stored play's spread-cover and total-over numbers.
+        /// </summary>
+        public bool ProbabilitiesSeeded { get; set; }
 
         /// <summary>When the live box score was last written from the summary, if it has been.</summary>
         public DateTimeOffset? BoxAt { get; set; }
@@ -51,6 +69,20 @@ public partial class GamecastFeed
         /// after one fails. A read that hashes the same has nothing for the writer to find.
         /// </summary>
         public string? Fingerprint { get; set; }
+
+        /// <summary>
+        /// What the last read said, for the watched fast lane: a game rides it only while its last
+        /// read succeeded, called the game live and named no break. False until a read lands, and
+        /// again after one fails, so a failing game is asked at the poll's pace and no faster.
+        /// </summary>
+        public bool InPlay { get; set; }
+
+        /// <summary>
+        /// When the last read of the game began, on the pass's clock: a beat of the watched fast
+        /// lane skips a game read less than a <see cref="GamecastOptions.WatchedPoll"/> ago, so a poll that overran
+        /// into the next beat does not read the game twice a moment apart.
+        /// </summary>
+        public DateTimeOffset? ReadBeganAt { get; set; }
     }
 
     /// <summary>A game whose reads keep failing or keep saying "scheduled", and when to ask it next.</summary>
@@ -78,6 +110,15 @@ public partial class GamecastFeed
     /// <summary>The slow lane's turn: the id of the slow game read last, so the next turn starts after it.</summary>
     private int _slowCursor;
 
+    /// <summary>When the pass under way began, on the feed's clock, so a read can say how far into it it began.</summary>
+    private DateTimeOffset _passStartedAt;
+
+    /// <summary>The games in play another host's window leased, as the last poll read them; the beats between polls use these.</summary>
+    private HashSet<int> _leased = [];
+
+    /// <summary>When run-out leases were last swept.</summary>
+    private DateTimeOffset? _leasesSweptAt;
+
     private bool _ceilingReported;
     private bool _noSourceReported;
 
@@ -95,6 +136,13 @@ public partial class GamecastFeed
 
     private TimeSpan ProbabilityPoll => Positive(_options.ProbabilityPoll, new GamecastOptions().ProbabilityPoll);
 
+    /// <summary>
+    /// The gap between asks for probabilities while none has come back for the game: a poll, or
+    /// <see cref="ProbabilityPoll"/> if that is shorter. A first ask that failed is the one a
+    /// restarted feed most wants answered, so it is not left the full cadence.
+    /// </summary>
+    private TimeSpan ProbabilityRetry => ProbabilityPoll < Poll ? ProbabilityPoll : Poll;
+
     private TimeSpan BoxPoll => Positive(_options.BoxPoll, new GamecastOptions().BoxPoll);
 
     private TimeSpan ReadTimeout => Positive(_options.ReadTimeout, new GamecastOptions().ReadTimeout);
@@ -104,6 +152,54 @@ public partial class GamecastFeed
 
     /// <summary>An unwatched game's gap at a break, never shorter than the poll that reads it.</summary>
     private TimeSpan BreakPoll => Max(Poll, Positive(_options.BreakPoll, new GamecastOptions().BreakPoll));
+
+    /// <summary>
+    /// A watched game's gap while it rides the watched fast lane: never under
+    /// <see cref="GamecastOptions.MinWatchedPoll"/>, whatever slipped past the validator, and null
+    /// — the lane off — when it is no faster than <see cref="Poll"/> or no game may ride it.
+    /// </summary>
+    internal TimeSpan? WatchedPoll
+    {
+        get
+        {
+            if (_options.MaxWatchedFast <= 0)
+                return null;
+
+            var watched = Max(WatchedFloor, Positive(_options.WatchedPoll, new GamecastOptions().WatchedPoll));
+            return watched < Poll ? watched : null;
+        }
+    }
+
+    /// <summary>
+    /// The least gap the watched fast lane keeps: <see cref="GamecastOptions.MinWatchedPoll"/>. A test
+    /// of the loop on the real clock lowers it, so it runs in a second or two rather than ten.
+    /// </summary>
+    internal TimeSpan WatchedFloor { get; set; } = GamecastOptions.MinWatchedPoll;
+
+    /// <summary>The loop's beat: the watched fast lane's gap while it is on, else the poll's.</summary>
+    internal TimeSpan Beat => WatchedPoll ?? Poll;
+
+    /// <summary>
+    /// The watched games read on the beats between polls: watched now, followed, their last read
+    /// live and at no break, not in trouble and not leaving play — at most
+    /// <see cref="GamecastOptions.MaxWatchedFast"/> of them, earliest start first, then by id. A
+    /// game that fails, reaches a break or leaves play drops back to the poll's pace on its own,
+    /// because its last read no longer says it is being played.
+    /// </summary>
+    private HashSet<int> Riding(IReadOnlySet<int> watched)
+    {
+        if (WatchedPoll is null || watched.Count == 0)
+            return [];
+
+        return _followed
+            .Where(f => watched.Contains(f.Key) && f.Value.InPlay && f.Value.ReadsSinceLeaving == 0
+                        && !_trouble.ContainsKey(f.Key) && !_finished.Contains(f.Key))
+            .OrderBy(f => f.Value.StartsAt)
+            .ThenBy(f => f.Key)
+            .Take(_options.MaxWatchedFast)
+            .Select(f => f.Key)
+            .ToHashSet();
+    }
 
     private static TimeSpan Positive(TimeSpan configured, TimeSpan fallback)
         => configured > TimeSpan.Zero ? configured : fallback;

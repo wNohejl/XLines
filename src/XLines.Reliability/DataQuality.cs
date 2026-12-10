@@ -80,9 +80,13 @@ public class DataQuality(XLinesDbContext db, TimeProvider? clock = null)
         TimeSpan grace, TimeSpan lookback, CancellationToken ct = default)
     {
         var now = _clock.GetUtcNow();
-        var finalStats = FinalStats;
+        var (from, to) = (now - lookback, now - grace);
 
-        return CountAsync(InWindow(now - lookback, now - grace)
+        // The lines held to the games' own window: the same answer, a line sharing its game's
+        // start, without anti-joining against every line the record holds.
+        var finalStats = FinalStats.Where(s => s.Game!.StartsAt >= from && s.Game.StartsAt <= to);
+
+        return CountAsync(InWindow(from, to)
             .Where(g => g.Status == GameStatus.Final
                         && !finalStats.Any(s => s.GameId == g.Id)), ct);
     }

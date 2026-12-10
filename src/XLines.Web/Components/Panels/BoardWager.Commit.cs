@@ -219,7 +219,7 @@ public partial class BoardWager
         });
 
         _error = null;
-        _logged = $"Added {OddsMath.Money(_stake)} on {offer.Label} at {Price(offer.PriceAmerican)} to the slip.";
+        _logged = $"Added {OddsText.Money(_stake)} on {offer.Label} at {Price(offer.PriceAmerican)} to the slip.";
         _banked = new Banking(card.Id, ShapeNow!);
         Banked(_logged);
         SyncUnsaved();
@@ -298,7 +298,7 @@ public partial class BoardWager
             // same wager twice on the next press) and says what it did in one line above the
             // steps, with Same bet again for a second stake on this side.
             var receipt = new LoggedWager(offer.Label, offer.PriceAmerican, offer.BookName, _stake, offer.Manual, Chosen());
-            var logged = $"Logged {OddsMath.Money(_stake)} on {offer.Label} at {Price(offer.PriceAmerican)} ({offer.BookName})"
+            var logged = $"Logged {OddsText.Money(_stake)} on {offer.Label} at {Price(offer.PriceAmerican)} ({offer.BookName})"
                          + (offer.Manual ? ", your own price." : ".");
             Toasts.Success(logged);
 
@@ -339,7 +339,7 @@ public partial class BoardWager
         try
         {
             await Data.SaveEntryAsync(editing.Id, draft);
-            Toasts.Success($"Saved {OddsMath.Money(_stake)} on {offer.Label} at {Price(offer.PriceAmerican)} ({offer.BookName}).");
+            Toasts.Success($"Saved {OddsText.Money(_stake)} on {offer.Label} at {Price(offer.PriceAmerican)} ({offer.BookName}).");
             _sideChosen = false;
             _stake = 0;
             MarkUnsaved(false);

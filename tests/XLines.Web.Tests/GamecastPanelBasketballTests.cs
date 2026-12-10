@@ -76,7 +76,7 @@ public partial class GamecastPanelTests
         Assert.Contains("PHI 3–3 WSH", cut.Find("[data-period='2']").TextContent);
 
         // Opening Q1 closes Q2: one quarter at a time, as one drive is.
-        cut.Find("[data-period='1'] button").Click();
+        cut.Find("[data-period='1'] > summary").Click();
         Assert.Equal(new string?[] { "3", "2", "1" }, Seqs(cut));
     }
 
@@ -95,7 +95,7 @@ public partial class GamecastPanelTests
     {
         NbaGame(GameStatus.Final);
         var cut = Render();
-        cut.Find("[data-period='1'] button").Click();
+        cut.Find("[data-period='1'] > summary").Click();
 
         var three = cut.Find(".gc__play[data-seq='2']");
         Assert.Equal("3PT made · 26 ft", three.QuerySelector(".gc__headline")!.TextContent);
@@ -123,7 +123,9 @@ public partial class GamecastPanelTests
         NbaGame();
         var cut = Render();
 
-        cut.Find(".gc__play[data-seq='4']").TriggerEvent("onmouseenter", new MouseEventArgs());
+        // The log hears its rows in the browser (playhover.js), which tells it the row the pointer settled on.
+        var log = cut.FindComponents<PlayLog>().First(l => l.Instance.Plays.Any(p => p.Sequence == 4));
+        cut.InvokeAsync(() => log.Instance.Hover(4));
         cut.WaitForAssertion(() => Assert.Equal("4", cut.Find(".court__shot--pointed").GetAttribute("data-sequence")));
 
         cut.Find(".court__shot[data-sequence='4']").TriggerEvent("onmouseleave", new MouseEventArgs());

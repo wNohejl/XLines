@@ -120,19 +120,50 @@ public static class WindowShortcuts
     }
 
     /// <summary>
-    /// One game play by play. A window of its own rather than one followed in place: the Game
-    /// window it is opened from stays beside it, its lines next to the drive they are moving on.
-    /// The title is the matchup, as the Game window's is, prefixed so the two chips can be told apart.
+    /// One game play by play. A window of its own rather than one followed in place: the window it
+    /// is opened from stays beside it, its lines next to the drive they are moving on. The title is
+    /// the matchup, as the Game window's is, prefixed so the two chips can be told apart.
+    ///
+    /// <para>
+    /// <paramref name="beside"/> is the window the key sits in, which stays in view (architecture
+    /// review 2026-12-09 §5). With every column in use the desk opens a new window as a tab in the
+    /// window last selected (<see cref="WindowManager.NextTabTarget"/>) — the one the key was
+    /// pressed in — so the Gamecast hid the Game window it came from. Opened beside, it goes to
+    /// another column instead, as Line watch keeps Line movement beside the Board (ADR 0029): the
+    /// column the desk's own rule would choose with the source avoided (<see cref="RowLayout.Pick"/>).
+    /// A Gamecast already on the desk for the game, in the source's column, moves out of it the same
+    /// way. On a desk of one column there is nowhere else, and it is a tab as before.
+    /// </para>
     /// </summary>
-    public static void OpenGamecast(this WindowManager manager, int gameId, string? name = null)
+    /// <param name="beside">The id of the window the key sits in; null to open as any window opens.</param>
+    public static void OpenGamecast(this WindowManager manager, int gameId, string? name = null, string? beside = null)
     {
         if (manager.Catalog.Find(WindowCatalog.Gamecast) is not { } definition)
             return;
 
-        manager.Open(
-            definition,
-            new Dictionary<string, object> { ["GameId"] = gameId },
-            name is null ? null : $"Gamecast · {name}");
+        var parameters = new Dictionary<string, object> { ["GameId"] = gameId };
+        var from = beside is null ? null : manager.Find(beside);
+        var elsewhere = from is null ? null : ColumnBeside(manager, from);
+
+        // A new window joins the selected window's column: select the column beside first, so it
+        // lands there in one step that Back takes back whole.
+        var open = manager.Windows.Any(w => w.Definition.Key == definition.Key && Equals(w.Parameters.GetValueOrDefault("GameId"), gameId));
+        if (!open && elsewhere is not null && manager.AtCapacity && manager.NextTabTarget?.Id == manager.ColumnOf(from!.Id)?.Id)
+            manager.Focus(elsewhere.Showing.Id);
+
+        var gamecast = manager.Open(definition, parameters, name is null ? null : $"Gamecast · {name}");
+
+        if (from is not null && gamecast != from && manager.ColumnOf(gamecast.Id)?.Tabs.Contains(from) == true
+            && ColumnBeside(manager, from) is { } other)
+            manager.MoveIntoColumn(gamecast.Id, other.Showing.Id);
+    }
+
+    /// <summary>The column a window opened beside <paramref name="from"/> goes to, or null on a desk of one column.</summary>
+    private static WindowColumn? ColumnBeside(WindowManager manager, WindowInstance from)
+    {
+        var others = manager.Columns.Where(c => !c.Tabs.Contains(from)).ToList();
+
+        return others.Count == 0 ? null : RowLayout.Pick(others, avoid: null, manager.Settings.PrimaryWindowKey);
     }
 
     /// <summary>Ingestion runs, narrowed to one source.</summary>

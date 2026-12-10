@@ -24,21 +24,36 @@ public enum GamecastLane
 /// <see cref="LastReadAt"/> is when the feed last completed a read of a game, so a window can say
 /// how fresh its plays are between a slow game's turns.
 /// </para>
+///
+/// <para>
+/// <see cref="WatchedFast"/> is the watched games riding the watched fast lane, read every
+/// <see cref="WatchedPoll"/> rather than every poll (<c>GamecastOptions.WatchedPoll</c>); empty
+/// when none is, and null <see cref="WatchedPoll"/> when the lane is off. The fast lane's beats
+/// between polls report again, with only <see cref="LastReadAt"/> and these moved.
+/// </para>
 /// </summary>
 public sealed record GamecastFeedSnapshot(
     DateTimeOffset At,
     int InPlay,
     int FastLaneSize,
     IReadOnlyDictionary<int, GamecastLane> Games,
-    IReadOnlyDictionary<int, DateTimeOffset> LastReadAt);
+    IReadOnlyDictionary<int, DateTimeOffset> LastReadAt,
+    IReadOnlySet<int>? WatchedFast = null,
+    TimeSpan? WatchedPoll = null)
+{
+    /// <summary>Whether the game is read every <see cref="WatchedPoll"/> as of this snapshot.</summary>
+    public bool RidesWatchedFast(int gameId) => WatchedFast?.Contains(gameId) == true;
+}
 
 /// <summary>
-/// Where the windows and the gamecast feed meet, in memory and in this process only.
+/// Where the windows and the gamecast feed meet, in memory and in this process.
 ///
 /// <para>
 /// A window watching a game says so with <see cref="Watch"/>, and the feed reads watched games
 /// first in every poll and every poll without fail — past the ceiling, at a break, while failing —
-/// and asks for them ahead of any other ESPN request (<c>EspnPacer</c>). Interest is a lease of <see cref="Lease"/>, renewed with <see cref="Renew"/>: a
+/// and asks for them ahead of any other ESPN request (<c>EspnPacer</c>). While one is being played
+/// and its reads succeed it is read faster still, every <c>GamecastOptions.WatchedPoll</c>, for as
+/// many as <c>MaxWatchedFast</c> games at once (<see cref="GamecastFeedSnapshot.WatchedFast"/>). Interest is a lease of <see cref="Lease"/>, renewed with <see cref="Renew"/>: a
 /// window whose circuit dies without saying goodbye would otherwise hold a fast-lane slot for the
 /// day. Each <see cref="Watch"/> counts once and each <see cref="Unwatch"/> takes one back, so one
 /// window closing does not cut off another still open on the same game; <see cref="Renew"/>
@@ -52,11 +67,32 @@ public sealed record GamecastFeedSnapshot(
 /// process has polled once, and stays null on a host that does not run the feed — which is what a
 /// caller reads it for: null says nobody here is reading plays, not that no game is on.
 /// </para>
+///
+/// <para>
+/// Interest reaches a feed in another process too (spec 2026-12-09 §2.1): every change is raised
+/// as <see cref="InterestChanged"/>, which <see cref="GamecastLeases"/> carries to the
+/// <c>GamecastInterests</c> table while the feed is not here (<see cref="FeedHere"/>). Where it is,
+/// the feed reads this class and nothing waits on the database.
+/// </para>
 /// </summary>
 public sealed class GamecastLanes
 {
     /// <summary>How long one <see cref="Watch"/> holds a game's interest without being renewed.</summary>
     public static readonly TimeSpan Lease = TimeSpan.FromSeconds(90);
+
+    /// <summary>
+    /// A game's interest moved — watched, renewed or let go — named by its id. Raised after the
+    /// change, outside the lock, on the caller's thread: a handler must return at once.
+    /// </summary>
+    public event Action<int>? InterestChanged;
+
+    /// <summary>
+    /// Whether the gamecast feed runs in this process and leads (<see cref="SchedulerLeadership"/>):
+    /// then it reads the interest here, and none of it need reach the database. Set by the feed.
+    /// </summary>
+    public bool FeedHere => _feedHere;
+
+    private volatile bool _feedHere;
 
     private sealed class Interest
     {
@@ -79,6 +115,8 @@ public sealed class GamecastLanes
             interest.Count++;
             interest.Until = now + Lease;
         }
+
+        InterestChanged?.Invoke(gameId);
     }
 
     /// <summary>
@@ -94,6 +132,8 @@ public sealed class GamecastLanes
             if (_interest.TryGetValue(gameId, out var interest) && interest.Until > now)
                 interest.Until = now + Lease;
         }
+
+        InterestChanged?.Invoke(gameId);
     }
 
     /// <summary>A window stopped watching this game. The game stays watched while another window holds it.</summary>
@@ -104,6 +144,27 @@ public sealed class GamecastLanes
             if (_interest.TryGetValue(gameId, out var interest) && --interest.Count <= 0)
                 _interest.Remove(gameId);
         }
+
+        InterestChanged?.Invoke(gameId);
+    }
+
+    /// <summary>When this process's interest in the game runs out, or null when it holds none now.</summary>
+    public DateTimeOffset? UntilOf(int gameId, DateTimeOffset now)
+    {
+        lock (_gate)
+            return _interest.TryGetValue(gameId, out var interest) && interest.Until > now ? interest.Until : null;
+    }
+
+    /// <summary>
+    /// The feed here took the lead, or gave it up. Given up, its last <see cref="Snapshot"/> is
+    /// withdrawn: another host reads the plays now, and a window here must not be told otherwise.
+    /// </summary>
+    public void FeedLeads(bool leads)
+    {
+        _feedHere = leads;
+
+        if (!leads)
+            _snapshot = null;
     }
 
     /// <summary>The games watched now; leases that have run out are dropped on the way.</summary>

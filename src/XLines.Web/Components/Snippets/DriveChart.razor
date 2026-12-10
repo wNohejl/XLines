@@ -36,7 +36,7 @@
     hands its Sequence to OnSelect; what that selects is the window's business, and the group the
     window marks with RevealAttribute for that drive (its plays, in the drive log) is scrolled into
     view. A drive with no start or no end still has its row, with no bar and its result in words.
-    Rows are one line of caption type at a 28px target, the whole row the button. The side column
+    Rows are one line of footnote type (11px, the house floor) at a 28px target, the whole row the button. The side column
     is wide enough for a 14px crest and a four-letter abbreviation, so neither is cut. No edge: the
     card holding it is the group.
 
@@ -206,8 +206,38 @@
     /// <summary>A drive just chosen, whose plays are to be brought into view once this render reaches the browser.</summary>
     private int? _reveal;
 
+    /// <summary>
+    /// The stamp of the lists and dictionaries handed in (<see cref="Drives"/>, <see cref="Swings"/>,
+    /// <see cref="FirstDowns"/>): while it is the same they are the same, and the chart does not redraw
+    /// for its window's render unless one of its values changed (<see cref="RenderGate"/>). Null
+    /// redraws on every render of the window, as before.
+    /// </summary>
+    [Parameter] public long? Version { get; set; }
+
+    private readonly RenderGate _gate = new();
+
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        _gate.Read(parameters);
+        _gate.Begin();
+        try
+        {
+            return base.SetParametersAsync(parameters);
+        }
+        finally
+        {
+            _gate.End();
+        }
+    }
+
+    protected override bool ShouldRender() => _gate.ShouldRender();
+
     protected override void OnParametersSet()
     {
+        // Nothing handed in changed: the rows stand as they are.
+        if (!_gate.Changed)
+            return;
+
         _ordered = Drives.OrderBy(d => d.Sequence).ToArray();
         if (_rows.Length != _ordered.Length)
             _rows = new ElementReference[_ordered.Length];

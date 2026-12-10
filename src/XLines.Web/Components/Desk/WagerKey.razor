@@ -125,7 +125,7 @@
         WagerKind.AddToSlip or WagerKind.AddLeg when Done => "Added",
         _ when Label is not null => Label,
         WagerKind.Place => PlaceLabel,
-        WagerKind.Log => Stake is > 0 ? $"Log {OddsMath.Money(Stake.Value)}" : "Log wager",
+        WagerKind.Log => Stake is > 0 ? $"Log {OddsText.Money(Stake.Value)}" : "Log wager",
         WagerKind.AddToSlip => "Add to slip",
         _ => "Add as leg"
     };

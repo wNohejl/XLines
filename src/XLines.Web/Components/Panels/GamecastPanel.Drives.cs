@@ -279,14 +279,14 @@ public partial class GamecastPanel
         ?
         [
             new(View.Plays, "Plays"),
-            new(View.Probability, "Win probability", _series.Count > 0),
+            new(View.Probability, "Win probability", HasSeries),
             new(View.Box, "Box score")
         ]
         :
         [
             new(View.Plays, "Plays"),
             new(View.Scoring, "Scoring", _plays.Count > 0),
-            new(View.Probability, "Win probability", _series.Count > 0),
+            new(View.Probability, "Win probability", HasSeries),
             new(View.Box, "Box score")
         ];
 

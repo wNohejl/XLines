@@ -227,7 +227,7 @@ public partial class GamecastPanelTests
         Assert.Equal("button", row.GetAttribute("type"));
 
         var body = row.QuerySelector(".gc__scorebody")!;
-        Assert.Equal(new[] { "gc__headline", "gc__text", "gc__scoredrive" }, body.Children.Select(c => c.ClassName).ToArray());
+        Assert.Equal(new[] { "gc__score-headline", "gc__score-text", "gc__scoredrive" }, body.Children.Select(c => c.ClassName).ToArray());
         Assert.Equal(PlayHeadline.For(_data.Plays[1]), body.Children[0].TextContent.Trim());
         Assert.Equal("J.Hurts pass to D.Smith for a touchdown", body.Children[1].TextContent.Trim());
         Assert.Equal("7 plays, 62 yds, 3:48", body.Children[2].TextContent.Trim());

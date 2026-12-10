@@ -1,0 +1,270 @@
+/* A shot played out on the court (CourtShotFlight.razor, inside CourtGraphic's svg): the ball in
+   the air over its shadow, the rim's flash and the points, or the kick off the rim. The court's
+   sheet (CourtGraphic.razor.css) says why every fill is a token.
+
+   Motion says where a thing came from: the ball comes from where the shot was taken. The figures
+   are the flight's own, handed in as custom properties on its element (CourtFlight.Style): the
+   offsets from the hoop in the viewBox's units, which an SVG element reads as px; the hang; and
+   when it lands. Every element here is created once a take, so each animation runs once and
+   rests in its end state (forwards), and nothing repeats on a redraw. Inks are the sides' and the
+   text's; the accent is not spent. */
+
+.court__flight {
+    pointer-events: none;
+}
+
+/* Along the floor: the shadow and the ball together, at an even pace as a ball in the air crosses
+   the ground, from the shot's place to the hoop, then out through the net or off the rim. */
+.court__track {
+    animation: court-track-made var(--hang) linear forwards;
+}
+
+.court__flight--missed .court__track {
+    /* The rim is reached at three quarters of the way, so the whole runs a third longer than the hang. */
+    animation: court-track-missed calc(var(--hang) * 4 / 3) linear forwards;
+}
+
+.court__flight--blocked .court__track {
+    animation: court-track-blocked var(--hang) linear forwards;
+}
+
+/* Up off the floor: the ball rises from its shadow and grows to the top of its arc, and comes down. */
+.court__loft {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: court-loft-made var(--hang) linear forwards;
+}
+
+.court__flight--missed .court__loft {
+    animation: court-loft-missed calc(var(--hang) * 4 / 3) linear forwards;
+}
+
+.court__flight--blocked .court__loft {
+    animation: court-loft-blocked var(--hang) linear forwards;
+}
+
+.court__ball {
+    stroke: var(--surface-1);
+    stroke-width: 0.25;
+}
+
+.court__flight--away .court__ball {
+    fill: var(--chart-side-away);
+}
+
+.court__flight--home .court__ball {
+    fill: var(--chart-side-home);
+}
+
+.court__shadow {
+    fill: var(--text-tertiary);
+    opacity: 0.35;
+}
+
+@keyframes court-track-made {
+    0% {
+        transform: translate(var(--dx), var(--dy));
+        opacity: 1;
+    }
+
+    90% {
+        opacity: 1;
+    }
+
+    100% {
+        transform: translate(0, 0);
+        opacity: 0;
+    }
+}
+
+@keyframes court-track-missed {
+    0% {
+        transform: translate(var(--dx), var(--dy));
+        opacity: 1;
+    }
+
+    75% {
+        transform: translate(0, 0);
+        opacity: 1;
+        animation-timing-function: cubic-bezier(0, 0, .58, 1);
+    }
+
+    100% {
+        transform: translate(var(--kx), var(--ky));
+        opacity: 0;
+    }
+}
+
+@keyframes court-track-blocked {
+    0% {
+        transform: translate(var(--dx), var(--dy));
+        opacity: 1;
+    }
+
+    55% {
+        transform: translate(var(--bx), var(--by));
+        opacity: 1;
+        animation-timing-function: cubic-bezier(0, 0, .58, 1);
+    }
+
+    100% {
+        transform: translate(var(--kx), var(--ky));
+        opacity: 0;
+    }
+}
+
+/* Up eases out and down eases in, which is what gravity looks like. */
+@keyframes court-loft-made {
+    0% {
+        transform: translateY(0) scale(1);
+        animation-timing-function: cubic-bezier(0, 0, .58, 1);
+    }
+
+    50% {
+        transform: translateY(var(--lift)) scale(var(--grow));
+        animation-timing-function: cubic-bezier(.42, 0, 1, 1);
+    }
+
+    100% {
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes court-loft-missed {
+    0% {
+        transform: translateY(0) scale(1);
+        animation-timing-function: cubic-bezier(0, 0, .58, 1);
+    }
+
+    37.5% {
+        transform: translateY(var(--lift)) scale(var(--grow));
+        animation-timing-function: cubic-bezier(.42, 0, 1, 1);
+    }
+
+    75% {
+        transform: translateY(0) scale(1);
+        animation-timing-function: cubic-bezier(0, 0, .58, 1);
+    }
+
+    87% {
+        transform: translateY(calc(var(--lift) * 0.3)) scale(1.15);
+        animation-timing-function: cubic-bezier(.42, 0, 1, 1);
+    }
+
+    100% {
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes court-loft-blocked {
+    0% {
+        transform: translateY(0) scale(1);
+        animation-timing-function: cubic-bezier(0, 0, .58, 1);
+    }
+
+    55% {
+        transform: translateY(calc(var(--lift) * 0.7)) scale(calc((var(--grow) + 1) / 2));
+        animation-timing-function: cubic-bezier(.42, 0, 1, 1);
+    }
+
+    100% {
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* A make: the rim flashes in the side's ink and breathes out, and the points rise from the hoop. */
+.court__flash {
+    fill: none;
+    stroke-width: 0.4;
+    transform-box: fill-box;
+    transform-origin: center;
+    opacity: 0;
+    animation: court-flash calc(var(--dur-slow) * 2) var(--ease-standard) var(--land) both;
+}
+
+.court__flight--away .court__flash {
+    stroke: var(--chart-side-away);
+}
+
+.court__flight--home .court__flash {
+    stroke: var(--chart-side-home);
+}
+
+@keyframes court-flash {
+    0% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    100% {
+        transform: scale(2.6);
+        opacity: 0;
+    }
+}
+
+.court__points {
+    fill: var(--text-primary);
+    stroke: var(--surface-1);
+    stroke-width: 0.6;
+    stroke-linejoin: round;
+    paint-order: stroke;
+    font-family: var(--face-ui);
+    font-size: 3px;
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    text-anchor: middle;
+    dominant-baseline: central;
+    opacity: 0;
+    animation: court-points calc(var(--dur-slow) * 4) var(--ease-standard) var(--land) both;
+}
+
+@keyframes court-points {
+    0% {
+        transform: translateY(0);
+        opacity: 0;
+    }
+
+    20% {
+        opacity: 1;
+    }
+
+    70% {
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateY(-3px);
+        opacity: 0;
+    }
+}
+
+/* A narrow card (CourtGraphic.razor.css says why): the ball and its points grow with the marks. */
+@container (max-width: 480px) {
+    .court__ball {
+        r: 1.2;
+    }
+
+    .court__points {
+        font-size: 4.6px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    /* Nothing travels and nothing flashes: the mark is where it settles at once. */
+    .court__flight {
+        display: none;
+    }
+
+    /* Each animated rule's own counterpart, as well as the hidden flight that holds them all:
+       GraphicsReducedMotionTests holds every animated selector here to one. */
+    .court__track,
+    .court__flight--missed .court__track,
+    .court__flight--blocked .court__track,
+    .court__loft,
+    .court__flight--missed .court__loft,
+    .court__flight--blocked .court__loft,
+    .court__flash,
+    .court__points {
+        animation: none;
+    }
+}

@@ -67,12 +67,18 @@ public static class BoardCells
         => $"{pick.Outcome} at {BookNames.Display(pick.Book.Book)}, {OddsMath.FormatPrice(pick.Book.PriceAmerican)}\n"
            + $"{PriceCell.EvLabel(pick.Book.Ev!.Value)} against the fair price";
 
+    /// <summary>
+    /// A game's state tag (architecture review 2026-12-09 §3.6). One Live tag — the warning tint,
+    /// drawn pulsing (<c>Live="true"</c>) — on the Board, the Game window and the wager window
+    /// alike. Final and Postponed are neutral: a game being over is not good news or bad, and green
+    /// and red are for values — a win, a loss, a price moving your way — so a column of green
+    /// finals stopped reading as a column of wins. The word says which state it is.
+    /// </summary>
     public static DeskState StatusState(GameStatus status) => status switch
     {
         GameStatus.Live => DeskState.Warning,
-        GameStatus.Final => DeskState.Positive,
-        GameStatus.Postponed => DeskState.Negative,
-        _ => DeskState.Info
+        GameStatus.Scheduled => DeskState.Info,
+        _ => DeskState.Neutral
     };
 
     /// <summary>

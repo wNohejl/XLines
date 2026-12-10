@@ -1,0 +1,83 @@
+@using XLines.Data.Gamecast
+@using XLines.Web.Components.Snippets
+
+@*
+    A football game's scores, in order (the Gamecast's Scoring section): when, the side, the play's
+    headline over ESPN's sentence and the drive's figures, and the score it left — the play log's
+    order, so the two tabs read alike. A score whose drive is known is a button onto it: pressing it
+    chooses that drive as the chart and the log choose one (the field replays it, the log opens it),
+    and it is pressed while its drive is on the field.
+*@
+
+@if (Scores.Count == 0)
+{
+    <EmptyState>No score yet.</EmptyState>
+}
+else
+{
+    <div class="wgroup">
+        @foreach (var play in Scores)
+        {
+            var drive = DriveOf?.Invoke(play);
+            @if (drive is not null)
+            {
+                @* A real button, so Tab reaches it and Enter or Space presses it. *@
+                var sequence = drive.Sequence;
+                <button type="button" class="wgroup__row gc__score gc__score--press" @key="play.Id"
+                        aria-pressed="@(OnField == sequence ? "true" : "false")"
+                        @onclick="() => OnSelect.InvokeAsync(sequence)">
+                    @Row(play, drive)
+                </button>
+            }
+            else
+            {
+                <div class="wgroup__row gc__score" @key="play.Id">
+                    @Row(play, null)
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    /// <summary>The scoring plays, in order.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<GamecastPlay> Scores { get; set; } = [];
+
+    /// <summary>The drive a score was made on, when the window holds it.</summary>
+    [Parameter] public Func<GamecastPlay, GamecastDrive?>? DriveOf { get; set; }
+
+    /// <summary>The drive on the field: its score is pressed.</summary>
+    [Parameter] public int? OnField { get; set; }
+
+    /// <summary>A score pressed: its drive is chosen.</summary>
+    [Parameter] public EventCallback<int> OnSelect { get; set; }
+
+    [Parameter] public string? Sport { get; set; }
+
+    /// <summary>A side's short name by its team id; empty for neither side.</summary>
+    [Parameter] public Func<int?, string> Side { get; set; } = _ => string.Empty;
+
+    [Parameter] public string? AwayAbbrev { get; set; }
+
+    [Parameter] public string? HomeAbbrev { get; set; }
+
+    private RenderFragment Row(GamecastPlay play, GamecastDrive? drive) => @<text>
+        <span class="gc__score-when">@PlayLog.When(Sport, play)</span>
+        <span class="gc__score-team"><TeamMark Sport="@Sport" Abbrev="@Side(play.TeamId)" />@Side(play.TeamId)</span>
+        <span class="gc__scorebody">
+            @if (PlayHeadline.For(play) is { } headline)
+            {
+                <span class="gc__score-headline">@headline</span>
+            }
+            <span class="gc__score-text">@(play.Text ?? play.Type)</span>
+            @if (drive is not null && GamecastPanel.DriveFigures(drive) is { } figures)
+            {
+                <span class="gc__scoredrive">@figures</span>
+            }
+        </span>
+        @if (play.AwayScore is { } a && play.HomeScore is { } h)
+        {
+            <span class="gc__score-tally">@AwayAbbrev @a–@h @HomeAbbrev</span>
+        }
+    </text>;
+}
