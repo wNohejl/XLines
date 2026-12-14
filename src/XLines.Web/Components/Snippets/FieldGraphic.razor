@@ -31,17 +31,12 @@
     core of the field's own fill, its dots and end are rings — and a home drive solid. The latest
     play is drawn heavier, and draws itself in, from where the ball was.
 
-    The plays that moved the game are named where they ended: a play whose swing in the home side's
-    win probability (Swings, measured once over the whole game by the window) was ten points or
-    more, and the drive's single biggest when it was five or more (GamecastTelemetry.FlaggedSwings),
-    carries a small label at its end naming the side whose chance rose — "WSH +14". The labels are
-    laid out for the drive shown all at once (GamecastTelemetry.SwingLabels): biggest first, at
-    most three, each under its end, else over it, else further out, wherever it clears the labels
-    already set, the result word and a conversion's down; one with no room, or on the spot of a
-    bigger one, is left off, and a snap for nothing (a spike, a kneel) carries none. A narrow card,
-    whose words are set larger, keeps only the biggest. The line under the field and the log still
-    tell every notable swing. Words, not a colour: a ten-point swing is a weight heavier than a
-    smaller one.
+    A play's swing in the win probability is not written on the turf (owner, 13 Dec). It was, by
+    the ends of the plays that moved the game most — "BUF +21", "GB +17" — and on a scoring drive
+    the labels piled up at the goal line over the result and the end zone's name, read as scores,
+    and named one side or both by no rule a reader could see. The turf carries the drive and its
+    result, the same for every drive of either side; the line under the field tells the swing of
+    the play it names, and the log every notable one.
 
     Two modes. Live (Replay false): the drive in progress, with the line of scrimmage, the line to
     gain and the ball at the next snap's spot, pointing the way it is going; no spot, or nobody on
@@ -158,11 +153,6 @@
     var result = Replay && !string.IsNullOrWhiteSpace(DriveResult) ? DriveResult.Trim() : null;
     var told = pointedSeq ?? latest?.Sequence;
     var resultDrawn = result is not null && endX is not null;
-    var swingLabels = drawn
-        ? GamecastTelemetry.SwingLabels(arcs, _flagged, SwingAt, HomeAbbrev, AwayAbbrev,
-            resultDrawn ? (result!, GamecastTelemetry.ResultX(endX!.Value), GamecastTelemetry.ResultY(endY)) : null)
-        : Array.Empty<SwingLabel>();
-
     // The play this field last drew lit, so a pointer moving among other drives' plays leaves it be (OnPointed).
     Lit = pointedSeq;
     var ballY = GamecastTelemetry.SnapY(latest?.ToY);
@@ -309,20 +299,6 @@
                                 <text class="fieldgraphic__conv" x="@N(arc.To)" y="@N(arc.ToY - GamecastTelemetry.ConversionGap)">@arc.FirstDownOn</text>
                             </g>
                         }
-                    </g>
-                }
-            </g>
-
-            @* The plays that moved the game: the side whose chance rose and by how much, set by the
-               play's end, laid out together clear of one another, a conversion's down and the result. *@
-            <g class="fieldgraphic__swings" aria-hidden="true">
-                @foreach (var label in swingLabels)
-                {
-                    var labelFlying = flying is not null && label.Sequence == flying.Sequence;
-                    <g @key="@(labelFlying ? FlyKey(label.Sequence) : label.Sequence.ToString(CultureInfo.InvariantCulture))"
-                       class="fieldgraphic__swing @(label.Big ? "fieldgraphic__swing--big" : null) @(label.Lead ? "fieldgraphic__swing--lead" : null) @(labelFlying ? afterCallClass : null)"
-                       data-sequence="@label.Sequence">
-                        <text x="@N(label.X)" y="@N(label.Y)">@label.Text</text>
                     </g>
                 }
             </g>

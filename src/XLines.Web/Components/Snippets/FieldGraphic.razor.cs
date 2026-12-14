@@ -351,9 +351,6 @@ public partial class FieldGraphic
     /// <summary>Each of the drive's plays' swing, home's way in points, by sequence; a play with none is absent.</summary>
     private Dictionary<long, double> _swingOf = [];
 
-    /// <summary>The plays whose swing is marked on the field (<see cref="GamecastTelemetry.FlaggedSwings"/>), by sequence.</summary>
-    private HashSet<long> _flagged = [];
-
     /// <summary>The play a finished drive is stepped to, an index into its plays; null for the whole drive.</summary>
     private int? _step;
 
@@ -409,8 +406,6 @@ public partial class FieldGraphic
                 _swingOf[sequence] = swing;
         }
 
-        // Among the plays that can carry a label: a spike's swing is not the drive's biggest play.
-        _flagged = GamecastTelemetry.FlaggedSwings(_all.Where(GamecastTelemetry.CarriesSwing).Select(a => (a.Sequence, SwingAt(a.Sequence))));
 
         // A new drive on the field, or the field gone from replay to live, opens on the whole drive.
         // A new drive also sets the keyboard back to its latest play and lets go of the play it

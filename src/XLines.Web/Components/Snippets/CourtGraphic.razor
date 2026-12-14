@@ -23,9 +23,9 @@
     left, its swing when that is notable), else the latest; then each side's shooting over the
     period shown — field goals and threes made of attempted, free throws — and a one-line key.
 
-    A shot whose swing in the home side's win probability was ten points or more is named by its
-    mark ("BOS +12"), at most three and none on another, by the field's own layout
-    (GamecastTelemetry.PlaceSwingLabels); a narrow card keeps the biggest alone. While the game is
+    A shot's swing in the win probability is not written on the court (owner, 13 Dec), as it is not
+    on the field: "BOS +12" by a mark read as a score and named a side by no rule a reader could
+    see. The line under the court tells the swing of the shot it names. While the game is
     on, the latest shot is ringed (still under reduced motion), and the line under the
     court says it until another is pointed at.
 
@@ -213,15 +213,6 @@
                 <CourtShotFlight @key="@($"flight-{flight.Sequence}-{_take}")" Flight="flight" />
             }
 
-            @* The shots that moved the game, named by their marks, laid out clear of one another; not while watching back, which would name shots still to come. *@
-            <g class="court__swings" aria-hidden="true">
-                @foreach (var label in Autoplay.Active ? Array.Empty<SwingLabel>() : _labels)
-                {
-                    <g class="court__swing @(label.Big ? "court__swing--big" : null) @(label.Lead ? "court__swing--lead" : null)" data-sequence="@label.Sequence">
-                        <text x="@N(label.X)" y="@N(label.Y)">@label.Text</text>
-                    </g>
-                }
-            </g>
         </svg>
 
         @if (call is not null)
