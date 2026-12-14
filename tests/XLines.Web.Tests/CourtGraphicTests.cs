@@ -192,7 +192,7 @@ public class CourtGraphicTests : DeskTestContext
     }
 
     [Fact]
-    public void At_most_three_big_swings_are_named_on_the_court()
+    public void No_swing_is_written_on_the_court_however_big()
     {
         var plays = new List<GamecastPlay>();
         var swings = new Dictionary<long, double>();
@@ -206,10 +206,8 @@ public class CourtGraphicTests : DeskTestContext
 
         var cut = Render(plays, p => p.Add(c => c.Swings, swings));
 
-        var labels = cut.FindAll(".court__swing");
-        Assert.Equal(3, labels.Count);
-        Assert.Equal("WSH +15", cut.Find(".court__swing--lead text").TextContent);
-        Assert.All(labels, l => Assert.Contains("court__swing--big", l.ClassName));
+        // The court carries the shots alone; the line under it tells the swing of the one it names.
+        Assert.Empty(cut.FindAll(".court__swing, .court__swings"));
     }
 
     [Fact]

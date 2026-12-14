@@ -769,17 +769,14 @@ public class FieldGraphicTests : DeskTestContext
     /// under the field, which says the latest play, ends with it, naming the side that gained.
     /// </summary>
     [Fact]
-    public void A_big_swing_is_named_at_its_play_s_end_and_a_notable_one_in_the_line_under_the_field()
+    public void A_swing_is_told_in_the_line_under_the_field_and_never_written_on_the_turf()
     {
         double?[] wins = [.50, .52, null, .38, .30];
         var plays = Drive9.Select((p, i) => p with { HomeWinPct = wins[i] }).ToList();
         var cut = Replay(plays: plays);
 
-        var label = Assert.Single(cut.FindAll(".fieldgraphic__swing"));
-        Assert.Equal("4", label.GetAttribute("data-sequence"));
-        Assert.Equal("PHI +14", label.TextContent.Trim());
-        Assert.Contains("fieldgraphic__swing--big", label.ClassName);
-        Assert.Equal("true", cut.Find(".fieldgraphic__swings").GetAttribute("aria-hidden"));
+        // The turf carries the drive and its result alone, the same for either side's drive.
+        Assert.Empty(cut.FindAll(".fieldgraphic__swing, .fieldgraphic__swings"));
 
         var words = $"{GamecastTelemetry.PlayWords(plays[^1])} · PHI +8 win";
         Assert.Equal(words, cut.Find(".fieldgraphic__words").TextContent);
@@ -792,7 +789,7 @@ public class FieldGraphicTests : DeskTestContext
     /// label keeps clear of the result set under its end.
     /// </summary>
     [Fact]
-    public void Swings_handed_in_mark_the_drive_s_biggest_from_five_clear_of_the_result()
+    public void Swings_handed_in_leave_the_turf_to_the_drive_and_its_result()
     {
         var cut = RenderComponent<FieldGraphic>(p => p
             .Add(s => s.HomeAbbrev, "WSH").Add(s => s.AwayAbbrev, "PHI").Add(s => s.Sport, "nfl")
@@ -801,14 +798,9 @@ public class FieldGraphicTests : DeskTestContext
             .Add(s => s.DrivePlays, Drive9)
             .Add(s => s.Swings, new Dictionary<long, double> { [Drive9[0].Id] = 3, [Drive9[4].Id] = 7 }));
 
-        var label = Assert.Single(cut.FindAll(".fieldgraphic__swing"));
-        Assert.Equal("5", label.GetAttribute("data-sequence"));
-        Assert.Equal("WSH +7", label.TextContent.Trim());
-        Assert.DoesNotContain("fieldgraphic__swing--big", label.ClassName);
-
-        var result = double.Parse(cut.Find(".fieldgraphic__result").GetAttribute("y")!, System.Globalization.CultureInfo.InvariantCulture);
-        var swing = double.Parse(label.QuerySelector("text")!.GetAttribute("y")!, System.Globalization.CultureInfo.InvariantCulture);
-        Assert.True(result > GamecastTelemetry.Middle && swing < GamecastTelemetry.Middle, $"result at {result}, swing at {swing}");
+        Assert.Empty(cut.FindAll(".fieldgraphic__swing"));
+        Assert.NotNull(cut.Find(".fieldgraphic__result"));
+        Assert.EndsWith("WSH +7 win", cut.Find(".fieldgraphic__words").TextContent);
     }
 
     /// <summary>
@@ -818,7 +810,7 @@ public class FieldGraphicTests : DeskTestContext
     /// tells the spike's swing when the pointer is on it.
     /// </summary>
     [Fact]
-    public void A_last_drive_names_its_completions_once_each_and_not_the_spikes_on_their_ends()
+    public void A_last_drive_writes_no_swing_on_the_turf_and_tells_each_under_the_field()
     {
         var pointer = new PlayPointer();
         var cut = RenderComponent<FieldGraphic>(p => p
@@ -827,11 +819,7 @@ public class FieldGraphicTests : DeskTestContext
             .Add(s => s.DriveStartYardLine, 28).Add(s => s.DriveEndYardLine, 92).Add(s => s.DriveResult, "Field Goal")
             .Add(s => s.DrivePlays, GamecastTelemetryTests.LastDrive).Add(s => s.Pointer, pointer));
 
-        var labels = cut.FindAll(".fieldgraphic__swing");
-        Assert.Equal(new[] { "WSH +23", "WSH +52" }, labels.Select(l => l.TextContent.Trim()));
-        Assert.Equal(new[] { "2", "4" }, labels.Select(l => l.GetAttribute("data-sequence")));
-        Assert.Single(cut.FindAll(".fieldgraphic__swing--lead"));
-        Assert.Equal("4", cut.Find(".fieldgraphic__swing--lead").GetAttribute("data-sequence"));
+        Assert.Empty(cut.FindAll(".fieldgraphic__swing"));
 
         cut.InvokeAsync(() => pointer.Point(3));
         cut.WaitForAssertion(() => Assert.EndsWith("CIN +13 win", cut.Find(".fieldgraphic__words").TextContent));

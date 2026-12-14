@@ -94,7 +94,6 @@ public partial class CourtGraphic
     private IReadOnlyList<CourtShot> _all = [];
     private IReadOnlyList<CourtShot> _shown = [];
     private HashSet<long> _shownSet = [];
-    private IReadOnlyList<SwingLabel> _labels = [];
     private Dictionary<long, GamecastPlay> _bySequence = [];
     private IReadOnlyDictionary<long, double> _swings = new Dictionary<long, double>();
     private (ShotTotals Away, ShotTotals Home) _totals = (new(0, 0, 0, 0, 0, 0), new(0, 0, 0, 0, 0, 0));
@@ -233,7 +232,6 @@ public partial class CourtGraphic
     {
         _shown = _all.Where(s => CourtTelemetry.InPeriod(s.Period, _period) && CourtTelemetry.Kept(s, _outcome)).ToList();
         _shownSet = _shown.Select(s => s.Sequence).ToHashSet();
-        _labels = CourtTelemetry.SwingLabels(_shown, _swings, HomeAbbrev, AwayAbbrev);
         _totals = CourtTelemetry.Totals(Plays, HomeTeamId, AwayTeamId, _period);
 
         if (Cursor >= _shown.Count)
