@@ -204,6 +204,14 @@ public class StandingsService(XLinesDbContext db, IDataTier? tier = null, TimePr
     }
 
     /// <summary>
+    /// One club's injury report as it stands now: what the Team window's Injury report card lists
+    /// (<see cref="OverviewAsync"/>), read on its own for the Gamecast's card, which wants the report
+    /// and none of the table, schedule or prices an overview reads with it.
+    /// </summary>
+    public Task<IReadOnlyList<InjuredPlayer>> InjuriesAsync(int teamId, CancellationToken ct = default)
+        => InjuriesAsync(teamId, Clock.GetUtcNow(), ct);
+
+    /// <summary>
     /// The club's players whose injury status still holds (<see cref="Player.InjuryStatusHolds"/>):
     /// a report older than its life is not a report, and a player back in the lineup is not out.
     /// The "Team" row an old ESPN box score left behind is no one's injury.

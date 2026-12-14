@@ -64,7 +64,7 @@ else
             <div class="wflow">
                 @foreach (var division in conference.Divisions)
                 {
-                    <FormGroup Title="@division.Name" GroupClass="team-card"
+                    <FormGroup Title="@division.Name" Key="@($"{conference.Name}/{division.Name}")" GroupClass="team-card"
                                Footer="@(division == conference.Divisions[^1] ? Foot() : null)">
                         <div class="gridwrap"><table class="grid grid--tight teams__table">
                             <thead>

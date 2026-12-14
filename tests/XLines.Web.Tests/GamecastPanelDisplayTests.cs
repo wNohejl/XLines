@@ -142,7 +142,7 @@ public partial class GamecastPanelTests
     public void A_play_appended_is_announced_by_its_headline_and_the_situation_it_left()
     {
         TwoDrives();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
 
         var run = Run(5, 2, 11);
         _data.Plays.Add(run);
@@ -219,7 +219,7 @@ public partial class GamecastPanelTests
     public async Task A_scoring_row_leads_with_its_headline_then_the_sentence_and_the_drives_line()
     {
         TwoDrivesWithATouchdown();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
         await Show(cut, "Scoring");
 
         var row = cut.Find(".gc__score");
@@ -237,7 +237,7 @@ public partial class GamecastPanelTests
     public async Task Pressing_a_scoring_row_puts_its_drive_on_the_field_and_marks_it_chosen()
     {
         TwoDrivesWithATouchdown();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
         await Show(cut, "Scoring");
         Assert.Equal("false", cut.Find(".gc__score").GetAttribute("aria-pressed"));
 
@@ -248,10 +248,14 @@ public partial class GamecastPanelTests
             var graphic = Field(cut);
             Assert.True(graphic.Replay);
             Assert.Equal(new long[] { 1, 2 }, FieldSeqs(graphic));
-            Assert.Equal("true", cut.Find(".drivechart__row[data-sequence='1']").GetAttribute("aria-pressed"));
             Assert.Equal("true", cut.Find(".gc__score").GetAttribute("aria-pressed"));
             Assert.Contains("Earlier drive", cut.Find(".gc__fielddrive").TextContent);
         }, TimeSpan.FromSeconds(10));
+
+        // The play by play stays the reading shown; the drive chart, swapped in, marks the drive too.
+        Assert.Equal("plays", Reading(cut));
+        Read(cut, "Drive chart");
+        Assert.Equal("true", cut.Find(".drivechart__row[data-sequence='1']").GetAttribute("aria-pressed"));
     }
 
     [Fact]
@@ -280,23 +284,33 @@ public partial class GamecastPanelTests
     // ---- A final's empty states (D9) --------------------------------------------------------
 
     [Fact]
-    public async Task A_final_with_no_box_score_says_none_is_held_not_that_it_is_coming()
+    public void A_final_with_no_box_score_offers_none_and_says_nothing_is_coming()
     {
         ThreeFinishedDrives();
         var cut = Render();
-        await Show(cut, "Box score");
 
-        Assert.Contains("No box score is held for this game.", cut.Markup);
+        // The box score is a reading of the side card (key "box"), offered only once one is held.
+        Assert.DoesNotContain("Box score", Offered(cut));
+        Assert.Empty(cut.FindAll(".gc__box"));
         Assert.DoesNotContain("appears once the first stats are in", cut.Markup);
     }
 
     [Fact]
-    public async Task A_live_game_with_no_box_score_still_says_it_appears_with_the_first_stats()
+    public void A_live_game_offers_the_box_score_once_the_first_stats_are_in()
     {
+        var t0 = DateTimeOffset.UtcNow;
+        _time.At = t0;
         var cut = Render();
-        await Show(cut, "Box score");
+        Assert.DoesNotContain("Box score", Offered(cut));
 
-        Assert.Contains("The box score appears once the first stats are in.", cut.Markup);
+        // A live game's box is read again once the half minute is up (BoxEvery).
+        _time.At = t0.AddSeconds(31);
+        _data.Box = Box("120");
+        Signal("games", Id);
+
+        cut.WaitForAssertion(() => Assert.Contains("Box score", Offered(cut)), TimeSpan.FromSeconds(5));
+        Read(cut, "Box score");
+        Assert.Contains("Jayden Daniels", cut.Find(".gc__sidecard .gc__box").TextContent);
     }
 
     [Fact]

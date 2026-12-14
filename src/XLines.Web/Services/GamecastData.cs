@@ -39,11 +39,27 @@ public interface IGamecastData
     Task<GamecastClose?> CloseAsync(int gameId, CancellationToken ct = default);
 
     /// <summary>
-    /// How many of the operator's bets on the game are still open (pending), straight or a leg —
-    /// the Game window's own journal read (<see cref="JournalService.OnGameAsync"/>). Asked only for
-    /// an operator's desk: a visitor's never reads the journal (ADR 0018).
+    /// The operator's bets on the game, straight or a leg, settled or open — the Game window's own
+    /// journal read (<see cref="JournalService.OnGameAsync"/>): the title counts the open ones and the
+    /// bets card lists them all. Asked only for an operator's desk: a visitor's never reads the
+    /// journal (ADR 0018).
     /// </summary>
-    Task<int> OpenBetsAsync(int gameId, CancellationToken ct = default);
+    Task<IReadOnlyList<XLines.Core.Entities.JournalEntry>> BetsAsync(int gameId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Whether this reader is shown a league's injury report: the league is one whose report is read
+    /// (<see cref="XLines.Ingestion.Adapters.EspnStatsAdapter.InjuryLeagues"/> — the NFL; the NBA's is
+    /// not) and the report, which is ESPN's and personal-use (ADR 0024), is served to this tier. No
+    /// query: the Gamecast asks it on every render to decide whether its Injuries card is drawn.
+    /// </summary>
+    bool ShowsInjuries(string? sportKey);
+
+    /// <summary>
+    /// Both clubs' injury reports as they stand, the Team window's own read
+    /// (<see cref="StandingsService.InjuriesAsync(int, CancellationToken)"/>). Empty for a reader not
+    /// served them. Asked only while the Gamecast's Injuries card is open.
+    /// </summary>
+    Task<GameInjuries> InjuriesAsync(int awayTeamId, int homeTeamId, CancellationToken ct = default);
 
     /// <summary>
     /// Every play and drive the reader may see, the drives with their spans, and the watermark to
@@ -123,6 +139,12 @@ public interface IGamecastConnection
 /// It is the last poll's word, so a game at a break or whose reads fail drops back to
 /// <see cref="Poll"/> on its own.
 /// </para>
+///
+/// <para>
+/// <see cref="Latency"/> is how late the game's plays have been landing, measured by the feed from
+/// ESPN's own stamp of each play to its write, and which read brought the last
+/// (<see cref="GamecastFeedSnapshot.Latency"/>); null until a play has landed since the feed started.
+/// </para>
 /// </summary>
 public sealed record GamecastFeedReading(
     bool Here,
@@ -134,7 +156,8 @@ public sealed record GamecastFeedReading(
     int SlowLanePerPoll,
     bool Promoted,
     TimeSpan? WatchedPoll = null,
-    bool WatchedFast = false)
+    bool WatchedFast = false,
+    GamecastLatency? Latency = null)
 {
     /// <summary>How often a watched game is read: every <see cref="WatchedPoll"/> while it rides the fast lane, else every <see cref="Poll"/>.</summary>
     public TimeSpan WatchedEvery => WatchedFast && WatchedPoll is { } fast ? fast : Poll;
@@ -282,9 +305,16 @@ public sealed class GamecastData(
                      || (promoted && snapshot.WatchedPoll is not null
                                   && (snapshot.WatchedFast?.Count ?? 0) < pace.MaxWatchedFast);
 
+        // A watched game is read every poll and, from the moment it is watched, on the feed's next
+        // beat (GamecastLanes.AskRead): it is not read in turn, though the last poll dealt it there
+        // before the window opened. Said as the fast lane it is in now, not the lane it left.
+        GamecastLane? lane = snapshot.Games.TryGetValue(gameId, out var dealt) ? dealt : null;
+        if (lane == GamecastLane.Slow && watched.Contains(gameId))
+            lane = GamecastLane.Fast;
+
         return new GamecastFeedReading(
             Here: true,
-            Lane: snapshot.Games.TryGetValue(gameId, out var lane) ? lane : null,
+            Lane: lane,
             InPlay: snapshot.InPlay,
             FastLaneSize: snapshot.FastLaneSize,
             SlowGames: snapshot.Games.Values.Count(l => l == GamecastLane.Slow),
@@ -292,7 +322,8 @@ public sealed class GamecastData(
             SlowLanePerPoll: pace.SlowLanePerPoll,
             Promoted: promoted,
             WatchedPoll: snapshot.WatchedPoll,
-            WatchedFast: riding);
+            WatchedFast: riding,
+            Latency: snapshot.LatencyOf(gameId));
     }
 
     public Task<GamecastHeader?> HeaderAsync(int gameId, CancellationToken ct = default)
@@ -304,11 +335,27 @@ public sealed class GamecastData(
     public Task<GamecastClose?> CloseAsync(int gameId, CancellationToken ct = default)
         => gamecast.CloseAsync(gameId, ct);
 
-    public async Task<int> OpenBetsAsync(int gameId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<XLines.Core.Entities.JournalEntry>> BetsAsync(int gameId, CancellationToken ct = default)
     {
         await using var scope = scopes.CreateAsyncScope();
-        var bets = await scope.ServiceProvider.GetRequiredService<JournalService>().OnGameAsync(gameId, ct);
-        return bets.Count(b => b.Result == XLines.Core.Entities.EntryResult.Pending);
+        return await scope.ServiceProvider.GetRequiredService<JournalService>().OnGameAsync(gameId, ct);
+    }
+
+    public bool ShowsInjuries(string? sportKey)
+        => Served && sportKey is not null && XLines.Ingestion.Adapters.EspnStatsAdapter.InjuryLeagues.Contains(sportKey);
+
+    public async Task<GameInjuries> InjuriesAsync(int awayTeamId, int homeTeamId, CancellationToken ct = default)
+    {
+        if (!Served)
+            return GameInjuries.None;
+
+        await using var scope = scopes.CreateAsyncScope();
+        var standings = scope.ServiceProvider.GetRequiredService<StandingsService>();
+
+        // One context, one read after the other: a DbContext takes one query at a time.
+        var away = await standings.InjuriesAsync(awayTeamId, ct);
+        var home = await standings.InjuriesAsync(homeTeamId, ct);
+        return new GameInjuries(away, home);
     }
 
     /// <summary>
@@ -336,6 +383,12 @@ public sealed class GamecastData(
         await using var scope = scopes.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<GameLogService>().BoxScoreAsync(gameId, ct);
     }
+}
+
+/// <summary>Both clubs' injury reports for one game, away first, as the Gamecast's Injuries card lists them.</summary>
+public sealed record GameInjuries(IReadOnlyList<InjuredPlayer> Away, IReadOnlyList<InjuredPlayer> Home)
+{
+    public static readonly GameInjuries None = new([], []);
 }
 
 /// <summary>

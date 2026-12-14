@@ -3,7 +3,11 @@
 //
 //   - drag a TAB (a window's title bar)  -> reorders the row, or, let go over the middle of
 //     another window, joins that window's column as a tab
-//   - drag a ROW of a tab group's menu onto another window -> joins that window's column
+//   - drag a group's TAB KEY, or a ROW of its menu -> carries that one tab: onto another window
+//     it joins that column; into a gap of the row, while a column is free, it takes its own
+//
+// While a title bar is dragged the rest of the row slides aside, live, to open the gap it would
+// land in, and on release it glides into that gap before .NET has heard of it.
 //   - drag a DIVIDER (the gutter between two expanded columns) -> resizes the row
 //
 // Both run entirely in the browser and tell .NET only the final result, on pointerup.
@@ -25,8 +29,8 @@ export function initialise(dotNetRef) {
     window.addEventListener('keydown', deskHotkeys);
     document.removeEventListener('keydown', holdTabStripKeys);
     document.addEventListener('keydown', holdTabStripKeys);
-    document.removeEventListener('pointerdown', beginMenuTabDrag, true);
-    document.addEventListener('pointerdown', beginMenuTabDrag, true);
+    document.removeEventListener('pointerdown', beginTabCarry, true);
+    document.addEventListener('pointerdown', beginTabCarry, true);
     document.removeEventListener('mousedown', holdMiddlePress);
     document.addEventListener('mousedown', holdMiddlePress);
     document.removeEventListener('auxclick', closeOnMiddleClick);
@@ -412,7 +416,8 @@ export function attachAllTabs(containerSelector) {
 
 function beginTabDrag(event, win, handle) {
     // Only the primary button, and never when the press started on a title-bar control
-    // (minimise/maximise/close) — those are clicks, not drags.
+    // (minimise/maximise/close) — those are clicks, not drags. A group's tab key is one of
+    // those: a drag off it carries the tab alone (beginTabCarry), not the column.
     if (event.button !== 0 || event.target.closest('[data-window-control]')) return;
 
     const desk = document.querySelector('[data-desk]');
@@ -425,105 +430,232 @@ function beginTabDrag(event, win, handle) {
     if (STACKED.matches || desk.querySelectorAll('.win:not(.win--behind)').length < 2) return;
 
     const startX = event.clientX;
+    const startY = event.clientY;
     const zoom = zoomOf(win);
     const originLeft = parseFloat(win.style.left) || 0;
     const width = win.offsetWidth;
     const deskWidth = desk.getBoundingClientRect().width / zoom;
 
     let dragging = false;
+    let row = null;
+    let plan = null;
+    let target = null;
+
+    // Heard at the document from the press on, never at the bar: the pointer is not captured
+    // until the press travels (so one that stays still clicks and double-clicks what it landed
+    // on), and a press that slipped off the bar first left listeners on it that later dragged
+    // the window under a hovering pointer. Every gesture ends here, whatever ends it.
+    const stop = () => {
+        document.removeEventListener('pointermove', onMove, true);
+        document.removeEventListener('pointerup', onUp, true);
+        document.removeEventListener('pointercancel', onUp, true);
+    };
+
+    const end = () => {
+        clearZones(row);
+        win.removeAttribute('data-drag-lifted');
+        document.body.classList.remove('tab-dragging');
+        markTarget(target, null);
+    };
 
     const onMove = (e) => {
+        if (e.pointerId !== event.pointerId) return;
+
+        // The button came up somewhere the page never heard of it (outside the browser).
+        if (e.buttons === 0) return onUp({ type: 'pointercancel', pointerId: e.pointerId });
+
         const dx = (e.clientX - startX) / zoom;
 
         if (!dragging) {
-            if (Math.abs(e.clientX - startX) < DRAG_THRESHOLD) return;
+            if (Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_THRESHOLD) return;
 
-            // Past the threshold: this is a drag, not a click. Lift the tab so it visibly
-            // floats in front of whatever it passes over while it looks for a new slot.
+            // Past the threshold: this is a drag, not a click. Lift the window so it floats in
+            // front of whatever it passes over, and read the row once: every slot below is
+            // reckoned from where the columns stood when it began, so the gap opening under the
+            // pointer never moves the goalposts. The lift is a data attribute, not a class: the
+            // server redraws the window's class when the press focuses it, and took the lift away.
             dragging = true;
-            win.classList.add('win--dragging-tab');
+            row = readRow(desk, win);
+            win.setAttribute('data-drag-lifted', '');
             document.body.classList.add('tab-dragging');
+            markZones(row, win, false);
         }
 
-        const min = 0;
-        const max = Math.max(min, deskWidth - width);
-        win.style.left = `${Math.min(Math.max(originLeft + dx, min), max)}px`;
+        // The server laid the row out again under the drag — a window opened or closed, the
+        // browser resized. Its places win: the drag stops where it is, and nothing it wrote is
+        // left standing over what the server drew.
+        if (relaidOut(row)) {
+            stop();
+            end();
+            restoreRow(row, true);
+            return;
+        }
 
-        target = markTarget(target, tabTargetAt(desk, e.clientX, e.clientY, win, MERGE_ZONE));
+        const max = Math.max(0, deskWidth - width);
+        place(row, win, `${Math.min(Math.max(originLeft + dx, 0), max)}px`);
+
+        plan = planDrop(row, e.clientX, e.clientY);
+        target = markTarget(target, plan.into);
+
+        // The rest of the row slides aside, live, to open the gap the window would land in;
+        // over the middle of another window the row stands where it began, and that window lights.
+        if (plan.into) restoreRow(row);
+        else openGap(row, plan.order);
     };
 
-    let target = null;
-
     const onUp = (e) => {
-        handle.removeEventListener('pointermove', onMove);
-        handle.removeEventListener('pointerup', onUp);
-        handle.removeEventListener('pointercancel', onUp);
+        if (e.pointerId !== event.pointerId) return;
+
+        stop();
 
         if (!dragging)
             return;
 
-        win.classList.remove('win--dragging-tab');
-        document.body.classList.remove('tab-dragging');
-        markTarget(target, null);
+        // The press ended as a drag: the click that follows must not also land on the bar.
+        swallowNextClick();
+        end();
 
-        if (e.type === 'pointercancel') {
-            win.style.left = `${originLeft}px`;
+        const unchanged = !plan || plan.into || plan.order.every((el, i) => el === row.order[i]);
+
+        // Cancelled, let go where it began, or dropped into another column: every column goes
+        // back to exactly where the server put it — the strings it wrote, not a sum of widths —
+        // and the manager's redraw places anything that moved.
+        if (e.type === 'pointercancel' || unchanged) {
+            restoreRow(row, true);
+
+            if (e.type !== 'pointercancel' && plan?.into)
+                dotNet?.invokeMethodAsync('OnTabDropped', managerId(win.id), managerId(plan.into.id));
             return;
         }
 
-        // Over the middle of another window: a tab in its column. The window's own box is put
-        // back first; the manager's redraw places it, and the row does not flash it mid-air.
-        const into = tabTargetAt(desk, e.clientX, e.clientY, win, MERGE_ZONE);
+        // Settle: the window glides into the gap now, rather than after the round trip, and the
+        // manager's redraw writes the same places, so nothing moves twice.
+        const lefts = openGap(row, plan.order);
+        place(row, win, `${lefts.get(win)}px`);
 
-        if (into) {
-            win.style.left = `${originLeft}px`;
-            dotNet?.invokeMethodAsync('OnTabDropped', managerId(win.id), managerId(into.id));
-            return;
-        }
-
-        const orderedIds = computeDropOrder(desk, win.id, e.clientX);
-
-        if (dotNet && orderedIds) {
-            dotNet.invokeMethodAsync('OnReordered', orderedIds);
-        }
+        dotNet?.invokeMethodAsync('OnReordered', plan.order.map((el) => managerId(el.id)));
     };
 
-    handle.addEventListener('pointermove', onMove);
-    handle.addEventListener('pointerup', onUp);
-    handle.addEventListener('pointercancel', onUp);
-
-    capture(handle, event.pointerId);
+    document.addEventListener('pointermove', onMove, true);
+    document.addEventListener('pointerup', onUp, true);
+    document.addEventListener('pointercancel', onUp, true);
 }
 
 /**
- * Every other tab's position is read live from the DOM — they never moved during the drag,
- * only the dragged one did — and the dragged id is spliced back in wherever the pointer
- * ended up relative to their midpoints.
+ * The row as it stood when a drag began: the columns left to right (one element each — a tab
+ * behind another shares its column's box), their boxes in visual pixels, their left edges and
+ * widths in layout pixels as the server wrote them (fractional: offsetWidth would round them),
+ * the style strings to put back, what the drag itself last wrote to each, and the gutter
+ * between columns. The page lists windows in the order they were opened, not the row's
+ * (Desk.razor keeps them still so none loses its scroll), so the row is read by place.
  */
-function computeDropOrder(desk, draggedElementId, pointerCenterX) {
-    // One element per column: a tab behind another shares its column's box and is not a slot of
-    // its own. The page lists windows in the order they were opened, not the row's (Desk.razor
-    // keeps them still so none loses its scroll), so the slots are read left to right by place.
-    const siblings = [...desk.querySelectorAll('.win:not(.win--behind)')]
-        .filter((el) => el.id !== draggedElementId)
+function readRow(desk, dragged) {
+    const order = [...desk.querySelectorAll('.win:not(.win--behind)')]
         .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
 
-    let index = siblings.length;
+    const boxes = new Map(order.map((el) => [el, el.getBoundingClientRect()]));
+    const styles = new Map(order.map((el) => [el, el.style.left]));
+    const sizes = new Map(order.map((el) => [el, el.style.width]));
+    const lefts = new Map(order.map((el) => [el, parseFloat(el.style.left) || 0]));
+    const widths = new Map(order.map((el) => [el, parseFloat(el.style.width) || el.offsetWidth]));
+    const gutter = order.length > 1
+        ? Math.max(0, lefts.get(order[1]) - lefts.get(order[0]) - widths.get(order[0]))
+        : 0;
 
-    for (let i = 0; i < siblings.length; i++) {
-        const rect = siblings[i].getBoundingClientRect();
-        const center = rect.left + rect.width / 2;
+    return {
+        desk, dragged, order, boxes, styles, sizes, lefts, widths, gutter,
+        written: new Map(styles), start: lefts.get(order[0]) ?? 0
+    };
+}
 
-        if (pointerCenterX < center) {
+/** Writes a column's left edge for the drag, and notes it, so a write by the server can be told apart. */
+function place(row, el, left) {
+    if (el.style.left !== left) el.style.left = left;
+    row.written.set(el, el.style.left);
+}
+
+/** Whether the server has redrawn any column's place or width since the drag last wrote it. */
+function relaidOut(row) {
+    return row.order.some((el) => !el.isConnected
+        || el.style.left !== row.written.get(el)
+        || el.style.width !== row.sizes.get(el));
+}
+
+/**
+ * Where a drag at (x, y) would land, from the row as it began: over the middle half of another
+ * window, into its column; anywhere else, the place among the others whose midpoint the pointer
+ * has not yet passed. A pointer that keeps still is always answered the same.
+ */
+function planDrop(row, x, y) {
+    const others = row.order.filter((el) => el !== row.dragged);
+
+    for (const el of others) {
+        const r = row.boxes.get(el);
+        if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+
+        const margin = r.width * (1 - MERGE_ZONE) / 2;
+        if (x >= r.left + margin && x <= r.right - margin) return { into: el, order: row.order };
+        break;
+    }
+
+    let index = others.length;
+
+    for (let i = 0; i < others.length; i++) {
+        const r = row.boxes.get(others[i]);
+        if (x < r.left + r.width / 2) {
             index = i;
             break;
         }
     }
 
-    const orderedElementIds = siblings.map((el) => el.id);
-    orderedElementIds.splice(index, 0, draggedElementId);
+    const order = [...others];
+    if (row.dragged) order.splice(index, 0, row.dragged);
+    return { into: null, order, index };
+}
 
-    return orderedElementIds.map(managerId);
+/**
+ * Lays the row out in <order> at the widths it began with, moving every column but the dragged
+ * one there (their own left transition makes it a slide). A column whose place in the order is
+ * the one it began in keeps the very string the server wrote, so the server's redraw — which
+ * writes nothing for a column it did not move — has nothing to correct. The tabs behind a column
+ * stay where they were until the manager's redraw moves them; they are not drawn meanwhile.
+ * Returns each column's new left edge, the dragged one's included.
+ */
+function openGap(row, order) {
+    const lefts = new Map();
+    let left = row.start;
+
+    for (const el of order) {
+        lefts.set(el, left);
+        left += row.widths.get(el) + row.gutter;
+    }
+
+    order.forEach((el, i) => {
+        if (el === row.dragged) return;
+        place(row, el, row.order[i] === el ? row.styles.get(el) : `${lefts.get(el)}px`);
+    });
+
+    return lefts;
+}
+
+/**
+ * Puts the columns back exactly where the server drew them — the dragged one too when <all> —
+ * but only those still showing what the drag wrote: one the server has since redrawn already
+ * stands where it belongs, and the drag-start string would undo it.
+ */
+function restoreRow(row, all = false) {
+    for (const el of row.order) {
+        if (el === row.dragged && !all) continue;
+        if (el.style.left !== row.written.get(el)) continue;
+        place(row, el, row.styles.get(el));
+    }
+}
+
+/** Stops the click a finished drag would otherwise deliver to whatever it was pressed on. */
+function swallowNextClick() {
+    const swallow = (c) => { c.stopPropagation(); c.preventDefault(); };
+    window.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
 }
 
 // Strip the "win-" prefix the DOM id carries back down to the manager's own id.
@@ -531,81 +663,178 @@ function managerId(elementId) {
     return elementId.replace(/^win-/, '');
 }
 
-// ------------------------------------------------------------- tabs (into a window) ----
+// ------------------------------------------------------------- tabs (carried alone) ----
 
 // How much of a window's width, centred, takes a dragged title bar as a tab. The outer quarters
 // on either side still mean "beside it", so reordering the row keeps working as it always has.
 const MERGE_ZONE = 0.5;
 
-/**
- * The window a tab let go at (x, y) would join: one drawn in the row (not behind another, not
- * the one being dragged, not the column the tab already belongs to), under the pointer, within
- * the centred <zone> of its width. Read from boxes rather than elementFromPoint, because the
- * dragged window floats over whatever it is above.
- */
-function tabTargetAt(desk, x, y, exclude, zone) {
-    for (const el of desk.querySelectorAll('.win:not(.win--behind)')) {
-        if (el === exclude) continue;
-
-        const rect = el.getBoundingClientRect();
-        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
-
-        const margin = rect.width * (1 - zone) / 2;
-        return x >= rect.left + margin && x <= rect.right - margin ? el : null;
-    }
-
-    return null;
-}
-
+// Drag state on a window is a data attribute, never a class: the server owns a window's class
+// and rewrites it whole on any redraw — a press focusing it, a pulse — and took the marks away.
 function markTarget(previous, next) {
     if (previous === next) return next;
-    previous?.classList.remove('win--tab-target');
-    next?.classList.add('win--tab-target');
+    previous?.removeAttribute('data-drag-target');
+    next?.setAttribute('data-drag-target', '');
     return next;
 }
 
 /**
- * A row of a tab group's menu (WindowTabs.razor marks each with data-tab-drag-id) dragged onto
- * another window. The window it names is behind in its group and has no box of its own, so a
- * label lifted off the menu follows the pointer instead, and anywhere over another window takes
- * it. Captured at the document, once, so rows drawn later need no wiring.
+ * The accent rule that says where a carried tab would take a column of its own: in the gutter
+ * before the column at <index>, or after the last. One element, made on demand, in the windows'
+ * own positioned box so the row's left edges place it as they place them.
  */
-function beginMenuTabDrag(event) {
+function markSlot(row, index) {
+    const surface = row.order[0]?.parentElement ?? row.desk;
+    let rule = surface.querySelector(':scope > .tab-slot:not(.tab-slot--hint)');
+
+    if (index === null || row.order.length === 0) {
+        rule?.remove();
+        return;
+    }
+
+    if (!rule) {
+        rule = document.createElement('div');
+        rule.className = 'tab-slot';
+        rule.setAttribute('aria-hidden', 'true');
+        surface.appendChild(rule);
+    }
+
+    const cols = row.order;
+    const last = cols[cols.length - 1];
+    const at = index < cols.length
+        ? row.lefts.get(cols[index]) - row.gutter / 2
+        : row.lefts.get(last) + row.widths.get(last) + row.gutter / 2;
+
+    rule.style.left = `${at}px`;
+}
+
+/**
+ * Where a dragged tab can go, lit for as long as it is carried: every other window it could join
+ * ringed faintly, and — when it could take a column of its own — a faint rule in every gap of the
+ * row. The one it would land in now is drawn over them at full strength (markTarget, markSlot).
+ */
+function markZones(row, exclude, gaps) {
+    for (const el of row.order) {
+        if (el !== exclude) el.setAttribute('data-drag-candidate', '');
+    }
+
+    if (!gaps || row.order.length === 0) return;
+
+    const surface = row.order[0].parentElement ?? row.desk;
+    const last = row.order[row.order.length - 1];
+
+    for (let i = 0; i <= row.order.length; i++) {
+        const at = i < row.order.length
+            ? row.lefts.get(row.order[i]) - row.gutter / 2
+            : row.lefts.get(last) + row.widths.get(last) + row.gutter / 2;
+
+        const hint = document.createElement('div');
+        hint.className = 'tab-slot tab-slot--hint';
+        hint.setAttribute('aria-hidden', 'true');
+        hint.style.left = `${at}px`;
+        surface.appendChild(hint);
+    }
+}
+
+function clearZones(row) {
+    if (!row) return;
+    for (const el of row.order) el.removeAttribute('data-drag-candidate');
+    row.desk.querySelectorAll('.tab-slot--hint').forEach((el) => el.remove());
+}
+
+/**
+ * A tab carried on its own: pressed on a group's tab key (the window it shows) or on a row of
+ * its menu, both marked data-tab-drag-id, and dragged. A label lifted off it follows the pointer
+ * and says, as it goes, what letting go would do: over the middle of another window, join that
+ * column (the window lights); between two columns or past either end, take a column of its own
+ * there (a rule marks the gap) — or, with every column in use, nothing, and the label says why.
+ * A press that does not travel stays the click it was. Captured at the document, once, so keys
+ * and rows drawn later need no wiring.
+ */
+function beginTabCarry(event) {
     if (event.button !== 0 || !(event.target instanceof Element)) return;
 
-    const row = event.target.closest('[data-tab-drag-id]');
-    // The row's close glyph is a click, never a drag.
-    if (!row || event.target.closest('.menu__remove')) return;
+    const source = event.target.closest('[data-tab-drag-id]');
+    // A row's close glyph is a click, never a drag.
+    if (!source || event.target.closest('.menu__remove')) return;
 
     const desk = document.querySelector('[data-desk]');
     if (!desk) return;
 
-    const id = row.getAttribute('data-tab-drag-id');
-    const home = row.closest('.win');
+    const id = source.getAttribute('data-tab-drag-id');
+    const column = document.getElementById(`win-${id}`)?.dataset.column;
+    const home = (column && desk.querySelector(`.win:not(.win--behind)[data-column="${column}"]`)) || source.closest('.win');
+    const name = source.getAttribute('data-tab-drag-name')
+        || source.querySelector('.menu__label')?.textContent?.trim()
+        || 'Tab';
+    // The menu it was lifted from — or the key's own, open while the key is dragged — stands over
+    // the windows it is about to be dropped on, and closes as the drag begins.
+    const closesMenu = source.closest('[role="menu"]') !== null || source.getAttribute('aria-expanded') === 'true';
     const startX = event.clientX;
     const startY = event.clientY;
 
     let ghost = null;
+    let hint = null;
+    let row = null;
+    let drop = null;
     let target = null;
 
+    const where = (x, y) => {
+        const plan = planDrop(row, x, y);
+
+        if (plan.into) {
+            if (plan.into === home) return { none: 'Already here' };
+            return { into: plan.into, say: `Join ${titleOf(plan.into)}` };
+        }
+
+        // Only over the row's own band: a drop far above or below it is a drop nowhere.
+        const boxes = [...row.boxes.values()];
+        if (y < Math.min(...boxes.map((r) => r.top)) || y > Math.max(...boxes.map((r) => r.bottom))) return null;
+
+        // A gap only means something in a row: not stacked, not while one column holds it.
+        if (STACKED.matches || desk.dataset.maximised === 'true') return null;
+        if (desk.dataset.columnsFree !== 'true') return { none: 'Every column is in use' };
+
+        return { at: plan.index, say: 'New column here' };
+    };
+
     const onMove = (e) => {
+        if (e.pointerId !== event.pointerId) return;
+
+        // The button came up where the page never heard of it (outside the browser).
+        if (e.buttons === 0) return onUp({ type: 'pointercancel', pointerId: e.pointerId });
+
         if (!ghost) {
             if (Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_THRESHOLD) return;
 
+            row = readRow(desk, null);
             ghost = document.createElement('div');
             ghost.className = 'tab-ghost';
-            ghost.textContent = row.querySelector('.menu__label, .menu-item__label')?.textContent?.trim()
-                || row.getAttribute('aria-label') || 'Tab';
+            ghost.textContent = name;
+            hint = document.createElement('span');
+            hint.className = 'tab-ghost__hint';
+            ghost.appendChild(hint);
             document.body.appendChild(ghost);
             document.body.classList.add('tab-dragging');
+            home?.setAttribute('data-drag-source', '');
+            markZones(row, home, desk.dataset.columnsFree === 'true' && desk.dataset.maximised !== 'true' && !STACKED.matches);
+
+            if (closesMenu) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         }
 
         ghost.style.left = `${e.clientX}px`;
         ghost.style.top = `${e.clientY}px`;
-        target = markTarget(target, tabTargetAt(desk, e.clientX, e.clientY, home, 1));
+
+        drop = where(e.clientX, e.clientY);
+        target = markTarget(target, drop?.into ?? null);
+        markSlot(row, drop && 'at' in drop ? drop.at : null);
+        hint.textContent = drop?.say ?? drop?.none ?? '';
+        ghost.classList.toggle('tab-ghost--nowhere', !drop?.say);
     };
 
     const onUp = (e) => {
+        if (e.pointerId !== event.pointerId) return;
+
         document.removeEventListener('pointermove', onMove, true);
         document.removeEventListener('pointerup', onUp, true);
         document.removeEventListener('pointercancel', onUp, true);
@@ -614,22 +843,28 @@ function beginMenuTabDrag(event) {
 
         ghost.remove();
         document.body.classList.remove('tab-dragging');
+        home?.removeAttribute('data-drag-source');
+        clearZones(row);
         markTarget(target, null);
+        markSlot(row, null);
 
-        // The press ended on a row as a drag: the click that follows must not also choose it.
-        const swallow = (c) => { c.stopPropagation(); c.preventDefault(); };
-        window.addEventListener('click', swallow, { capture: true, once: true });
-        setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+        // The press ended as a drag: the click that follows must not also open or choose.
+        swallowNextClick();
 
-        if (e.type === 'pointercancel') return;
+        if (e.type === 'pointercancel' || !drop?.say || !id || !dotNet) return;
 
-        const into = tabTargetAt(desk, e.clientX, e.clientY, home, 1);
-        if (into && id) dotNet?.invokeMethodAsync('OnTabDropped', id, managerId(into.id));
+        if (drop.into) dotNet.invokeMethodAsync('OnTabDropped', id, managerId(drop.into.id));
+        else dotNet.invokeMethodAsync('OnTabDetached', id, drop.at);
     };
 
     document.addEventListener('pointermove', onMove, true);
     document.addEventListener('pointerup', onUp, true);
     document.addEventListener('pointercancel', onUp, true);
+}
+
+/** What a window is called on its bar: a plain window's title, or a group's tab key's. */
+function titleOf(win) {
+    return win.querySelector('.win__title')?.textContent?.trim() || 'this column';
 }
 
 // ---------------------------------------------------------------------------- shared ----

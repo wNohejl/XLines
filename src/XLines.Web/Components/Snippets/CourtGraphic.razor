@@ -90,7 +90,11 @@
     var pointed = Pointed.Sequence is { } p && _shownSet.Contains(p) ? p : (long?)null;
     var latest = shown.Count > 0 ? shown[^1] : null;
     var told = pointed ?? (Cursor is { } c && c < shown.Count ? shown[c].Sequence : latest?.Sequence);
-    var words = told is { } t ? Words(t) : null;
+    // The newest play when the court does not place it: named as the card names it, the shot placed
+    // last said under it as the one before (GamecastNow).
+    var undrawn = UndrawnNewest(pointed);
+    var words = undrawn is not null ? EventWords(undrawn) : told is { } t ? Words(t) : null;
+    var before = undrawn is not null && _now.NewestDrawn is { } drawnLast ? Words(drawnLast.Sequence) : null;
     Lit = pointed;
     var awayTint = GamecastTelemetry.ZoneStyle(AwayColor);
     var homeTint = GamecastTelemetry.ZoneStyle(HomeColor);
@@ -136,6 +140,18 @@
                   x="@N(left.LaneX)" y="@N(left.LaneY)" width="@N(left.LaneWidth)" height="@N(left.LaneHeight)" />
             <rect class="court__lane @(homeTint is not null ? "court__lane--club" : null)" style="@homeTint" data-side="home"
                   x="@N(right.LaneX)" y="@N(right.LaneY)" width="@N(right.LaneWidth)" height="@N(right.LaneHeight)" />
+
+            @* The home club's crest at centre court, as a floor carries it: faint, under the lines and every shot. *@
+            @if (TeamLogos.Has(Sport, HomeAbbrev))
+            {
+                var crest = CourtGeometry.CentreRadius * 1.5;
+                <g class="court__crests" aria-hidden="true" data-crest="@HomeAbbrev">
+                    <image class="court__crest court__crest--dark" href="@TeamLogos.For(Sport, HomeAbbrev, onDark: true, 256)"
+                           x="@N(CourtGeometry.CentreCircle.X - crest / 2)" y="@N(CourtGeometry.CentreCircle.Y - crest / 2)" width="@N(crest)" height="@N(crest)" />
+                    <image class="court__crest court__crest--light" href="@TeamLogos.For(Sport, HomeAbbrev, onDark: false, 256)"
+                           x="@N(CourtGeometry.CentreCircle.X - crest / 2)" y="@N(CourtGeometry.CentreCircle.Y - crest / 2)" width="@N(crest)" height="@N(crest)" />
+                </g>
+            }
 
             <g class="court__lines" aria-hidden="true">
                 <rect class="court__line" x="@N(CourtGeometry.X(0))" y="@N(CourtGeometry.Y(0))"
@@ -254,6 +270,10 @@
         }
 
         <p class="court__words">@(words ?? (interactive ? null : "No shots match what is shown."))</p>
+        @if (before is not null)
+        {
+            <p class="court__before"><span class="court__beforelabel">Before that</span> @before</p>
+        }
 
         <div class="court__foot">
             <dl class="court__totals">

@@ -114,11 +114,13 @@ else if ((!Loaded && !_movesIn) || _turning)
     <section class="slatewatch" aria-label="The slate today">
         <p class="slatewatch__prompt">Press a game or a price on the Board to follow it here.</p>
 
-        @if (_slate.Moves.Count > 0)
-        {
-            @* The list is one card with its name in its bar (ADR 0032): the name stood above the box
-               as a grey heading, nearer the prompt than the rows it named. *@
-            <FormGroup Title="Biggest moves today" GroupClass="slatewatch__list">
+        @* The list is one card with its name in its bar (ADR 0032): the name stood above the box
+           as a grey heading, nearer the prompt than the rows it named. The card is always drawn,
+           and its emptiness is said inside it, where a loose sentence above the next card read as
+           belonging to neither. *@
+        <FormGroup Title="Biggest moves today" Key="moves" GroupClass="slatewatch__list">
+            @if (_slate.Moves.Count > 0)
+            {
                 @foreach (var move in _slate.Moves)
                 {
                     var m = move;
@@ -134,15 +136,18 @@ else if ((!Loaded && !_movesIn) || _turning)
                         </span>
                     </button>
                 }
-            </FormGroup>
-        }
-        else
-        {
-            <p class="slatewatch__none">Nothing on the slate has moved today.</p>
-
-            @if (_slate.Next.Count > 0)
+            }
+            else
             {
-                <FormGroup Title="Next games" GroupClass="slatewatch__list">
+                <EmptyState Class="slatewatch__none">Nothing on the slate has moved today.</EmptyState>
+            }
+        </FormGroup>
+
+        @if (_slate.Moves.Count == 0)
+        {
+            <FormGroup Title="Next games" Key="next" GroupClass="slatewatch__list">
+                @if (_slate.Next.Count > 0)
+                {
                     @foreach (var game in _slate.Next)
                     {
                         var g = game;
@@ -155,12 +160,12 @@ else if ((!Loaded && !_movesIn) || _turning)
                             <span class="slatewatch__move num">@DisplayTime.Stamp(g.StartsAt)</span>
                         </button>
                     }
-                </FormGroup>
-            }
-            else
-            {
-                <p class="slatewatch__none">No game starts in the next two days.</p>
-            }
+                }
+                else
+                {
+                    <EmptyState Class="slatewatch__none">No game starts in the next two days.</EmptyState>
+                }
+            </FormGroup>
         }
     </section>
 }

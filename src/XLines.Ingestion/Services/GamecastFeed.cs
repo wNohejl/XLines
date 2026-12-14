@@ -71,6 +71,17 @@ namespace XLines.Ingestion.Services;
 /// </para>
 ///
 /// <para>
+/// Between its beats the feed can be woken (<see cref="GamecastLanes.AskRead"/>, <see cref="ReadAskedAsync"/>).
+/// A window that begins watching a game asks for it, so the watch is read at once — a game in the
+/// slow lane, or not read at all since a restart, included — and rides the watched fast lane from
+/// the next beat, rather than waiting up to a poll to be dealt into the fast lane and a beat more to
+/// have a last read the lane could go on. And the scoreboard pass, which usually hears of a play
+/// before the summary holds it, asks for a game whose last play, possession or down it saw move. One
+/// read a game, never two on one beat, through the pacer as any read; an unwatched game's ask only
+/// in the room its poll left.
+/// </para>
+///
+/// <para>
 /// When a game goes final the feed writes the final summary, clears the game's current drive —
 /// a drive ESPN stopped calling current can otherwise stay current here for good — and writes the
 /// box score once, through the path the results sweep takes, so the final box is on the desk
@@ -162,24 +173,42 @@ public partial class GamecastFeed(
         using var timer = new PeriodicTimer(beat, _time);
         var nextPoll = _time.GetUtcNow();
 
-        do
+        // The timer's tick and the lanes' wake are each awaited once at a time and kept across
+        // turns: a wake that comes first leaves the tick pending, to be awaited again, so the beat
+        // keeps its grid however often the feed is woken between ticks.
+        Task<bool>? tick = null;
+        Task<bool>? asked = null;
+        var ticked = true;
+
+        while (true)
         {
             try
             {
                 // Standing by: another host's feed reads the plays. Asked again on a later beat.
-                if (!await LeadsAsync(stoppingToken))
-                    continue;
-
-                var now = _time.GetUtcNow();
-
-                if (now + beat / 2 >= nextPoll)
+                if (await LeadsAsync(stoppingToken))
                 {
-                    nextPoll = NextPollAfter(nextPoll, now, Poll);
-                    await PollAsync(now, stoppingToken);
-                }
-                else
-                {
-                    await WatchedPollAsync(now, stoppingToken);
+                    var now = _time.GetUtcNow();
+
+                    if (!ticked)
+                    {
+                        // Woken between beats: a window began watching, or the scoreboard saw a play.
+                        await ReadAskedAsync(now, stoppingToken);
+                    }
+                    else
+                    {
+                        if (now + beat / 2 >= nextPoll)
+                        {
+                            nextPoll = NextPollAfter(nextPoll, now, Poll);
+                            await PollAsync(now, stoppingToken);
+                        }
+                        else
+                        {
+                            await WatchedPollAsync(now, stoppingToken);
+                        }
+
+                        // Whatever was asked while the beat read, and is not answered by it.
+                        await ReadAskedAsync(now, stoppingToken);
+                    }
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -191,8 +220,28 @@ public partial class GamecastFeed(
                 // The database restarting, say.
                 logger.LogError(ex, "Gamecast poll failed; continuing");
             }
+
+            tick ??= NextTickAsync(timer, stoppingToken);
+            asked ??= AskedAsync(stoppingToken);
+
+            var woke = await Task.WhenAny(tick, asked);
+            ticked = woke == tick;
+
+            if (ticked)
+            {
+                if (!await tick)
+                    break;
+
+                tick = null;
+            }
+            else
+            {
+                if (!await asked)
+                    break;
+
+                asked = null;
+            }
         }
-        while (await NextTickAsync(timer, stoppingToken));
 
         logger.LogInformation("Gamecast feed stopped");
     }
@@ -221,6 +270,7 @@ public partial class GamecastFeed(
     public async Task WatchedPollAsync(DateTimeOffset now, CancellationToken ct)
     {
         _passStartedAt = _time.GetUtcNow();
+        NotePlayed();
         var watched = Watched(now);
         var riding = Riding(watched);
 
@@ -230,7 +280,7 @@ public partial class GamecastFeed(
             // snapshot is told at once rather than at the next poll, so no window keeps saying it is
             // read every beat. A beat with nothing to clear reports nothing.
             if (lanes.Snapshot is { WatchedFast.Count: > 0 } stale)
-                lanes.Report(stale with { WatchedFast = riding, WatchedPoll = WatchedPoll });
+                lanes.Report(Between(stale, watched));
 
             return;
         }
@@ -240,23 +290,29 @@ public partial class GamecastFeed(
         if (scope.ServiceProvider.GetService<IGamecastSource>() is not { } source)
             return;
 
+        // The riding games' summaries asked together, each a watched read at the pacer; then each
+        // written in turn, as it comes, with its core lead beside it. The beat is the play read
+        // alone: no box score and no probabilities, which keep their cadence on the polls.
+        var due = new List<(int Id, Followed Game)>();
         foreach (var gameId in riding)
+        {
+            if (_followed.TryGetValue(gameId, out var game) && !ReadTooRecently(game, now))
+                due.Add((gameId, game));
+        }
+
+        var reads = due.Select(d => Prefetch(source, d.Game, ct)).ToList();
+
+        for (var i = 0; i < due.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
 
-            if (_followed.TryGetValue(gameId, out var game) && !ReadTooRecently(game, now))
-                await FollowAsync(source, gameId, game, leaving: false, watched: true, now, ct);
+            var (gameId, game) = due[i];
+            await FollowAsync(source, gameId, game, leaving: false, watched: true, now, ct, fast: true, prefetched: reads[i]);
+            game.ReadOnAsk = false;
         }
 
         if (lanes.Snapshot is { } last)
-        {
-            lanes.Report(last with
-            {
-                LastReadAt = new Dictionary<int, DateTimeOffset>(_lastReadAt),
-                WatchedFast = Riding(watched),
-                WatchedPoll = WatchedPoll
-            });
-        }
+            lanes.Report(Between(last, watched));
     }
 
     /// <summary>
@@ -267,6 +323,14 @@ public partial class GamecastFeed(
     /// </summary>
     private bool ReadTooRecently(Followed game, DateTimeOffset now)
         => WatchedPoll is { } beat && game.ReadBeganAt is { } began && now - began < beat - beat / 5;
+
+    /// <summary>
+    /// Whether the game's last read began within the loop's beat (<see cref="Beat"/>), a fifth early
+    /// counting as on time: what keeps an ask, and the poll after a read on an ask, from reading a
+    /// game twice on one beat whether or not the watched fast lane is on.
+    /// </summary>
+    private bool ReadWithinBeat(Followed game, DateTimeOffset now)
+        => game.ReadBeganAt is { } began && now - began < Beat - Beat / 5;
 
     /// <summary>One poll: every game in play read and written once. Public so a test can drive the clock.</summary>
     public async Task PollAsync(DateTimeOffset now, CancellationToken ct)
@@ -305,6 +369,11 @@ public partial class GamecastFeed(
 
         _leased = inPlay.Where(g => g.Leased).Select(g => g.Id).ToHashSet();
         await SweepLeasesAsync(db, now, ct);
+        NotePlayed();
+
+        // What an ask between polls may read: a game in play here, followed yet or not.
+        _inPlay = inPlay.ToDictionary(g => g.Id, g => new InPlayGame(g.Sport, g.ExternalIds[source.Key], g.StartsAt));
+        _polled = true;
 
         var onNow = inPlay.Select(g => g.Id).ToHashSet();
 
@@ -395,6 +464,13 @@ public partial class GamecastFeed(
 
         // Watched games first, whether in play or leaving it, so the game someone has open is
         // asked before anything else this poll asks; then the rest in lane order, leaving last.
+        // A game read on an ask (ReadAskedAsync) within this beat is not read again: held as it is.
+        foreach (var (gameId, game) in current.Where(c => c.Value.ReadOnAsk && ReadWithinBeat(c.Value, now)).ToList())
+        {
+            current.Remove(gameId);
+            _followed[gameId] = game;
+        }
+
         var reads = current.Select(c => (Id: c.Key, Game: c.Value, Leaving: false))
             .Concat(leaving.Select(l => (Id: l.Key, Game: l.Value, Leaving: true)))
             .OrderBy(r => !watched.Contains(r.Id))
@@ -404,10 +480,18 @@ public partial class GamecastFeed(
         {
             ct.ThrowIfCancellationRequested();
             await FollowAsync(source, gameId, game, isLeaving, watched.Contains(gameId), now, ct);
+            game.ReadOnAsk = false;
         }
+
+        // The room this poll left under its own ceiling, which an unwatched game's ask may use
+        // until the next poll (ReadAskedAsync): the ceiling is not raised, only what it did not spend.
+        _spare = Math.Max(0, max + perPoll - reads.Count);
 
         foreach (var stale in _lastReadAt.Keys.Where(id => !onNow.Contains(id) && !_followed.ContainsKey(id)).ToList())
             _lastReadAt.Remove(stale);
+
+        foreach (var stale in _latency.Keys.Where(id => !onNow.Contains(id) && !_followed.ContainsKey(id)).ToList())
+            _latency.TryRemove(stale, out _);
 
         // The lanes as this poll leaves them: a game it finished is gone, one it just backed off says so.
         var fastIds = fast.Select(g => g.Id).ToHashSet();
@@ -425,7 +509,10 @@ public partial class GamecastFeed(
 
         lanes.Report(new GamecastFeedSnapshot(
             now, inPlay.Count, fast.Count, games, new Dictionary<int, DateTimeOffset>(_lastReadAt),
-            Riding(watched), WatchedPoll));
+            Riding(watched), WatchedPoll)
+        {
+            Latency = new Dictionary<int, GamecastLatency>(_latency)
+        });
     }
 
     /// <summary>

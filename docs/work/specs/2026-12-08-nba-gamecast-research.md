@@ -82,8 +82,9 @@ a player's figures are "23 pts, 5 reb, 7 ast". The comparison rows are field goa
 throws (made/attempted and the percentage, the bar split by percentage), rebounds, assists and
 turnovers; without a box the shooting and turnovers are counted from the plays.
 
-**Layout.** The court takes the field's paired track (`wsection--pair`) and the flow sits where the
-drive chart sits. Under 400px of card the marks grow and only the lead swing label is drawn.
+**Layout.** The court takes the field's place on the stage (§4a) and the flow is the side card's
+`drives` reading, where the drive chart is. Under 400px of card the marks grow and only the lead
+swing label is drawn.
 
 ## 4. An engine, or our own drawing
 
@@ -108,6 +109,67 @@ and not taken, for five reasons:
 **Revisit when** a chart needs what hand-drawing does badly: zooming or panning over thousands of
 marks, a season of shots in one view (tens of thousands), or animated transitions between states
 that a CSS transition cannot express. A season-long shot chart per player is the likeliest of these.
+
+## 4a. The window's sections
+
+Under the scoreboard (the score band and the ticker, which stays in view) the Gamecast is a stage
+of two of the Desk's section cards, `FormGroup` with a `Key` (ADR 0032, addendum 2026-12-10, and
+the review of 2026-12-13): the gamecast itself, and one side card beside it whose **reading** is
+swapped by a pop-up in its bar. Both enlarge to the window's width under the head; neither folds, since
+a folded half of a pair leaves a hole beside the other. The keys are the same in both leagues
+wherever the thing is the same, and are spelled once, as `GamecastPanel.Sections`.
+
+| Card | NFL | NBA | Enlarges | Drawn |
+|---|---|---|---|---|
+| `view` | Field (and its status strip) | Shot chart | yes | NFL while the game is on or a drive is replayed; NBA once a play is held or the game is on |
+| `side` | the reading chosen, below | the same | yes | always, for a covered game |
+
+The side card's readings, in the switch's order, each with the line its entry says in the list:
+
+| Reading | NFL | NBA | Offered | In the list |
+|---|---|---|---|---|
+| `drives` | Drive chart | Game flow | once a drive / a score is held | "14 drives · MIN 2 scores, NE 1" / "Largest lead MIA 31" |
+| `stats` | Score by quarter, Team comparison, Game leaders | the same | once any of the three has a figure | the score, "MIN 21 · NE 17" |
+| `plays` | Plays, Scoring, Win probability (tabs) | Plays, Win probability | always | "142 plays · last: punt" |
+| `bets` | Your bets | the same | an operator's desk with a bet on the game | "2 open · MIN -6.5 covering", else the Game window's line |
+| `injuries` | Both clubs' injury reports | not offered | where the report is read and served | "MIN 4 · NE 6", once read |
+| `box` | Box score | Box score | once one is held | — |
+
+- **One scheme for the slot, not two names.** The drive chart and the game flow are both "how the
+  game moved", so both are `drives`; likewise the field and the court are `view`.
+- **The switch is a pop-up** (`DeskPopUp`, labelled "Show"), not a gate or a row of buttons: up to
+  six readings is past the gate's five, and six names side by side would wrap under the title in a
+  card 26 to 40rem wide. Its face is the reading shown, in the place of the card's name (the title
+  stays the card's heading for a screen reader); with one reading it is a statement, not a key.
+- **Default and memory.** The stage opens on `drives` while there is one, else `plays`. The choice is
+  the window's for as long as it is open: a play landing, a scoreboard pass or the window moving to
+  another game keep it, and a choice whose reading goes away (a box score withdrawn) comes back with
+  it. It is not remembered for the kind of window: the Desk keeps a card's fold per kind
+  (`DeskSections`) and nothing else a window chooses.
+- **Only the chosen reading is drawn.** A reading not shown renders no log, no chart and no tables,
+  and a play landing redraws only what the shown reading and the gamecast touch. The injury report
+  is read when its reading is chosen, not before (so its line in the list counts only once read).
+  The bets are read with the window, as the title's count already was.
+- **A play pressed on the field, the court, the game flow or the ticker** swaps the side card to
+  `plays` on its Plays tab, opens the play's drive or quarter and marks its row. A drive chosen on the
+  drive chart or the scoring list goes on the field, and the reading stays where it is.
+- **Width.** Two columns from 64rem of stage, the gamecast three parts and the side card two, the side
+  card never under 26rem; one above the other below that, the gamecast first. Side by side, the side
+  card is as tall as the gamecast's card and its reading scrolls inside it; a table wider than the card
+  scrolls across inside itself. With no gamecast to draw (a final the operator has not replayed a
+  drive of, a game not started) the side card is the stage alone.
+- **No box in a box.** The side card is a header over cards (`Cards`): a reading that is cards of
+  its own draws them (`stats`' three, each `HeadingLevel` 4, side by side as the card widens; the log's;
+  the box score's two sides, as the Game window's), and one that is not is a single card with no bar
+  (the drive chart, the game flow, the bets, the injuries).
+- **`bets`** draws the Game window's rows (`GameBetRows`), unfolded, with the Journal in the footer,
+  only for an operator's desk (ADR 0018). While the game is on, each open bet says where it stands by
+  the journal's own grading asked early (`BetStanding`, `Grading.GradeOutcome`): covering / not
+  covering, ahead / behind; a total says "31 of 44.5" until it is passed, never a pace. The wager key
+  stays in the scoreboard, one press from any play.
+- **`injuries`** is the Team window's list (`InjuryList`) for each side, read by
+  `StandingsService.InjuriesAsync(teamId)`. Offered only where the league's report is read
+  (`EspnStatsAdapter.InjuryLeagues`: the NFL) and the reader is served ESPN's data (ADR 0024).
 
 ## 5. Not done
 

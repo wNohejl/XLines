@@ -61,11 +61,19 @@ public sealed class RenderGate
             }
 
             if (Compared(parameter.Value))
+            {
                 values[parameter.Name] = parameter.Value;
+
+                // A cascaded value is often built anew by its provider on every render of its
+                // own (FormGroup's DeskSectionState): it is compared by its value, not its instance.
+                if (parameter.Cascading)
+                    _byValue.Add(parameter.Name);
+            }
         }
 
         var valuesChanged = !_read || values.Count != _seen.Count
-            || values.Any(kv => !_seen.TryGetValue(kv.Key, out var was) || !Same(was, kv.Value));
+            || values.Any(kv => !_seen.TryGetValue(kv.Key, out var was)
+                                || (_byValue.Contains(kv.Key) ? !Equals(was, kv.Value) : !Same(was, kv.Value)));
 
         DataChanged = !_read || version is null || version != Version;
         Changed = DataChanged || valuesChanged;
@@ -98,6 +106,9 @@ public sealed class RenderGate
 
     private static bool IsCallback(Type type)
         => type == typeof(EventCallback) || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(EventCallback<>));
+
+    /// <summary>The parameters that arrive by cascade, compared by value (<see cref="Read"/>).</summary>
+    private readonly HashSet<string> _byValue = new(StringComparer.Ordinal);
 
     private static bool Same(object? was, object? now)
     {

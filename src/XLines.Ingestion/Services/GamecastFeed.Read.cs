@@ -17,22 +17,58 @@ public partial class GamecastFeed
     /// back-off once it has failed too often.
     /// </summary>
     private async Task FollowAsync(
-        IGamecastSource source, int gameId, Followed game, bool leaving, bool watched, DateTimeOffset now, CancellationToken ct)
+        IGamecastSource source, int gameId, Followed game, bool leaving, bool watched, DateTimeOffset now, CancellationToken ct,
+        bool fast = false, Task<(CanonicalGamecast? Gamecast, GamecastRequest Request)>? prefetched = null)
     {
-        CanonicalGamecast? gamecast = null;
-        StatsFetchResult? box = null;
         // On the pass's clock, moved on by however long the pass has run so far: a read late in a
         // long poll began late.
         game.ReadBeganAt = now + (_time.GetUtcNow() - _passStartedAt);
 
+        // The core API's lead, beside the summary rather than after it: a watched game being played
+        // has its newest play read from the fastest document ESPN keeps while the summary is asked.
+        var lead = Leads(watched, leaving, game, now) ? CoreLeadAsync(source, gameId, game, now, ct) : null;
+
         try
         {
-            // The game's own requests, marked as a feed read's: asked once with a short timeout, and
-            // ahead of every other ESPN request if a window is watching (GamecastRequest).
-            using (GamecastRequest.Begin(watched, ReadTimeout))
+            await FollowSummaryAsync(source, gameId, game, leaving, watched, now, fast, prefetched, ct);
+        }
+        finally
+        {
+            if (lead is not null)
+                await lead;
+        }
+    }
+
+    /// <summary>
+    /// The summary's half of a read (<see cref="FollowAsync"/>). A fast read — a beat of the watched
+    /// lane, or a read on an ask — is the summary alone: its box score and the core API's
+    /// probabilities wait for the poll, whose cadences they keep, so nothing but the play read stands
+    /// between a watched game's request and its write.
+    /// </summary>
+    private async Task FollowSummaryAsync(
+        IGamecastSource source, int gameId, Followed game, bool leaving, bool watched, DateTimeOffset now,
+        bool fast, Task<(CanonicalGamecast? Gamecast, GamecastRequest Request)>? prefetched, CancellationToken ct)
+    {
+        CanonicalGamecast? gamecast = null;
+        StatsFetchResult? box = null;
+        GamecastRequest? request = null;
+
+        try
+        {
+            if (prefetched is not null)
             {
+                // Asked already, beside the other watched games' reads (WatchedPollAsync).
+                (gamecast, request) = await prefetched;
+            }
+            else
+            {
+                // The game's own requests, marked as a feed read's: asked once with a short timeout, and
+                // ahead of every other ESPN request if a window is watching (GamecastRequest).
+                using var marked = GamecastRequest.Begin(watched, ReadTimeout);
+                request = marked.Request;
+
                 // The box score rides on the summary read anyway, parsed when its cadence is due.
-                if (game.BoxAt is not { } boxed || now - boxed >= BoxPoll)
+                if (!fast && (game.BoxAt is not { } boxed || now - boxed >= BoxPoll))
                 {
                     var read = await source.FetchGamecastWithBoxAsync(game.Sport, game.EventId, ct);
                     gamecast = read?.Gamecast;
@@ -42,26 +78,40 @@ public partial class GamecastFeed
                 {
                     gamecast = await source.FetchGamecastAsync(game.Sport, game.EventId, ct);
                 }
+            }
 
-                if (gamecast is null)
-                {
-                    // The port cannot address this league; asking every fifteen seconds will not change that.
-                    _followed.Remove(gameId);
-                    _trouble.Remove(gameId);
-                    return;
-                }
+            if (gamecast is null)
+            {
+                // The port cannot address this league; asking every fifteen seconds will not change that.
+                _followed.Remove(gameId);
+                _trouble.Remove(gameId);
+                return;
+            }
 
-                _lastReadAt[gameId] = now;
+            _lastReadAt[gameId] = now;
+
+            lock (game.Listed)
+            {
+                game.Listed.Clear();
+                foreach (var play in gamecast.Plays)
+                    game.Listed.Add(play.SourcePlayId);
             }
 
             // Nobody watching: a live game waits UnwatchedPoll, or BreakPoll at a break, before its
             // next read. Anything else — not started, leaving, final — is read again next poll.
-            game.NextReadAt = gamecast.State == "live"
-                ? now + (AtBreak(gamecast) ? BreakPoll : UnwatchedPoll)
-                : null;
+            // An unwatched game's read on a scoreboard ask is the play alone and moves nothing: its
+            // next full read (box and probabilities) keeps the poll's cadence, or a game with a play
+            // every few seconds would be asked about forever and never come due (review, 2026-12-11).
+            if (!fast || watched || gamecast.State != "live")
+            {
+                game.NextReadAt = gamecast.State == "live"
+                    ? now + (AtBreak(gamecast) ? BreakPoll : UnwatchedPoll)
+                    : null;
+            }
 
-            // Being played, as the watched fast lane asks: live and at no break.
-            game.InPlay = gamecast.State == "live" && !AtBreak(gamecast);
+            // Being played, as the watched fast lane asks: live, and not at halftime unless the
+            // scoreboard has seen the second half begin (BeingPlayed).
+            game.InPlay = BeingPlayed(game, gamecast, now);
 
             // Probabilities only once the game is on: a game not started, or stuck before its start,
             // has none. Until an ask has come back for a game just followed — after a restart, or a
@@ -71,7 +121,8 @@ public partial class GamecastFeed
             // later ask goes after the write, so the play the summary just brought reaches the
             // window with the last rows laid on it rather than waiting a second request and a
             // pacer's gap for its numbers.
-            var live = gamecast.State == "live";
+            // A fast read asks for nothing more: the probabilities keep their cadence on the polls.
+            var live = gamecast.State == "live" && !fast;
 
             if (live && !game.ProbabilitiesHeld && ProbabilityRetryDue(game, now))
             {
@@ -80,7 +131,8 @@ public partial class GamecastFeed
             }
             else if (live && game.ProbabilitiesHeld && now - game.ProbabilitiesAt >= ProbabilityPoll)
             {
-                await WriteAsync(source, gameId, game, gamecast, ct);
+                await WriteAsync(source, gameId, game, gamecast, ct, watched ? (now, request) : null);
+                request = null;
 
                 using (GamecastRequest.Begin(watched, ReadTimeout))
                     await RefreshProbabilitiesAsync(source, game, now, ct);
@@ -89,7 +141,7 @@ public partial class GamecastFeed
                 // which, for a game's last read before it leaves play, never comes.
             }
 
-            await WriteAsync(source, gameId, game, gamecast, ct);
+            await WriteAsync(source, gameId, game, gamecast, ct, watched && request is not null ? (now, request) : null);
 
             // Live only: a final summary's box is the final path's, written whole with the game.
             // Its own cadence, apart from the fingerprint: a box can move while the plays do not.
@@ -150,7 +202,8 @@ public partial class GamecastFeed
     /// save, so it is not asked.
     /// </summary>
     private async Task WriteAsync(
-        IGamecastSource source, int gameId, Followed game, CanonicalGamecast gamecast, CancellationToken ct)
+        IGamecastSource source, int gameId, Followed game, CanonicalGamecast gamecast, CancellationToken ct,
+        (DateTimeOffset Due, GamecastRequest Request)? timed = null)
     {
         if (!game.ProbabilitiesHeld && !game.ProbabilitiesSeeded)
             await SeedProbabilitiesAsync(gameId, game, ct);
@@ -161,17 +214,29 @@ public partial class GamecastFeed
         if (fingerprint == game.Fingerprint)
             return;
 
-        await using (var scope = scopeFactory.CreateAsyncScope())
+        // One write for the game at a time: the core lead may be saving its play beside this.
+        await game.WriteGate.WaitAsync(ct);
+
+        try
         {
+            await using var scope = scopeFactory.CreateAsyncScope();
             var writer = scope.ServiceProvider.GetRequiredService<GamecastWriter>();
             var written = await writer.WriteAsync(gameId, source.Key, merged, ct);
 
-            if (written.Changed)
+            if (written.PlaysInserted > 0 && timed is { } t)
+            {
+                Landed(gameId, game, written, GamecastPlaySource.Summary, t.Due, t.Request);
+            }
+            else if (written.Changed)
             {
                 logger.LogInformation(
                     "Gamecast {GameId}: {Plays} plays in, {Updated} changed, {Drives} drives written",
                     gameId, written.PlaysInserted, written.PlaysUpdated, written.DrivesInserted + written.DrivesUpdated);
             }
+        }
+        finally
+        {
+            game.WriteGate.Release();
         }
 
         game.Fingerprint = fingerprint;

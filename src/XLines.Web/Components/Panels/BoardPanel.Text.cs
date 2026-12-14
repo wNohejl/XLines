@@ -62,6 +62,74 @@ public partial class BoardPanel
         return $" · {polled.Count} {(polled.Count == 1 ? "book" : "books")} polled · {league} {pulled}";
     }
 
+    /// <summary>
+    /// A gap's reason without its directions to the press — "No lines pulled in 2 days." — for a
+    /// place that offers the press itself. Naming a menu two levels away beside a key that does the
+    /// same thing sent the eye to the toolbar for nothing. A reason that names no press is unchanged.
+    /// </summary>
+    public static string GapText(string reason)
+    {
+        const string hint = " " + BoardComposer.PullHint;
+        return reason.EndsWith(hint, StringComparison.Ordinal) ? reason[..^hint.Length] : reason;
+    }
+
+    /// <summary>
+    /// The open row's reason after "No price": without the directions when the row's own strip has
+    /// the Pull lines key (an operator, a game a pull can still price), whole when it does not.
+    /// </summary>
+    private string RowGap(BoardRow row, string reason)
+        => Manager.Access.CanOperate && CanPull(row) ? GapText(reason) : reason;
+
+    /// <summary>
+    /// Why the Total columns are all dashes, said once under the grid; null when they are not, or
+    /// when nothing is priced (the unpriced banner speaks to that).
+    /// </summary>
+    private string? TotalsNote => TotalsNoteFor(Visible, IngestionOptions.Value, Port);
+
+    /// <summary>
+    /// <see cref="TotalsNote"/> over any rows. "Not pulled" is claimed only where configuration
+    /// settles it: every league in view asks every odds source that could run for no total. ESPN's
+    /// closing lines can carry a total whatever the odds feed asks, so with ESPN on, and wherever a
+    /// source could ask, the board says only what it sees — no book has quoted one.
+    /// </summary>
+    public static string? TotalsNoteFor(IReadOnlyList<BoardRow> visible, IngestionOptions options, StatsPort port)
+    {
+        if (!visible.Any(r => r.HasPrices) || visible.Any(r => r.Total.First is not null || r.Total.Second is not null))
+            return null;
+
+        const string quoted = "No book on this board has quoted a total.";
+
+        var leagues = visible
+            .Select(r => r.Game.Sport?.Key)
+            .OfType<string>()
+            .Where(k => k.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // odds-api.io asks for every market (OddsApiIoAdapter), so a registered one could quote a
+        // total; SportsGameOdds runs only with a key, on its own market list.
+        var oddsApiIo = options.OddsApiIo.Enabled && !string.IsNullOrWhiteSpace(options.OddsApiIo.ApiKey);
+        if (port == StatsPort.Espn || oddsApiIo || leagues.Count == 0)
+            return quoted;
+
+        var asked = leagues.SelectMany(l => options.TheOddsApi.MarketsFor(l)).Distinct().ToList();
+        var unasked = leagues.All(l =>
+            !options.TheOddsApi.MarketsFor(l).Contains(Markets.Total)
+            && !(options.SportsGameOdds.HasKey && options.SportsGameOdds.MarketsFor(l).Contains(Markets.Total)));
+
+        var words = new[] { (Markets.Moneyline, "moneyline"), (Markets.Spread, "spread") }
+            .Where(m => asked.Contains(m.Item1))
+            .Select(m => m.Item2)
+            .ToList();
+
+        if (!unasked || words.Count == 0)
+            return quoted;
+
+        return $"Totals are not pulled for {string.Join(", ", leagues.Select(l => l.ToUpperInvariant()))}: "
+               + $"the odds feed asks for {string.Join(" and ", words)} only, to save credits.";
+    }
+
     /// <summary>"10 books", or "3–10 books" when the thinnest priced row has fewer than the fullest.</summary>
     private string BooksPhrase
         => _fewestBooks > 0 && _fewestBooks < _bookCount

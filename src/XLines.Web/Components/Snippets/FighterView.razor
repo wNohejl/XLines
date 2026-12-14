@@ -55,7 +55,7 @@ else
         }
         else
         {
-            <FormGroup Title="Profile" Footer="@(Words($"From ESPN, {DisplayTime.Format(card.Profile.RefreshedAt, "d MMM yyyy")}."))">
+            <FormGroup Title="Profile" Key="fighter-profile" Footer="@(Words($"From ESPN, {DisplayTime.Format(card.Profile.RefreshedAt, "d MMM yyyy")}."))">
                 @Fact("Record", card.Record)
                 @Fact("Nickname", card.Profile.Nickname is { } n ? $"“{n}”" : null)
                 @Fact("Weight class", card.Profile.WeightClass)
@@ -69,7 +69,7 @@ else
 
             @if (card.Career.Rates.Count > 0)
             {
-                <FormGroup Title="Career, as ESPN rates it">
+                <FormGroup Title="Career, as ESPN rates it" Key="fighter-career">
                     @foreach (var rate in card.Career.Rates)
                     {
                         @Fact(rate.Label, rate.Value)
@@ -79,7 +79,7 @@ else
 
             @if (card.Career.Record.Count > 0)
             {
-                <FormGroup Title="How the record was made">
+                <FormGroup Title="How the record was made" Key="fighter-record">
                     @foreach (var split in card.Career.Record)
                     {
                         @Fact(split.Label, split.Value)
@@ -91,7 +91,7 @@ else
         @if (card.History.Count > 0)
         {
             @* The card is the group: the log list inside it gives up its own frame (FighterView.razor.css). *@
-            <FormGroup Title="Every recorded fight" Keys="@(Words(card.History.Count.ToString("N0")))"
+            <FormGroup Title="Every recorded fight" Key="fighter-fights" Enlargeable="true" Keys="@(Words(card.History.Count.ToString("N0")))"
                        Span="DeskCardSpan.Row" GroupClass="fighter__fights">
                 <div class="loglist">
                     @foreach (var fight in card.History)

@@ -65,7 +65,13 @@ public partial class WindowManager
 
     /// <summary>The desk as it can be written down. See <see cref="DeskLayout"/>.</summary>
     public DeskLayout Capture()
-        => _store.Capture(_row.BuildColumns(), FocusedId, Settings, _ceilingChosen, _row.Windows.Count, ActiveWorkspace);
+    {
+        // A closed window's own fold and enlargement go with it; its kind remembers the last choice.
+        Sections.Forget(id => Find(id) is not null);
+
+        return _store.Capture(_row.BuildColumns(), FocusedId, Settings, _ceilingChosen, _row.Windows.Count, ActiveWorkspace)
+            with { Sections = Sections.Capture() };
+    }
 
     /// <summary>
     /// Puts a written-down desk back. Windows the catalogue no longer has are dropped rather than
@@ -81,6 +87,7 @@ public partial class WindowManager
 
         _ceilingChosen = layout.CeilingChosen;
         _store.RestoreSettings(layout, Settings);
+        Sections.Restore(layout.Sections);
 
         var (placed, focused) = _store.Windows(layout, _row.NextId);
         _row.Arrange(placed);

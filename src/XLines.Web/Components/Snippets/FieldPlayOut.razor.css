@@ -20,9 +20,138 @@
 }
 
 .fieldgraphic__football {
-    fill: var(--text-primary);
+    fill: var(--ball-ink, var(--text-primary));
     stroke: var(--surface-1);
     stroke-width: 0.3;
+}
+
+/* The laces along the ball: the field's fill from above, white on the leather (--ball-lace). */
+.fieldgraphic__laces {
+    fill: none;
+    stroke: var(--ball-lace, var(--surface-1));
+    stroke-width: 0.32;
+    stroke-linecap: round;
+    stroke-dasharray: 0.12 0.2;
+}
+
+/* A pass points the way it was thrown (--heading; the leg itself is not turned, so up stays up),
+   and spirals: the laces come round, over the top and away, as the ball turns about its length. */
+.fieldgraphic__spiral {
+    rotate: var(--heading, 0deg);
+}
+
+.fieldgraphic__spiral .fieldgraphic__laces {
+    animation: fieldgraphic-spiral calc(var(--dur-base) * 1.5) linear var(--leg-delay) infinite;
+}
+
+@keyframes fieldgraphic-spiral {
+    0% {
+        translate: 0 -0.7px;
+        opacity: 0;
+    }
+
+    25%,
+    75% {
+        opacity: 1;
+    }
+
+    100% {
+        translate: 0 0.7px;
+        opacity: 0;
+    }
+}
+
+/* A ball in the air (a pass, a kick): its shadow keeps to the path on the ground and the ball
+   rises off it by --lift, the leg's height in the viewBox's units, and comes back down — quick off
+   the hand, hanging at the top, quick into the catch — a little larger at the top, as a thing
+   nearer the eye is. The leg is not turned with the path (offset-rotate), so up stays up. */
+.fieldgraphic__flight--air {
+    offset-rotate: 0deg;
+}
+
+.fieldgraphic__shadow {
+    fill: var(--surface-0);
+    opacity: 0.32;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: fieldgraphic-shadow var(--leg) linear var(--leg-delay) both;
+}
+
+.fieldgraphic__lift {
+    animation: fieldgraphic-lift var(--leg) linear var(--leg-delay) both;
+}
+
+/* A kick turns end over end, its laces with it. */
+.fieldgraphic__tumble {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: fieldgraphic-tumble var(--leg) linear var(--leg-delay) both;
+}
+
+@keyframes fieldgraphic-lift {
+    0% {
+        translate: 0 0;
+        scale: 1;
+        animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+    }
+
+    50% {
+        translate: 0 calc(var(--lift) * -1px);
+        scale: 1.45;
+        animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3);
+    }
+
+    100% {
+        translate: 0 0;
+        scale: 1;
+    }
+}
+
+@keyframes fieldgraphic-shadow {
+    0%,
+    100% {
+        opacity: 0.32;
+        scale: 1;
+    }
+
+    50% {
+        opacity: 0.16;
+        scale: 1.5;
+    }
+}
+
+@keyframes fieldgraphic-tumble {
+    to {
+        rotate: 900deg;
+    }
+}
+
+/* A hit: a ring at the spot as the ball lands, opening and gone — a sack, a stop on fourth down,
+   the ball knocked loose. The primary ink; the call says which. */
+.fieldgraphic__impacts {
+    pointer-events: none;
+}
+
+.fieldgraphic__impact {
+    fill: none;
+    stroke: var(--text-primary);
+    stroke-width: 0.5;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: fieldgraphic-impact var(--dur-slow) var(--ease-enter) var(--fly, 0s) 2;
+}
+
+@keyframes fieldgraphic-impact {
+    0% {
+        opacity: 0.9;
+        scale: 0.3;
+    }
+
+    100% {
+        opacity: 0;
+        scale: 1.6;
+    }
 }
 
 /* The call: the moment named on the turf, set over the play's end once the ball lands, settling
@@ -116,11 +245,17 @@
 
 @media (prefers-reduced-motion: reduce) {
     /* No travel: the play's end state at once, and the call simply there. */
-    .fieldgraphic__flights {
+    .fieldgraphic__flights,
+    .fieldgraphic__impacts {
         display: none;
     }
 
     .fieldgraphic__flight,
+    .fieldgraphic__shadow,
+    .fieldgraphic__lift,
+    .fieldgraphic__spiral .fieldgraphic__laces,
+    .fieldgraphic__tumble,
+    .fieldgraphic__impact,
     .fieldgraphic__call {
         animation: none;
     }

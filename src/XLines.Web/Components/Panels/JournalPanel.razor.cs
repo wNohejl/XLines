@@ -114,7 +114,17 @@ public partial class JournalPanel
     private bool _busy;
     private string? _message;
 
-    private bool Filtered => _status != JournalStatus.All || _days != 0 || _sport is { Length: > 0 } || _bookFilter is { Length: > 0 };
+    // Each ledger's totals, the footer under its card. A list holding _take rows is a full page,
+    // with more behind Show more, so its line says it is the latest page rather than the ledger.
+    private string StraightTotals => Ledger(
+        _entries.Select(e => (Stake: e.Stake, Net: e.NetReturn, Settled: e.IsSettled)).ToList(),
+        _entries.Count >= _take);
+
+    private string ParlayTotals => Ledger(
+        _parlays.Select(p => (Stake: p.Stake, Net: p.NetReturn, Settled: p.IsSettled)).ToList(),
+        _parlays.Count >= _take, "parlay");
+
+    private bool Filtered =>_status != JournalStatus.All || _days != 0 || _sport is { Length: > 0 } || _bookFilter is { Length: > 0 };
 
     protected override async Task OnInitializedAsync()
     {
@@ -196,6 +206,9 @@ public partial class JournalPanel
 
     /// <summary>The write behind the parlay form's Save. Virtual for the same render tests.</summary>
     protected virtual Task WriteParlayAsync(Guid id, ParlayEdit edit) => Data.UpdateParlayAsync(id, edit);
+
+    /// <summary>The write behind a straight bet's Settle menu and its Undo. Virtual for the same render tests.</summary>
+    protected virtual Task WriteResultAsync(int entryId, EntryResult result) => Data.SetResultAsync(entryId, result);
 
     private async Task FilterAsync(Action change)
     {

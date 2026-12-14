@@ -11,7 +11,7 @@ namespace XLines.Web.Tests;
 
 /// <summary>
 /// The Gamecast on an NBA game: offered, loaded, appended to and watched as an NFL game is; the
-/// shot chart where the field is and the game flow where the drive chart is, and no football card;
+/// shot chart where the field is and the game flow where the drive chart is, and no football card or reading;
 /// the log by quarter, the latest open, with no Scoring section; a shot pressed on the court opens
 /// its quarter; the basketball comparison and leaders; and the live region speaking basketball.
 /// </summary>
@@ -31,10 +31,6 @@ public partial class GamecastPanelTests
         ]);
     }
 
-    private static string[] Cards(IRenderedFragment cut)
-        => cut.FindAll(".gc__flow > .wgroup .wgroup__title, .gc__flow .wgroup > .wgroup__bar > .wgroup__title")
-            .Select(t => t.TextContent.Trim()).Distinct().ToArray();
-
     [Fact]
     public void An_nba_game_draws_the_shot_chart_and_the_game_flow_and_no_football_card()
     {
@@ -47,9 +43,11 @@ public partial class GamecastPanelTests
         Assert.Empty(cut.FindComponents<DriveChart>());
         Assert.Empty(cut.FindComponents<GamecastFieldStatus>());
 
-        Assert.Contains("gc__courtcard", cut.Find(".gc__courtcard").ClassName);
-        Assert.Contains("wsection--pair", cut.Find(".gc__courtcard").ClassName);
-        Assert.Single(cut.FindAll(".gc__flowcard"));
+        // The court leads the stage, and the side card opens on the game flow, where the drive chart is.
+        Assert.Equal("view", cut.Find(".gc__courtcard").GetAttribute("data-section-key"));
+        Assert.Contains("gc__viewcard", cut.Find(".gc__courtcard").ClassList);
+        Assert.Equal("drives", Reading(cut));
+        Assert.Single(cut.FindAll(".gc__sidecard .gc__flowcard"));
         Assert.Equal(1, _data.SnapshotReads);
     }
 
@@ -57,9 +55,10 @@ public partial class GamecastPanelTests
     public void An_nba_game_has_no_scoring_section()
     {
         NbaGame();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
 
-        Assert.Equal(new[] { "Plays", "Win probability", "Box score" },
+        // The box score is a reading of its own ("box"), as it is in football's window.
+        Assert.Equal(new[] { "Plays", "Win probability" },
             cut.FindAll("[role='tab']").Select(t => t.TextContent.Trim()).ToArray());
     }
 
@@ -67,7 +66,7 @@ public partial class GamecastPanelTests
     public void The_log_is_grouped_by_quarter_the_latest_open_and_the_rest_closed()
     {
         NbaGame();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
 
         // Newest first while the game is on: Q2 then Q1, only Q2's plays drawn.
         Assert.Equal(new[] { "2", "1" }, cut.FindAll("[data-period]").Select(r => r.GetAttribute("data-period")!).ToArray());
@@ -84,7 +83,7 @@ public partial class GamecastPanelTests
     public void A_final_reads_from_the_tip_down_and_opens_on_its_last_quarter()
     {
         NbaGame(GameStatus.Final);
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
 
         Assert.Equal(new[] { "1", "2" }, cut.FindAll("[data-period]").Select(r => r.GetAttribute("data-period")!).ToArray());
         Assert.Equal(new string?[] { "4", "5" }, Seqs(cut));
@@ -94,7 +93,7 @@ public partial class GamecastPanelTests
     public void A_basketball_row_leads_with_its_headline_and_a_make_carries_the_score()
     {
         NbaGame(GameStatus.Final);
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
         cut.Find("[data-period='1'] > summary").Click();
 
         var three = cut.Find(".gc__play[data-seq='2']");
@@ -121,7 +120,7 @@ public partial class GamecastPanelTests
     public void A_shot_on_the_court_and_its_row_in_the_log_light_together()
     {
         NbaGame();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
 
         // The log hears its rows in the browser (playhover.js), which tells it the row the pointer settled on.
         var log = cut.FindComponents<PlayLog>().First(l => l.Instance.Plays.Any(p => p.Sequence == 4));
@@ -137,7 +136,7 @@ public partial class GamecastPanelTests
     public void A_live_nba_game_is_watched_and_appends_on_its_plays_notice()
     {
         NbaGame();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
         Assert.Equal(1, _data.Count("watch"));
 
         _data.Plays.Add(Hoops.Shot(6, Hoops.Home, true, 3, 4, points: 3, period: 2, clock: "6:40", home: 6, away: 3,
@@ -159,7 +158,7 @@ public partial class GamecastPanelTests
                 { ["FG"] = "11-20", ["3PT"] = "4-9", ["FT"] = "4-4", ["REB"] = "3", ["AST"] = "5", ["TO"] = "2", ["PTS"] = "30" })],
             [new BoxScoreLine(31, "Kit Arden", "G", false, new Dictionary<string, string>
                 { ["FG"] = "9-17", ["3PT"] = "3-8", ["FT"] = "2-2", ["REB"] = "5", ["AST"] = "7", ["TO"] = "3", ["PTS"] = "23" })]);
-        var cut = Render();
+        var cut = Render(reading: "Stats");
 
         Assert.Equal(new[] { "Field goals", "Threes", "Free throws", "Rebounds", "Assists", "Turnovers" },
             cut.FindAll(".teamcmp__row").Select(r => r.GetAttribute("data-row")!).ToArray());
@@ -170,9 +169,18 @@ public partial class GamecastPanelTests
     public void The_box_score_and_the_probability_are_shared_with_football()
     {
         NbaGame(GameStatus.Final);
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
 
         Assert.False(cut.FindAll("[role='tab']").Single(t => t.TextContent.Trim() == "Win probability").HasAttribute("disabled"));
+
+        // The box score, once held, is a reading of the side card in both leagues.
+        Assert.DoesNotContain("Box score", Offered(cut));
+        _data.Box = new GameBoxScore(new Game { Id = BoardRows.GameId },
+            [new BoxScoreLine(41, "Tobin Reyes", "G", true, new Dictionary<string, string> { ["PTS"] = "30" })], []);
+        Signal("games", Id);
+        cut.WaitForAssertion(() => Assert.Contains("Box score", Offered(cut)), TimeSpan.FromSeconds(5));
+        Read(cut, "Box score");
+        Assert.Contains("Tobin Reyes", cut.Find(".gc__sidecard .gc__box").TextContent);
     }
 
     [Fact]

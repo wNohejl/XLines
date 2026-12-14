@@ -87,6 +87,13 @@
 
 /* A play under the pointer or the keyboard: the rest fade back, so it is found by weight and
    contrast and not by a colour of its own. */
+/* One play at a time: the play the field is on is drawn at full strength and the rest of the drive
+   stands back as its trail, so the eye lands on the play and reads the drive as how it got there.
+   A score and a turnover keep their strength: they are what the drive came to. */
+.fieldgraphic__plays:not(.fieldgraphic__plays--pointing) .fieldgraphic__play:not(:has(.fieldgraphic__arc--latest, .fieldgraphic__arc--score, .fieldgraphic__arc--turnover)) {
+    opacity: 0.5;
+}
+
 .fieldgraphic__plays--pointing .fieldgraphic__play:not(.fieldgraphic__play--pointed) {
     opacity: 0.35;
 }
@@ -467,6 +474,72 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
     fill: var(--state-negative-ink);
 }
 
+/* ---- The ball given away ------------------------------------------------------------------ */
+
+/* Where the ball changed hands: a ring in the negative state's ink, at the end of a drive held
+   through the change of possession and, after it, on the new drive's field until its first snap —
+   there with its words by it ("INT · Demmings", the words first, the ink second) and the play that
+   gave the ball away faint and dashed behind. Open, so the ball spotted inside it still shows.
+   Never under the pointer: the play is the drive before's, and the log holds it. */
+.fieldgraphic__takeaway {
+    pointer-events: none;
+}
+
+/* What the drive held that is not a move: a penalty's flag in the caution state's ink, as the
+   officials' is yellow, and a timeout's "T" in the secondary ink. Small, over the spot, never under
+   the pointer (the paths take the presses); named by their titles, never by colour alone. */
+.fieldgraphic__events {
+    pointer-events: none;
+}
+
+.fieldgraphic__flagpole,
+.fieldgraphic__tee {
+    fill: none;
+    stroke-width: 0.3;
+    stroke-linecap: round;
+}
+
+.fieldgraphic__flagpole {
+    stroke: var(--text-secondary);
+}
+
+.fieldgraphic__flagcloth {
+    fill: var(--state-warning);
+}
+
+.fieldgraphic__tee {
+    stroke: var(--text-secondary);
+    stroke-width: 0.4;
+}
+
+.fieldgraphic__takeaway-ring {
+    fill: none;
+    stroke: var(--state-negative);
+    stroke-width: 0.5;
+}
+
+.fieldgraphic__takeaway-path {
+    fill: none;
+    stroke: var(--state-negative);
+    stroke-width: 0.4;
+    stroke-linecap: round;
+    stroke-dasharray: 0.9 1.1;
+    opacity: 0.5;
+}
+
+.fieldgraphic__takeaway-words text {
+    fill: var(--state-negative-ink);
+    stroke: var(--surface-1);
+    stroke-width: 0.6;
+    stroke-linejoin: round;
+    paint-order: stroke;
+    font-family: var(--face-ui);
+    font-size: 2.2px;
+    font-weight: var(--weight-semibold);
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
 /* ---- Live: the ball and the two lines ---------------------------------------------------- */
 
 /* The ball and the two lines move by a transform, so a new spot slides in from the old one. On the
@@ -528,6 +601,11 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
         stroke-width: 1;
     }
 
+    .fieldgraphic__takeaway-words text {
+        font-size: 4px;
+        stroke-width: 1;
+    }
+
     /* The labels are laid out at 2.2 units (GamecastTelemetry.LabelFontSize); at 4 they would
        collide, so a narrow card keeps the drive's biggest alone. */
     .fieldgraphic__swing:not(.fieldgraphic__swing--lead) {
@@ -560,3 +638,6 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
         animation: none;
     }
 }
+
+/* The broadcast view's stage, its camera and its turf are FieldStage's (FieldStage.razor.css): the
+   one sheet of the field's that holds a literal colour, and it says why. */

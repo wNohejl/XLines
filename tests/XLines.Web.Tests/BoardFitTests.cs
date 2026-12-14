@@ -175,6 +175,6 @@ public class LineMovementLayoutTests
     {
         Assert.DoesNotContain("panel-h slatewatch__title", Razor);
         // Each a section card through FormGroup, its name in the card's bar.
-        Assert.Equal(2, Regex.Matches(Razor, "<FormGroup Title=\"[^\"]+\" GroupClass=\"slatewatch__list\">").Count);
+        Assert.Equal(2, Regex.Matches(Razor, "<FormGroup Title=\"[^\"]+\" Key=\"[a-z-]+\" GroupClass=\"slatewatch__list\">").Count);
     }
 }

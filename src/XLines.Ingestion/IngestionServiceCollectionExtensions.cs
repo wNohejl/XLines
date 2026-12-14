@@ -130,7 +130,14 @@ public static class IngestionServiceCollectionExtensions
             services.AddSingleton(new EspnPacer(options.Espn.RequestDelay));
 
             // One adapter behind every ESPN port; the typed client hands it the pacer.
-            EspnStatsAdapter Paced(IServiceProvider sp) => sp.GetRequiredService<EspnStatsAdapter>();
+            // The summary's host is the gamecast's setting, handed in here as the pacer is.
+            var summaryHost = options.Gamecast.SummaryHost is { Length: > 0 } host ? host : null;
+            EspnStatsAdapter Paced(IServiceProvider sp)
+            {
+                var adapter = sp.GetRequiredService<EspnStatsAdapter>();
+                adapter.SummaryHost = summaryHost;
+                return adapter;
+            }
 
             services.AddScoped<IStatsSource>(Paced);
 

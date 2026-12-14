@@ -20,21 +20,32 @@
     chart is (GameFlow), and a log by quarter, the latest open, with no Scoring section, since every
     other play scores.
 
-    The title is ADR 0020's — the matchup and the score, the period and the clock as tags, the
-    situation as its quiet line — and stays in view as the window scrolls (gc__head), with the close
-    and the operator's open bets on that line and the wager key beside Game: a bet from a live game
-    is one press from the play that prompted it (review §2.4, §5). One Live tag, the period's, in the
-    Board's state colours (BoardCells.StatusState); a final's tag is neutral (§3.6).
+    The head is the scoreboard (review 2026-12-13), one card that stays in view as the window scrolls
+    (gc__head), in two bands. The score band: the score, the largest thing in the window; beside it
+    the period and the clock as tags, the next snap, and the quiet facts (the close, the operator's
+    open bets); Game and the wager key at its trailing end, level with the score. The ticker band
+    (GamecastTicker): the one place every update lands, in step with the field or the court — the
+    newest play (a score's "+7" or a turnover's words arriving before it), the plays before it as
+    keys that put a play on the field and in the log, and how fresh the updates are. One Live tag,
+    the period's, in the Board's state colours (BoardCells.StatusState); a final's tag is neutral (§3.6).
 
-    Under it, while the game is on, the newest play (GamecastHero), whose sentence the title no longer
-    repeats as "Last:" (§3.5). Then a flow of cards (ADR 0032): the field and the drive chart, or the
-    court and the game flow; then the sections, the whole row, plays first — they were three screens
-    down, under every card (§5); then the score by quarter, the comparison and the leaders. A card with
-    nothing to hold is left out rather than drawn empty.
+    Under it the stage (gc__stage, GamecastPanel.Stage.cs): the gamecast — the field or the shot
+    chart, keyed "view" — on the leading side, taking the larger share of the width, and beside it
+    one side card ("side") whose reading is swapped by the pop-up in its bar: the drive chart or the
+    game flow, the stats (the score by quarter, the comparison, the leaders), the play by play (its
+    Plays, Scoring and Win probability tabs inside it), the operator's own bets on the game, both
+    clubs' injury reports, the box score. Only the reading chosen is drawn; one with nothing to hold
+    is not offered. It opens on the drive chart or the game flow while there is one, else the play by
+    play, and keeps the operator's choice for as long as the window is open. The two stand side by side
+    where the window has room for the field and a readable side card, the side card as tall as the
+    gamecast's and scrolling inside itself, and one above the other where it has not; with no field to
+    draw, the side card takes the stage. Both cards enlarge to the window's width under the head;
+    neither folds, since a folded half of a pair leaves a hole beside the other.
 
     One drive is selected, and the log, the chart and the field all show it (GamecastPanel.Drives.cs).
-    A play pointed at on the field, the court or the log lights on each (PlayPointer); a play pressed
-    on a graphic opens its drive or quarter in the log and marks its row.
+    A play pointed at on the field, the court, the ticker or the reading showing lights on each
+    (PlayPointer); a play pressed on a graphic or the ticker swaps the side card to the play by play,
+    opens its drive or quarter in the log and marks its row.
 
     The window appends rather than reloads (GamecastPanel.razor.cs): it opens on the game's shared
     snapshot and, on its game's plays notice, reads what was written since its watermark; an append
@@ -71,21 +82,32 @@ else
     var header = _header;
     var isLive = game.Status == GameStatus.Live;
     var situation = PlayState.Situation(game);
-    var latest = LatestPlay;
-    var lastPlay = latest is null ? PlayState.LastPlay(game) : null;
+    var feedAt = Now;
+    var justIn = JustInPlay(feedAt);
     var (period, clock) = GamecastText.ClockParts(game);
     var covered = GamecastSports.Covers(game.Sport?.Key);
-    var feedAt = Now;
+    var tickerPlays = TickerPlays(covered);
+    var (tickerDrive, tickerDriveName) = TickerDrive(tickerPlays);
+    var lastPlay = tickerPlays.Count == 0 && justIn is null ? PlayState.LastPlay(game) : null;
     var feedReading = Data.Feed(GameId);
     var feedState = StateOf(game.Status, feedReading, QuietFor(game, feedAt), GamecastText.IsBreak(game));
     var delta = isLive ? _delta : null;
     var close = CloseCaption(header);
-    _freshCounting = false;
+    var freshness = isLive && covered ? Freshness(feedState, feedAt, feedReading) : null;
+    _freshCounting = isLive && covered && feedState == FeedState.Live && FreshAt is not null && !_freshStatic;
 
-    @* The title stays in view while the plays scroll under it: the score, the clock, the situation
-       and the line, as a league's own tracker keeps them (review §5). *@
-    <div class="gc__head">
-    <PanelTitle>
+    @* The scoreboard (review 2026-12-13): one card at the head of the window that holds what the
+       window is for, in the order it is read, in two bands divided by a hairline. First the score,
+       the largest thing in the window, with the period and the clock, the next snap and the quiet
+       facts beside it, and Game and Place wager at the trailing end, level with the score. Then the
+       ticker (GamecastTicker): the one place every update lands — the newest play with a score's or
+       a turnover's callout, the plays before it as keys that put a play on the field and in the log,
+       and how fresh the updates are. It stays in view while the plays scroll under it, and while a
+       card is enlarged (data-section-stay): the score and the newest play are what the operator
+       looks back up for. *@
+    <div class="gc__head" data-section-stay>
+    <div class="wgroup gc__board">
+    <PanelTitle Class="gc__scorehead">
         <ChildContent>
             @* The score whose side just scored carries a pulse; the score is the header's, or the
                newest play's when it is ahead of a scoreboard pass (GamecastText.LeadScore). *@
@@ -94,77 +116,61 @@ else
                             OnTeam="@((int teamId) => Manager.OpenTeam(teamId, teamId == game.AwayTeamId ? game.AwayTeam?.Name : game.HomeTeam?.Name, WindowId))" />
             </span>
         </ChildContent>
-        <Tags>
-            @if (delta is not null)
-            {
-                @* "+7 PHI", drawn once a score (keyed), fading after a few seconds. Hidden from a
-                   screen reader: the live region below says the play. *@
-                <span class="gc__delta @(delta.Home ? "gc__delta--home" : "gc__delta--away")" aria-hidden="true" data-delta="@delta.Key" @key="@($"delta-{delta.Key}")">
-                    +@delta.Points @(delta.Home ? game.HomeTeam?.Abbrev : game.AwayTeam?.Abbrev)
-                </span>
-            }
-            @if (isLive && period is not null)
-            {
-                @* The window's one Live tag: the period, pulsing, in the Board's live colour. *@
-                <Tag State="@BoardCells.StatusState(game.Status)" Live="true">@period</Tag>
-            }
-            @if (clock is not null)
-            {
-                @* Counted down in the browser between the feed's readings (gameclock.js), handed
-                   each new reading once; it may run ahead of the rail chip by at most ClockRunsFor. *@
-                <Tag State="DeskState.Neutral"><span class="gc__clock" @ref="_clockEl">@clock</span></Tag>
-            }
-            @if (!isLive && game.Status != GameStatus.Scheduled)
-            {
-                <Tag State="@BoardCells.StatusState(game.Status)">@Phase(game)</Tag>
-            }
-            @if (isLive && covered)
-            {
-                @* How fresh the plays are: "updated 4s ago", counted up in the browser (gameclock.js
-                   startFresh). Read in turn or quiet, the feed's own word instead. *@
-                @if (feedState == FeedState.Live && FreshAt is { } freshAt)
-                {
-                    _freshCounting = !_freshStatic;
-                    <span class="gc__fresh"><span class="gc__fresh-words" @ref="_freshEl">@FreshWords(feedAt, freshAt)</span></span>
-                }
-                else if (feedState == FeedState.Slow)
-                {
-                    <span class="gc__fresh gc__fresh--slow">Read in turn</span>
-                }
-                else if (feedState == FeedState.Quiet)
-                {
-                    <span class="gc__fresh gc__fresh--quiet">Plays not arriving</span>
-                }
-            }
-        </Tags>
         <Detail>
-            @if (situation is not null)
-            {
-                <span class="gc__situation">@situation</span>
-            }
-            @if (lastPlay is not null)
-            {
-                @* Only with no newest play drawn under the title, which says it already. The line is
-                   cut to fit; the whole play is a tooltip on a trigger that takes focus (HIG 12). *@
-                <DeskTooltip Text="@game.LastPlay!.Trim()" Placement="DeskTooltipPlacement.Bottom">
-                    <span class="gc__last" tabindex="0">Last: @lastPlay</span>
-                </DeskTooltip>
-            }
-            @if (situation is null && lastPlay is null && latest is null)
-            {
-                <span>@Starts(game.StartsAt)</span>
-            }
-            @if (close is not null)
-            {
-                <span class="gc__close">@close</span>
-            }
-            @if (_openBets > 0)
-            {
-                <span class="gc__bets">@(_openBets == 1 ? "1 open bet" : $"{_openBets} open bets")</span>
-            }
+            @* One band (review 2026-12-13): the score, then beside it what is happening in three
+               lines of falling weight — the period and the clock, the next snap, and the quiet facts
+               (the close, the open bets) — and the window's two keys at the trailing edge, level
+               with the score. Laid out by gc__board's grid. *@
+            <span class="gc__status">
+                @if (isLive && period is not null)
+                {
+                    @* The window's one Live tag: the period, pulsing, in the Board's live colour. *@
+                    <Tag State="@BoardCells.StatusState(game.Status)" Live="true">@period</Tag>
+                }
+                @if (clock is not null)
+                {
+                    @* Counted down in the browser between the feed's readings (gameclock.js), handed
+                       each new reading once; it may run ahead of the rail chip by at most ClockRunsFor. *@
+                    <Tag State="DeskState.Neutral"><span class="gc__clock" @ref="_clockEl">@clock</span></Tag>
+                }
+                @if (!isLive && game.Status != GameStatus.Scheduled)
+                {
+                    <Tag State="@BoardCells.StatusState(game.Status)">@Phase(game)</Tag>
+                }
+            </span>
+            <span class="gc__now">
+                @if (situation is not null)
+                {
+                    @* The next snap, named as such: the ticker under the score leads with the last play,
+                       and the two read as one story rather than two disagreeing lines (GamecastText.Next). *@
+                    <span class="gc__situation">@GamecastText.Next(situation, game.Sport?.Key)</span>
+                }
+                @if (lastPlay is not null)
+                {
+                    @* Only with no ticker under the score, which says it already. The line is
+                       cut to fit; the whole play is a tooltip on a trigger that takes focus (HIG 12). *@
+                    <DeskTooltip Text="@game.LastPlay!.Trim()" Placement="DeskTooltipPlacement.Bottom">
+                        <span class="gc__last" tabindex="0">Last play: @lastPlay</span>
+                    </DeskTooltip>
+                }
+                @if (situation is null && lastPlay is null && tickerPlays.Count == 0 && justIn is null)
+                {
+                    <span>@Starts(game.StartsAt)</span>
+                }
+            </span>
+            <span class="gc__facts">
+                @if (close is not null)
+                {
+                    <span class="gc__close">@close</span>
+                }
+                @if (OpenBets is > 0 and var open)
+                {
+                    <span class="gc__bets">@(open == 1 ? "1 open bet" : $"{open} open bets")</span>
+                }
+            </span>
         </Detail>
         <Keys>
-            <DeskRow>
+            <DeskRow Class="gc__boardkeys">
                 <DeskButton Icon="@DeskIcons.SportsScore" Emphasis="DeskEmphasis.Tinted"
                             Title="Open this game's lines, team data and players in the Game window"
                             OnClick="() => Manager.OpenGame(game)">
@@ -181,6 +187,21 @@ else
             </DeskRow>
         </Keys>
     </PanelTitle>
+
+    @if (covered && (tickerPlays.Count > 0 || justIn is not null || freshness is not null))
+    {
+        @* The ticker: every update lands here, in step with the field or the court. An earlier play
+           pressed goes on the field and is marked in the log (ChooseTickerPlay). *@
+        <div class="gc__boardticker">
+            <GamecastTicker Plays="tickerPlays" JustIn="@justIn" Sport="@game.Sport?.Key"
+                            Headline="HeroHeadline" Side="TeamAbbrev"
+                            Pointer="_pointer" Chosen="_chosenPlay" OnPlay="ChooseTickerPlay"
+                            Drive="tickerDrive" DriveName="@tickerDriveName"
+                            Callouts="@(isLive ? Callouts(game, delta) : null)" Freshness="freshness" />
+        </div>
+    }
+
+    </div>
     </div>
 
     @if (!covered)
@@ -199,114 +220,34 @@ else
            live region added with its words already in it is not announced. *@
         <p class="sr-only gc__announce" role="status" aria-live="polite" aria-atomic="true">@_announcement</p>
 
-        @if (latest is not null)
-        {
-            <GamecastHero @key="@($"hero-{latest.Id}")" Play="latest" Sport="@game.Sport?.Key" Headline="@HeroHeadline(latest)"
-                          Abbrev="@TeamAbbrev(latest.TeamId)" AwayAbbrev="@header.Away.Abbrev" HomeAbbrev="@header.Home.Abbrev" />
-        }
+        var view = ViewDrawn(isLive);
+        var readings = Readings(game, header, hasLinescore, compared);
+        var reading = ReadingOf(readings, _chosenReading);
 
-        @* The cards flow (.wflow, ADR 0032): one track each, as many across as the window allows. The
-           sections take the whole row (.wsection--span), straight after the game's picture. *@
-        <div class="wflow gc__flow">
-            @if (basketball)
+        @* The stage (review 2026-12-13, GamecastPanel.Stage.cs): the gamecast on the leading side and
+           one side card beside it, whose reading the pop-up in its bar swaps; with no field or court to
+           draw, the side card alone. Two keyed cards, each enlarging to the window's width under the
+           head; the scheme is recorded in the NBA gamecast spec, §"The window's sections". *@
+        <div class="gc__stage">
+        <div class="gc__pair @(view ? null : "gc__pair--alone")">
+            @if (view)
             {
-                @RenderCourtCards(game, isLive, state, feed, now)
-            }
-            else
-            {
-                @RenderFieldCards(game, isLive, state, feed, now, situation)
-            }
-
-            <div class="wsection wsection--span gc__sections">
-                @* One reading at a time, as the Game window's sections are: the plays, the scoring,
-                   the probability, the box score, at a table's width (.gameroster__block). *@
-                <div class="gameroster__block gc__block">
-                <DeskTabs TValue="View" Tabs="@Views()" Label="Gamecast sections" @bind-Value="_view">
-                    @if (context == View.Plays)
-                    {
-                        @RenderLog(state, now, basketball)
-                    }
-                    else if (context == View.Scoring)
-                    {
-                        <GamecastScoring Scores="ScoringPlays" DriveOf="ScoreDrive" OnField="FieldSequence" OnSelect="SelectDrive"
-                                         Sport="@game.Sport?.Key" Side="TeamAbbrev" AwayAbbrev="@header.Away.Abbrev" HomeAbbrev="@header.Home.Abbrev" />
-                    }
-                    else if (context == View.Probability)
-                    {
-                        EnsureChart();
-                        @* The series switches are the card's bar; the chart its body, spanning the card
-                           and keeping its own proportions (Height="auto"). *@
-                        <FormGroup Class="gc__probcard">
-                            <Keys>
-                                <DeskRow Gap="DeskSpace.Space3">
-                                    <DeskToggle Label="Spread cover" Checked="_showCover" CheckedChanged="@((bool on) => ShowSeries(cover: on))"
-                                                Title="Add the chance the home side covers the closing spread" />
-                                    <DeskToggle Label="Total over" Checked="_showOver" CheckedChanged="@((bool on) => ShowSeries(over: on))"
-                                                Title="Add the chance the game goes over the closing total" />
-                                </DeskRow>
-                            </Keys>
-                            <ChildContent>
-                                <div class="gc__cardbody gc__chart">
-                                <DeskChart Series="_series" Labels="_labels" Height="auto"
-                                           Family="DeskChartFamily.Movement"
-                                           Headline="@ChartHeadline()"
-                                           Takeaway="@close"
-                                           ShowLegend="@(_series.Count > 1)"
-                                           Description="@DeskChart.Describe("Win probability by play, in percent", _labels, _series)" />
-                                </div>
-                            </ChildContent>
-                        </FormGroup>
-                    }
-                    else if (_box is { IsEmpty: false } box)
-                    {
-                        @* Each side a card, as the Game window draws them (.gameroster__cols). *@
-                        <div class="gameroster__cols">
-                            <BoxScoreSide Side="box.Away" Team="@(game.AwayTeam?.Name ?? "Away")" OnPlayer="OpenPlayer"
-                                          Sport="@game.Sport?.Key" Abbrev="@game.AwayTeam?.Abbrev" />
-                            <BoxScoreSide Side="box.Home" Team="@(game.HomeTeam?.Name ?? "Home")" OnPlayer="OpenPlayer"
-                                          Sport="@game.Sport?.Key" Abbrev="@game.HomeTeam?.Abbrev" />
-                        </div>
-                    }
-                    else
-                    {
-                        @* A final's box is not coming: say that it is not held, not that it will appear. *@
-                        <EmptyState>@(game.Status == GameStatus.Final ? "No box score is held for this game." : "The box score appears once the first stats are in.")</EmptyState>
-                    }
-                </DeskTabs>
-                </div>
-            </div>
-
-            @if (hasLinescore)
-            {
-                @* The Game window's own spelling, inset into the card. The periods and the total are
-                   both the scoreboard pass's, so a total never runs ahead of its periods. *@
-                <FormGroup Title="Score by quarter" Class="gc__scorecard">
-                    <Linescore Sport="@header.SportKey" Class="linescore--inset"
-                               AwayAbbrev="@header.Away.Abbrev" HomeAbbrev="@header.Home.Abbrev"
-                               Away="header.AwayLinescore" Home="header.HomeLinescore"
-                               AwayTotal="header.AwayScore" HomeTotal="header.HomeScore" />
-                </FormGroup>
+                @if (basketball)
+                {
+                    @RenderCourtCard(game, isLive, state, feed, now)
+                }
+                else
+                {
+                    @RenderFieldCard(game, isLive, state, feed, now, situation)
+                }
             }
 
-            @if (compared)
-            {
-                <FormGroup Title="Team comparison" Class="gc__comparecard">
-                    <div class="gc__cardbody">
-                        <TeamComparison Rows="_comparison" AwayAbbrev="@header.Away.Abbrev" HomeAbbrev="@header.Home.Abbrev"
-                                        Sport="@header.SportKey" />
-                    </div>
-                </FormGroup>
-            }
-
-            @if (_hasLeaders)
-            {
-                <FormGroup Title="Game leaders" Class="gc__leaderscard">
-                    <div class="gc__cardbody">
-                        <GameLeaders Box="_box" HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
-                                     Sport="@header.SportKey" OnPlayer="OpenPlayer" />
-                    </div>
-                </FormGroup>
-            }
+            <FormGroup Title="@reading.Label" Key="@Sections.Side" Collapsible="false" Cards="true" Enlargeable="true"
+                       Class="gc__sidecard" data-reading="@reading.Key"
+                       Keys="@ReadingSwitch(readings, reading)">
+                @RenderReading(reading.Key, game, header, isLive, state, now, basketball, close, hasLinescore, compared)
+            </FormGroup>
+        </div>
         </div>
     }
 }
@@ -331,137 +272,435 @@ else
 
     private static RenderFragment Words(string text) => b => b.AddContent(0, text);
 
-    /// <summary>The field card's one key while a live game's past drive is on it.</summary>
-    private RenderFragment LiveDriveKey => @<DeskButton Icon="@DeskIcons.Replay" Size="DeskKeySize.Small"
-                                                        Title="Put the drive in progress back on the field"
-                                                        OnClick="FollowLiveDrive">Live drive</DeskButton>;
+    /// <summary>
+    /// The side card's switch, in its bar where the card's name would be: a pop-up button whose face
+    /// is the reading shown and whose list is every reading this game has, each with what it holds in
+    /// one line (GamecastPanel.Stage.cs). A pop-up and not a gate or a row of buttons: up to six
+    /// readings, past the gate's five, in a bar some 26 to 40rem wide, where six names side by side
+    /// would wrap under the title. One reading is no choice, and the pop-up draws it as a statement.
+    /// The card's title stays its heading for a screen reader, and is not drawn twice on screen.
+    /// </summary>
+    private RenderFragment ReadingSwitch(IReadOnlyList<Reading> readings, Reading reading) => @<DeskPopUp TValue="string" Label="Show" Class="gc__switch"
+                                                                                                          Options="@SwitchOptions(readings)" Value="@reading.Key"
+                                                                                                          ValueChanged="ChooseReading" ShowFigure="false" />;
 
     /// <summary>
-    /// A football game's cards: the field, in the flow's pair of tracks, with how the plays are
-    /// arriving said about it (a warning note when they are not, one quiet footer line while the game
-    /// is read in turn), and the drive chart beside it. A drive replayed is named under the field in
-    /// the drive log's own words; while the game is on, the card's one key brings the field back.
+    /// The field card's mode, in its bar (GamecastPanel.Cursor.cs): "Live" while the field follows
+    /// the game; while it is on a pinned play or drive, "Reviewing" with when that play was, and the
+    /// way back, which counts the plays that have landed since.
     /// </summary>
-    private RenderFragment RenderFieldCards(Game game, bool isLive, FeedState state, GamecastFeedReading feed, DateTimeOffset now, string? situation) => @<text>
+    private RenderFragment ModeKey(bool reviewing) => @<span class="gc__mode" data-mode="@(reviewing ? "reviewing" : "live")">
+        @if (reviewing)
+        {
+            var news = NewSincePinned;
+            <span role="status"><Tag State="DeskState.Neutral">@(PinnedWhen() is { } when ? $"Reviewing · {when}" : "Reviewing")</Tag></span>
+            <DeskButton Icon="@DeskIcons.Replay" Size="DeskKeySize.Small" Class="gc__backlive"
+                        Title="Put the drive in progress back on the field"
+                        OnClick="FollowLiveDrive">@(news > 0 ? $"Back to live · {news} new" : "Back to live")</DeskButton>
+        }
+        else
+        {
+            @* Not a second pulsing Live tag: the period's is the window's one; this says the field's mode. *@
+            <span role="status"><Tag State="@BoardCells.StatusState(GameStatus.Live)">Live</Tag></span>
+        }
+    </span>;
+
+    /// <summary>
+    /// A football game's gamecast: the field, on the stage's leading side, with how the plays are
+    /// arriving said about it (a warning note when they are not, one quiet footer line while the game
+    /// is read in turn). A drive replayed is named under the field in the drive log's own words; while
+    /// the game is on, the card's one key brings the field back. Drawn only while there is a field to
+    /// draw (<see cref="ViewDrawn"/>).
+    /// </summary>
+    private RenderFragment RenderFieldCard(Game game, bool isLive, FeedState state, GamecastFeedReading feed, DateTimeOffset now, string? situation) => @<text>
         @{
             var header = _header!;
             var frame = Frame;
             var replay = frame.Replay;
+            var taken = isLive && replay is null ? frame.Takeaway : null;
+            var held = taken is not null ? HeldDrive(frame, now) : null;
         }
-        @if (isLive || replay is not null)
-        {
-            <FormGroup Title="Field" Class="gc__fieldcard wsection--pair"
-                       Keys="@(isLive && replay is not null ? LiveDriveKey : null)"
-                       Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
-                       Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
-                <div class="gc__cardbody">
-                    @if (replay is not null)
+        <FormGroup Title="Field" Key="@Sections.View" Collapsible="false" Enlargeable="true" Class="gc__fieldcard gc__viewcard"
+                   Keys="@(isLive ? ModeKey(replay is not null) : null)"
+                   Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
+                   Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
+            <div class="gc__cardbody gc__view">
+                @if (replay is not null)
+                {
+                    var plays = PlaysOf(replay.Sequence);
+                    // A play of the drive still running, pinned: it has no end or result to mark yet.
+                    var inProgress = isLive && replay.Sequence == CurrentDrive?.Sequence;
+                    @* Keyed on the game the plays are of, as the live field is: another game's drive
+                       is a fresh field. Each key names its branch too, or the diff would match the
+                       two fields by key and carry one into the other's place. *@
+                    <FieldGraphic @key="@($"replay-{_playsOf}")" HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
+                                  HomeColor="@header.Home.Color" AwayColor="@header.Away.Color"
+                                  Replay="true" HomeBall="@SideOf(replay)" Label="@ReplayLabel(replay)"
+                                  Sport="@header.SportKey"
+                                  DrivePlays="@plays" Drive="replay.Sequence"
+                                  DriveStartYardLine="replay.StartYardLine"
+                                  DriveEndYardLine="@(inProgress ? null : replay.EndYardLine)"
+                                  DriveResult="@(inProgress ? null : replay.Result)"
+                                  Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay" Chosen="_chosenPlay"
+                                  OnCursor="PinPlay" OnStepBy="StepPlay" OnDriveBy="StepDrive" Moves="@StepsNow()"
+                                  Broadcast="@(!_overhead)" OnView="SetView"
+                                  Version="@GamecastLists.Stamp(plays, _swings)" />
+                    <p class="gc__fielddrive">
+                        @if (isLive)
+                        {
+                            <span class="gc__fieldnote">@(inProgress ? "This drive" : "Earlier drive")</span>
+                        }
+                        <span class="gc__fieldside">@(replay.TeamAbbrev ?? "—")</span>
+                        <span class="gc__fieldline">@DriveLine(replay)</span>
+                    </p>
+                }
+                else
+                {
+                    // The change of possession: the drive that has just ended is held for a few
+                    // seconds, so the play that ended it flies and is called (GamecastPanel.Handover.cs).
+                    // One field, held or following: every value is handed in both ways, since a
+                    // parameter left out keeps what it last held, and a field once held would stay so.
+                    // Between drives: the drive its own last play closed (a score, a kick, downs) is
+                    // held as a takeaway's is, then cleared off the field until the next drive's
+                    // first play (GamecastPanel.DriveEnd.cs).
+                    var finished = held is null ? FinishedDrive(frame, now) : null;
+                    // Replay is the last play's in every state of the field. Where the field draws
+                    // it, the field flies it; where it does not (cleared between drives, a new drive
+                    // opened by a kickoff, the half), the window puts that play's drive back for as
+                    // long as a hold and it flies there. Any other play is replayed by selecting it.
+                    var again = held is null ? ReplayedDrive(frame, now) : null;
+                    var shown = held ?? again;
+                    var fieldPlays = shown is not null ? PlaysOf(shown.Sequence) : finished is not null ? NoFieldPlays : frame.FieldPlays;
+                    @* The strip and the field touch: no whitespace between them. The field is keyed
+                       on the game the plays are of (not the header's, read first): a window moved
+                       to another game draws a fresh field once that game's plays are in, so its
+                       latest play does not fly as if it had just landed. *@
+                    <GamecastFieldStatus Header="header" /><FieldGraphic @key="@($"live-{_playsOf}")" HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
+                                  HomeColor="@header.Home.Color" AwayColor="@header.Away.Color"
+                                  YardLine="@(shown is null ? header.YardLine : null)" Distance="@(shown is null ? header.Distance : null)"
+                                  Over="@(shown is not null)"
+                                  HomeBall="@(held is not null ? taken!.HomeGave : again is not null ? SideOf(again) : GamecastText.HomeBall(header))"
+                                  Label="@(held is not null ? $"Field: {TakeawayLine(taken!)}" : again is not null ? $"Field: the last play again. {DriveLine(again)}" : GamecastText.FieldLabel(game, situation))"
+                                  Sport="@header.SportKey"
+                                  DrivePlays="fieldPlays" DriveStartYardLine="@(shown is not null ? shown.StartYardLine : finished is not null ? null : frame.FieldStart)"
+                                  Drive="@(shown?.Sequence ?? frame.FieldSequence)"
+                                  Takeaway="@(shown is null ? taken : null)"
+                                  Newest="@(shown is null ? FieldNewest : null)" NewestWords="@(shown is null ? FieldNewestWords : null)"
+                                  Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay"
+                                  OnCursor="PinPlay" OnStepBy="StepPlay" OnDriveBy="StepDrive" Moves="@StepsNow()"
+                                  Again="_replays"
+                                  ReplayLast="@(held is null && CanReplayLast() ? EventCallback.Factory.Create(this, ReplayLastPlay) : default)"
+                                  Broadcast="@(!_overhead)" OnView="SetView"
+                                  Version="@GamecastLists.Stamp(fieldPlays, _swings)" />
+                    @if (taken is not null)
                     {
-                        var plays = PlaysOf(replay.Sequence);
-                        @* Keyed on the game the plays are of, as the live field is: another game's drive
-                           is a fresh field. Each key names its branch too, or the diff would match the
-                           two fields by key and carry one into the other's place. *@
-                        <FieldGraphic @key="@($"replay-{_playsOf}")" HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
-                                      HomeColor="@header.Home.Color" AwayColor="@header.Away.Color"
-                                      Replay="true" HomeBall="@SideOf(replay)" Label="@ReplayLabel(replay)"
-                                      Sport="@header.SportKey"
-                                      DrivePlays="@plays" Drive="replay.Sequence"
-                                      DriveStartYardLine="replay.StartYardLine" DriveEndYardLine="replay.EndYardLine"
-                                      DriveResult="@replay.Result"
-                                      Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay"
-                                      Version="@GamecastLists.Stamp(plays, _swings)" />
-                        <p class="gc__fielddrive">
-                            @if (isLive)
-                            {
-                                <span class="gc__fieldnote">Earlier drive</span>
-                            }
-                            <span class="gc__fieldside">@(replay.TeamAbbrev ?? "—")</span>
-                            <span class="gc__fieldline">@DriveLine(replay)</span>
+                        @* The game stands on a takeaway until the next snap: the field holds the
+                           drive it ended, then marks the spot, and this says it in words. The
+                           play is in, so nothing is awaited. *@
+                        <p class="gc__fielddrive gc__fieldturn">
+                            <span class="gc__fieldnote gc__fieldnote--turn">Turnover</span>
+                            <span class="gc__fieldline">@TakeawayLine(taken)</span>
                         </p>
                     }
-                    else
+                    else if (finished is { } done && again is null)
                     {
-                        @* The strip and the field touch: no whitespace between them. The field is keyed
-                           on the game the plays are of (not the header's, read first): a window moved
-                           to another game draws a fresh field once that game's plays are in, so its
-                           latest play does not fly as if it had just landed. *@
-                        <GamecastFieldStatus Header="header" /><FieldGraphic @key="@($"live-{_playsOf}")" HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
-                                      HomeColor="@header.Home.Color" AwayColor="@header.Away.Color"
-                                      YardLine="@header.YardLine" Distance="@header.Distance"
-                                      HomeBall="@GamecastText.HomeBall(header)" Label="@GamecastText.FieldLabel(game, situation)"
-                                      Sport="@header.SportKey"
-                                      DrivePlays="frame.FieldPlays" DriveStartYardLine="frame.FieldStart" Drive="frame.FieldSequence"
-                                      Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay"
-                                      Version="@GamecastLists.Stamp(frame.FieldPlays, _swings)" />
-                        <LastPlayPlayers Live="isLive" Athletes="header.LastPlayAthletes" Box="_box"
-                                         HomeTeamId="header.Home.Id" AwayTeamId="header.Away.Id"
-                                         HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
-                                         Sport="@header.SportKey" OnPlayer="OpenPlayer" />
+                        @* The drive is over by its own last play and the next has not started: the
+                           field is cleared of it, and this says what it came to. *@
+                        <p class="gc__fielddrive gc__fieldended" data-drive-finished>
+                            <span class="gc__fieldnote">Drive over</span>
+                            <span class="gc__fieldside">@done.Side</span>
+                            <span class="gc__fieldline">@done.Words</span>
+                        </p>
                     }
-                </div>
-            </FormGroup>
-        }
-
-        @if (_drives.Count > 0)
-        {
-            @* Every drive on one field, a row each; pressing one chooses the drive the field replays
-               and the log opens, so the three always agree. *@
-            <FormGroup Title="Drive chart" Class="gc__drivecard">
-                <div class="gc__cardbody">
-                    <DriveChart Drives="_drives" HomeTeamId="@header.Home.Id"
-                                HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
-                                HomeColor="@header.Home.Color" AwayColor="@header.Away.Color"
-                                Selected="@frame.FieldSequence" OnSelect="SelectDrive" Sport="@header.SportKey"
-                                Swings="_driveSwings" FirstDowns="_driveDowns"
-                                Version="@GamecastLists.Stamp(_drives, _driveSwings, _driveDowns)" />
-                </div>
-            </FormGroup>
-        }
+                    else if (isLive && AwaitingDrive() is { } ended)
+                    {
+                        @* The header has the ball with the other side, and the drive ESPN still calls
+                           current is the old one: a turnover or a score the summary has not brought.
+                           The field draws no part of the old drive as current; this says why. *@
+                        <p class="gc__fielddrive gc__fieldawait">
+                            <span class="gc__fieldnote">Awaiting the play</span>
+                            <span class="gc__fieldline">@GamecastText.AwaitingLine(ended, TeamAbbrev(header.PossessionTeamId))</span>
+                        </p>
+                    }
+                    else if (isLive && EndedDrive() is { } over)
+                    {
+                        @* The header has given the ball away and the play that ended the drive is in —
+                           a punt, a score and its try, a field goal, downs, a kickoff — before the
+                           next drive exists: the drive said as finished, in the replay's words. *@
+                        <p class="gc__fielddrive gc__fieldended">
+                            <span class="gc__fieldnote">Drive over</span>
+                            <span class="gc__fieldside">@over.Side</span>
+                            <span class="gc__fieldline">@over.Words</span>
+                        </p>
+                    }
+                    <LastPlayPlayers Live="isLive" Athletes="header.LastPlayAthletes" Box="_box"
+                                     HomeTeamId="header.Home.Id" AwayTeamId="header.Away.Id"
+                                     HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
+                                     Sport="@header.SportKey" OnPlayer="OpenPlayer" />
+                }
+            </div>
+        </FormGroup>
     </text>;
 
     /// <summary>
-    /// A basketball game's cards, where football's field and drive chart sit: the shot chart in the
-    /// field's pair of tracks, with how the plays are arriving said about it and the players on the
-    /// last play under it while the game is on; and the game flow beside it once a play carries a score.
+    /// A basketball game's gamecast, where football's field sits: the shot chart, with how the plays
+    /// are arriving said about it and the players on the last play under it while the game is on.
+    /// Drawn once a play is held or the game is on (<see cref="ViewDrawn"/>).
     /// </summary>
-    private RenderFragment RenderCourtCards(Game game, bool isLive, FeedState state, GamecastFeedReading feed, DateTimeOffset now) => @<text>
-        @if (_plays.Count > 0 || isLive)
+    private RenderFragment RenderCourtCard(Game game, bool isLive, FeedState state, GamecastFeedReading feed, DateTimeOffset now) => @<text>
+        <FormGroup Title="Shot chart" Key="@Sections.View" Collapsible="false" Enlargeable="true" Class="gc__courtcard gc__viewcard"
+                   Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
+                   Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
+            <div class="gc__cardbody gc__view">
+                @* Keyed on the game the plays are of (not the header's, read first): a window moved
+                   to another game draws a fresh court once that game's plays are in, so they are
+                   history, not arrivals, and the old game's filters stay behind. *@
+                <CourtGraphic @key="_playsOf" Plays="_plays" HomeTeamId="@_header!.Home.Id" AwayTeamId="@_header.Away.Id"
+                              HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
+                              HomeColor="@_header.Home.Color" AwayColor="@_header.Away.Color"
+                              Live="isLive" Final="@(game.Status == GameStatus.Final)"
+                              Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay"
+                              Version="@GamecastLists.Stamp(_plays, _swings)" />
+                <LastPlayPlayers Live="isLive" Athletes="_header.LastPlayAthletes" Box="_box"
+                                 HomeTeamId="_header.Home.Id" AwayTeamId="_header.Away.Id"
+                                 HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
+                                 Sport="@_header.SportKey" OnPlayer="OpenPlayer" />
+            </div>
+        </FormGroup>
+    </text>;
+
+    /// <summary>
+    /// The side card's reading, the one chosen and nothing else: a reading not shown draws no log, no
+    /// chart and reads no report. Each draws as cards under the side card's bar (FormGroup Cards), so
+    /// nothing is a box in a box: a reading that is not cards of its own is one card with no bar.
+    /// </summary>
+    private RenderFragment RenderReading(string key, Game game, GamecastHeader header, bool isLive, FeedState state, DateTimeOffset now,
+                                         bool basketball, string? close, bool hasLinescore, bool compared) => key switch
+    {
+        Sections.Drives => basketball ? RenderGameFlow(game) : RenderDriveChart(header, isLive, now),
+        Sections.Stats => RenderStats(game, header, hasLinescore, compared),
+        Sections.Bets => RenderBets(game, isLive),
+        Sections.Injuries => RenderInjuries(game, header),
+        Sections.Box => RenderBox(game),
+        _ => RenderPlays(game, header, state, now, basketball, close)
+    };
+
+    /// <summary>
+    /// Every drive on one field, a row each; pressing one chooses the drive the field replays and the
+    /// log opens, so the three always agree. The reading stays on the chart: the field shows the drive.
+    /// </summary>
+    private RenderFragment RenderDriveChart(GamecastHeader header, bool isLive, DateTimeOffset now) => @<text>
+        <FormGroup Class="gc__drivecard">
+            <div class="gc__cardbody">
+                <DriveChart Drives="_drives" HomeTeamId="@header.Home.Id"
+                            HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
+                            HomeColor="@header.Home.Color" AwayColor="@header.Away.Color"
+                            Selected="@ChartSelected(isLive, now)" OnSelect="SelectDrive" Sport="@header.SportKey"
+                            Swings="_driveSwings" FirstDowns="_driveDowns"
+                            Version="@GamecastLists.Stamp(_drives, _driveSwings, _driveDowns)" />
+            </div>
+        </FormGroup>
+    </text>;
+
+    /// <summary>The game flow, basketball's drive chart: the margin play by play, once a play carries a score.</summary>
+    private RenderFragment RenderGameFlow(Game game) => @<text>
+        <FormGroup Class="gc__flowcard">
+            <div class="gc__cardbody">
+                <GameFlow Plays="_plays" Final="@(game.Status == GameStatus.Final)"
+                          HomeAbbrev="@_header!.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
+                          Pointer="_pointer" OnPlay="ChoosePlay" Version="@GamecastLists.Stamp(_plays)" />
+            </div>
+        </FormGroup>
+    </text>;
+
+    /// <summary>
+    /// The operator's own bets on this game, a row each as the Game window lists them (GameBetRows),
+    /// each open one saying where it stands against the score while the game is on. Offered only with
+    /// a bet to show, and never to a visitor, whose desk reads no journal (ADR 0018). The rows are not
+    /// folded behind a line as the Game window's card folds them: the side card has the room and scrolls.
+    /// </summary>
+    private RenderFragment RenderBets(Game game, bool isLive) => @<text>
+        <FormGroup Class="gamebets gc__betscard" Footer="@JournalFoot">
+            <GameBetRows Bets="_bets" Live="@(isLive ? game : null)" />
+        </FormGroup>
+    </text>;
+
+    private RenderFragment JournalFoot => @<text>Every bet, settled or open, is in the <DeskLink Destination="journal" OnClick="() => Manager.OpenJournal()">Journal</DeskLink>.</text>;
+
+    /// <summary>
+    /// Both clubs' injury reports, where the league has one and this reader is served it (ESPN's,
+    /// personal-use: ADR 0024). Read when the reading is chosen and only then (GamecastInjuries).
+    /// </summary>
+    private RenderFragment RenderInjuries(Game game, GamecastHeader header) => @<text>
+        <FormGroup Class="gc__injurycard"
+                   Footer="@Words("Statuses as the provider last reported them; one not refreshed in two weeks is dropped.")">
+            <GamecastInjuries AwayTeamId="header.Away.Id" HomeTeamId="header.Home.Id"
+                              AwayName="@(game.AwayTeam?.Name ?? header.Away.Abbrev)" HomeName="@(game.HomeTeam?.Name ?? header.Home.Abbrev)"
+                              OnRead="InjuriesRead" />
+        </FormGroup>
+    </text>;
+
+    /// <summary>
+    /// The ticker's update callouts, before the newest play: "+7 PHI" once a score, and a turnover's
+    /// "Interception · MIN ball" once a turnover, each keyed so it runs once, fading after a few
+    /// seconds and giving its place back. Drawn here, not in the ticker, so the keys and the sheet
+    /// that runs them are the window's; outside the ticker's keyed lead, so a play landing while one
+    /// shows does not run it again. Hidden from a screen reader: the live region says the play.
+    /// </summary>
+    private RenderFragment? Callouts(Game game, ScoreDelta? delta)
+    {
+        var turned = _handover;
+        if (delta is null && turned is null)
+            return null;
+
+        return @<text>
+            @if (delta is not null)
+            {
+                <span class="gc__delta @(delta.Home ? "gc__delta--home" : "gc__delta--away")" aria-hidden="true" data-delta="@delta.Key" @key="@($"delta-{delta.Key}")">
+                    +@delta.Points @(delta.Home ? game.HomeTeam?.Abbrev : game.AwayTeam?.Abbrev)
+                </span>
+            }
+            @if (turned is not null)
+            {
+                <span class="gc__turn" aria-hidden="true" data-turn="@turned.Key" @key="@($"turn-{turned.Key}")">@turned.Words</span>
+            }
+        </text>;
+    }
+
+    /// <summary>
+    /// How fresh the updates are, at the ticker's trailing end: "updated 4s ago", counted up in the
+    /// browser (gameclock.js startFresh, on the element this window holds), and how far behind the
+    /// field the plays land, by ESPN's stamp of each (GamecastText.PlaysBehind); read in turn or
+    /// quiet, the feed's own word instead, quiet in the warning ink with the words.
+    /// </summary>
+    private RenderFragment? Freshness(FeedState state, DateTimeOffset now, GamecastFeedReading feed)
+    {
+        if (state == FeedState.Live && FreshAt is { } freshAt)
         {
-            <FormGroup Title="Shot chart" Class="gc__courtcard wsection--pair"
-                       Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
-                       Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
-                <div class="gc__cardbody">
-                    @* Keyed on the game the plays are of (not the header's, read first): a window moved
-                       to another game draws a fresh court once that game's plays are in, so they are
-                       history, not arrivals, and the old game's filters stay behind. *@
-                    <CourtGraphic @key="_playsOf" Plays="_plays" HomeTeamId="@_header!.Home.Id" AwayTeamId="@_header.Away.Id"
-                                  HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
-                                  HomeColor="@_header.Home.Color" AwayColor="@_header.Away.Color"
-                                  Live="isLive" Final="@(game.Status == GameStatus.Final)"
-                                  Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay"
-                                  Version="@GamecastLists.Stamp(_plays, _swings)" />
-                    <LastPlayPlayers Live="isLive" Athletes="_header.LastPlayAthletes" Box="_box"
-                                     HomeTeamId="_header.Home.Id" AwayTeamId="_header.Away.Id"
-                                     HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
-                                     Sport="@_header.SportKey" OnPlayer="OpenPlayer" />
-                </div>
-            </FormGroup>
+            var behind = GamecastText.PlaysBehind(feed.Latency, now);
+            return @<text>
+                <span class="gc__fresh"><span class="gc__fresh-words" @ref="_freshEl">@FreshWords(now, freshAt)</span></span>
+                @if (behind is not null)
+                {
+                    <span class="gc__fresh gc__fresh--behind" data-plays-behind>@behind</span>
+                }
+            </text>;
         }
 
-        @if (_hasFlow)
+        if (state == FeedState.Slow)
+            return @<span class="gc__fresh gc__fresh--slow">Read in turn</span>;
+
+        if (state == FeedState.Quiet)
+            return @<span class="gc__fresh gc__fresh--quiet">Plays not arriving</span>;
+
+        return null;
+    }
+
+    /// <summary>
+    /// The stats reading: the score by quarter, the team comparison and the game leaders, each a card
+    /// of its own under the side card's bar — three readings of how the game is going — one above the
+    /// other in a side card's width and side by side as the card widens (enlarged, or alone on the stage).
+    /// </summary>
+    private RenderFragment RenderStats(Game game, GamecastHeader header, bool hasLinescore, bool compared) => @<text>
+        <div class="gc__stats">
+            @if (hasLinescore)
+            {
+                @* The Game window's own spelling, inset into the card. The periods and the total are
+                   both the scoreboard pass's, so a total never runs ahead of its periods. *@
+                <FormGroup Title="Score by quarter" HeadingLevel="4" Class="gc__scorecard">
+                    <Linescore Sport="@header.SportKey" Class="linescore--inset"
+                               AwayAbbrev="@header.Away.Abbrev" HomeAbbrev="@header.Home.Abbrev"
+                               Away="header.AwayLinescore" Home="header.HomeLinescore"
+                               AwayTotal="header.AwayScore" HomeTotal="header.HomeScore" />
+                </FormGroup>
+            }
+
+            @if (compared)
+            {
+                <FormGroup Title="Team comparison" HeadingLevel="4" Class="gc__comparecard">
+                    <div class="gc__cardbody">
+                        <TeamComparison Rows="_comparison" AwayAbbrev="@header.Away.Abbrev" HomeAbbrev="@header.Home.Abbrev"
+                                        Sport="@header.SportKey" />
+                    </div>
+                </FormGroup>
+            }
+
+            @if (_hasLeaders)
+            {
+                <FormGroup Title="Game leaders" HeadingLevel="4" Class="gc__leaderscard">
+                    <div class="gc__cardbody">
+                        <GameLeaders Box="_box" HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
+                                     Sport="@header.SportKey" OnPlayer="OpenPlayer" />
+                    </div>
+                </FormGroup>
+            }
+        </div>
+    </text>;
+
+    /// <summary>
+    /// The play by play: one of its tabs at a time — the log, the scoring, the win probability — under
+    /// the side card's bar, the log drawing cards of its own. Enlarged, it takes the window, and the
+    /// probability chart grows with it.
+    /// </summary>
+    private RenderFragment RenderPlays(Game game, GamecastHeader header, FeedState state, DateTimeOffset now, bool basketball, string? close) => @<text>
+        <DeskTabs TValue="View" Tabs="@Views()" Label="Play by play" @bind-Value="_view">
+            @if (context == View.Plays)
+            {
+                @RenderLog(state, now, basketball)
+            }
+            else if (context == View.Scoring)
+            {
+                <GamecastScoring Scores="ScoringPlays" DriveOf="ScoreDrive" OnField="FieldSequence" OnSelect="SelectDrive"
+                                 Sport="@game.Sport?.Key" Side="TeamAbbrev" AwayAbbrev="@header.Away.Abbrev" HomeAbbrev="@header.Home.Abbrev" />
+            }
+            else
+            {
+                EnsureChart();
+                @* The series switches are the card's bar; the chart its body, spanning the card
+                   and keeping its own proportions (Height="auto"). *@
+                <FormGroup Class="gc__probcard">
+                    <Keys>
+                        <DeskRow Gap="DeskSpace.Space3">
+                            <DeskToggle Label="Spread cover" Checked="_showCover" CheckedChanged="@((bool on) => ShowSeries(cover: on))"
+                                        Title="Add the chance the home side covers the closing spread" />
+                            <DeskToggle Label="Total over" Checked="_showOver" CheckedChanged="@((bool on) => ShowSeries(over: on))"
+                                        Title="Add the chance the game goes over the closing total" />
+                        </DeskRow>
+                    </Keys>
+                    <ChildContent>
+                        <div class="gc__cardbody gc__chart">
+                        <DeskChart Series="_series" Labels="_labels" Height="auto"
+                                   Family="DeskChartFamily.Movement"
+                                   Headline="@ChartHeadline()"
+                                   Takeaway="@close"
+                                   ShowLegend="@(_series.Count > 1)"
+                                   Description="@DeskChart.Describe("Win probability by play, in percent", _labels, _series)" />
+                        </div>
+                    </ChildContent>
+                </FormGroup>
+            }
+        </DeskTabs>
+    </text>;
+
+    /// <summary>
+    /// The box score: each side a card, as the Game window draws them (.gameroster__cols), one above
+    /// the other in a side card's width and side by side once the card is wide enough for two tables
+    /// (enlarged, or alone on the stage); a table wider than its card scrolls inside itself. Offered
+    /// only once a box score is held.
+    /// </summary>
+    private RenderFragment RenderBox(Game game) => @<text>
+        @if (_box is { IsEmpty: false } box)
         {
-            <FormGroup Title="Game flow" Class="gc__flowcard">
-                <div class="gc__cardbody">
-                    <GameFlow Plays="_plays" Final="@(game.Status == GameStatus.Final)"
-                              HomeAbbrev="@_header!.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
-                              Pointer="_pointer" OnPlay="ChoosePlay" Version="@GamecastLists.Stamp(_plays)" />
-                </div>
-            </FormGroup>
+            <div class="gameroster__cols gc__box">
+                <BoxScore Away="box.Away" Home="box.Home" Sport="@game.Sport?.Key" OnPlayer="OpenPlayer"
+                          AwayName="@(game.AwayTeam?.Name ?? "Away")" HomeName="@(game.HomeTeam?.Name ?? "Home")"
+                          AwayAbbrev="@game.AwayTeam?.Abbrev" HomeAbbrev="@game.HomeTeam?.Abbrev" />
+            </div>
         }
     </text>;
 
     /// <summary>
-    /// The Plays section: the log by drive (football) or by quarter (basketball), newest first while
+    /// The Plays tab: the log by drive (football) or by quarter (basketball), newest first while
     /// the game is on and from the start down once it is over; a game the feed wrote no drives for is
     /// one flat list. Empty, it says why for the state the game is in.
     /// </summary>

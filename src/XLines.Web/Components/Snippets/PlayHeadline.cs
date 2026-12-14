@@ -41,6 +41,11 @@ public static partial class PlayHeadline
     public static string? For(GamecastPlay play)
     {
         ArgumentNullException.ThrowIfNull(play);
+        return PlayCallCache.Headline(play, Read);
+    }
+
+    private static string? Read(GamecastPlay play)
+    {
 
         var type = play.Type?.Trim();
         if (string.IsNullOrEmpty(type))

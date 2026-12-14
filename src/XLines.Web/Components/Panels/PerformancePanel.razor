@@ -177,7 +177,7 @@ else
                stack under the bankroll beside it, rather than the one-field bankroll card standing
                over 400px of nothing. *@
             <FormGroup Title="@(_startingBankroll > 0 ? "Bankroll over settled bets" : "Profit over settled bets")"
-                       Span="DeskCardSpan.Rest" Class="perf-curve" GroupClass="perf-card">
+                       Key="curve" Enlargeable="true" Span="DeskCardSpan.Rest" Class="perf-curve" GroupClass="perf-card">
                 @if (_bankroll.Length > 1)
                 {
                     <div class="perf-card__body">
@@ -200,13 +200,13 @@ else
 
             @* The three breakdowns are one table read three ways, so they share column widths: Bets,
                Net and ROI sit at the same x in each, and a figure can be read across the cards. *@
-            <FormGroup Title="By market" GroupClass="perf-card">@Breakdown(_byMarket, "Market")</FormGroup>
+            <FormGroup Title="By market" Key="by-market" GroupClass="perf-card">@Breakdown(_byMarket, "Market")</FormGroup>
 
-            <FormGroup Title="By sport" GroupClass="perf-card">@Breakdown(_bySport, "Sport")</FormGroup>
+            <FormGroup Title="By sport" Key="by-sport" GroupClass="perf-card">@Breakdown(_bySport, "Sport")</FormGroup>
 
-            <FormGroup Title="By book" GroupClass="perf-card">@Breakdown(_byBook, "Book", netFirst: false)</FormGroup>
+            <FormGroup Title="By book" Key="by-book" GroupClass="perf-card">@Breakdown(_byBook, "Book", netFirst: false)</FormGroup>
 
-            <FormGroup Title="What CLV was measured against" GroupClass="perf-card">
+            <FormGroup Title="What CLV was measured against" Key="clv-basis" GroupClass="perf-card">
             <DeskGrid T="BasisRow" Items="_byBasis" Class="perf-table" EmptyText="No selections with a close.">
                 <DeskColumn T="BasisRow" TProperty="string" Property="r => r.Basis" Title="Compared with"
                                 HeaderClass="perf-col--key" CellClass="perf-col--key" />
@@ -228,7 +228,7 @@ else
             @* The value at close, by the reference that priced it. Pinnacle's close is the one to
                trust; a consensus of recreational books is softer; and the rest had no fair close —
                one book, or a market that closed hours early. *@
-            <FormGroup Title="What value was measured against" GroupClass="perf-card">
+            <FormGroup Title="What value was measured against" Key="value-basis" GroupClass="perf-card">
             <DeskGrid T="FairBasisRow" Items="_byFairBasis" Class="perf-table" EmptyText="No settled selections.">
                 <DeskColumn T="FairBasisRow" TProperty="string" Property="r => r.Basis" Title="Fair close from"
                                 HeaderClass="perf-col--key" CellClass="perf-col--key" />

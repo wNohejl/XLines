@@ -13,14 +13,13 @@
    focusable sentence whose tooltip says what a stats source is; the ESPN notice follows whenever
    ESPN is off, unchanged.
 
-   Spelled by hand rather than as a FormGroup: its footer is three paragraphs, and FormGroup's is
-   one. The source's name is the bar's key, so the state reads before the sentence does. *@
-<section class="wsection" aria-labelledby="@($"{Uid}-stats")">
-    <div class="wgroup">
-        <div class="wgroup__bar">
-            <h3 class="wgroup__title" id="@($"{Uid}-stats")">Stats source</h3>
-            <div class="wgroup__keys">@StatsSourceName</div>
-        </div>
+   A FormGroup whose three footer paragraphs follow the card (After); it folds like every card on
+   the desk. The source's name is the bar's key, so the state reads before the sentence does, and
+   still reads with the card folded. *@
+<FormGroup Title="Stats source" Key="stats-source" TitleId="@($"{Uid}-stats")"
+           After="@(EspnEnabled ? null : EspnFooter)">
+    <Keys>@StatsSourceName</Keys>
+    <ChildContent>
         @switch (Port)
         {
             case StatsPort.Espn:
@@ -56,17 +55,17 @@
                 </DeskTooltip>
                 break;
         }
-    </div>
+    </ChildContent>
+</FormGroup>
 
-    @if (!EspnEnabled)
-    {
+@code {
+    /// <summary>Why ESPN is off and the two ways to turn it on, under the card.</summary>
+    private RenderFragment EspnFooter => @<text>
         <p class="wgroup__foot">@EspnOptIn.Notice</p>
         <p class="wgroup__foot"><strong>To turn it on</strong> with @EspnOptIn.DockerHowTo</p>
         <p class="wgroup__foot"><strong>Or</strong> with @EspnOptIn.HostHowTo</p>
-    }
-</section>
+    </text>;
 
-@code {
     /// <summary>The Ops window's id prefix, which the card's bar labels it by.</summary>
     [Parameter, EditorRequired] public string Uid { get; set; } = string.Empty;
 

@@ -28,10 +28,11 @@ public partial class WindowManager
 
     /// <summary>
     /// Takes a window out of its tab group into a column of its own, just right of the one it
-    /// left, at its own default width. Only while a column is free: the limit is the operator's,
-    /// and this does not raise it. True when it moved.
+    /// left — or at <paramref name="at"/>, a place in the row counted from 0 as a tab dragged out
+    /// to a gap says — at its own default width. Only while a column is free: the limit is the
+    /// operator's, and this does not raise it. True when it moved.
     /// </summary>
-    public bool MoveToOwnColumn(string id)
+    public bool MoveToOwnColumn(string id, int? at = null)
     {
         if (!CanMoveToOwnColumn(id) || Find(id) is not { } window)
             return false;
@@ -41,7 +42,7 @@ public partial class WindowManager
         Remember();
         _fit.Forget(id);
 
-        _row.MoveToOwnColumn(window);
+        _row.MoveToOwnColumn(window, at);
         Relayout();
         return true;
     }

@@ -32,6 +32,9 @@ public class JournalParlayTests : WagerTestContext
         public List<string> Books { get; } = ["draftkings", "fanduel", "pinnacle"];
         public List<(Guid Id, ParlayEdit Edit)> Writes { get; } = [];
 
+        /// <summary>Every result written to a straight bet, in order: a Settle press and its Undo.</summary>
+        public List<(int Id, EntryResult Result)> Results { get; } = [];
+
         /// <summary>Set to make the next parlay save fail with this.</summary>
         public Exception? FailWith { get; set; }
     }
@@ -53,6 +56,17 @@ public class JournalParlayTests : WagerTestContext
                 return Task.FromException(ex);
 
             OnHand.Writes.Add((id, edit));
+            return Task.CompletedTask;
+        }
+
+        // The result lands on the entry held, so the reload after it reads it back as the database would.
+        protected override Task WriteResultAsync(int entryId, EntryResult result)
+        {
+            OnHand.Results.Add((entryId, result));
+
+            if (OnHand.Entries.FirstOrDefault(e => e.Id == entryId) is { } entry)
+                entry.Result = result;
+
             return Task.CompletedTask;
         }
     }
@@ -192,6 +206,27 @@ public class JournalParlayTests : WagerTestContext
 
     // ------------------------------------------------------------------ edit ----
 
+    /// <summary>
+    /// The review's fault (2026-12-11): with Parlays enlarged, Edit drew its form above the lists, in
+    /// the part of the window the enlarged card sets aside, and appeared to do nothing. The form
+    /// carries the Desk's stay mark, which the rule never sets aside, and the card stays enlarged.
+    /// </summary>
+    [Fact]
+    public void With_parlays_enlarged_edit_opens_its_form_where_it_stays_in_view()
+    {
+        var (cut, _) = Render();
+        cut.Find("section[data-section-key='parlays'] button.wgroup__enlarge").Click();
+        Assert.True(cut.Find("section[data-section-key='parlays']").HasAttribute("data-enlarged"));
+
+        RowAction(cut, "Edit");
+
+        var form = cut.Find(".pform--grouped");
+        Assert.True(form.HasAttribute("data-section-stay"));
+        Assert.Null(form.Closest("[hidden]"));
+        Assert.Null(form.Closest(".wsection"));
+        Assert.True(cut.Find("section[data-section-key='parlays']").HasAttribute("data-enlarged"));
+    }
+
     [Fact]
     public void Edit_opens_the_grouped_form_on_the_parlays_money_and_its_legs()
     {
@@ -321,7 +356,19 @@ public class JournalParlayTests : WagerTestContext
         Assert.Equal("Closes", grid.QuerySelector("thead th")!.TextContent.Trim());
         var first = grid.QuerySelector("tbody tr td")!;
         Assert.Contains(DisplayTime.Stamp(games[1].StartsAt), first.TextContent);
-        Assert.Equal($"placed {DisplayTime.Stamp(nextWeek.PlacedAt)}", first.QuerySelector(".dim")!.TextContent.Trim());
+        // Placed two days before a last leg a week out: the short line is its day (JournalDisplay.Placed).
+        Assert.Equal(JournalDisplay.Placed(nextWeek.PlacedAt, games[1].StartsAt), first.QuerySelector(".dim")!.TextContent.Trim());
+        Assert.StartsWith("placed ", first.QuerySelector(".dim")!.TextContent.Trim());
+    }
+
+    /// <summary>The parlays ledger says its totals under its card, counting parlays rather than legs.</summary>
+    [Fact]
+    public void The_parlays_ledger_says_its_totals_under_the_card()
+    {
+        var (cut, _) = Render();
+
+        var foot = cut.Find("section[data-section-key=parlays] > p.wgroup__foot:not(.journal-folded)");
+        Assert.Equal("1 parlay · $25 staked · 1 pending", foot.TextContent.Trim());
     }
 
     [Fact]

@@ -24,8 +24,9 @@ namespace XLines.Web.Components.Panels;
 /// holds. The plays merged and indexed are <c>GamecastPanel.Plays.cs</c>; how the plays are
 /// arriving and the feed's interest, <c>GamecastPanel.Feed.cs</c>; the field and the drive log,
 /// <c>GamecastPanel.Drives.cs</c>; the probability chart, <c>GamecastPanel.Chart.cs</c>; the
-/// ticking clock, <c>GamecastPanel.Clock.cs</c>; pure words, <see cref="GamecastText"/>; the
-/// markup, <c>GamecastPanel.razor</c>.
+/// ticking clock, <c>GamecastPanel.Clock.cs</c>; the stage and the side card's readings,
+/// <c>GamecastPanel.Stage.cs</c>; pure words, <see cref="GamecastText"/>; the markup,
+/// <c>GamecastPanel.razor</c>.
 /// </summary>
 public partial class GamecastPanel : PanelBase, IAsyncDisposable
 {
@@ -129,8 +130,14 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     /// </summary>
     private GamecastClose? _close;
 
-    /// <summary>The operator's bets on the game still to settle: the title's "2 open bets". Zero for a visitor.</summary>
-    private int _openBets;
+    /// <summary>
+    /// The operator's bets on the game, settled or open: the bets card lists them and the title counts
+    /// the open ones ("2 open bets"). Empty for a visitor, whose desk never reads the journal.
+    /// </summary>
+    private IReadOnlyList<JournalEntry> _bets = [];
+
+    /// <summary>The bets still to settle, for the title's line.</summary>
+    private int OpenBets => _bets.Count(b => b.Result == EntryResult.Pending);
 
     /// <summary>A full load is in flight. An append asked for meanwhile waits for it, then runs.</summary>
     private bool _loading;
@@ -180,8 +187,9 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                     Follow(renew: false);
                 }
 
-                // The operator's open bets on the game, for the title's line. A visitor has none (ADR 0018).
-                var bets = header is not null && Manager.Access.CanOperate ? await Data.OpenBetsAsync(GameId) : 0;
+                // The operator's bets on the game, for the bets card and the title's count. One read,
+                // which the count alone already cost. A visitor has none (ADR 0018).
+                IReadOnlyList<JournalEntry> bets = header is not null && Manager.Access.CanOperate ? await Data.BetsAsync(GameId) : [];
 
                 List<GamecastPlay> plays = [];
                 IReadOnlyList<GamecastDrive> drives = [];
@@ -210,9 +218,16 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 if (generation != _loads)
                     return;
 
-                _openBets = bets;
+                _bets = bets;
                 _miss = miss;
                 _freshPlay = null;
+                // Another game's plays: the cursor is the old game's and goes with it.
+                if (_playsOf != gameId)
+                {
+                    FollowLiveDrive();
+                    _pinnedAt = 0;
+                }
+
                 _plays = plays;
                 _playsOf = gameId;
                 _drives = drives;
@@ -220,7 +235,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 Reindex();
 
                 // A load is a fresh start: the title's score is read again and no change marked.
-                (_shownScore, _delta, _arrived) = (null, null, NoneArrived);
+                (_shownScore, _delta, _arrived, _handover) = (null, null, NoneArrived, null);
                 Rescore();
                 _box = box;
                 _boxReadAt = boxAt;
@@ -343,7 +358,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
         {
             try
             {
-                _openBets = await Data.OpenBetsAsync(GameId);
+                _bets = await Data.BetsAsync(GameId);
             }
             catch (Exception ex)
             {
@@ -447,14 +462,18 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
         Rescore();
 
         // The operator left the drive in progress open; when the next one starts, follow it.
-        if (_driveChosen && _openDrive == wasCurrent?.Sequence && current?.Sequence != wasCurrent?.Sequence)
+        if (_driveChosen && !_fieldChosen && _openDrive == wasCurrent?.Sequence && current?.Sequence != wasCurrent?.Sequence)
             _driveChosen = false;
 
         RebuildComparison();
 
         var added = _plays.Count > held.Count;
         if (added)
+        {
             Announce(held);
+            MarkHandover(held);
+            MarkDriveEnd(held);
+        }
 
         return added;
     }

@@ -219,7 +219,7 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
 {
     @* "Straight bets", the counterpart of Parlays below: under a tab called Entries, a first
        section called Entries named the tab a second time and told the reader nothing new. *@
-    <FormGroup Title="Straight bets" Span="DeskCardSpan.Row" GroupClass="journal-list">
+    <FormGroup Title="Straight bets" Key="straight" Enlargeable="true" Span="DeskCardSpan.Row" GroupClass="journal-list">
     <ChildContent>
     <DeskGrid T="JournalEntry" Items="_entries" EmptyText="No entries logged yet.">
         @* Ordered by when the bet closes — the game's start, when the line closes and CLV is read —
@@ -230,17 +230,25 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
                         InitialDirection="SortDirection.Descending" HeaderClass="ops-col--fit" CellClass="ops-col--fit">
             <CellTemplate>
                 @* An untracked bet has no game to start; its game start falls back to the placement,
-                   which would print the same time twice. It says so instead, dim like the line under it. *@
+                   which would print the same time twice. It says so instead, dim like the line under it.
+                   Under a close the placement is short (JournalDisplay.Placed), the full stamp the
+                   tooltip of a focusable line, as "manual" carries its own; an untracked bet's
+                   placement is its only time, so it keeps the stamp. *@
                 <div class="journal-when">
                     @if (context.Item.GameId is null)
                     {
                         <span class="dim">No game</span>
+                        <div class="dim">placed @Starts(context.Item.PlacedAt)</div>
                     }
                     else
                     {
                         @Starts(JournalService.GameStart(context.Item))
+                        <div>
+                            <DeskTooltip Text="@($"Placed {Starts(context.Item.PlacedAt)}")">
+                                <span class="dim" tabindex="0">@Placed(context.Item.PlacedAt, JournalService.GameStart(context.Item))</span>
+                            </DeskTooltip>
+                        </div>
                     }
-                    <div class="dim">placed @Starts(context.Item.PlacedAt)</div>
                 </div>
             </CellTemplate>
         </DeskTemplateColumn>
@@ -273,7 +281,9 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
             <CellTemplate><span class="dim">@BookNames.Display(context.Item.Book)</span></CellTemplate>
         </DeskColumn>
 
-        <DeskColumn T="JournalEntry" TProperty="decimal" Property="e => e.PriceTaken" Title="Price" Align="Align.Right">
+        @* Fit, so "manual −110" holds one line rather than stacking the word over the price. *@
+        <DeskColumn T="JournalEntry" TProperty="decimal" Property="e => e.PriceTaken" Title="Price" Align="Align.Right"
+                        HeaderClass="ops-col--fit" CellClass="ops-col--fit">
             <CellTemplate>
                 @* Said where the number is: a typed price is the operator's word, not an observation. *@
                 @if (context.Item.ManualPrice)
@@ -315,7 +325,7 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
         </DeskTemplateColumn>
 
         <DeskTemplateColumn T="JournalEntry" Title="" Sortable="false" Align="Align.Right"
-                        HeaderClass="ops-col--fit" CellClass="ops-col--fit">
+                        HeaderClass="ops-col--fit col--pin" CellClass="ops-col--fit col--pin">
             <CellTemplate>
                 <DeskRow Justify="DeskJustify.End" Gap="DeskSpace.Space1">
                     @* Graded rows are done; a void stays open to a correction, because an automatic
@@ -366,6 +376,9 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
         @* Market, Book and CLV are .col--wider: under 820px of grid they fold away. *@
         <p class="wgroup__foot journal-folded">Market, book and CLV are hidden at this width. Widen the window to see them.</p>
     </Notice>
+    @* The ledger's totals, said under it: the count, the money staked and what the settled rows
+       netted, so the card answers "how am I doing" without a trip to Performance. *@
+    <Footer>@StraightTotals</Footer>
     </FormGroup>
 }
 
@@ -373,7 +386,7 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
 {
     @* The parlays ledger, its own component (JournalParlays): it draws the rows and hands each
        row's key back here, where the journal's state and writes are. *@
-    <JournalParlays Parlays="_parlays" Selection="Selection" Opponent="Opponent" ClvCell="ClvCell"
+    <JournalParlays Parlays="_parlays" Totals="@ParlayTotals" Selection="Selection" Opponent="Opponent" ClvCell="ClvCell"
                     OnSettle="@((JournalParlays.Settlement s) => SetParlayResultAsync(s.Parlay, s.Result))"
                     OnEdit="EditParlay" OnDuplicate="DuplicateParlayAsync" OnDelete="DeleteParlayAsync" />
 }
@@ -467,13 +480,21 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
         else if (e.GameId is { } gameId)
         {
             @* An entry against a tracked game reaches its market. The club it backs leads with its
-               crest, decorative beside the name that says who it is. *@
-            <DeskLink Destination="game" OnClick="() => OpenGameAsync(gameId)">
-                @if (SelectedClub(e) is { } club)
+               crest, decorative beside the name that says who it is: the short name, as the
+               opponent line beneath it says "vs Bills", since the crest already says which club
+               and the city was the widest word in the row. The full name is the link's tooltip.
+               A total, a bout and a free-text bet keep their own words. *@
+            var club = SelectedClub(e);
+            <DeskLink Destination="game" Tooltip="@(club is null ? null : e.Outcome)" OnClick="() => OpenGameAsync(gameId)">
+                @if (club is not null)
                 {
                     <TeamMark Sport="@e.Game!.Sport?.Key" Abbrev="@club.Abbrev" Size="TeamMarkSize.Small" />
+                    @TeamNames.Short(club, e.Outcome)
                 }
-                @e.Outcome
+                else
+                {
+                    @e.Outcome
+                }
                 @if (e.LineTaken is { } l)
                 {
                     @* The space is part of the expression: Razor drops a whitespace-only text node,

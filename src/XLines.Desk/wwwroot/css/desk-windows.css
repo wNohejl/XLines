@@ -345,7 +345,13 @@
     transition: left var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-standard);
 }
 
-body.splitting .win, body.tab-dragging .win { transition: none; user-select: none; }
+body.splitting .win { transition: none; user-select: none; }
+
+/* While a title bar is dragged the window under the pointer tracks it untransitioned, and the
+   rest of the row keeps its slide: they move aside to open the gap it would land in, a little
+   slower than a settle so the gap reads as making room rather than jumping (windowing.js). */
+body.tab-dragging .win { user-select: none; transition-duration: var(--dur-base); }
+body.tab-dragging .win[data-drag-lifted] { transition: none; }
 
 /* The browser being resized re-lays the row every frame; sliding each step left the columns
    trailing the window's edge (windowing.js sets the class until the edge is still). */
@@ -358,10 +364,11 @@ body.viewport-resizing .win { transition: none; }
 /* The dragged tab floats in front of whatever it passes over while it looks for a slot —
    this is the interaction the row is built around: a window is its own tab, and moving it
    is a direct, physical drag, not a trip through a menu. */
-.win.win--dragging-tab {
+.win[data-drag-lifted] {
     z-index: var(--z-divider);
     box-shadow: var(--shadow-sheet);
     cursor: grabbing;
+    opacity: 0.94;
 }
 
 body.tab-dragging .win__bar[data-tab-handle] { cursor: grabbing; }
@@ -369,7 +376,7 @@ body.tab-dragging .win__bar[data-tab-handle] { cursor: grabbing; }
 /* The window a dragged tab will join if let go now: the middle of a window takes it as a tab,
    its outer quarters still move it beside (windowing.js). Washed and ringed in the accent, the
    same answer the tab menu's selected row gives, so where it lands is said before the drop. */
-.win.win--tab-target::after {
+.win[data-drag-target]::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -396,6 +403,59 @@ body.tab-dragging .win__bar[data-tab-handle] { cursor: grabbing; }
 }
 
 body.tab-dragging [data-tab-drag-id] { cursor: grabbing; }
+
+/* Under the name, what letting go now would do — "Join Notes", "New column here" — so the drop is
+   said before it happens and the menu needs no sentence for it. */
+.tab-ghost__hint {
+    display: block;
+    font-weight: 400;
+    font-size: var(--text-caption);
+    opacity: 0.85;
+}
+.tab-ghost__hint:empty { display: none; }
+
+/* Over nowhere it can land, the label goes grey: letting go there does nothing, and says why. */
+.tab-ghost--nowhere {
+    background: var(--surface-3);
+    color: var(--text-secondary);
+}
+
+/* Every place a dragged tab could go, lit from the moment it is lifted: each window it could join
+   ringed faintly in the accent, and each gap a faint rule when it could take a column of its own.
+   The one it would land in now is drawn over them at full strength. */
+.win[data-drag-candidate] {
+    outline: 1px dashed var(--accent);
+    outline-offset: -1px;
+}
+
+.tab-slot.tab-slot--hint {
+    background: var(--accent-wash);
+    box-shadow: none;
+    z-index: calc(var(--z-divider) - 1);
+}
+
+/* The column a carried tab was lifted from dims a little, so where it came from stays in view. */
+.win[data-drag-source] { opacity: 0.7; }
+
+/* Where a tab dragged off a menu would take a column of its own: a rule in the gutter. */
+.tab-slot {
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    margin-left: -1.5px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-wash);
+    z-index: var(--z-divider);
+    pointer-events: none;
+    transition: left var(--dur-fast) var(--ease-standard);
+}
+
+/* A tab can be picked up: its key on the bar and its row in the menu say so at rest. */
+.wtabs__key,
+.wtabs__menu [data-tab-drag-id] { cursor: grab; }
+body.tab-dragging .wtabs__key { cursor: grabbing; }
 
 /* Collapsed: a slim, title-only tab. Still a full member of the row — there is no other
    list it could be sitting in instead. */
@@ -866,12 +926,19 @@ body.tab-dragging [data-tab-drag-id] { cursor: grabbing; }
 .wtabs__tab .menu__check,
 .wtabs__tab .menu__icon { align-self: center; }
 
-.wtabs__tab .menu__remove {
+.wtabs__tab .menu__remove,
+.wtabs__tab .menu__aside {
     width: var(--control-h);
     height: var(--control-h);
     margin: 0 calc(-1 * var(--space-1)) 0 0;
     color: var(--text-secondary);
 }
+
+/* Its own column is offered on the row under the pointer, or the keyboard's: at rest the menu is
+   names and closes, and the second glyph arrives with the row it acts on. */
+.wtabs__tab .menu__aside { margin-right: 0; opacity: 0; }
+.wtabs__tab:hover .menu__aside,
+.wtabs__tab:focus-visible .menu__aside { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
     .wtabs__menu .wtabs__tab { transition: none; }

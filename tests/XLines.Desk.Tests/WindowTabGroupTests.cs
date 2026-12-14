@@ -406,6 +406,22 @@ public class WindowTabGroupTests
     }
 
     [Fact]
+    public void A_tab_dragged_to_a_gap_takes_its_own_column_there()
+    {
+        var desk = Desk(columns: 2);
+        desk.Open(Window(SampleCatalog.List));
+        desk.Open(Window(SampleCatalog.Health));
+        desk.Focus(desk.Columns[0].Showing.Id);
+        var jobs = desk.Open(Window(SampleCatalog.Jobs));
+        desk.UpdateSettings(s => s.MaxConcurrentWindows = 3);
+
+        Assert.True(desk.MoveToOwnColumn(jobs.Id, at: 0));
+        Assert.Equal(
+            [[SampleCatalog.Jobs], [SampleCatalog.List], [SampleCatalog.Health]],
+            Shape(desk));
+    }
+
+    [Fact]
     public void A_plain_window_has_nowhere_to_move_out_of()
     {
         var desk = Desk(columns: 3);

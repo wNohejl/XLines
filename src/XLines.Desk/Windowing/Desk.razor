@@ -16,7 +16,7 @@
         @* Until the browser has said how wide the desk is, the row is laid out against a guess
            (1280px), and a restored layout was drawn at that guess and then slid to the real width.
            The windows wait unseen for the first measurement, one round trip, instead. *@
-        <main class="desk @(Manager.ViewportMeasured ? null : "desk--unmeasured")" data-desk aria-label="Desk" tabindex="-1">
+        <main class="desk @(Manager.ViewportMeasured ? null : "desk--unmeasured")" data-columns-free="@(Manager.AtCapacity ? null : "true")" data-maximised="@(Manager.MaximisedColumn is null ? null : "true")" data-desk aria-label="Desk" tabindex="-1">
             @* A declared resolution gets a real surface of that size and the desk scrolls to
                it, rather than layout pretending the screen is bigger than it is. *@
             <div class="desk__surface"

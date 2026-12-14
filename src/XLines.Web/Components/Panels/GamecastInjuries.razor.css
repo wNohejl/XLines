@@ -1,0 +1,35 @@
+/* The Gamecast's Injuries card's rows (GamecastInjuries.razor): the two clubs' reports side by side
+   where the card is wide enough for two tables with a note column each, one above the other where
+   it is not. The card is the container (the Desk's .wgroup), so it is the card's width that
+   decides, not the window's. */
+.gc__injuries {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+}
+
+@container (min-width: 720px) {
+    .gc__injuries {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container (max-width: 480px) {
+    .gc__injuries {
+        padding-left: var(--space-3);
+        padding-right: var(--space-3);
+    }
+}
+
+.gc__injuryside {
+    min-width: 0;
+}
+
+/* Each club's name over its list, in the footnote's semibold, as the log's period headings are. */
+.gc__injuryclub {
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-footnote);
+    font-weight: var(--weight-semibold);
+    color: var(--text-secondary);
+}

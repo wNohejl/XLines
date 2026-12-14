@@ -280,12 +280,12 @@ public class SlipPanelTests : WagerTestContext
         var stored = Slip.Add(Item(stake: 50m));
         var cut = RenderComponent<SlipPanel>();
 
-        cut.Find("input[aria-label='Stake on this wager']").Input("0");
+        cut.Find("input[aria-label^='Stake on']").Input("0");
 
         Assert.Equal(50m, Slip.Items.Single().Stake);
         Assert.Contains($"Needs a stake above zero. The slip keeps {OddsText.Dollars(50m)} until you type one.", cut.Find(".slip-card__zero").TextContent);
 
-        cut.Find("input[aria-label='Stake on this wager']").Input("75");
+        cut.Find("input[aria-label^='Stake on']").Input("75");
 
         Assert.Equal(75m, Slip.Items.Single().Stake);
         Assert.Empty(cut.FindAll(".slip-card__zero"));
@@ -567,6 +567,29 @@ public class SlipRemovalTests : WagerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal(3, Slip.Items.Count));
         Assert.Equal(middle.Id, Slip.Items[1].Id);
+    }
+
+    [Fact]
+    public void Start_over_has_an_Undo_that_brings_back_the_cards_in_order_and_the_parlay_money()
+    {
+        var first = Slip.Add(Item(-110, gameId: 1));
+        var second = Slip.Add(Item(-120, gameId: 2));
+        Slip.SetParlay(25m, 550m, "draftkings");
+        var cut = RenderComponent<SlipPanel>();
+
+        cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Start over", StringComparison.Ordinal)).Click();
+
+        Assert.Empty(Slip.Items);
+        Assert.Equal("Undo", LastToast.ActionLabel);
+
+        PressToastKey();
+
+        cut.WaitForAssertion(() => Assert.Equal(2, Slip.Items.Count));
+        Assert.Equal(first.Id, Slip.Items[0].Id);
+        Assert.Equal(second.Id, Slip.Items[1].Id);
+        Assert.Equal(25m, Slip.ParlayStake);
+        Assert.Equal(550m, Slip.ParlayPriceQuoted);
+        Assert.Equal("draftkings", Slip.ParlayBook);
     }
 
     [Fact]

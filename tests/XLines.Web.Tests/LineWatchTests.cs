@@ -913,7 +913,7 @@ public class LineWatchTests : WagerTestContext
         panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".slatewatch")), Settle);
 
         Assert.Equal("Nothing on the slate has moved today.", panel.Find(".slatewatch__none").TextContent.Trim());
-        Assert.Equal("Next games", panel.Find(".slatewatch__list .wgroup__title").TextContent.Trim());
+        Assert.Equal("Next games", panel.FindAll(".slatewatch__list .wgroup__title").Last().TextContent.Trim());
         Assert.Contains("Buffalo Bills at Kansas City Chiefs", panel.Find(".slatewatch__row").TextContent);
     }
 

@@ -105,7 +105,7 @@ else
            from its own log. The last row is the whole record. *@
         @if (Career)
         {
-            <FormGroup Title="Career by season" Span="DeskCardSpan.Row" GroupClass="player-log">
+            <FormGroup Title="Career by season" Key="career" Enlargeable="true" Span="DeskCardSpan.Row" GroupClass="player-log">
                 <DeskGrid T="CareerLine" Items="_careerLines" EmptyText="No seasons on record.">
                     <DeskTemplateColumn T="CareerLine" Sortable="false" Title="Season" HeaderClass="ops-col--fit" CellClass="ops-col--fit">
                         <CellTemplate>
@@ -139,7 +139,7 @@ else
             </FormGroup>
         }
 
-        <FormGroup Title="Averages" Span="DeskCardSpan.Row">
+        <FormGroup Title="Averages" Key="averages" Span="DeskCardSpan.Row">
             <div class="wgroup__row wgroup__row--pad player-averages">
             <div class="snippet__facts">
                 @foreach (var column in AverageColumns)
@@ -158,7 +158,7 @@ else
            questions about this table, and neither can be asked of a fixed date order. *@
         @* The grid is the card's own child, so the Desk's rule starts its text where the bar's
            title does; it scrolls sideways on its own, so no wrapper is needed for that. *@
-        <FormGroup Title="Game log" Span="DeskCardSpan.Row" GroupClass="player-log">
+        <FormGroup Title="Game log" Key="game-log" Enlargeable="true" Span="DeskCardSpan.Row" GroupClass="player-log">
             <DeskGrid T="PlayerGameRow" Items="_rows"
                       EmptyText="No appearances on record for this player.">
                 <DeskColumn T="PlayerGameRow" TProperty="DateTimeOffset" Property="r => r.StartsAt"

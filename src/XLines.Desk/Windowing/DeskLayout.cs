@@ -57,6 +57,16 @@ public sealed record DeskLayout
     /// </summary>
     public bool ActiveWorkspaceSaved { get; init; }
 
+    /// <summary>
+    /// What each kind of window remembers of its section cards — which are folded — by the window's
+    /// catalogue key (<see cref="DeskSections"/>). An enlargement is never written: it is the window's
+    /// own while it is open (ADR 0032, addendum 2026-12-10). Added without a version
+    /// bump, as the scales were: a layout written before it reads null and every card opens at its
+    /// default. Left out of the JSON when nothing differs from a default.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, DeskLayoutSections>? Sections { get; init; }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public string Serialise() => JsonSerializer.Serialize(this, Json);
@@ -98,6 +108,14 @@ public sealed record DeskLayoutWindow(
     IReadOnlyDictionary<string, JsonElement>? Parameters,
     int? Column = null,
     int? Rank = null);
+
+/// <summary>
+/// One kind of window's section cards as the operator left them: each card folded or unfolded where
+/// that differs from its default, by the card's key. A layout written before 2026-12-11 also carries
+/// the key of the card enlarged; it is read past and ignored, since an enlargement is no longer
+/// remembered beyond its window.
+/// </summary>
+public sealed record DeskLayoutSections(IReadOnlyDictionary<string, bool>? Collapsed);
 
 /// <summary>A workspace the operator saved: a name, the windows it opens, and the column each goes in (null before tabs).</summary>
 public sealed record DeskLayoutWorkspace(string Name, IReadOnlyList<string> WindowKeys, IReadOnlyList<int>? Columns = null);

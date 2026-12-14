@@ -59,9 +59,12 @@ public class GameWindowInPlaceTests : DeskTestContext
         Assert.Equal("1 meeting, no result", GameHeadToHead.Summary([Meeting(null)], "Broncos", "Chiefs"));
     }
 
-    /// <summary>Closed, it is one press and carries no meetings; open, it says it is open.</summary>
+    /// <summary>
+    /// Folded, it is the card's title as one press and carries no meetings; open, it says it is open
+    /// and the meetings are inside the card the press names.
+    /// </summary>
     [Fact]
-    public void Head_to_head_is_a_disclosure_button()
+    public void Head_to_head_is_a_card_whose_title_discloses_the_meetings()
     {
         Services.AddScoped<GameLogService>(_ => throw new InvalidOperationException("no database"));
 
@@ -70,15 +73,17 @@ public class GameWindowInPlaceTests : DeskTestContext
             .Add(c => c.HomeName, "Broncos")
             .Add(c => c.AwayName, "Chiefs"));
 
-        var toggle = cut.Find("button.gameh2h__toggle");
+        var toggle = cut.Find("button.wgroup__disclose");
         Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+        Assert.Contains("Head to head", toggle.TextContent);
         Assert.Empty(cut.FindAll(".gameh2h__region"));
 
         toggle.Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("button.gameh2h__toggle").GetAttribute("aria-expanded")));
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("button.wgroup__disclose").GetAttribute("aria-expanded")));
         var region = cut.Find(".gameh2h__region");
-        Assert.Equal(cut.Find("button.gameh2h__toggle").GetAttribute("aria-controls"), region.Id);
+        var card = cut.Find("#" + cut.Find("button.wgroup__disclose").GetAttribute("aria-controls"));
+        Assert.True(card.Contains(region));
         Assert.Contains("Previous meetings did not load.", region.TextContent);
     }
 

@@ -83,7 +83,68 @@ public partial class GamecastFeed
         /// into the next beat does not read the game twice a moment apart.
         /// </summary>
         public DateTimeOffset? ReadBeganAt { get; set; }
+
+        /// <summary>
+        /// Whether the last read was one asked for between polls (<see cref="ReadAskedAsync"/>): a
+        /// poll falling within a beat of it holds the game rather than reading it twice on one beat.
+        /// </summary>
+        public bool ReadOnAsk { get; set; }
+
+        /// <summary>
+        /// When a read first found the summary saying halftime, this break; null while it does not.
+        /// The one break that takes a watched game off the fast lane, until the scoreboard sees a
+        /// play after it (<see cref="PlayedAt"/>) or the summary stops saying so.
+        /// </summary>
+        public DateTimeOffset? HalftimeSince { get; set; }
+
+        /// <summary>When the scoreboard last saw a play in the game (<see cref="GamecastLanes.AskRead"/>'s <c>played</c>).</summary>
+        public DateTimeOffset? PlayedAt { get; set; }
+
+        /// <summary>The last play the core API's situation named that the lead has dealt with: fetched, or found held.</summary>
+        public string? CoreLastId { get; set; }
+
+        /// <summary>Core reads in a row that failed; past one, the lead waits <see cref="CoreRetryAt"/> out.</summary>
+        public int CoreFailures { get; set; }
+
+        /// <summary>When the core lead may ask again after a failure; null asks on every watched read.</summary>
+        public DateTimeOffset? CoreRetryAt { get; set; }
+
+        /// <summary>
+        /// The play ids the last summary listed: a play the core API names that is among them is
+        /// held already, and is not fetched. Locked on itself — the lead reads it beside the summary.
+        /// </summary>
+        public HashSet<string> Listed { get; } = [];
+
+        /// <summary>
+        /// One write for the game at a time: the core lead's play and the summary's upsert run side by
+        /// side, and two saves of one play at once would race on its row.
+        /// </summary>
+        public SemaphoreSlim WriteGate { get; } = new(1, 1);
+
+        /// <summary>The last few plays' delays, written to wallclock, oldest first: what <see cref="GamecastLatency.Typical"/> is the middle of.</summary>
+        public Queue<TimeSpan> Delays { get; } = new();
     }
+
+    /// <summary>Each game's last plays' delay, as the window's freshness tag says it (<see cref="GamecastFeedSnapshot.Latency"/>).</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, GamecastLatency> _latency = new();
+
+    /// <summary>How many delays <see cref="GamecastLatency.Typical"/> is the middle of.</summary>
+    private const int DelaysKept = 5;
+
+    /// <summary>A game in play as the last poll found it: enough to read it on an ask before it is followed.</summary>
+    private sealed record InPlayGame(string Sport, string EventId, DateTimeOffset StartsAt);
+
+    /// <summary>Every game in play the last poll could address, by id: the games an ask may read.</summary>
+    private Dictionary<int, InPlayGame> _inPlay = [];
+
+    /// <summary>Whether a poll has run: until one has, nothing is known to read and the asks wait.</summary>
+    private bool _polled;
+
+    /// <summary>The reads asked for and not yet made or let go, each with when it was first asked.</summary>
+    private readonly Dictionary<int, DateTimeOffset> _asked = [];
+
+    /// <summary>The reads the last poll left unspent under its ceiling, which unwatched asks may use until the next.</summary>
+    private int _spare;
 
     /// <summary>A game whose reads keep failing or keep saying "scheduled", and when to ask it next.</summary>
     private sealed class Trouble
@@ -255,6 +316,38 @@ public partial class GamecastFeed
            && gamecast.StatusDetail is { } detail
            && (detail.StartsWith("Halftime", StringComparison.OrdinalIgnoreCase)
                || detail.StartsWith("End of", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// ESPN's header at halftime. The only break that slows a watched game: the end of a quarter is
+    /// two minutes, and the summary runs a quarter of a minute and more behind the field, so a game
+    /// slowed there was read at the poll's pace through the first plays after it.
+    /// </summary>
+    internal static bool AtHalftime(CanonicalGamecast gamecast)
+        => gamecast.State == "live"
+           && gamecast.StatusDetail?.StartsWith("Halftime", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// Whether a game the read found live is being played, as the watched fast lane asks: at no
+    /// halftime, or at one the scoreboard has seen a play after — the second half under way while
+    /// the summary still says halftime. Stamps the halftime's start on the game as it goes.
+    /// </summary>
+    private static bool BeingPlayed(Followed game, CanonicalGamecast gamecast, DateTimeOffset now)
+    {
+        if (gamecast.State != "live")
+        {
+            game.HalftimeSince = null;
+            return false;
+        }
+
+        if (!AtHalftime(gamecast))
+        {
+            game.HalftimeSince = null;
+            return true;
+        }
+
+        game.HalftimeSince ??= now;
+        return game.PlayedAt is { } played && played > game.HalftimeSince;
+    }
 
     /// <summary>
     /// The gamecast as it would be written, hashed: the plays, the drives and the probabilities laid

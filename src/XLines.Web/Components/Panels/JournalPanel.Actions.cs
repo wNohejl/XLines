@@ -160,23 +160,92 @@ public partial class JournalPanel
         await LoadAsync();
     }
 
+    /// <summary>
+    /// A result picked on a row's Settle menu, or Back to pending. The row changed silently before:
+    /// a result picked on the wrong row was found, if at all, by reading the ledger again. Now a
+    /// toast names the bet and the result with Undo (HIG, Undo and redo), which puts back the
+    /// result the row had. The previous result is read before the write, because the reload
+    /// replaces the rows.
+    /// </summary>
     private async Task SetResultAsync(int entryId, EntryResult result)
+    {
+        var entry = _entries.FirstOrDefault(e => e.Id == entryId);
+        var previous = entry?.Result;
+
+        if (!await RecordResultAsync(entryId, result))
+            return;
+
+        await LoadAsync();
+
+        if (entry is null || previous is not { } before || before == result)
+            return;
+
+        var bet = Describe(entry);
+        Toasts.RaiseUndo(Settled(bet, result), "Undo",
+            () => _ = InvokeAsync(() => UndoResultAsync(entryId, before, bet)));
+    }
+
+    /// <summary>
+    /// Undo on the settle toast: the row's previous result, written back. Said with a plain toast
+    /// and no second Undo — an undo of the undo is the Settle menu itself, still on the row.
+    /// </summary>
+    private async Task UndoResultAsync(int entryId, EntryResult previous, string bet)
+    {
+        if (await RecordResultAsync(entryId, previous))
+        {
+            await LoadAsync();
+            Toasts.Info(Settled(bet, previous));
+        }
+
+        // Raised from the toast, not from an event on this component, so nothing renders it unasked.
+        StateHasChanged();
+    }
+
+    private async Task<bool> RecordResultAsync(int entryId, EntryResult result)
     {
         try
         {
-            await Data.SetResultAsync(entryId, result);
+            await WriteResultAsync(entryId, result);
+            return true;
         }
         catch (Exception ex)
         {
             Log.LogError(ex, "The result on journal entry {Id} was not recorded", entryId);
             _message = "The result was not recorded. Try again.";
-            return;
+            return false;
         }
-
-        await LoadAsync();
     }
 
+    /// <summary>A parlay's Settle menu, said back and undone as an entry's is.</summary>
     private async Task SetParlayResultAsync(Parlay parlay, EntryResult result)
+    {
+        var previous = parlay.Result;
+
+        if (!await RecordParlayResultAsync(parlay, result))
+            return;
+
+        await LoadAsync();
+
+        if (previous == result)
+            return;
+
+        var bet = $"The {parlay.Legs.Count}-leg parlay";
+        Toasts.RaiseUndo(Settled(bet, result), "Undo",
+            () => _ = InvokeAsync(() => UndoParlayResultAsync(parlay, previous, bet)));
+    }
+
+    private async Task UndoParlayResultAsync(Parlay parlay, EntryResult previous, string bet)
+    {
+        if (await RecordParlayResultAsync(parlay, previous))
+        {
+            await LoadAsync();
+            Toasts.Info(Settled(bet, previous));
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task<bool> RecordParlayResultAsync(Parlay parlay, EntryResult result)
     {
         var payout = result == EntryResult.Win && parlay.PriceQuoted is { } q
             ? Math.Round(OddsMath.PayoutOnWin(q, parlay.Stake), 2, MidpointRounding.AwayFromZero)
@@ -185,15 +254,14 @@ public partial class JournalPanel
         try
         {
             await Data.SetParlayResultAsync(parlay.Id, result, payout);
+            return true;
         }
         catch (Exception ex)
         {
             Log.LogError(ex, "The result on parlay {Id} was not recorded", parlay.Id);
             _message = "The result was not recorded. Try again.";
-            return;
+            return false;
         }
-
-        await LoadAsync();
     }
 
     private async Task SettleAsync()

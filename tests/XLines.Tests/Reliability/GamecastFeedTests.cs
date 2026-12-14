@@ -21,7 +21,7 @@ namespace XLines.Tests.Reliability;
 /// </summary>
 [Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
-public class GamecastFeedTests(PostgresFixture fixture)
+public partial class GamecastFeedTests(PostgresFixture fixture)
 {
     /// <summary>States each game by its event id, and counts what was asked of it.</summary>
     private sealed class FakeGamecasts(string key) : IGamecastSource
@@ -57,6 +57,9 @@ public class GamecastFeedTests(PostgresFixture fixture)
 
         private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
 
+        /// <summary>When set, every summary waits for it before it comes back: how a test sees which reads were asked together.</summary>
+        public Task? Hold { get; set; }
+
         /// <summary>How long a summary takes to come back.</summary>
         public TimeSpan ReadDelay { get; set; }
 
@@ -78,6 +81,9 @@ public class GamecastFeedTests(PostgresFixture fixture)
 
             if (ReadDelay > TimeSpan.Zero)
                 await Task.Delay(ReadDelay, ct);
+
+            if (Hold is { } hold)
+                await hold.WaitAsync(ct);
 
             if (Failing.Contains(sourceGameId))
                 throw new HttpRequestException("ESPN said no.");
@@ -121,6 +127,43 @@ public class GamecastFeedTests(PostgresFixture fixture)
         {
             Count(BoxScoreCalls, sourceGameId);
             return Task.FromResult(BoxScores[sourceGameId]());
+        }
+
+        /// <summary>The core API's situation for each game: the play id its <c>lastPlay</c> names. A game not listed has none.</summary>
+        public ConcurrentDictionary<string, string?> Situations { get; } = [];
+
+        /// <summary>The core API's plays, by play id.</summary>
+        public ConcurrentDictionary<string, CanonicalPlay> CorePlays { get; } = [];
+
+        /// <summary>Games whose core requests throw, as the core API down would.</summary>
+        public HashSet<string> FailingCore { get; } = [];
+
+        public ConcurrentDictionary<string, int> SituationCalls { get; } = [];
+        public ConcurrentDictionary<string, int> PlayCalls { get; } = [];
+
+        /// <summary>Every core request, in order, and whether it was asked as a watched game's.</summary>
+        public ConcurrentQueue<(string Request, bool? Watched)> CoreReads { get; } = [];
+
+        public Task<CoreSituation?> FetchSituationAsync(string sportKey, string sourceGameId, CancellationToken ct)
+        {
+            Count(SituationCalls, sourceGameId);
+            CoreReads.Enqueue(($"situation {sourceGameId}", GamecastRequest.Current?.Watched));
+
+            if (FailingCore.Contains(sourceGameId))
+                throw new HttpRequestException("The core API said no.");
+
+            return Task.FromResult(Situations.TryGetValue(sourceGameId, out var last) ? new CoreSituation(last) : null);
+        }
+
+        public Task<CanonicalPlay?> FetchPlayAsync(string sportKey, string sourceGameId, string playId, CancellationToken ct)
+        {
+            Count(PlayCalls, sourceGameId);
+            CoreReads.Enqueue(($"play {playId}", GamecastRequest.Current?.Watched));
+
+            if (FailingCore.Contains(sourceGameId))
+                throw new HttpRequestException("The core API said no.");
+
+            return Task.FromResult(CorePlays.TryGetValue(playId, out var play) ? play : null);
         }
 
         private static void Count(ConcurrentDictionary<string, int> calls, string id)

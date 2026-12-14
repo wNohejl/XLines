@@ -60,7 +60,7 @@
         Appearance leads, because it is the only setting on this panel that changes the panel
         itself. There is no preview: the desk under this gate repaints as the cap slides.
     *@
-    <FormGroup Title="Appearance">
+    <FormGroup Title="Appearance" Key="appearance">
         <ChildContent>
             @* The two compact choices side by side, as one split row at the top: the mode — which
                of the family's two desks shows — and the accent, which refines the family. Each
@@ -157,7 +157,7 @@
        never told which family to wear wears High contrast, and a tick on Standard would claim a
        desk that is not there. Pressing Standard then is a move, not a repeat — it pins Standard
        against the machine (SetFamilyAsync). *@
-    <FormGroup Title="Themes" Span="DeskCardSpan.Rest">
+    <FormGroup Title="Themes" Key="themes" Enlargeable="true" Span="DeskCardSpan.Rest">
         <Keys>
             <DeskSwitch Options="DeskThemePicker.ThemeFilters" Label="Show themes" Size="DeskKeySize.Small"
                         Value="ThemeGroup" ValueChanged="@((string group) => ThemeGroup = group)" />
@@ -184,7 +184,7 @@
         this window grows with it. The values are the manager's settings, so they are kept with the
         layout — per browser, restored on reload — rather than beside the theme.
     *@
-    <FormGroup Title="Scale">
+    <FormGroup Title="Scale" Key="scale">
         <ChildContent>
             <div class="wgroup__row wgroup__row--form">
                 <span class="wgroup__label">Interface</span>
@@ -216,7 +216,7 @@
     @* The limit, and the two readings that say whether it suits this desk: how many are open
        against it, and how many fit at a readable width. They were tiles above everything; they
        are value rows beside the setting they qualify. *@
-    <FormGroup Title="Windows">
+    <FormGroup Title="Windows" Key="windows">
         <ChildContent>
             @* A count is a value, so it is a field — typed when the jump is large — with the
                stepper beside it for the nudge of one (HIG: a stepper always sits beside a field
@@ -275,7 +275,7 @@
        titling each column is where tabs are chosen, moved and closed. *@
     @if (Manager.TabbedCount > 0)
     {
-        <FormGroup Title="Tab groups">
+        <FormGroup Title="Tab groups" Key="tab-groups">
             <ChildContent>
                 @foreach (var column in Manager.Columns)
                 {
@@ -299,7 +299,7 @@
         </FormGroup>
     }
 
-    <FormGroup Title="Primary window">
+    <FormGroup Title="Primary window" Key="primary-window">
         <ChildContent>
             @* A pop-up sized to its longest title, not to the row: a picker as wide as the desk put
                its caret a screen away from the words it opens. *@
@@ -352,7 +352,7 @@
 
     @* The desk's size was a tile ("Desk, measured"); it is the footer of the setting that decides
        whether it is measured or declared. *@
-    <FormGroup Title="Resolution">
+    <FormGroup Title="Resolution" Key="resolution">
         <ChildContent>
             <div class="wgroup__row wgroup__row--form">
                 <span class="wgroup__label">Size</span>
@@ -405,7 +405,7 @@
 
     @* The saved desks are rows of one list, each with its way out at the trailing edge, and the
        row that adds one comes last, as a grouped list ends with its "Add" row. *@
-    <FormGroup Title="Workspaces">
+    <FormGroup Title="Workspaces" Key="workspaces">
         <ChildContent>
             @foreach (var workspace in Manager.UserWorkspaces)
             {

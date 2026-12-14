@@ -142,6 +142,47 @@ public class LiveGameStateIntegrationTests(PostgresFixture fixture)
         Assert.Equal(471, game.ClockSeconds);
     }
 
+    /// <summary>
+    /// The scoreboard usually hears of a play before the summary holds it: a pass that moved the last
+    /// play, the ball or the down asks the gamecast feed in this process for a read of the game, once
+    /// the row is saved. The clock alone is not a play, and a pass that moved nothing asks nothing.
+    /// </summary>
+    [Fact]
+    public async Task APlayOnTheScoreboardAsksTheGamecastFeedForAReadAndTheClockAloneDoesNot()
+    {
+        var startsAt = Hour(-1);
+        var lanes = new GamecastLanes();
+        lanes.FeedLeads(true);
+        Sport sport;
+        int gameId;
+
+        await using (var first = fixture.CreateContext())
+        {
+            sport = await SeedSportAsync(first);
+            gameId = (await new EntityResolver(first, TimeProvider.System, lanes)
+                .ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None)).Id;
+        }
+
+        lanes.TakeAsked();
+
+        async Task<IReadOnlyCollection<int>> PassAsync(CanonicalGame game)
+        {
+            await using var db = fixture.CreateContext();
+            await new EntityResolver(db, TimeProvider.System, lanes).ResolveGameAsync(sport, "espn", game, CancellationToken.None);
+            return lanes.TakeAsked().Keys.ToList();
+        }
+
+        Assert.Empty(await PassAsync(LiveGame(sport.Key, startsAt)));
+        Assert.Empty(await PassAsync(LiveGame(sport.Key, startsAt, "7:51", 471)));
+
+        var play = LiveGame(sport.Key, startsAt, "7:51", 471);
+        play = play with { Live = play.Live! with { LastPlay = "J.Herbert pass short left intended for L.McConkey INTERCEPTED by T.Kirk." } };
+        Assert.Equal([gameId], await PassAsync(play));
+
+        var turnover = play with { Live = play.Live! with { PossessionSourceTeamId = "14", DownDistanceText = "1st & 10 at LAR 40" } };
+        Assert.Equal([gameId], await PassAsync(turnover));
+    }
+
     [Fact]
     public async Task TheSituationClearsOnceTheGameIsNoLongerInPlay()
     {

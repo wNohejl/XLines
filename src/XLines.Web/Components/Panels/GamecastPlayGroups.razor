@@ -16,19 +16,20 @@
     — a scoreboard pass, the clock — does not redraw a single row (review §2.2).
 *@
 
-<div class="wgroup gc__drives">
-    @* The card's name and its one switch, in its bar (the Desk's section card). *@
-    <div class="wgroup__bar">
-        <h3 class="wgroup__title">@Title</h3>
-        <div class="wgroup__keys">
-            <DeskToggle Label="Every play" Checked="EveryPlay" CheckedChanged="EveryPlayChanged" Title="@EveryPlayTitle" />
-        </div>
-    </div>
+@* The card's name and its one switch, in its bar: the Desk's section card (FormGroup), a group
+   under the side card's heading (HeadingLevel 4), which the side card enlarges with it, so it keeps
+   no state of its own. The wrapper is this component's, so its sheet reaches the rows. *@
+<div class="gc__drives">
+<FormGroup Title="@Title" HeadingLevel="4">
+    <Keys>
+        <DeskToggle Label="Every play" Checked="EveryPlay" CheckedChanged="EveryPlayChanged" Title="@EveryPlayTitle" />
+    </Keys>
+    <ChildContent>
     @foreach (var group in Groups)
     {
         @if (group.Heading is { } heading)
         {
-            <div class="wgroup__row gc__period" role="heading" aria-level="3" @key="@($"heading-{group.Key}")">@heading</div>
+            <div class="wgroup__row gc__period" role="heading" aria-level="5" @key="@($"heading-{group.Key}")">@heading</div>
         }
 
         @if (EveryPlay)
@@ -55,6 +56,8 @@
             </DeskDisclosure>
         }
     }
+    </ChildContent>
+</FormGroup>
 </div>
 
 @code {

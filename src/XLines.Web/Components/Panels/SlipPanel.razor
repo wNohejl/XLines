@@ -60,20 +60,17 @@
     else
     {
         <div class="wflow slip__flow">
-        @* Spelled by hand rather than as a FormGroup, so the mode gate can trail the count in the
-           bar and the rows under it can be one list. The list is the rows alone: the bar, with
-           its heading and its gate, is the card's head and not an item of it. *@
-        <section class="wsection slip-wagers" aria-labelledby="slip-wagers-h">
-            <div class="wgroup slip-cards">
-                <div class="wgroup__bar">
-                    <h3 class="wgroup__title" id="slip-wagers-h">
-                        @(Slip.Items.Count == 1 ? "1 wager" : $"{Slip.Items.Count} wagers")
-                    </h3>
-                    <div class="wgroup__keys">
-                        <DeskSwitch Options="Modes" Label="Logged as" Size="DeskKeySize.Small"
-                                    Value="Slip.Mode" ValueChanged="@((SlipMode m) => Slip.SetMode(m))" />
-                    </div>
-                </div>
+        @* The mode gate trails the count in the bar, and the rows under it are one list. The list
+           is the rows alone: the bar, with its heading and its gate, is the card's head and not an
+           item of it, and the list is named by the card's title (TitleId). *@
+        <FormGroup Title="@(Slip.Items.Count == 1 ? "1 wager" : $"{Slip.Items.Count} wagers")" Key="wagers"
+                   TitleId="slip-wagers-h" Class="slip-wagers" GroupClass="slip-cards"
+                   Footer="@SessionFooter">
+            <Keys>
+                <DeskSwitch Options="Modes" Label="Logged as" Size="DeskKeySize.Small"
+                            Value="Slip.Mode" ValueChanged="@((SlipMode m) => Slip.SetMode(m))" />
+            </Keys>
+            <ChildContent>
                 <div role="list" aria-labelledby="slip-wagers-h">
                 @foreach (var item in Slip.Items)
                 {
@@ -95,13 +92,13 @@
                                 @* A leg carries no stake, so the field goes in parlay mode. The slip
                                    refuses an edit to zero, so the field cannot take a card there. *@
                                 <DeskField TValue="decimal" Mono="true" Immediate="true" Class="slip-card__stake"
-                                           type="number" step="5" min="1" aria-label="Stake on this wager"
+                                           type="number" step="5" min="1" aria-label="@($"Stake on {item.Selection}")"
                                            Value="item.Stake"
                                            ValueChanged="@((decimal s) => SetStake(item, s))" />
                             }
 
                             <DeskButton Icon="@DeskIcons.Close" Role="DeskRole.Destructive"
-                                        Title="Drop from the slip" aria-label="Drop from the slip"
+                                        Title="Drop from the slip" aria-label="@($"Drop {item.Selection} from the slip")"
                                         OnClick="() => Drop(item)" />
                         </div>
 
@@ -147,16 +144,15 @@
                     </div>
                 }
                 </div>
-            </div>
-            <p class="wgroup__foot">Belongs to this desk session, not to a game.</p>
-        </section>
+            </ChildContent>
+        </FormGroup>
 
         @if (Slip.Mode == SlipMode.Parlay)
         {
             @* The parlay as form rows: the combined price, the stake, the book's own price and the
                book, each label leading; the legs' count trails the title, and how the price was
                reached is the footer, under the card. *@
-            <FormGroup Title="Parlay" GroupClass="slip-parlay">
+            <FormGroup Title="Parlay" Key="parlay" GroupClass="slip-parlay">
                 <Keys>@(Slip.Legs.Count == 1 ? "1 leg" : $"{Slip.Legs.Count} legs")</Keys>
                 <ChildContent>
                     @* Each leg's odds, then their product: the parlay's price is the legs' decimal
@@ -271,6 +267,9 @@
 
 
 @code {
+    /// <summary>The wagers card's footer: whose the slip is.</summary>
+    private RenderFragment SessionFooter => @<text>Belongs to this desk session, not to a game.</text>;
+
     private static readonly IReadOnlyList<DeskSwitchOption<SlipMode>> Modes =
     [
         new(SlipMode.Straight, "Straight bets", "Each wager is its own bet"),
@@ -545,11 +544,29 @@
                 confirmLabel: "Start over", destructive: true))
             return;
 
-        var count = Slip.Items.Count;
+        // Clear also zeroes the parlay's stake, quoted price and book, so they are kept with the
+        // cards: an Undo that brought back only the wagers would leave the parlay half typed again.
+        var items = Slip.Items.ToList();
+        var mode = Slip.Mode;
+        var parlayStake = Slip.ParlayStake;
+        var parlayPrice = Slip.ParlayPriceQuoted;
+        var parlayBook = Slip.ParlayBook;
+
+        var count = items.Count;
         Slip.Clear();
         _report = null;
         _error = null;
-        Toasts.Removed($"Cleared the slip: {count} {(count == 1 ? "wager" : "wagers")}.");
+        Toasts.Removed($"Cleared the slip: {count} {(count == 1 ? "wager" : "wagers")}.",
+            () => _ = InvokeAsync(() =>
+            {
+                // In order, each at its own place: Restore inserts at an index, and an item already
+                // back is a no-op, so a second Undo changes nothing.
+                for (var i = 0; i < items.Count; i++)
+                    Slip.Restore(items[i], i);
+
+                Slip.SetMode(mode);
+                Slip.SetParlay(parlayStake, parlayPrice, parlayBook);
+            }));
     }
 
     /// <summary>

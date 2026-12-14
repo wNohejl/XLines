@@ -137,7 +137,14 @@ public partial class WindowManager
         _row = new DeskRow(Settings, time);
         _fit = new ViewportFit(_row, Settings);
         _store = new LayoutStore(Catalog, time);
+        Sections = new DeskSections(Notify);
     }
+
+    /// <summary>
+    /// Which section cards each window has folded and which one it has enlarged, remembered per kind
+    /// of window in the layout. A change to it says the desk has changed, so the layout is saved.
+    /// </summary>
+    public DeskSections Sections { get; }
 
     /// <summary>The desk's clock: when a window was opened, focused or shown.</summary>
     internal TimeProvider Time { get; }

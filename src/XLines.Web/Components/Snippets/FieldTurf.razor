@@ -5,8 +5,9 @@
     end zone whose club's colour is held tinted with a little of it (GamecastTelemetry.ZoneStyle,
     the one place a club's colour is spent on the field); a touchdown's pulse over the end zone the
     ball ended in, once it lands; the red zone once the ball is inside the defence's twenty; the
-    yard lines, the fives fainter, every yard's ticks in one path; the numbers a row in from each
-    sideline; and each side's abbreviation up its end zone.
+    yard lines, the fives fainter, every yard's ticks in one path; the home club's crest at midfield;
+    the goal posts behind each end zone; the numbers a row in from each sideline; and each side's
+    abbreviation up its end zone.
 
     Every parameter is a value, so the ground is drawn again only when one changes — a new spot in
     the red zone, a pulse, a club's colour — and never for a pointer crossing the plays above it.
@@ -19,6 +20,13 @@
 <rect class="fieldgraphic__zone fieldgraphic__zone--home @(HomeTint is not null ? "fieldgraphic__zone--club" : null)" style="@HomeTint"
       x="@N(FieldGeometry.EndZone + 100)" y="0" width="@N(FieldGeometry.EndZone)" height="@N(GamecastTelemetry.Height)" />
 
+@* The mown stripes, every other ten yards, and the white round the field: paint the broadcast
+   view turns up (--turf-paint, FieldStage.razor.css) and the view from above leaves off. *@
+@for (var x = FieldGeometry.EndZone; x < FieldGeometry.EndZone + 100; x += 20)
+{
+    <rect class="fieldgraphic__stripe" x="@N(x)" y="0" width="10" height="@N(GamecastTelemetry.Height)" />
+}
+
 @* A touchdown pulses the end zone the ball ended in, once it lands; under the zone's name. Keyed on the flight, so each runs once. *@
 @if (PulseKey is not null)
 {
@@ -30,6 +38,21 @@
 @if (RedFrom is { } from && RedTo is { } to)
 {
     <rect class="fieldgraphic__red" x="@N(from)" y="0" width="@N(to - from)" height="@N(GamecastTelemetry.Height)" />
+}
+
+@* The home club's crest at midfield, as it is painted there: under the lines and every play, faint
+   from above and in its paint in the broadcast view. Two drawings, one for a dark ground and one
+   for a light; the sheet shows the one the ground wants. *@
+@if (TeamLogos.Has(Sport, HomeAbbrev))
+{
+    <g class="fieldgraphic__crests" aria-hidden="true" data-crest="@HomeAbbrev">
+        <image class="fieldgraphic__crest fieldgraphic__crest--dark" href="@TeamLogos.For(Sport, HomeAbbrev, onDark: true, GamecastTelemetry.CrestPixels)"
+               x="@N(GamecastTelemetry.Midfield - GamecastTelemetry.CrestSize / 2)" y="@N(GamecastTelemetry.Middle - GamecastTelemetry.CrestSize / 2)"
+               width="@N(GamecastTelemetry.CrestSize)" height="@N(GamecastTelemetry.CrestSize)" />
+        <image class="fieldgraphic__crest fieldgraphic__crest--light" href="@TeamLogos.For(Sport, HomeAbbrev, onDark: false, GamecastTelemetry.CrestPixels)"
+               x="@N(GamecastTelemetry.Midfield - GamecastTelemetry.CrestSize / 2)" y="@N(GamecastTelemetry.Middle - GamecastTelemetry.CrestSize / 2)"
+               width="@N(GamecastTelemetry.CrestSize)" height="@N(GamecastTelemetry.CrestSize)" />
+    </g>
 }
 
 @* A line at each five, fainter; at each ten, the fifty stronger; and every yard's ticks in one path. *@
@@ -45,6 +68,27 @@
 }
 
 <path class="fieldgraphic__hash" d="@GamecastTelemetry.HashMarks" />
+
+<rect class="fieldgraphic__border" x="0.3" y="0.3" width="@N(FieldGeometry.Width - 0.6)" height="@N(GamecastTelemetry.Height - 0.6)" />
+<line class="fieldgraphic__goal" x1="@N(FieldGeometry.EndZone)" x2="@N(FieldGeometry.EndZone)" y1="0" y2="@N(GamecastTelemetry.Height)" />
+<line class="fieldgraphic__goal" x1="@N(FieldGeometry.EndZone + 100)" x2="@N(FieldGeometry.EndZone + 100)" y1="0" y2="@N(GamecastTelemetry.Height)" />
+
+@* The goal posts at the back of each end zone, as they are from above: the crossbar across the
+   end line and a dot at each upright. A field goal that is good lights the posts it went through,
+   once the ball lands; keyed on the flight, so each runs once. The broadcast view stands them up
+   (FieldStage) and keeps these as their mark on the ground. *@
+<g class="fieldgraphic__posts" aria-hidden="true">
+    <g @key="@(GoodKey is not null && !GoodHome ? GoodKey : "post:away")" data-end="away"
+       class="fieldgraphic__post @(GoodKey is not null && !GoodHome ? "fieldgraphic__post--good" : null)">
+        <path class="fieldgraphic__crossbar" d="@GamecastTelemetry.CrossbarPath(home: false)" />
+        <path class="fieldgraphic__uprightdot" d="@GamecastTelemetry.UprightDots(home: false)" />
+    </g>
+    <g @key="@(GoodKey is not null && GoodHome ? GoodKey : "post:home")" data-end="home"
+       class="fieldgraphic__post @(GoodKey is not null && GoodHome ? "fieldgraphic__post--good" : null)">
+        <path class="fieldgraphic__crossbar" d="@GamecastTelemetry.CrossbarPath(home: true)" />
+        <path class="fieldgraphic__uprightdot" d="@GamecastTelemetry.UprightDots(home: true)" />
+    </g>
+</g>
 
 @foreach (var number in GamecastTelemetry.YardNumbers)
 {
@@ -81,6 +125,15 @@
 
     /// <summary>Whether the pulse is in the home side's end zone, on the right.</summary>
     [Parameter] public bool PulseHome { get; set; }
+
+    /// <summary>The league's key, for the home club's crest at midfield; null or a league with no crests draws none.</summary>
+    [Parameter] public string? Sport { get; set; }
+
+    /// <summary>The flight of a field goal that was good, its key; null lights no posts.</summary>
+    [Parameter] public string? GoodKey { get; set; }
+
+    /// <summary>Whether the kick went through the posts behind the home side's end zone, on the right.</summary>
+    [Parameter] public bool GoodHome { get; set; }
 
     private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

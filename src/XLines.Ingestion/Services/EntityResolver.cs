@@ -14,7 +14,7 @@ namespace XLines.Ingestion.Services;
 /// on the source's own id first (cheap and exact), then fall back to normalised team names
 /// plus start date, and record the discovered id so the next run takes the fast path.
 /// </summary>
-public partial class EntityResolver(XLinesDbContext db, TimeProvider clock)
+public partial class EntityResolver(XLinesDbContext db, TimeProvider clock, GamecastLanes? lanes = null)
 {
     /// <summary>
     /// How far two providers' start times for the <i>same</i> fixture may differ.
@@ -402,14 +402,25 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock)
             changed = true;
         }
 
-        if (canonical.Live is { } live && await ApplyLiveAsync(game, sourceKey, live, ct))
+        var happened = false;
+
+        if (canonical.Live is { } live && await ApplyLiveAsync(game, sourceKey, live, ct) is { Moved: true } applied)
         {
             game.LiveUpdatedAt = clock.GetUtcNow();
             changed = true;
+            happened = applied.Happened;
         }
 
         if (changed)
             await db.SaveChangesAsync(ct);
+
+        // Something happened on the field, as the scoreboard tells it, and the scoreboard usually
+        // hears of a play before the summary holds it: the gamecast feed in this process is asked
+        // for a read of the game now rather than at its next turn. Asked once the row is saved, so
+        // a window woken by the feed's write already reads the header that announced the play. The
+        // feed decides whether it reads the game at all (its leagues, in play) and how soon.
+        if (happened && game.Status == GameStatus.Live)
+            lanes?.AskRead(game.Id, clock.GetUtcNow(), played: true);
 
         return game;
     }
@@ -432,8 +443,14 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock)
     /// final has no down and distance — and keeps the period, clock, status line and linescore,
     /// which are still true of it.
     /// </para>
+    ///
+    /// <para>
+    /// Says apart whether a play happened: the last play's words, the side with the ball, or the
+    /// down, distance and spot moved. The clock running, a timeout count or the linescore alone is
+    /// not a play the gamecast has to go and read.
+    /// </para>
     /// </summary>
-    private async Task<bool> ApplyLiveAsync(Game game, string sourceKey, CanonicalLive live, CancellationToken ct)
+    private async Task<(bool Moved, bool Happened)> ApplyLiveAsync(Game game, string sourceKey, CanonicalLive live, CancellationToken ct)
     {
         var moved = false;
 
@@ -445,6 +462,8 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock)
             assign(value);
             moved = true;
         }
+
+        var before = (game.LastPlay, game.PossessionTeamId, game.Down, game.Distance, game.YardLine, game.DownDistanceText);
 
         void SetJson(string? current, string? value, Action<string?> assign)
         {
@@ -480,7 +499,10 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock)
         SetJson(game.LastPlayAthletes, inPlay ? live.LastPlayAthletesJson : null, v => game.LastPlayAthletes = v);
         SetJson(game.Situation, inPlay ? live.SituationJson : null, v => game.Situation = v);
 
-        return moved;
+        var happened = inPlay
+                       && before != (game.LastPlay, game.PossessionTeamId, game.Down, game.Distance, game.YardLine, game.DownDistanceText);
+
+        return (moved, happened);
     }
 
     /// <summary>

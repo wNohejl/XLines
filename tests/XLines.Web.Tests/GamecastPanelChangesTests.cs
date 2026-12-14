@@ -18,7 +18,7 @@ public partial class GamecastPanelTests
     public async Task A_correction_to_a_play_in_an_older_drive_reaches_the_open_window()
     {
         TwoDrives();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
 
         _data.Plays[0] = FakeGamecastData.Play(1, 1, "J.Hurts run for 4 yards (spot corrected to 6)");
         Signal("plays", Id);
@@ -39,7 +39,7 @@ public partial class GamecastPanelTests
     public void Each_notice_asks_after_the_newest_stamp_the_window_has_read()
     {
         TwoDrives();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
 
         _data.Plays.Add(FakeGamecastData.Play(5, 2, "S.Barkley run for 11 yards"));
         Signal("plays", Id);
@@ -62,7 +62,7 @@ public partial class GamecastPanelTests
     public void A_play_read_again_by_a_later_change_read_is_drawn_once()
     {
         TwoDrives();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
 
         Signal("plays", Id);
         cut.WaitForState(() => _data.ChangeReadsSince.Count == 1, TimeSpan.FromSeconds(5));
@@ -81,7 +81,7 @@ public partial class GamecastPanelTests
     public void A_play_appended_under_a_drive_is_counted_under_it_without_a_drive_read()
     {
         TwoDrives();
-        var cut = Render();
+        var cut = Render(reading: "Play by play");
 
         // The drive row did not change, so no drive comes back with these: the range grows from the
         // plays alone, and the timeout between two of its snaps, filed under no drive, falls inside it.

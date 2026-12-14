@@ -99,7 +99,8 @@ public class DeskWiringTests : DeskTestContext
 
         Assert.Collection(scripts,
             s => Assert.EndsWith("MudBlazor.min.js", s),
-            s => Assert.EndsWith("js/desk-glide.js", s));
+            s => Assert.EndsWith("js/desk-glide.js", s),
+            s => Assert.EndsWith("js/desk-flow.js", s));
     }
 
     [Fact]

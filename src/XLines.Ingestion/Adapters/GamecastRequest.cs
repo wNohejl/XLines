@@ -41,19 +41,46 @@ public sealed class GamecastRequest
     /// <summary>How long one request may take, headers and body, before it is given up on.</summary>
     public TimeSpan Timeout { get; }
 
+    /// <summary>
+    /// When the pacer first gave this read a turn, on the port's clock; null until it has. Stamped
+    /// by the port, so the feed can say where a read's time went (<c>GamecastFeed</c>'s timing line).
+    /// </summary>
+    public DateTimeOffset? TurnAt { get; private set; }
+
+    /// <summary>When this read's last response was in and parsed, on the port's clock; null until one is.</summary>
+    public DateTimeOffset? ArrivedAt { get; private set; }
+
+    /// <summary>The pacer gave the turn: kept only the first time, so a read of two requests says when it began.</summary>
+    public void Turned(DateTimeOffset at) => TurnAt ??= at;
+
+    /// <summary>A response is in.</summary>
+    public void Arrived(DateTimeOffset at) => ArrivedAt = at;
+
     /// <summary>The read in progress on this flow, or null for an ordinary request.</summary>
     public static GamecastRequest? Current => Ambient.Value;
 
     /// <summary>Marks every ESPN request until the returned scope is disposed as one gamecast read's.</summary>
-    public static IDisposable Begin(bool watched, TimeSpan timeout)
+    public static Scope Begin(bool watched, TimeSpan timeout)
     {
-        var scope = new Scope(Ambient.Value);
-        Ambient.Value = new GamecastRequest(watched, timeout);
+        var request = new GamecastRequest(watched, timeout);
+        var scope = new Scope(Ambient.Value, request);
+        Ambient.Value = request;
         return scope;
     }
 
-    private sealed class Scope(GamecastRequest? previous) : IDisposable
+    /// <summary>One read's marking: the read itself (<see cref="Request"/>), for its stamps once it is over.</summary>
+    public sealed class Scope : IDisposable
     {
-        public void Dispose() => Ambient.Value = previous;
+        private readonly GamecastRequest? _previous;
+
+        internal Scope(GamecastRequest? previous, GamecastRequest request)
+        {
+            _previous = previous;
+            Request = request;
+        }
+
+        public GamecastRequest Request { get; }
+
+        public void Dispose() => Ambient.Value = _previous;
     }
 }

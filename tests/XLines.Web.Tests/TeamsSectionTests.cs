@@ -360,6 +360,7 @@ public class TeamsSectionTests
         // The window, its overview cards, and the data service it reads the standings through.
         var source = Source("src", "XLines.Web", "Components", "Panels", "TeamPanel.razor")
                      + Source("src", "XLines.Web", "Components", "Panels", "TeamOverviewCards.razor")
+                     + Source("src", "XLines.Web", "Components", "Panels", "InjuryList.razor")
                      + Source("src", "XLines.Web", "Services", "TeamData.cs");
 
         foreach (var card in new[] { "Schedule", "Injury report", "League stats", "Top players" })

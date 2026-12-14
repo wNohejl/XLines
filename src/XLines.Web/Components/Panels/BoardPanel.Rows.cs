@@ -226,10 +226,37 @@ public partial class BoardPanel
     /// Whether pulling lines could still fill this row. No book re-quotes a game that is under
     /// way, so offering the pull there would be a key that cannot work.
     /// </summary>
-    private bool CanPull(BoardRow row)
+    private bool CanPull(BoardRow row) => Pullable(row, Clock.GetUtcNow());
+
+    /// <summary><see cref="CanPull"/> at a given instant, so the banner's keys and their tests read the same rule.</summary>
+    public static bool Pullable(BoardRow row, DateTimeOffset now)
         => row.Game.Sport is not null
            && row.Game.Status == GameStatus.Scheduled
-           && row.Game.StartsAt > Clock.GetUtcNow();
+           && row.Game.StartsAt > now;
+
+    /// <summary>
+    /// The leagues the unpriced banner offers a Pull lines key for: an operator's, and only the
+    /// leagues with an unpriced game a pull could still price. Empty for a visitor, who pulls
+    /// nothing (ADR 0018), and when every gap is a game already under way.
+    /// </summary>
+    private IReadOnlyList<string> PullLeagues => PullLeaguesFor(_rows, Manager.Access.CanOperate, Clock.GetUtcNow());
+
+    /// <summary><see cref="PullLeagues"/> over any rows, by the league's own key (the job key's suffix), in name order.</summary>
+    public static IReadOnlyList<string> PullLeaguesFor(IEnumerable<BoardRow> rows, bool canOperate, DateTimeOffset now)
+        => canOperate
+            ? rows.Where(r => !r.HasPrices && Pullable(r, now))
+                .Select(r => r.Game.Sport!.Key)
+                .Where(k => k.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .ToList()
+            : [];
+
+    /// <summary>
+    /// The job a league's Pull lines key presses, the open row's key and the banner's alike, so a
+    /// press on either marks both busy (<see cref="_pullingKeys"/>).
+    /// </summary>
+    private static string LinesJob(string league) => IngestionJobs.OddsLinesPrefix + league;
 
     /// <summary>
     /// Every book as a window of its own, never a dialog over the Board: a column while one is

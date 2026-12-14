@@ -143,6 +143,18 @@ public partial class Desk
             Manager.RequestTabFocus(id);
     }
 
+    /// <summary>
+    /// Called from JS when a tab carried on its own — a group's tab key, or a row of its menu — is
+    /// dropped in a gap of the row, or at either end of it, while a column is free: the window
+    /// takes a column of its own there, <paramref name="at"/> counted from 0 along the row.
+    /// </summary>
+    [JSInvokable]
+    public void OnTabDetached(string id, int at)
+    {
+        if (Manager.MoveToOwnColumn(id, at))
+            Manager.RequestTabFocus(id);
+    }
+
     /// <summary>Ctrl+K or ⌘K, from anywhere on the page. See windowing.js.</summary>
     [JSInvokable]
     public void OnPaletteRequested() => Manager.RequestPalette();

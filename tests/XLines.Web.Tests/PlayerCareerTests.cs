@@ -40,7 +40,7 @@ public class PlayerCareerTests
     {
         var source = Source();
 
-        Assert.Contains("<FormGroup Title=\"Career by season\" Span=\"DeskCardSpan.Row\"", source);
+        Assert.Contains("<FormGroup Title=\"Career by season\" Key=\"career\" Enlargeable=\"true\" Span=\"DeskCardSpan.Row\"", source);
         Assert.Contains("OnClick=\"() => SetSeasonAsync(year)\"", source);
         Assert.Contains("across {_seasons.Count}", source);
     }

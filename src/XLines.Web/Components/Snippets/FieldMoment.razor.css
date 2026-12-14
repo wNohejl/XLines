@@ -1,0 +1,219 @@
+/* A play's moment over the broadcast field (FieldMoment.razor): a banner across the lower third
+   for the game turning, a chip at the top for a lesser call. Words first — the title says what
+   happened — and the state's colour second, as a bar beside them and a wash over the field as the
+   ball lands: the positive state for a score, the negative for the ball given away, none for a
+   long gain. The card is the desk's raised material over the turf, so it reads over any club's
+   end zone. It sits inside the stage, which carries the dark desk's tokens (FieldStage.razor.css
+   says why), and never takes the pointer: the plays under it stay pressable. --fly is the flight's
+   seconds, handed in on the element. */
+
+.fieldmoment {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    border-radius: inherit;
+}
+
+/* The wash: the whole field in the state's colour for a beat, strongest where the eye is. */
+.fieldmoment__wash {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    animation: fieldmoment-wash calc(var(--dur-slow) * 4) var(--ease-standard) var(--fly, 0s) both;
+}
+
+.fieldmoment--score .fieldmoment__wash {
+    background: radial-gradient(120% 90% at 50% 100%, var(--state-positive), transparent 70%);
+}
+
+.fieldmoment--turnover .fieldmoment__wash {
+    background: radial-gradient(120% 90% at 50% 100%, var(--state-negative), transparent 70%);
+}
+
+.fieldmoment__card {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    max-width: calc(100% - var(--space-4) * 2);
+    background: color-mix(in srgb, var(--surface-2) 88%, transparent);
+    backdrop-filter: blur(12px);
+    box-shadow: var(--shadow-2);
+    opacity: 0;
+}
+
+.fieldmoment__words {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+/* Whose moment it is: the club's crest, a square it is contained in, coming in a beat after the
+   card it sits in. */
+.fieldmoment__crest {
+    flex: none;
+    width: calc(var(--space-6) * 1.75);
+    height: calc(var(--space-6) * 1.75);
+    object-fit: contain;
+    animation: fieldmoment-crest var(--dur-slow) var(--ease-enter) calc(var(--fly, 0s) + var(--dur-base)) both;
+}
+
+@keyframes fieldmoment-crest {
+    from {
+        opacity: 0;
+        scale: 0.7;
+    }
+
+    to {
+        opacity: 1;
+        scale: 1;
+    }
+}
+
+.fieldmoment__title,
+.fieldmoment__detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fieldmoment__title {
+    color: var(--text-primary);
+    font-weight: var(--weight-bold);
+    letter-spacing: -0.01em;
+}
+
+.fieldmoment__detail {
+    color: var(--text-secondary);
+    font-size: var(--text-subheadline);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The banner: the lower third, in from the leading edge, with its state's bar. */
+.fieldmoment--banner .fieldmoment__card {
+    left: var(--space-4);
+    bottom: var(--space-4);
+    padding: var(--space-3) var(--space-5) var(--space-3) var(--space-4);
+    border-radius: var(--radius);
+    border-inline-start: var(--space-1) solid var(--text-secondary);
+    animation: fieldmoment-banner calc(var(--dur-slow) * 10) var(--ease-standard) var(--fly, 0s) both;
+}
+
+.fieldmoment--banner .fieldmoment__title {
+    font-size: var(--text-title2);
+    line-height: 1.15;
+}
+
+.fieldmoment--score .fieldmoment__card {
+    border-inline-start-color: var(--state-positive);
+}
+
+.fieldmoment--score .fieldmoment__title {
+    color: var(--state-positive-ink);
+}
+
+.fieldmoment--turnover .fieldmoment__card {
+    border-inline-start-color: var(--state-negative);
+}
+
+.fieldmoment--turnover .fieldmoment__title {
+    color: var(--state-negative-ink);
+}
+
+/* The chip: one line at the top, centred, gone sooner. */
+.fieldmoment--chip .fieldmoment__card {
+    top: var(--space-3);
+    left: 50%;
+    padding: var(--space-1) var(--space-3);
+    border-radius: 999px;
+    translate: -50% 0;
+    animation: fieldmoment-chip calc(var(--dur-slow) * 6) var(--ease-standard) var(--fly, 0s) both;
+}
+
+.fieldmoment--chip .fieldmoment__words {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-2);
+}
+
+.fieldmoment--chip .fieldmoment__title {
+    font-size: var(--text-subheadline);
+    font-weight: var(--weight-semibold);
+}
+
+@keyframes fieldmoment-wash {
+    0%,
+    100% {
+        opacity: 0;
+    }
+
+    25% {
+        opacity: 0.38;
+    }
+}
+
+@keyframes fieldmoment-banner {
+    0% {
+        opacity: 0;
+        transform: translateX(calc(-1 * var(--space-6)));
+    }
+
+    9%,
+    86% {
+        opacity: 1;
+        transform: none;
+    }
+
+    100% {
+        opacity: 0;
+        transform: none;
+    }
+}
+
+@keyframes fieldmoment-chip {
+    0% {
+        opacity: 0;
+        transform: translateY(calc(-1 * var(--space-2)));
+    }
+
+    12%,
+    80% {
+        opacity: 1;
+        transform: none;
+    }
+
+    100% {
+        opacity: 0;
+        transform: none;
+    }
+}
+
+/* A narrow card: the banner's title a size down, and it may take the card's width. */
+@container (max-width: 480px) {
+    .fieldmoment--banner .fieldmoment__title {
+        font-size: var(--text-headline);
+    }
+
+    .fieldmoment--banner .fieldmoment__card {
+        left: var(--space-2);
+        bottom: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    /* Nothing comes in or goes: the call is on the turf instead, as it is from above. */
+    .fieldmoment {
+        display: none;
+    }
+
+    .fieldmoment__wash,
+    .fieldmoment__crest,
+    .fieldmoment--banner .fieldmoment__card,
+    .fieldmoment--chip .fieldmoment__card {
+        animation: none;
+    }
+}

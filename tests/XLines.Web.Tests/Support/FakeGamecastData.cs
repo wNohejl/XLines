@@ -65,8 +65,25 @@ public sealed class FakeGamecastData : IGamecastData
     /// <summary>Every read of the header's parts, of any kind.</summary>
     public int TitleReads => HeaderReads + StateReads + CloseReads;
 
-    /// <summary>What <see cref="OpenBetsAsync"/> answers.</summary>
+    /// <summary>
+    /// How many open bets <see cref="BetsAsync"/> answers with, when <see cref="Bets"/> is empty:
+    /// that many pending straight bets on the home side, for a test about the count alone.
+    /// </summary>
     public int OpenBets { get; set; }
+
+    /// <summary>What <see cref="BetsAsync"/> answers, when set; otherwise <see cref="OpenBets"/> pending bets.</summary>
+    public List<JournalEntry> Bets { get; } = [];
+
+    /// <summary>Whether <see cref="ShowsInjuries"/> answers yes for the NFL: the tier is served the report.</summary>
+    public bool InjuriesServed { get; set; } = true;
+
+    /// <summary>What <see cref="InjuriesAsync"/> answers.</summary>
+    public GameInjuries Injuries { get; set; } = GameInjuries.None;
+
+    private int _injuryReads;
+
+    /// <summary>Injury reads: only while the Injuries card is open.</summary>
+    public int InjuryReads => Volatile.Read(ref _injuryReads);
 
     public Task<GamecastHeader?> StateAsync(int gameId, CancellationToken ct = default)
     {
@@ -82,10 +99,25 @@ public sealed class FakeGamecastData : IGamecastData
         return Task.FromResult(Header?.Close);
     }
 
-    public Task<int> OpenBetsAsync(int gameId, CancellationToken ct = default)
+    public Task<IReadOnlyList<JournalEntry>> BetsAsync(int gameId, CancellationToken ct = default)
     {
         Interlocked.Increment(ref _betReads);
-        return Task.FromResult(OpenBets);
+        IReadOnlyList<JournalEntry> bets = Bets.Count > 0
+            ? [.. Bets]
+            : [.. Enumerable.Range(1, OpenBets).Select(i => new JournalEntry
+            {
+                Id = i, GameId = gameId, Market = Markets.Moneyline, Outcome = "Home", Book = "draftkings",
+                PriceTaken = -110, Stake = 10, Result = EntryResult.Pending
+            })];
+        return Task.FromResult(bets);
+    }
+
+    public bool ShowsInjuries(string? sportKey) => InjuriesServed && sportKey == "nfl";
+
+    public Task<GameInjuries> InjuriesAsync(int awayTeamId, int homeTeamId, CancellationToken ct = default)
+    {
+        Interlocked.Increment(ref _injuryReads);
+        return Task.FromResult(Injuries);
     }
 
     /// <summary>Snapshot reads: every play and drive, as a window's open asks.</summary>
@@ -236,7 +268,7 @@ public sealed class FakeGamecastData : IGamecastData
             _interest.Add(call);
     }
 
-    /// <summary>PHI at WSH, live in the second quarter: PHI's ball, 2nd and 6 at WSH 34 — 34 yards from the home goal.</summary>
+    /// <summary>PHI at WSH, live in the second quarter: PHI's ball, 2nd and 6 at WSH 34 — 34 yards from the home goal; no last play named.</summary>
     public static GamecastHeader Live(string sport = "nfl", GameStatus status = GameStatus.Live) => new(
         GameId: BoardRows.GameId,
         SportKey: sport,
@@ -260,7 +292,9 @@ public sealed class FakeGamecastData : IGamecastData
         IsRedZone: false,
         HomeTimeouts: 3,
         AwayTimeouts: 2,
-        LastPlay: "J.Hurts pass short right to A.Brown for 9 yards",
+        // The scoreboard names no play: one it names that the plays do not hold is "Just in"
+        // (GamecastJustIn), and the tests of that say so themselves.
+        LastPlay: null,
         HomeLinescore: [3],
         AwayLinescore: [7],
         Diamond: null,

@@ -14,7 +14,8 @@
     the run. Enter and Space are the focused button's own, so a key activates an item through
     the same click a pointer does and nothing can run twice. Escape asks the popover the menu
     sits in to close; the popover gives focus back to its opener. Delete or Backspace on a
-    removable row (DeskMenuItem OnRemove) removes it and keeps the menu open on the next one.
+    removable row (DeskMenuItem OnRemove) removes it and keeps the menu open on the next one;
+    ArrowRight on a row with an aside (OnAside) runs it.
 
     The bookkeeping is in C# wherever it can be, so it is testable: DeskMenuItems register
     here and this decides which one holds the Tab stop. Menus whose items are not
@@ -183,6 +184,12 @@
         if (e.Key is "Delete" or "Backspace" && current.CanRemove)
         {
             await RemoveAsync(current);
+            return;
+        }
+
+        if (e.Key == "ArrowRight" && current.CanAside)
+        {
+            await current.AsideAsync();
             return;
         }
 

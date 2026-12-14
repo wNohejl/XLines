@@ -158,6 +158,9 @@ public partial class WindowManager
         _row.Windows.Remove(window);
         RowLayout.TouchAll(rest);
 
+        // Its enlargement goes with it; its kind keeps the folds.
+        Sections.Forget(open => Find(open) is not null);
+
         // Said as a sentence with a key that names the window, so the way back is a key rather
         // than a header arrow whose direction had to be guessed.
         SetNotice($"Closed {window.Title}.", [window.Title]);
@@ -177,6 +180,7 @@ public partial class WindowManager
             Remember();
 
         _row.Clear();
+        Sections.Forget(_ => false);
         SetNotice(null);
         ActiveWorkspace = null;
         Notify();

@@ -27,6 +27,7 @@ public static class DeskIcons
     public const string ChevronRight = Icons.Material.Filled.ChevronRight;
     public const string ClearAll = Icons.Material.Filled.ClearAll;
     public const string Close = Icons.Material.Filled.Close;
+    public const string CloseFullscreen = Icons.Material.Filled.CloseFullscreen;
     public const string CloudDownload = Icons.Material.Filled.CloudDownload;
     public const string CompareArrows = Icons.Material.Filled.CompareArrows;
     public const string ContentCopy = Icons.Material.Filled.ContentCopy;
@@ -58,6 +59,7 @@ public static class DeskIcons
     public const string MonitorHeart = Icons.Material.Filled.MonitorHeart;
     public const string MoreHoriz = Icons.Material.Filled.MoreHoriz;
     public const string Notes = Icons.Material.Filled.Notes;
+    public const string OpenInFull = Icons.Material.Filled.OpenInFull;
     public const string OpenInNew = Icons.Material.Filled.OpenInNew;
     public const string Person = Icons.Material.Filled.Person;
     public const string PersonSearch = Icons.Material.Filled.PersonSearch;
