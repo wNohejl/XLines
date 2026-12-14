@@ -40,12 +40,18 @@ public class CourtGraphicTests : DeskTestContext
     [Fact]
     public void The_home_club_s_crest_is_at_centre_court_under_the_lines()
     {
-        var cut = Render([]);
+        // With shots to draw: a game with none placed draws no court at all, only its empty state.
+        var cut = Render(Game());
 
         var crests = cut.FindAll("image.court__crest");
         Assert.Equal(2, crests.Count);
         Assert.Contains("/nba/500-dark/wsh.png", crests[0].GetAttribute("href"));
-        Assert.Empty(Render([], p => p.Add(c => c.HomeAbbrev, "XYZ")).FindAll(".court__crest"));
+
+        // A club the desk holds no crest for draws none.
+        var unknown = RenderComponent<CourtGraphic>(p => p
+            .Add(c => c.Plays, Game()).Add(c => c.HomeTeamId, Hoops.Home).Add(c => c.AwayTeamId, Hoops.Away)
+            .Add(c => c.HomeAbbrev, "XYZ").Add(c => c.AwayAbbrev, "PHI"));
+        Assert.Empty(unknown.FindAll(".court__crest"));
     }
 
     private static string?[] Marks(IRenderedFragment cut) => cut.FindAll(".court__shot").Select(s => s.GetAttribute("data-sequence")).ToArray();
