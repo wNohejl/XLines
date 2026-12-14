@@ -223,6 +223,27 @@ how the Desk draws it (ADR 0032). **Build it from `FormGroup`; the class names a
 | `Span` | a `DeskCardSpan`: `Track` (default), `Row` (`.wsection--span`, the whole row), `Rest` (`.wsection--rest`, the rest of the first row from 856px of flow; must be the flow's second card) |
 | `LabelWidth` | a CSS length for the group's `--form-label` column |
 | `Class`, `GroupClass`, `Style` | on the section, on the `.wgroup`, on the section |
+| `Key` | the card's stable name (`"lines"`, `"box-score"`): what its fold is remembered by, per kind of window, in the saved layout; an enlargement is the window's own, in memory, never saved or handed to a new window |
+| `Collapsible` | default: `true` when it has a `Title` and a `Key`. The title becomes `button.wgroup__disclose` (`aria-expanded`, `aria-controls` = the `.wgroup`) with a turning chevron; `false` for a form being filled in |
+| `StartsCollapsed` | folded until the operator opens it |
+| `Summary` | one line after the title while folded (`span.wgroup__summary`): "12 plays · last: punt", "BUF 17 · KC 24" |
+| `KeepAlive` | keep the rows drawn (hidden) while folded; otherwise they are not rendered |
+| `Enlargeable` | opt-in, top-level cards only: a second quiet key (`button.wgroup__enlarge`) fills the window with this card and sets the rest aside; "All sections" or Escape restores. Tables, charts, long lists — never a form. It follows the parameter: a card that stops being enlargeable while enlarged, or leaves, puts every card back |
+| `After` | what follows the footer (a second paragraph, a report, a key row); not drawn while folded |
+| `Cards` | an unframed header (`section.wsection--cards`) over content that draws cards of its own |
+| `TitleId`, `HeadingLevel` | the heading's id, for content it names; 4 for a group under a section's own heading |
+
+**Folding and enlarging are the card's, so every window has them the same way** (ADR 0032,
+addendum 2026-12-10). The press is the title, never the whole bar: the bar's `Keys` keep their
+own presses. Folded, the card is its bar and summary. Option-click on any disclosure folds or
+unfolds every card in the window (the window bar has no overflow menu for "Collapse all"). One
+card per window is enlarged; content reads it from the cascaded `DeskSectionState` (`Enlarged`)
+or the section's `data-enlarged`. Enlarged, what is not a card stands aside too, except what
+stays: anything marked `data-section-stay` (`PanelTitle`, `PanelToolbar`, `PanelForm`, a block
+`Note` and `DeskDialog` carry it; mark a window's own head with it, as the Gamecast's sticky score
+is) and every live region (`role` `status` or `alert`, `aria-live`, so `PanelLoadFailure` stays). The chevron turns in `--dur-fast`, an enlarged card settles in
+`--dur-base`, and under reduced motion neither moves. Give a card a `Key` and a `Summary` that
+answers "what is in here?" in a glance; make it `Enlargeable` only when more room shows more.
 
 With neither `Title` nor `Keys` there is no bar. Every `FormGroup` with a `Title` draws it in
 the bar: there is no option for the old spelling.
@@ -302,6 +323,10 @@ it straight in the card and writes none of these rules in its own sheet:
   it and two lines a pixel apart read as a box inside the box. The rows above keep their dividers.
   That rule beats `mud-bridge.css`'s `.deskgrid .mud-table-body .mud-table-cell` by weight, since the
   bridge loads later (`mudblazor-seam.md`).
+  A column of a row's own keys (Settle, Actions) carries `col--pin` as `HeaderClass` and `CellClass`
+  both: it holds the grid's trailing edge while the rest of the row scrolls under it, so a row can
+  be acted on at any window width. One per grid, the last column; its cell is opaque in
+  `--deskgrid-ground` (the window's surface, or the card's inside a `.wgroup`).
 - **A lone `EmptyState`** (`.wgroup .empty`, not inside a row): `margin: 0` and the rows' inset,
   `--space-3` by `--space-4`. One inside a row keeps that row's inset.
 - **An `InlineConfirm` row** (`.wgroup > .confirm`): `--space-2` by `--space-4`, starting at the

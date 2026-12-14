@@ -110,13 +110,18 @@ public class GameWindowCardsTests : DeskTestContext
         Assert.Empty(cut.FindAll(".gamescore"));
     }
 
+    /// <summary>
+    /// Head to head folds as every card does — its title is the disclosure in the card's bar — and
+    /// starts folded, the record being the answer most of the time.
+    /// </summary>
     [Fact]
-    public void Head_to_head_is_a_card_whose_first_row_is_its_disclosure()
+    public void Head_to_head_is_a_card_that_starts_folded_with_its_title_as_the_disclosure()
     {
         var cut = Render();
 
-        var toggle = cut.Find(".gamewin > section.gameh2h > .wgroup > .wgroup__row.gameh2h__head > button.gameh2h__toggle");
+        var toggle = cut.Find(".gamewin > section.gameh2h > .wgroup > .wgroup__bar > h3.wgroup__title > button.wgroup__disclose");
         Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+        Assert.Empty(cut.FindAll(".gameh2h__region"));
     }
 
     [Fact]
@@ -243,10 +248,12 @@ public class GameWindowCardsTests : DeskTestContext
         var cut = Render();
 
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".gameroster")));
-        var block = cut.Find(".gamewin > .wsection--span.gameroster > section.psection.gameroster__block");
-        Assert.Equal("Players", block.QuerySelector(".psection__head .panel-h")!.TextContent.Trim());
+        // A header over the sides' own cards, not a card around them (FormGroup Cards), spanning the row.
+        var block = cut.Find(".gamewin > section.wsection.wsection--span.wsection--cards.gameroster.gameroster__block");
+        Assert.Equal("Players", block.QuerySelector(":scope > .wgroup__bar .wgroup__title")!.TextContent.Trim());
+        Assert.Empty(block.QuerySelectorAll(":scope > .wgroup"));
 
-        var sides = block.QuerySelectorAll(".gameroster__cols > .gameroster__side");
+        var sides = block.QuerySelectorAll(".wsection__cards > .gameroster__cols > .gameroster__side");
         Assert.Equal(2, sides.Length);
         Assert.Contains("Josh Allen", sides[0].TextContent);
         Assert.Contains("Patrick Mahomes", sides[1].TextContent);

@@ -9,8 +9,8 @@ namespace XLines.Web.Components.Panels;
 
 /// <summary>
 /// What the Journal's rows say, as functions of the row alone: a result's tag state, why a parlay
-/// is stuck, the club a selection backs, a bet in words and the close its CLV was measured
-/// against. No component state, so each is tested on its own (JournalDisplayTests); the Journal
+/// is stuck, the club a selection backs, a bet in words, the close its CLV was measured against,
+/// when it was placed, and a ledger's totals. No component state, so each is tested on its own (JournalDisplayTests); the Journal
 /// and its parlays ledger read them through <c>using static</c>.
 /// </summary>
 public static class JournalDisplay
@@ -68,4 +68,63 @@ public static class JournalDisplay
         EntryResult.Void => DeskState.Neutral,
         _ => DeskState.Warning
     };
+
+    /// <summary>
+    /// What a result picked by hand did, said back with the bet's name: "Buffalo Bills ML settled
+    /// as a win.", or "… back to pending." when the result was cleared. The toast that carries it
+    /// also carries Undo, so the sentence names the bet: a row that moved or left the filter under
+    /// the menu is still the one the operator can find again.
+    /// </summary>
+    public static string Settled(string bet, EntryResult result) => result switch
+    {
+        EntryResult.Pending => $"{bet} back to pending.",
+        EntryResult.Void => $"{bet} settled as void.",
+        _ => $"{bet} settled as a {result.ToString().ToLowerInvariant()}."
+    };
+
+    /// <summary>
+    /// A ledger's totals, under its card: "14 bets · $700 staked · 11 settled, net +$84.20 ·
+    /// 3 pending". The settled and pending clauses go when there are none. The net is the settled
+    /// rows' alone, since a pending bet has no net yet and counting it as zero would hide nothing
+    /// and mean nothing.
+    ///
+    /// <para>
+    /// The ledger reads a page at a time (Show more), so a full page is not the whole journal:
+    /// when <paramref name="capped"/> the line says "The latest N: " first, and a page of a
+    /// winning month never reads as the month.
+    /// </para>
+    /// </summary>
+    /// <param name="noun">What a row is, singular — "bet", "parlay"; an "s" makes the plural.</param>
+    public static string Ledger(IReadOnlyCollection<(decimal Stake, decimal Net, bool Settled)> rows, bool capped, string noun = "bet")
+    {
+        var count = rows.Count;
+        var settled = rows.Where(r => r.Settled).ToList();
+        var pending = count - settled.Count;
+
+        var clauses = new List<string>
+        {
+            $"{count} {(count == 1 ? noun : noun + "s")}",
+            $"{OddsText.Money(rows.Sum(r => r.Stake))} staked"
+        };
+
+        if (settled.Count > 0)
+            clauses.Add($"{settled.Count} settled, net {OddsText.SignedToTheCent(settled.Sum(r => r.Net))}");
+
+        if (pending > 0)
+            clauses.Add($"{pending} pending");
+
+        var line = string.Join(" · ", clauses);
+        return capped ? $"The latest {count}: {line}" : line;
+    }
+
+    /// <summary>
+    /// The placement, the dim second line under a row's close: "placed 14:05" when it was placed
+    /// on the day the bet closes, else "placed Sep 21". The full stamp twice, one under the other,
+    /// made the Closes column the widest figure in the row and repeated the day and the zone the
+    /// line above already says; the full stamp is the line's tooltip.
+    /// </summary>
+    public static string Placed(DateTimeOffset placed, DateTimeOffset closes)
+        => DisplayTime.Format(placed, "yyyy-MM-dd") == DisplayTime.Format(closes, "yyyy-MM-dd")
+            ? $"placed {DisplayTime.Format(placed, "HH:mm")}"
+            : $"placed {DisplayTime.Day(placed)}";
 }

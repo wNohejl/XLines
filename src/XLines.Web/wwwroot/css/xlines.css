@@ -555,11 +555,36 @@
 
 /* The Board's figures as one compact row: the figure and its label on one line, the note under
    them, at title 3 rather than the tile's title 1 (the Board is a table to work from, and its
-   figures qualify the slate rather than lead the window). Four across from about 770px of Board,
-   two by two under it, by the row's own grid; every tile keeps its words and its link. */
-.win__body > .metrics.board__metrics {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr));
+   figures qualify the slate rather than lead the window). The five tiles break as a set by the
+   wrapper's width: five across, then three over two, then two by two with the fifth the full
+   width. An auto-fit row of 184px tracks laid 768–951px of Board out four over one, the fifth
+   tile alone under the other four. Every tile keeps its words and its link. */
+.board__figures {
+    container: boardfigures / inline-size;
     margin: 0 0 var(--space-3);
+}
+.board__figures > .metrics.board__metrics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin: 0;
+}
+@container boardfigures (max-width: 959px) {
+    .board__figures > .metrics.board__metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .board__figures > .board__metrics > .metric { grid-column: span 2; }
+    .board__figures > .board__metrics > .metric:nth-child(n+4) { grid-column: span 3; }
+}
+@container boardfigures (max-width: 579px) {
+    .board__figures > .metrics.board__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .board__figures > .board__metrics > .metric,
+    .board__figures > .board__metrics > .metric:nth-child(n+4) { grid-column: auto; }
+    .board__figures > .board__metrics > .metric:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* The Pull lines keys the unpriced banner offers, a line under its sentence and spaced as a
+   toolbar's keys are. */
+.board__pullkeys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
 }
 .board__metrics > .metric {
     display: grid;
@@ -1049,8 +1074,14 @@
     .deskgrid.deskgrid--board .mud-table-body .mud-table-cell.board__pair,
     .deskgrid.deskgrid--board .mud-table-head .mud-table-cell.board__pair-end,
     .deskgrid.deskgrid--board .mud-table-body .mud-table-cell.board__pair-end { padding-left: calc(var(--space-1) * 1.5); }
-    /* A score cell may take two lines here (the state over the figures) rather than widen. */
+    /* A score cell may take more lines here rather than widen — but the figures keep the top, so
+       each score stays level with its team, and the state goes under them. Left to wrap in source
+       order the Live tag took line 1 and pushed both scores a line below the clubs they belong to.
+       Start-aligned, as the flex row was; a fight's method falls in after the tag. */
     .deskgrid--board .scoreline { flex-wrap: wrap; white-space: normal; row-gap: var(--space-1); }
+    .deskgrid--board .scoreline:has(> .board__scores) { display: grid; justify-items: start; }
+    .deskgrid--board .scoreline > .board__scores { grid-row: 1; }
+    .deskgrid--board .scoreline > .tag { grid-row: 2; }
 
     /* The open row's child (DeskGrid's ChildRow, the one body row that is not a Mud row) is a
        block across the grid: left a table row inside a block body, it shrank to its contents. */

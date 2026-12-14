@@ -4,3 +4,26 @@
 .boxside ::deep .boxside__num {
     text-align: right;
 }
+
+/* The column the view ranks its players by reads in the primary ink and weight of a total, so the
+   order of the rows has its reason beside it. */
+.boxside ::deep .boxside__lead {
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+}
+
+/* How many of the side's players the card holds, trailing its bar in secondary ink. */
+.boxside__count {
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* A side with no one in the view (a defence with no interception) says so in a line, not a table. */
+.boxside__none {
+    margin: 0;
+    padding: var(--space-3) var(--space-2);
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+}

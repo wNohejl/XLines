@@ -155,7 +155,11 @@ public class HoverOnlyTitleTests : WagerTestContext
 
     // ---- The Gamecast -------------------------------------------------------------------------
 
-    /// <summary>The whole last play is a tooltip on the cut line, which takes focus.</summary>
+    /// <summary>
+    /// The whole last play is a tooltip on the cut line, which takes focus. A league the gamecast
+    /// draws no plays for, so the scoreboard's last play is the title's line (in a covered league
+    /// one the plays do not hold is the head's "Just in").
+    /// </summary>
     [Fact]
     public void The_gamecast_s_whole_last_play_is_on_a_focusable_trigger()
     {
@@ -170,7 +174,10 @@ public class HoverOnlyTitleTests : WagerTestContext
 
     private IRenderedComponent<GamecastPanelTests.Bench> Gamecast()
     {
-        Services.AddSingleton<IGamecastData>(new FakeGamecastData());
+        Services.AddSingleton<IGamecastData>(new FakeGamecastData
+        {
+            Header = FakeGamecastData.Live("mlb") with { LastPlay = "J.Hurts pass short right to A.Brown for 9 yards" }
+        });
         Services.AddSingleton<IGameWindowData>(new FakeGameWindowData());
         SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         JSInterop.SetupModule("./js/gameclock.js").Mode = JSRuntimeMode.Loose;

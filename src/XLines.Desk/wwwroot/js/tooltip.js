@@ -59,6 +59,8 @@
     document.addEventListener('pointerover', event => {
         // A finger has no hover: a touch that lands here is a press, and the press is the answer.
         if (event.pointerType === 'touch') return;
+        // A tab carried across the desk passes over a hundred controls; none of them is asked about.
+        if (document.body.classList.contains('tab-dragging')) return;
         const host = hostOf(event.target);
         if (host) ask(host);
     });

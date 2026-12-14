@@ -166,25 +166,36 @@ else
 
     @* The score by period, once one has been played: the Gamecast's own part, so the two windows
        word a quarter, an inning and a total the same way, here as a card of its own beside the
-       matchup. A fight has rounds but no points by round, and a game the feed holds no line score
-       for draws nothing — not even an empty card. *@
+       matchup, named in its bar as every card is, so it folds like the rest; folded, the bar says
+       the score. A fight has rounds but no points by round, and a game the feed holds no line
+       score for draws nothing — not even an empty card. *@
     @if (lineHome.Count > 0 || lineAway.Count > 0)
     {
-        <div class="wsection gamescore">
-            <div class="wgroup">
+        <FormGroup Title="Score by period" Key="score" Class="gamescore">
+            <Summary>@ScoreSummary(game)</Summary>
+            <ChildContent>
                 <Linescore Sport="@game.Sport?.Key" Class="linescore--inset"
                            AwayAbbrev="@(game.AwayTeam?.Abbrev ?? "Away")" HomeAbbrev="@(game.HomeTeam?.Abbrev ?? "Home")"
                            Away="lineAway" Home="lineHome"
                            AwayTotal="game.AwayScore" HomeTotal="game.HomeScore" />
-            </div>
-        </div>
+            </ChildContent>
+        </FormGroup>
     }
 
     @* A game that is over is read for what happened and what it paid: your bets on it lead,
        straight after the score, ahead of the lines it closed on. *@
     @if (game.Status == GameStatus.Final)
     {
-        @RenderBetsCard()
+        @RenderBetsCard(game)
+    }
+
+    @* Team data before head to head: the flow packs each card under the one above it in its
+       track (desk-flow.js), so in two tracks team data stands under the score by period and head
+       to head under the taller matchup, and the lines start beneath both rather than under a hole
+       beside the matchup (user screenshot, Dec 13). *@
+    @if (_bout is null && (HasTeamData || _seasonOptions.Count > 1))
+    {
+        @RenderTeamData()
     }
 
     @* The matchup's history, about the game rather than any one part of it. Closed it is one row
@@ -201,11 +212,6 @@ else
        on one line and an opened market has the room it needs. *@
     @RenderMarkets(isLive)
 
-    @if (_bout is null && (HasTeamData || _seasonOptions.Count > 1))
-    {
-        @RenderTeamData()
-    }
-
     @* The journal wired into the desk: what you have riding on this game, where you are
        looking at it, rather than in a list in another window. A card: its name in the bar, the
        Journal link trailing it, a row per bet. Up to two bets show as rows; from three they fold
@@ -213,7 +219,7 @@ else
        the fold. *@
     @if (game.Status != GameStatus.Final)
     {
-        @RenderBetsCard()
+        @RenderBetsCard(game)
     }
 
     @* What genuinely needs the whole row takes it, beneath the overview: the players (or the box
@@ -246,61 +252,38 @@ else
         @* A game that has been played is about that game: its players' lines from it, never the
            season averages the preview shows. With no box score held there is nothing of the day
            to show, and saying so beats a roster of season numbers that read as this game's. *@
-        <div class="wsection wsection--span gameroster">
-            <PanelSection Class="gameroster__block" Title="Box score">
-                <EmptyState Kind="EmptyStateKind.Filtered" Compact>
-                    No box score is held for this game, so no player's line from it can be shown.
-                    Box scores come from ESPN; a range pull over this date fills them.
-                </EmptyState>
-            </PanelSection>
-        </div>
+        <FormGroup Title="Box score" Key="players" Span="DeskCardSpan.Row" Class="gameroster gameroster__block">
+            <EmptyState Kind="EmptyStateKind.Filtered" Compact>
+                No box score is held for this game, so no player's line from it can be shown.
+                Box scores come from ESPN; a range pull over this date fills them.
+            </EmptyState>
+        </FormGroup>
     }
     else if (HasBox || HasRoster)
     {
-        <div class="wsection wsection--span gameroster">
-            <PanelSection Class="gameroster__block" Title="@(HasBox ? "Box score" : "Players")"
-                          Keys="@(!HasBox && _seasonOptions.Count > 1 ? RenderSeason("Season for player data") : null)">
-                <div class="gameroster__cols">
-                    @RenderPlayers()
-                </div>
-            </PanelSection>
-        </div>
+        @* A header over the sides' own cards (Cards), not a card around them; it folds, and
+           enlarged it takes the window, where both sides read side by side at any width the
+           window has. One key for the box score and the players, which are one place: the block
+           under the overview about who played. *@
+        <FormGroup Title="@(HasBox ? "Box score" : "Players")" Key="players" Cards="true" Enlargeable="true"
+                   Span="DeskCardSpan.Row" Class="gameroster gameroster__block"
+                   Keys="@(!HasBox && _seasonOptions.Count > 1 ? RenderSeason("Season for player data") : null)">
+            <div class="gameroster__cols">
+                @RenderPlayers()
+            </div>
+        </FormGroup>
     }
     </div>
 }
 
 @code {
     /// <summary>
-    /// The bets card: what you had riding on this game. Ahead of the lines once the game is final,
-    /// after them while it is still to play or under way.
+    /// The bets card: what you had riding on this game, the Gamecast's own card (GameBetsCard). Ahead
+    /// of the lines once the game is final, after them while it is still to play or under way; while
+    /// it is on, each open bet says where it stands against the score.
     /// </summary>
-    private RenderFragment RenderBetsCard() => @<text>
-        @if (_bets.Count > 0)
-        {
-            <FormGroup Title="Your bets on this game" Class="gamebets">
-                <Keys>
-                    <DeskLink Destination="journal" OnClick="() => Manager.OpenJournal()">Journal</DeskLink>
-                </Keys>
-                <ChildContent>
-                    @if (_bets.Count >= FoldBetsAt)
-                    {
-                        <div class="wgroup__row gamebets__fold">
-                            <DeskDisclosure Label="@BetsSummary(_bets)" @bind-Open="_betsOpen">
-                                @RenderBets()
-                            </DeskDisclosure>
-                        </div>
-                    }
-                    else
-                    {
-                        @RenderBets()
-                    }
-                </ChildContent>
-            </FormGroup>
-        }
-    </text>;
-
-    /// <summary>The bet rows, folded or not (GameBetRows).</summary>
-    private RenderFragment RenderBets() => @<GameBetRows Bets="_bets" />;
+    private RenderFragment RenderBetsCard(Game game) =>
+        @<GameBetsCard Bets="_bets" Live="@(game.Status == GameStatus.Live ? game : null)" />;
 
     /// <summary>An open roster row's snippet (ActionsFor): the player's last five games.</summary>
     private static RenderFragment RecentSnippet(int id) => @<PlayerRecentSnippet PlayerId="id" />;
@@ -312,7 +295,7 @@ else
     private RenderFragment RenderMarkets(bool isLive) => @<text>
         @if (_row!.Unpriced is { } reason)
         {
-            <FormGroup Title="@(isLive ? "Top bets" : "Lines")" Class="gamelines">
+            <FormGroup Title="@(isLive ? "Top bets" : "Lines")" Key="lines" Class="gamelines">
                 <EmptyState>@reason</EmptyState>
             </FormGroup>
         }
@@ -331,7 +314,7 @@ else
                 disclosure under its row, and the Line movement window. A live price is a door: pressed, it opens the wager
                 window on that side at that book, as the Board's prices do.
             *@
-            <FormGroup Title="@(isLive ? "Top bets" : "Lines")" Class="gamelines gamewin__pair" Footer="@LinesFootContent">
+            <FormGroup Title="@(isLive ? "Top bets" : "Lines")" Key="lines" Enlargeable="true" Class="gamelines gamewin__pair" Footer="@LinesFootContent">
                 @* A game reads away then home, as its title does; a fight reads red corner
                    (home) first, as its card bills it and the Board's row now leads (ADR 0021). *@
                 @if (_bout is null)
@@ -453,7 +436,7 @@ else
     @* One card, a row per side, away then home as the title reads, divided by an inset hairline.
        They were two loose stacks side by side with nothing to say they were one reading. *@
     private RenderFragment RenderTeamData() => @<text>
-        <FormGroup Title="Team data" Class="gameteams"
+        <FormGroup Title="Team data" Key="team-data" Class="gameteams"
                    Keys="@(_seasonOptions.Count > 1 ? RenderSeason("Season for team data") : null)">
             @RenderTeamRecord(_awayTeam, _row!.Game.AwayTeamId, _row.Game.AwayTeam?.Name ?? "Away", SideAbbrev(false))
             @RenderTeamRecord(_homeTeam, _row.Game.HomeTeamId, _row.Game.HomeTeam?.Name ?? "Home", SideAbbrev(true))
@@ -524,14 +507,13 @@ else
         }
     </text>;
 
-    /// <summary>The box score, a card a side: the two columns of .gameroster__cols, away first.</summary>
+    /// <summary>The box score (BoxScore): its view and leaders bar, then a card a side in the two columns of .gameroster__cols, away first.</summary>
     private RenderFragment RenderBoxScore() => @<text>
         @if (HasBox)
         {
-            <BoxScoreSide Side="_box!.Away" Team="@(_row!.Game.AwayTeam?.Name ?? "Away")" OnPlayer="OpenBoxPlayer"
-                          Sport="@_row.Game.Sport?.Key" Abbrev="@SideAbbrev(false)" />
-            <BoxScoreSide Side="_box.Home" Team="@(_row.Game.HomeTeam?.Name ?? "Home")" OnPlayer="OpenBoxPlayer"
-                          Sport="@_row.Game.Sport?.Key" Abbrev="@SideAbbrev(true)" />
+            <BoxScore Away="_box!.Away" Home="_box.Home" Sport="@_row!.Game.Sport?.Key" OnPlayer="OpenBoxPlayer"
+                      AwayName="@(_row.Game.AwayTeam?.Name ?? "Away")" HomeName="@(_row.Game.HomeTeam?.Name ?? "Home")"
+                      AwayAbbrev="@SideAbbrev(false)" HomeAbbrev="@SideAbbrev(true)" />
         }
     </text>;
 

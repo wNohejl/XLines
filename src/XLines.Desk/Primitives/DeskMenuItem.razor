@@ -31,7 +31,7 @@
         aria-disabled="@(Disabled ? "true" : null)"
         aria-checked="@AriaChecked"
         aria-label="@AriaLabel"
-        aria-keyshortcuts="@(CanRemove ? "Delete" : null)"
+        aria-keyshortcuts="@KeyShortcuts"
         title="@(Disabled ? DisabledReason ?? Title : Title)"
         data-tab-drag-id="@DragId"
         @onclick="ActivateAsync">
@@ -87,6 +87,19 @@
     @if (AttentionClass is { } attention)
     {
         <span class="menu__attention @attention" aria-hidden="true"></span>
+    }
+
+    @if (CanAside)
+    {
+        @* A second trailing action the row offers, a glyph named by its tooltip — the pointer's
+           way to what ArrowRight does from the keyboard, as the close is to Delete. *@
+        <span class="menu__aside"
+              aria-hidden="true"
+              title="@AsideLabel"
+              @onclick="AsideAsync"
+              @onclick:stopPropagation="true">
+            <Glyph Icon="@(AsideIcon!)" />
+        </span>
     }
 
     @if (CanRemove)
@@ -236,6 +249,42 @@
 
     /// <summary>Whether the row can be removed from the menu (<see cref="OnRemove"/>).</summary>
     internal bool CanRemove => OnRemove.HasDelegate && !Disabled;
+
+    /// <summary>
+    /// A second action on the row, beside its close: a glyph at its trailing end, named by
+    /// <see cref="AsideLabel"/> as its tooltip, and ArrowRight from the keyboard. It closes the
+    /// menu, as choosing the row does.
+    /// </summary>
+    [Parameter] public EventCallback OnAside { get; set; }
+
+    /// <summary>The aside's glyph.</summary>
+    [Parameter] public string? AsideIcon { get; set; }
+
+    /// <summary>What the aside does, as its tooltip and in the row's shortcut — "Move to a column of its own".</summary>
+    [Parameter] public string? AsideLabel { get; set; }
+
+    /// <summary>Whether the row offers its aside (<see cref="OnAside"/>).</summary>
+    internal bool CanAside => OnAside.HasDelegate && AsideIcon is not null && !Disabled;
+
+    private string? KeyShortcuts => (CanRemove, CanAside) switch
+    {
+        (true, true) => "Delete ArrowRight",
+        (true, false) => "Delete",
+        (false, true) => "ArrowRight",
+        _ => null
+    };
+
+    /// <summary>Runs <see cref="OnAside"/>, closing the menu first as a choice does.</summary>
+    internal async Task AsideAsync()
+    {
+        if (!CanAside)
+            return;
+
+        if (Menu?.Popover is { } popover)
+            await popover.CloseAsync();
+
+        await OnAside.InvokeAsync();
+    }
 
     private string? AttentionClass => Attention switch
     {

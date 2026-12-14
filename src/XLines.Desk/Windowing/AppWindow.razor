@@ -48,6 +48,7 @@
 <div @ref="_root"
      class="win @(IsFocused && !_behind ? "win--focused" : null) @(Window.Minimised ? "win--collapsed" : null) @(grouped ? "win--grouped" : null) @(_behind ? "win--behind" : null)"
      id="@ElementId"
+     data-column="@Window.ColumnId"
      style="left:@Px(Window.X); width:@Px(Window.Width);"
      data-min-width="@MinWidth(column)"
      role="@(_behind ? null : "region")"

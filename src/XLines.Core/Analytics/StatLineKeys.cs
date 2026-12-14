@@ -45,6 +45,16 @@ public static class StatLineKeys
         .Select(g => g.Key)
         .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The keys one NFL group's numbers are read under once a line is canonical, in the order ESPN
+    /// prints the group: a label another group shares qualified with this group, any other bare.
+    /// Empty for a group that is not one of these.
+    /// </summary>
+    public static IReadOnlyList<string> KeysOf(string group)
+        => GroupLabels.TryGetValue(group, out var labels)
+            ? labels.Select(label => Shared.Contains(label) ? $"{group}.{label}" : label).ToList()
+            : [];
+
     /// <summary>The line with its shared bare keys qualified; the line itself where there is nothing to do.</summary>
     public static Dictionary<string, string> Canonical(Dictionary<string, string> line)
     {

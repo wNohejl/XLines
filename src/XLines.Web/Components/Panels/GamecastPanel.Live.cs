@@ -44,6 +44,108 @@ public partial class GamecastPanel
     private GamecastPlay? LatestPlay
         => _game?.Status == GameStatus.Live && _playsOf == GameId && _plays.Count > 0 ? _plays[^1] : null;
 
+    /// <summary>
+    /// The latest play, handed to the field only when the field does not draw it (a timeout, the end
+    /// of a quarter): the field then names it under itself as the card does, and the play it drew as
+    /// the one before (<see cref="GamecastNow"/>). A play it draws is handed as null, so the field's
+    /// render gate is not moved by a play it would draw anyway.
+    /// </summary>
+    private GamecastPlay? FieldNewest
+        => LatestPlay is { } latest && !GamecastTelemetry.Draws(latest) ? latest : null;
+
+    /// <summary><see cref="FieldNewest"/> in the card's words: "Timeout · MIN".</summary>
+    private string? FieldNewestWords
+        => FieldNewest is { } play ? GamecastNow.EventWords(play, TeamAbbrev(play.TeamId)) : null;
+
+    /// <summary>
+    /// The plays the ticker reads (GamecastTicker): every play held of this game, a live one's or a
+    /// final's, once they are in hand; none for a game the gamecast does not cover, and none while a
+    /// window moved to another game still holds the old game's.
+    /// </summary>
+    private IReadOnlyList<GamecastPlay> TickerPlays(bool covered)
+        => covered && _playsOf == GameId && _game?.Status is GameStatus.Live or GameStatus.Final ? _plays : [];
+
+    /// <summary>
+    /// The drive the ticker's earlier plays follow, with its name ("SF drive"): the drive on the
+    /// field when the operator has put one there — a drive or a play chosen in a final, anything
+    /// reviewed in a live game — so the band under the score walks the same plays as the field, its
+    /// wheel and its scrubber. Following live, or with nothing chosen, none: the earlier plays are
+    /// the game's newest. The lead stays the game's newest play either way, the one place an update
+    /// lands.
+    /// </summary>
+    private (IReadOnlyList<GamecastPlay>? Plays, string? Name) TickerDrive(IReadOnlyList<GamecastPlay> tickerPlays)
+    {
+        if (tickerPlays.Count == 0 || Basketball)
+            return (null, null);
+
+        var chosen = _game?.Status == GameStatus.Live ? Reviewing : _fieldChosen;
+        if (!chosen || Frame.Replay is not { } drive)
+            return (null, null);
+
+        var side = DriveSide(drive);
+        return (PlaysOf(drive.Sequence), string.IsNullOrWhiteSpace(side) ? "Drive" : $"{side} drive");
+    }
+
+    /// <summary>
+    /// An earlier play pressed in the ticker: its drive goes on the field when the field shows
+    /// another (football; the court shows the whole game), then it is chosen as a play pressed on
+    /// the field is — its row marked and its drive or quarter opened in the log.
+    /// </summary>
+    private void ChooseTickerPlay(long sequence) => ChoosePlay(sequence);
+
+    /// <summary>The scoreboard's play the list does not hold yet, carried from render to render (<see cref="GamecastJustIn"/>).</summary>
+    private readonly GamecastJustIn _justIn = new();
+
+    /// <summary>
+    /// The header's last play while the plays held do not have it yet: "Just in", shown in the
+    /// ticker's lead (GamecastTicker). Only for a live game the gamecast covers, and only once
+    /// this game's plays are in hand, so a window moved to another game does not call the new
+    /// game's last play just in against the old game's list.
+    /// </summary>
+    private string? JustInPlay(DateTimeOffset now)
+    {
+        var justIn = _game?.Status == GameStatus.Live && _header is { } header && header.GameId == GameId
+                     && _playsOf == GameId && GamecastSports.Covers(header.SportKey)
+            ? _justIn.Read(GameId, header.LastPlay, _plays, now, header.Period, header.ClockSeconds)
+            : null;
+
+        if (justIn is not null && _justIn.ExpiresAt is { } at && at != _justInWake)
+        {
+            _justInWake = at;
+            _ = WakeForJustInAsync(at, at - now);
+        }
+
+        return justIn;
+    }
+
+    /// <summary>When the window last asked to be drawn again for a sentence just in to expire: one wake a sentence.</summary>
+    private DateTimeOffset? _justInWake;
+
+    /// <summary>
+    /// The window drawn again once a sentence just in has had its time, so a scoreboard play the
+    /// summary never brings is taken down on the minute it expires and not whenever the next play
+    /// happens to arrive — at a break, minutes later. One delay on the window's clock, as the
+    /// handover's hold ends; nothing it does escapes, and a window gone or a newer sentence makes it
+    /// do nothing.
+    /// </summary>
+    private async Task WakeForJustInAsync(DateTimeOffset at, TimeSpan wait)
+    {
+        try
+        {
+            // A beat past the minute, so the render that follows reads it as expired whatever the timer's grain.
+            await Task.Delay((wait > TimeSpan.Zero ? wait : TimeSpan.Zero) + TimeSpan.FromMilliseconds(50), Clock);
+
+            if (_disposing || _justInWake != at)
+                return;
+
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or TaskCanceledException)
+        {
+            // The window went with its circuit: there is nothing to take down.
+        }
+    }
+
     /// <summary>A play's headline in its league's words (PlayHeadline, CourtHeadline), or null.</summary>
     private string? HeroHeadline(GamecastPlay play)
         => Basketball ? CourtHeadline.For(play) : PlayHeadline.For(play);

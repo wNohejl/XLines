@@ -321,12 +321,13 @@ public class GamecastTelemetryTests
         var missed = Assert.Single(GamecastTelemetry.DriveArcs([Play(53, 53, type: "Field Goal Missed")], homeOffence: false));
 
         Assert.Equal(DriveArcKind.Kick, good.Kind);
-        Assert.Equal((34d, 10d), (good.From, good.To));
+        // To the posts on the end line, ten yards behind the goal line, not to the goal line.
+        Assert.Equal((34d, GamecastTelemetry.PostX(home: false)), (good.From, good.To));
         Assert.Equal(GamecastTelemetry.Middle, good.ToY);
         Assert.True(good.Score);
 
         Assert.Equal(DriveArcKind.Kick, missed.Kind);
-        Assert.Equal((57d, 110d), (missed.From, missed.To));
+        Assert.Equal((57d, GamecastTelemetry.PostX(home: true)), (missed.From, missed.To));
         Assert.False(missed.Score);
     }
 

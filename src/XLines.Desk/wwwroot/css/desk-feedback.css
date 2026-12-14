@@ -316,7 +316,18 @@
 
 /* The air between the views (one segmented control: which answer shows on the row) and the
    commands after it (keys that open a window), so the two read as different kinds of thing. */
-.rowacts__gap { flex: none; width: var(--space-2); }
+.rowacts__gap {
+    flex: none;
+    align-self: stretch;
+    width: 1px;
+    margin: var(--space-1) var(--space-1);
+    background: var(--separator);
+}
+
+/* A Plain command in the strip is a key standing on its own beside the segmented views, not a
+   toolbar glyph: at rest it wears a hairline, so it reads as a key before it is pointed at and
+   lines up with the views' track and a Tinted key's wash. */
+.rowacts__keys > .desk-btn--plain { box-shadow: inset 0 0 0 1px var(--separator-strong); }
 
 /* A snippet its strip handed to the host — on a list, the row under the open one. It spans
    that row from the first cell's edge, up to a measure a list can be read across. */

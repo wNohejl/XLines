@@ -193,6 +193,37 @@ public class GamecastOptions
     public int MaxWatchedFast { get; set; } = 2;
 
     /// <summary>
+    /// Whether a watched game being played is also read from ESPN's core API: its <c>situation</c>,
+    /// one small document that names the last play, and that one play when it is new to the store.
+    /// Measured 2026-12-10, the core API names a play a median of 16 seconds (NFL) to 24 (NBA)
+    /// before the summary lists it, so the window has the play that much sooner; the summary still
+    /// writes every field of it when it lands (<c>GamecastWriter.WriteNewPlaysAsync</c>). Watched
+    /// games only, through the pacer as any read; nothing is asked for a game nobody watches. The
+    /// kill switch: false asks the core API for nothing but the probabilities, as before.
+    /// </summary>
+    public bool CoreLead { get; set; } = true;
+
+    /// <summary>
+    /// The host a game's summary is read from. ESPN serves the same document from
+    /// <c>site.web.api.espn.com</c> (checked 2026-12-10 for both leagues: drives, plays,
+    /// winprobability, boxscore and header the same shape) a few seconds sooner than from
+    /// <c>site.api.espn.com</c>, where every other request goes; a read that fails on this host is
+    /// asked once more there. Empty reads from <c>site.api.espn.com</c> alone. Only an
+    /// <c>espn.com</c> host is accepted (<see cref="IngestionOptionsValidator"/>).
+    /// </summary>
+    public string SummaryHost { get; set; } = DefaultSummaryHost;
+
+    /// <summary>The faster of ESPN's two summary hosts (<see cref="SummaryHost"/>).</summary>
+    public const string DefaultSummaryHost = "site.web.api.espn.com";
+
+    /// <summary>Whether <paramref name="host"/> may stand as <see cref="SummaryHost"/>: empty, or a bare host name under <c>espn.com</c>.</summary>
+    public static bool IsSummaryHost(string? host)
+        => string.IsNullOrEmpty(host)
+           || (Uri.CheckHostName(host) == UriHostNameType.Dns
+               && (host.Equals("espn.com", StringComparison.OrdinalIgnoreCase)
+                   || host.EndsWith(".espn.com", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
     /// The fast lane: the most games read every poll. Games a window is watching come first
     /// (<c>GamecastLanes</c>), then the healthy before the ones in trouble, earliest start first.
     /// A watched game is never left out by this ceiling: every one is read every poll, and only

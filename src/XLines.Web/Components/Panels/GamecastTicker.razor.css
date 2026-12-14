@@ -1,0 +1,266 @@
+/* The scoreboard's second band (GamecastTicker.razor): the one place an update lands. One row on
+   the scoreboard card's fill — the card draws the one edge, and the band only divides inside it —
+   at one height whatever the play: every item is two lines, each cut to fit, never wrapped.
+
+   Read from the leading edge: the newest play, widest and in the primary ink; then, past an inset
+   hairline, the plays before it as quiet keys, as many as the width holds (the rest clipped); then
+   how fresh the updates are, against the trailing edge. */
+.gc__ticker {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-2) var(--space-4);
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The update callouts and the newest play. The callouts give up their boxes, so "+7 PHI" stands in
+   this row's own gap and gives it back as it closes (the window's sheet draws them). */
+.gc__ticker-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 0 1 40rem;
+    min-width: min(100%, 18rem);
+}
+
+.gc__ticker-callouts {
+    display: contents;
+}
+
+/* The newest play: what, then the play. Two lines, the second its headline in the primary ink at
+   the headline weight with ESPN's sentence after it in the secondary, the whole line cut to fit. */
+.gc__ticker-lead {
+    display: grid;
+    grid-template-rows: auto auto;
+    row-gap: var(--space-1);
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.gc__ticker-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--text-footnote);
+    line-height: var(--leading-tight);
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.gc__ticker-side {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+}
+
+.gc__ticker-line {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: var(--leading-body);
+}
+
+.gc__ticker-headline {
+    font-size: var(--text-headline);
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+}
+
+.gc__ticker-text {
+    font-size: var(--text-subheadline);
+    color: var(--text-secondary);
+}
+
+/* The plays before it, newest first, past one inset hairline: keys with no fill at rest, so the
+   newest stays the thing the eye lands on. Clipped at the width; never scrolled. */
+.gc__ticker-list {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-1);
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+    padding: 0 0 0 var(--space-2);
+    overflow: hidden;
+    list-style: none;
+    border-left: 1px solid var(--separator);
+}
+
+.gc__tick-item {
+    flex: 0 0 auto;
+    display: flex;
+    max-width: 15rem;
+}
+
+.gc__tick {
+    display: grid;
+    grid-template-rows: auto auto;
+    row-gap: var(--space-1);
+    min-width: 0;
+    min-height: var(--control-h);
+    margin: 0;
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.gc__tick:hover {
+    background: var(--control-fill-hover);
+}
+
+.gc__tick:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring-inset);
+}
+
+.gc__tick-meta,
+.gc__tick-headline {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The drive on the field, named before its plays when the band follows it. */
+.gc__tick-label {
+    flex: none;
+    align-self: center;
+    padding-inline: var(--space-2);
+    font-size: var(--text-footnote);
+    font-weight: var(--weight-semibold);
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.gc__tick-meta {
+    font-size: var(--text-footnote);
+    line-height: var(--leading-tight);
+}
+
+.gc__tick-headline {
+    font-size: var(--text-subheadline);
+    line-height: var(--leading-body);
+}
+
+/* A score among them reads by weight and ink, not by a colour of its own. */
+.gc__tick--score .gc__tick-headline {
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+}
+
+/* The play pointed at on the field, the court or the log takes the raised fill its log row takes;
+   the play chosen keeps it with a bar down its leading edge, as the log marks it. Not the accent. */
+.gc__tick--lit,
+.gc__tick--chosen,
+.gc__tick--lit:hover,
+.gc__tick--chosen:hover {
+    background: var(--surface-3);
+    color: var(--text-primary);
+}
+
+.gc__tick--chosen {
+    box-shadow: inset 2px 0 0 var(--text-secondary);
+}
+
+.gc__tick--chosen:focus-visible {
+    box-shadow: var(--focus-ring-inset);
+}
+
+/* How fresh the updates are, against the trailing edge: the words stacked on the band's two lines. */
+.gc__ticker-fresh {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-1);
+    flex: 0 0 auto;
+    margin-left: auto;
+    line-height: var(--leading-tight);
+    white-space: nowrap;
+}
+
+/* Arrival: the new play comes in from the leading edge and the plays before it shift along after
+   it, together, decelerating into place. The list's keyframes trade names at each arrival, which
+   restarts the shift on the keys already drawn without drawing them again. */
+.gc__ticker-lead--arrived {
+    animation: gc-ticker-lead var(--dur-slow) var(--ease-enter) both;
+}
+
+.gc__ticker-list--a > .gc__tick-item {
+    animation: gc-ticker-shift-a var(--dur-slow) var(--ease-enter) both;
+}
+
+.gc__ticker-list--b > .gc__tick-item {
+    animation: gc-ticker-shift-b var(--dur-slow) var(--ease-enter) both;
+}
+
+@keyframes gc-ticker-lead {
+    from {
+        opacity: 0;
+        transform: translateX(calc(-1 * var(--space-4)));
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes gc-ticker-shift-a {
+    from {
+        transform: translateX(calc(-1 * var(--space-12)));
+    }
+
+    to {
+        transform: none;
+    }
+}
+
+@keyframes gc-ticker-shift-b {
+    from {
+        transform: translateX(calc(-1 * var(--space-12)));
+    }
+
+    to {
+        transform: none;
+    }
+}
+
+/* Narrower, the earlier plays go first, so the newest keeps one line legible; then the inset. */
+@container (max-width: 48rem) {
+    .gc__ticker-list {
+        display: none;
+    }
+
+    .gc__ticker-head {
+        flex: 1 1 auto;
+    }
+}
+
+@container (max-width: 480px) {
+    .gc__ticker {
+        padding-left: var(--space-3);
+        padding-right: var(--space-3);
+    }
+}
+
+/* Reduced motion: the new play simply appears, and nothing shifts. */
+@media (prefers-reduced-motion: reduce) {
+    .gc__ticker-lead--arrived,
+    .gc__ticker-list--a > .gc__tick-item,
+    .gc__ticker-list--b > .gc__tick-item {
+        animation: none;
+    }
+}

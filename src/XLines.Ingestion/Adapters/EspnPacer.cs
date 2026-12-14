@@ -22,6 +22,14 @@ namespace XLines.Ingestion.Adapters;
 public sealed class EspnPacer
 {
     private readonly TimeProvider _time;
+
+    /// <summary>
+    /// Until when the gamecast's configured summary host (<c>Ingestion:Gamecast:SummaryHost</c>) is
+    /// passed over for the client's own, after a feed read there failed: kept here because the pacer
+    /// is the one ESPN object the host holds for the process, and the adapters are made a scope at a
+    /// time. Null while the host is answering.
+    /// </summary>
+    public DateTimeOffset? SummaryHostDownUntil { get; set; }
     private readonly Lock _gate = new();
     private readonly Queue<TaskCompletionSource> _priority = new();
     private readonly Queue<TaskCompletionSource> _ordinary = new();

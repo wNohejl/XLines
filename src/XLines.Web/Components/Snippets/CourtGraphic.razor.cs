@@ -17,6 +17,9 @@ public partial class CourtGraphic
 
     [Parameter] public string HomeAbbrev { get; set; } = "HOME";
 
+    /// <summary>The league's key, for the home club's crest at centre court; a league with no crests draws none.</summary>
+    [Parameter] public string? Sport { get; set; } = "nba";
+
     [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
 
     /// <summary>The home club's colour, six hex digits: its lane is tinted with it (<see cref="GamecastTelemetry.ZoneStyle"/>).</summary>
@@ -97,6 +100,21 @@ public partial class CourtGraphic
     private (ShotTotals Away, ShotTotals Home) _totals = (new(0, 0, 0, 0, 0, 0), new(0, 0, 0, 0, 0, 0));
     private IReadOnlyList<DeskSwitchOption<int>> _periodOptions = [];
 
+    /// <summary>The newest play and the newest shot placed (<see cref="GamecastNow"/>): what the line under a live court names.</summary>
+    private GamecastNow _now = GamecastNow.None;
+
+    /// <summary>
+    /// The game's newest play when the court does not place it — a substitution, a timeout, a
+    /// rebound, a free throw — and nothing is pointed at: the line under the court names it, as the
+    /// window's card does ("Substitution · BOS"), and the shot placed last is said as the one before.
+    /// </summary>
+    private GamecastPlay? UndrawnNewest(long? pointed)
+        => Live && pointed is null && Cursor is null ? _now.Undrawn : null;
+
+    /// <summary>A play the court does not place, in the card's words.</summary>
+    private string? EventWords(GamecastPlay play)
+        => GamecastNow.EventWords(play, play.TeamId == HomeTeamId ? HomeAbbrev : play.TeamId == AwayTeamId ? AwayAbbrev : null);
+
     private int _period = CourtTelemetry.AllPeriods;
     private ShotFilter _outcome = ShotFilter.All;
 
@@ -120,6 +138,9 @@ public partial class CourtGraphic
         _bySequence = new Dictionary<long, GamecastPlay>(Plays.Count);
         foreach (var play in Plays)
             _bySequence.TryAdd(play.Sequence, play);
+
+        var placed = _all.Select(s => s.Sequence).ToHashSet();
+        _now = GamecastNow.Of(Plays, p => placed.Contains(p.Sequence));
 
         _periodOptions = CourtTelemetry.PeriodOptions(Plays).Select(o => new DeskSwitchOption<int>(o.Value, o.Label, o.Title)).ToList();
         if (!_periodOptions.Any(o => o.Value == _period))

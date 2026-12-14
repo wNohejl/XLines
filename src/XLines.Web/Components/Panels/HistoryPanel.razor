@@ -80,7 +80,7 @@ else if (!Loaded && !Failed)
        list of facts, the name leading and the reason trailing. Only a refusal wears a tag — Free
        was a green capsule on a row that already said "unmetered and available" — and the raw
        provider key it showed ("espn") is a configuration value, not a name. *@
-    <FormGroup Title="Sources" GroupClass="opsgroup--wide">
+    <FormGroup Title="Sources" Key="sources" GroupClass="opsgroup--wide">
         <ChildContent>
             @foreach (var source in _eligibility)
             {
@@ -114,13 +114,12 @@ else if (!Loaded && !Failed)
    holding one stray key. The group, its footer and what the last walk did are one section, as
    every grouped form on the desk is.
 
-   A section card spelled by hand: under it come a warning, the footer and what the last walk did,
-   in that order, which is more than FormGroup's one Notice and one footer. *@
-    <section class="wsection" aria-labelledby="@($"{_uid}-run")">
-        <div class="wgroup" style="--form-label: var(--ops-label-field)">
-            <div class="wgroup__bar">
-                <h3 class="wgroup__title" id="@($"{_uid}-run")">Run</h3>
-            </div>
+   Under the card come a warning (Notice), the footer and what the last walk did (After), in that
+   order. Folded, the bar still says whether a walk is running. *@
+    <FormGroup Title="Run" Key="run" TitleId="@($"{_uid}-run")" LabelWidth="var(--ops-label-field)"
+               Notice="@RunNotice" Footer="@RunFooter" After="@RunReport">
+        <Summary>@(Coordinator.IsRunning ? WalkingAt : "Idle")</Summary>
+        <ChildContent>
             @if (Coordinator.IsRunning)
             {
                 @* A state, drawn as a state. This was a DeskButton carrying Busy and no OnClick — a key
@@ -246,63 +245,8 @@ else if (!Loaded && !Failed)
                     </KeyRow>
                 </FormRow>
             }
-        </div>
-
-        @* A key that did nothing must say so where it was pressed: a toast would be gone before
-           the operator looked back from the coverage tiles, and the keys look the same either way. *@
-        @if (_runError is { } runError)
-        {
-            <Note State="DeskState.Warning">@runError</Note>
-        }
-
-        <p class="wgroup__foot">
-            The daily schedule adds one day at a time. Gathering reaches back over past days, one
-            request per sport per day, from an unmetered provider only.
-            @if (Manager.Access.CanOperate)
-            {
-                <text>
-                    Re-walk fetches every held day again to correct one stored by older code. It is
-                    slow, but rows are re-resolved onto themselves, never duplicated.
-                </text>
-            }
-        </p>
-
-        @if (Coordinator.IsRunning && Coordinator.Progress is { } p)
-        {
-            <p class="wgroup__foot">
-                So far <span class="num">@p.Walked.ToString("N0")</span> walked,
-                <span class="num">@p.Skipped.ToString("N0")</span> already held,
-                <span class="num">@p.Failed.ToString("N0")</span> failed —
-                <span class="num">@p.GamesFound.ToString("N0")</span> games,
-                <span class="num">@p.RowsIngested.ToString("N0")</span> rows.
-            </p>
-        }
-        else if (!Coordinator.IsRunning && Coordinator.LastReport is { } r)
-        {
-            @* A walk that ran to its end is a footnote; one that stopped short is a cost worth
-               knowing, so it keeps the warning note, with the reason it gives. *@
-            @if (r.StoppedBecause is null)
-            {
-                <p class="wgroup__foot">
-                    Last walk: <span class="num">@r.Walked.ToString("N0")</span> days walked,
-                    <span class="num">@r.Skipped.ToString("N0")</span> already held,
-                    <span class="num">@r.Failed.ToString("N0")</span> failed —
-                    <span class="num">@r.GamesFound.ToString("N0")</span> games,
-                    <span class="num">@r.RowsIngested.ToString("N0")</span> rows.
-                </p>
-            }
-            else
-            {
-                <Note State="DeskState.Warning">
-                    The last walk stopped after <span class="num">@r.Walked.ToString("N0")</span> days walked,
-                    <span class="num">@r.Skipped.ToString("N0")</span> already held and
-                    <span class="num">@r.Failed.ToString("N0")</span> failed —
-                    <span class="num">@r.GamesFound.ToString("N0")</span> games,
-                    <span class="num">@r.RowsIngested.ToString("N0")</span> rows. @r.StoppedBecause
-                </Note>
-            }
-        }
-    </section>
+        </ChildContent>
+    </FormGroup>
 
 @* The whole record, one row per season part: whether "we have the 2025 season" is true is a
    number here rather than a belief. Held against the league's schedule where it fixes one. *@
@@ -314,7 +258,7 @@ else if (!Loaded && !Failed)
 @* Two tracks, never the whole row (.wsection--pair): a 700px table across 1560px of card put the
    league and the season at one edge and the figures a screen away. In a flow of three the recent
    days take the track beside it, so the two records read side by side. *@
-<FormGroup Title="Seasons" Class="wsection--pair">
+<FormGroup Title="Seasons" Class="wsection--pair" Key="seasons" Enlargeable="true">
 <DeskGrid T="SeasonCoverage" Items="_seasons" Loading="@(!Loaded)" LoadingLabel="Reading the seasons"
           SkeletonRows="4" EmptyText="No games on record for the leagues in play.">
     @* Every column here is a figure or a short name, so each holds one line; the season takes
@@ -401,7 +345,7 @@ else if (!Loaded && !Failed)
 {
 @* Five short columns: one track, a list's width (HistoryPanel.razor.css lets its sport column
    give up the sentence floor, so the five fit a 420px track without scrolling). *@
-<FormGroup Title="Recent days" Class="hist-recent">
+<FormGroup Title="Recent days" Class="hist-recent" Key="recent-days" Enlargeable="true">
 <DeskGrid T="BackfillCheckpoint" Items="_recent" Loading="@(!Loaded)" LoadingLabel="Reading recent days"
           EmptyText="Nothing walked yet. Gather history above, and days land here as they complete.">
     <DeskColumn T="BackfillCheckpoint" TProperty="DateOnly" Property="c => c.Date" Title="Day"
@@ -442,3 +386,65 @@ else if (!Loaded && !Failed)
 </FormGroup>
 }
 </div>
+
+@code {
+    /// <summary>
+    /// A key that did nothing must say so where it was pressed: a toast would be gone before the
+    /// operator looked back from the coverage tiles, and the keys look the same either way.
+    /// </summary>
+    private RenderFragment? RunNotice => _runError is null ? null : RunError;
+
+    private RenderFragment RunError => @<Note State="DeskState.Warning">@_runError</Note>;
+
+    /// <summary>What a walk does, under the walk's card.</summary>
+    private RenderFragment RunFooter => @<text>
+        The daily schedule adds one day at a time. Gathering reaches back over past days, one
+        request per sport per day, from an unmetered provider only.
+        @if (Manager.Access.CanOperate)
+        {
+            <text>
+                Re-walk fetches every held day again to correct one stored by older code. It is
+                slow, but rows are re-resolved onto themselves, never duplicated.
+            </text>
+        }
+    </text>;
+
+    /// <summary>How far the walk running has gone, or what the last one did, after the footer.</summary>
+    private RenderFragment RunReport => @<text>
+        @if (Coordinator.IsRunning && Coordinator.Progress is { } p)
+        {
+            <p class="wgroup__foot">
+                So far <span class="num">@p.Walked.ToString("N0")</span> walked,
+                <span class="num">@p.Skipped.ToString("N0")</span> already held,
+                <span class="num">@p.Failed.ToString("N0")</span> failed —
+                <span class="num">@p.GamesFound.ToString("N0")</span> games,
+                <span class="num">@p.RowsIngested.ToString("N0")</span> rows.
+            </p>
+        }
+        else if (!Coordinator.IsRunning && Coordinator.LastReport is { } r)
+        {
+            @* A walk that ran to its end is a footnote; one that stopped short is a cost worth
+               knowing, so it keeps the warning note, with the reason it gives. *@
+            @if (r.StoppedBecause is null)
+            {
+                <p class="wgroup__foot">
+                    Last walk: <span class="num">@r.Walked.ToString("N0")</span> days walked,
+                    <span class="num">@r.Skipped.ToString("N0")</span> already held,
+                    <span class="num">@r.Failed.ToString("N0")</span> failed —
+                    <span class="num">@r.GamesFound.ToString("N0")</span> games,
+                    <span class="num">@r.RowsIngested.ToString("N0")</span> rows.
+                </p>
+            }
+            else
+            {
+                <Note State="DeskState.Warning">
+                    The last walk stopped after <span class="num">@r.Walked.ToString("N0")</span> days walked,
+                    <span class="num">@r.Skipped.ToString("N0")</span> already held and
+                    <span class="num">@r.Failed.ToString("N0")</span> failed —
+                    <span class="num">@r.GamesFound.ToString("N0")</span> games,
+                    <span class="num">@r.RowsIngested.ToString("N0")</span> rows. @r.StoppedBecause
+                </Note>
+            }
+        }
+    </text>;
+}

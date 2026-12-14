@@ -585,6 +585,26 @@ parameters:
   tracks fit, the whole row below that; it must be the flow's second card).
 - `LabelWidth` — the group's label column (`--form-label`) as a CSS length; `Class`, `GroupClass`
   and `Style` for the section, the group and the section; other attributes land on the section.
+- `Key` — the card's stable name, what its fold is remembered by: per kind of window, in the
+  saved layout (`DeskLayout.Sections`, through `WindowManager.Sections`). Only a fold that differs
+  from the card's default is kept. An enlargement is the window's own, in memory: a new window
+  and a reloaded desk open with every card in place.
+- `Collapsible` — on by default for a card with a `Title` and a `Key`: the title becomes a
+  disclosure button (`button.wgroup__disclose`, `aria-expanded`, `aria-controls` naming the group)
+  with a turning chevron. Folded, the card is its bar and its `Summary` (one line after the title);
+  the rows, the footer and `After` are not rendered unless `KeepAlive`. `StartsCollapsed` sets the
+  default. Option-click folds or unfolds every card in the window. `false` for a form being filled.
+- `Enlargeable` — opt-in, for a top-level card in a window: a second quiet key fills the window's
+  content area with this card and sets the others aside; its "All sections" or Escape restores,
+  and focus stays on the key. One per window; enlarging another swaps. Content reads it from the
+  cascaded `DeskSectionState` (`Key`, `Enlarged`, `Depth`) or the section's `data-enlarged`.
+  It follows the parameter: a card that stops being enlargeable while enlarged, or leaves, puts
+  every card back. What else the window draws stands aside too, except what stays: anything marked
+  `data-section-stay` (`PanelTitle`, `PanelToolbar`, `PanelForm`, a block `Note` and `DeskDialog`
+  carry it; put it on a window's own head, such as a sticky header) and every live region (`role`
+  `status` or `alert`, `aria-live` — so `PanelLoadFailure` and its Retry stay).
+- `After` — what follows the footer; `Cards` — an unframed header over content that draws cards of
+  its own; `TitleId` and `HeadingLevel` (3, or 4 under a section's own heading).
 
 The bar's one full-width hairline is a divider inside the one card, not a second edge; nothing in
 the bar, a cell or a row draws a border or a shadow. Its fill is a `color-mix` of `--surface-2` and
@@ -618,8 +638,10 @@ the bar, a cell or a row draws a border or a shadow. Its fill is a `color-mix` o
   card, split cells under 720px, and the bar, rows and cells tighten their inset under 480px.
 - **Spelled by hand**, only where `FormGroup` cannot be used: `section.wsection` (with
   `aria-labelledby`) `> div.wgroup > div.wgroup__bar > h3.wgroup__title` (and `div.wgroup__keys`),
-  the rows, then `p.wgroup__foot` after the `.wgroup`. `.wgroup__head`, a quiet line above the
-  group, is the old spelling, kept for sections not yet moved; nothing new uses it.
+  the rows, then `p.wgroup__foot` after the `.wgroup`. A card spelled by hand does not fold or
+  enlarge, so it is the one card in its window that does not: prefer `FormGroup`'s `After`,
+  `TitleId`, `HeadingLevel` or `Cards`. `.wgroup__head`, a quiet line above the group, is the old
+  spelling; nothing new uses it.
 
 Toasts are raised through a service, `DeskToasts` (`Success`, `Info`, `Warn`, `Fail`, `Added`,
 `Removed`, `Show`; `Raise` returns the notice so its owner can take it down), and drawn by the

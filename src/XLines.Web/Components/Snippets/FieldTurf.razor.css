@@ -11,9 +11,30 @@
     fill: var(--surface-3);
 }
 
-/* The one place a club's colour is spent (the header says why): a little of it in its end zone. */
+/* The one place a club's colour is spent (the header says why): a little of it in its end zone
+   from above, and painted in it in the broadcast view, which raises the share (--zone-share). */
 .fieldgraphic__zone--club {
-    fill: color-mix(in srgb, var(--zone-club) 20%, var(--surface-3));
+    fill: color-mix(in srgb, var(--zone-club) var(--zone-share, 20%), var(--surface-3));
+}
+
+/* The broadcast view's paint, off from above (--turf-paint is nought there): the mown stripes,
+   every other ten yards a shade lighter; the white round the field; the goal lines. */
+.fieldgraphic__stripe {
+    fill: var(--text-primary);
+    opacity: calc(var(--turf-paint, 0) * 0.07);
+}
+
+.fieldgraphic__border {
+    fill: none;
+    stroke: var(--text-primary);
+    stroke-width: 0.6;
+    opacity: calc(var(--turf-paint, 0) * 0.85);
+}
+
+.fieldgraphic__goal {
+    stroke: var(--text-primary);
+    stroke-width: 0.45;
+    opacity: calc(var(--turf-paint, 0) * 0.85);
 }
 
 .fieldgraphic__red {
@@ -41,6 +62,66 @@
     stroke-width: 0.15;
 }
 
+/* The home club's crest at midfield, where a field carries it: a club's own drawing, so content and
+   not a colour of the desk's, kept faint from above so no path, state or label over it is harder to
+   read, and brought up to paint in the broadcast view (--turf-paint). Never under the pointer. One
+   drawing per ground, as TeamMark's: the dark ground's unless the theme is a light one; the
+   broadcast stage, dark in every theme, keeps the dark one (FieldStage.razor.css). */
+.fieldgraphic__crest {
+    opacity: calc(0.26 + var(--turf-paint, 0) * 0.52);
+    pointer-events: none;
+}
+
+.fieldgraphic__crest--light {
+    display: none;
+}
+
+[data-theme$="-light"] .fieldgraphic__crest--light {
+    display: inline;
+}
+
+[data-theme$="-light"] .fieldgraphic__crest--dark {
+    display: none;
+}
+
+/* The goal posts from above: the crossbar across the end line, a dot at each upright. The
+   secondary ink here; the broadcast view's yellow is the stage's (--post-ink), where they also
+   stand up, and these are left as their mark on the ground (--post-ground). */
+.fieldgraphic__post {
+    fill: none;
+    stroke: var(--post-ink, var(--text-secondary));
+    stroke-linecap: round;
+    opacity: var(--post-ground, 1);
+    pointer-events: none;
+}
+
+.fieldgraphic__crossbar {
+    stroke-width: 0.35;
+}
+
+.fieldgraphic__uprightdot {
+    stroke-width: 1;
+}
+
+/* A field goal that is good: the posts it went through take the positive state twice, once the
+   ball lands (--fly, the field's svg's). The call says it in words. */
+.fieldgraphic__post--good {
+    animation: fieldgraphic-good var(--dur-breathe) var(--ease-standard) var(--fly, 0s) 2;
+}
+
+@keyframes fieldgraphic-good {
+    0%,
+    100% {
+        stroke: var(--post-ink, var(--text-secondary));
+        opacity: var(--post-ground, 1);
+    }
+
+    50% {
+        stroke: var(--state-positive);
+        opacity: 1;
+    }
+}
+
 .fieldgraphic__num {
     fill: var(--text-tertiary);
     font-family: var(--face-ui);
@@ -54,9 +135,9 @@
 .fieldgraphic__mark {
     fill: var(--text-secondary);
     font-family: var(--face-ui);
-    font-size: 3.4px;
+    font-size: var(--zone-name, 3.4px);
     font-weight: var(--weight-semibold);
-    letter-spacing: 0.3px;
+    letter-spacing: var(--zone-name-spacing, 0.3px);
     text-anchor: middle;
     dominant-baseline: central;
 }
@@ -65,7 +146,7 @@
    whatever the club's colour does to the zone beneath it. */
 .fieldgraphic__mark--club {
     fill: var(--text-primary);
-    stroke: var(--surface-1);
+    stroke: var(--zone-halo, var(--surface-1));
     stroke-width: 0.6;
     stroke-linejoin: round;
     paint-order: stroke;
@@ -96,5 +177,10 @@
     /* No pulse: the call says the touchdown. */
     .fieldgraphic__pulse {
         display: none;
+    }
+
+    /* The posts stay as they are: the call says the kick was good. */
+    .fieldgraphic__post--good {
+        animation: none;
     }
 }

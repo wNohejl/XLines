@@ -129,25 +129,26 @@ public class WindowTabStripTests : SampleDeskTestContext
         Key(desk, jobs).Click();
 
         Assert.Equal("true", Key(desk, jobs).GetAttribute("aria-expanded"));
-        Assert.Equal(["Jobs", "Alerts", "Health", "List", "Move Jobs to its own column", "Close Jobs", "Close the 3 other tabs"], MenuLabels(desk, jobs));
+        Assert.Equal(["Jobs", "Alerts", "Health", "List"], MenuLabels(desk, jobs));
 
         var items = Win(desk, jobs).QuerySelectorAll(".menu__item");
         var menu = Win(desk, jobs).QuerySelector("[role=menu]")!;
         Assert.Equal("Tabs in Jobs's column", menu.GetAttribute("aria-label"));
 
-        // The windows are the pop-up's options, the showing one checked; the rest are commands.
-        Assert.Equal(["menuitemradio", "menuitemradio", "menuitemradio", "menuitemradio", "menuitem", "menuitem", "menuitem"],
+        // The windows are the pop-up's options, the showing one checked, and nothing else: no
+        // heading and no commands under a hairline.
+        Assert.Equal(["menuitemradio", "menuitemradio", "menuitemradio", "menuitemradio"],
             items.Select(i => i.GetAttribute("role")));
+        Assert.Empty(Win(desk, jobs).QuerySelectorAll(".menu__heading, .menu__sep"));
         Assert.Equal(["true", "false", "false", "false"], items.Take(4).Select(i => i.GetAttribute("aria-checked")));
 
         // Each window row carries a close for the pointer and Delete for the keyboard.
         Assert.All(items.Take(4), i => Assert.Equal("Delete", i.GetAttribute("aria-keyshortcuts")));
         Assert.All(items.Take(4), i => Assert.Equal("true", i.QuerySelector(".menu__remove")!.GetAttribute("aria-hidden")));
-        Assert.Equal("Close Alerts", items[1].QuerySelector(".menu__remove")!.GetAttribute("title"));
-        Assert.Null(items[4].QuerySelector(".menu__remove"));
+        Assert.Equal("Close Alerts", items[1].QuerySelector(".menu__remove:not(.menu__aside)")!.GetAttribute("title"));
 
-        // One column and every column in use: Move says why it cannot.
-        Assert.Equal("true", items[4].GetAttribute("aria-disabled"));
+        // One column and every column in use: no glyph offers a column of its own.
+        Assert.Empty(Win(desk, jobs).QuerySelectorAll(".menu__aside"));
     }
 
     [Fact]
@@ -195,7 +196,7 @@ public class WindowTabStripTests : SampleDeskTestContext
         menu.KeyDown(new KeyboardEventArgs { Key = "h" });
         Assert.Equal("0", Win(desk, jobs).QuerySelectorAll(".menu__item")[2].GetAttribute("tabindex"));
         Win(desk, jobs).QuerySelector("[role=menu]")!.KeyDown(new KeyboardEventArgs { Key = "End" });
-        Assert.Equal("0", Win(desk, jobs).QuerySelectorAll(".menu__item")[6].GetAttribute("tabindex"));
+        Assert.Equal("0", Win(desk, jobs).QuerySelectorAll(".menu__item")[3].GetAttribute("tabindex"));
     }
 
     [Fact]
@@ -210,7 +211,7 @@ public class WindowTabStripTests : SampleDeskTestContext
 
         Assert.DoesNotContain(manager.Windows, w => w.Title == "Alerts");
         Assert.True(manager.IsShowing(jobs));
-        Assert.Equal(["Jobs", "Health", "List", "Move Jobs to its own column", "Close Jobs", "Close the 2 other tabs"], MenuLabels(desk, jobs));
+        Assert.Equal(["Jobs", "Health", "List"], MenuLabels(desk, jobs));
 
         // The Tab stop moved to the row that took the closed one's place.
         Assert.Equal("0", Win(desk, jobs).QuerySelectorAll(".menu__item")[1].GetAttribute("tabindex"));
@@ -228,7 +229,7 @@ public class WindowTabStripTests : SampleDeskTestContext
         Win(desk, jobs).QuerySelectorAll(".menu__remove")[1].Click(); // Alerts
 
         Assert.DoesNotContain(manager.Windows, w => w.Title == "Alerts");
-        Assert.Equal(["Jobs", "Health", "List", "Move Jobs to its own column", "Close Jobs", "Close the 2 other tabs"], MenuLabels(desk, jobs));
+        Assert.Equal(["Jobs", "Health", "List"], MenuLabels(desk, jobs));
         Assert.Equal("0", Win(desk, jobs).QuerySelectorAll(".menu__item")[1].GetAttribute("tabindex"));
     }
 
@@ -239,44 +240,10 @@ public class WindowTabStripTests : SampleDeskTestContext
         var desk = RenderComponent<DeskShell>();
 
         Key(desk, jobs).Click();
-        Win(desk, jobs).QuerySelectorAll(".menu__item")[5].Click();
+        Win(desk, jobs).QuerySelectorAll(".menu__remove")[0].Click();
 
         Assert.DoesNotContain(jobs, manager.Windows);
         Assert.Equal("Alerts", manager.Columns.Single().Showing.Title);
-    }
-
-    /// <summary>The last command closes every tab behind the one showing and leaves that one.</summary>
-    [Fact]
-    public void Close_the_other_tabs_leaves_the_window_showing_alone_in_its_column()
-    {
-        var (manager, jobs) = FourInOne();
-        var desk = RenderComponent<DeskShell>();
-
-        Key(desk, jobs).Click();
-        Win(desk, jobs).QuerySelectorAll(".menu__item")[6].Click();
-
-        Assert.Equal([jobs], manager.Windows);
-        Assert.Empty(desk.FindAll(".wtabs"));
-    }
-
-    /// <summary>One holding unsaved input asks, and Keep editing stops the sweep there.</summary>
-    [Fact]
-    public void Close_the_other_tabs_stops_at_a_tab_the_operator_keeps()
-    {
-        var alerts = new FakeAlerts { Answer = false };
-        var manager = Manager(columns: 1, alerts);
-        var list = manager.Open(Window(SampleCatalog.List));
-        var health = manager.Open(Window(SampleCatalog.Health));
-        var jobs = manager.Open(Window(SampleCatalog.Jobs));
-        manager.SetUnsaved(health.Id, true, "this note");
-        var desk = RenderComponent<DeskShell>();
-
-        Key(desk, jobs).Click();
-        Win(desk, jobs).QuerySelectorAll(".menu__item")[5].Click();
-
-        Assert.Equal(["Discard this note?"], alerts.Asked);
-        Assert.Contains(health, manager.Windows);
-        Assert.Contains(list, manager.Windows);
     }
 
     [Fact]
@@ -306,12 +273,30 @@ public class WindowTabStripTests : SampleDeskTestContext
         var desk = RenderComponent<DeskShell>();
 
         Key(desk, health).Click();
-        var move = Win(desk, health).QuerySelectorAll(".menu__item")[2];
-        Assert.Null(move.GetAttribute("aria-disabled"));
+        var move = Win(desk, health).QuerySelectorAll(".menu__aside")[0];
+        Assert.Equal("Move to a column of its own", move.GetAttribute("title"));
+        Assert.Equal("Delete ArrowRight", Win(desk, health).QuerySelectorAll(".menu__item")[0].GetAttribute("aria-keyshortcuts"));
         move.Click();
 
         Assert.Equal(2, manager.ColumnCount);
         Assert.Empty(desk.FindAll(".wtabs"));
+    }
+
+    [Fact]
+    public void ArrowRight_on_a_row_takes_that_tab_to_a_column_of_its_own()
+    {
+        var manager = Manager(columns: 1);
+        var list = manager.Open(Window(SampleCatalog.List));
+        var health = manager.Open(Window(SampleCatalog.Health));
+        manager.UpdateSettings(s => s.MaxConcurrentWindows = 2);
+        var desk = RenderComponent<DeskShell>();
+
+        Key(desk, health).Click();
+        Win(desk, health).QuerySelector("[role=menu]")!.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        Win(desk, health).QuerySelector("[role=menu]")!.KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
+
+        Assert.Equal(2, manager.ColumnCount);
+        Assert.NotEqual(manager.ColumnOf(health.Id)!.Id, manager.ColumnOf(list.Id)!.Id);
     }
 
     [Fact]
@@ -323,7 +308,7 @@ public class WindowTabStripTests : SampleDeskTestContext
         var desk = RenderComponent<DeskShell>();
 
         Assert.Null(Key(desk, health).QuerySelector(".wtabs__state"));
-        Assert.Null(Key(desk, health).GetAttribute("title"));
+        Assert.Equal("Tabs · drag to move · Ctrl+Shift+]", Key(desk, health).GetAttribute("title"));
 
         desk.InvokeAsync(() => manager.SetPulse(list.Id, PulseState.Critical, "3 failed"));
 
@@ -439,6 +424,25 @@ public class WindowTabStripTests : SampleDeskTestContext
     }
 
     [Fact]
+    public void The_key_is_the_tab_and_can_be_picked_up()
+    {
+        var manager = Manager(columns: 2);
+        var list = manager.Open(Window(SampleCatalog.List));
+        manager.Open(Window(SampleCatalog.Health));
+        manager.Focus(list.Id);
+        var jobs = manager.Open(Window(SampleCatalog.Jobs));
+        var desk = RenderComponent<DeskShell>();
+
+        // A drag off the key carries the window it shows (windowing.js, beginTabCarry).
+        Assert.Equal(jobs.Id, Key(desk, jobs).GetAttribute("data-tab-drag-id"));
+        Assert.Equal("Jobs", Key(desk, jobs).GetAttribute("data-tab-drag-name"));
+
+        // Moving is a drag; the menu holds the tabs alone.
+        Key(desk, jobs).Click();
+        Assert.Equal(["Jobs", "List"], MenuLabels(desk, jobs));
+    }
+
+    [Fact]
     public void Each_tab_in_the_menu_is_a_key_and_the_one_showing_is_selected()
     {
         var manager = Manager(columns: 1);
@@ -456,8 +460,7 @@ public class WindowTabStripTests : SampleDeskTestContext
         Assert.Equal("true", tabs[0].GetAttribute("aria-checked"));
         Assert.DoesNotContain("wtabs__tab--showing", tabs[1].ClassList);
         Assert.Equal("false", tabs[1].GetAttribute("aria-checked"));
-        Assert.All(rows.Where(r => r.TextContent.Contains("own column") || r.TextContent.Trim().StartsWith("Close")),
-            r => Assert.DoesNotContain("wtabs__tab", r.ClassList));
+        Assert.All(rows, r => Assert.Contains("wtabs__tab", r.ClassList));
 
         // A name cut to one line keeps its whole as the tooltip; the close is drawn at rest.
         Assert.Equal("Health", tabs[0].GetAttribute("title"));

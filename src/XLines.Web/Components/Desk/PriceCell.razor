@@ -139,7 +139,8 @@ else
                     <span class="price__line">@FormatLine(line, Offer.Outcome)</span>
                 }
                 <span class="price__odds">@FormatPrice(Offer.PriceAmerican)</span>
-                <span class="price__book">@Monogram(Offer.Book)</span>
+                @* The monogram is a mark, not a word: a screen reader is given the book's name instead of "DK". *@
+                <span class="price__book" aria-hidden="true">@Monogram(Offer.Book)</span><span class="sr-only">@BookNames.Display(Offer.Book)</span>
             </span>
 
             @if (Offer.Rungs.Count > 1)

@@ -56,10 +56,10 @@ public sealed partial class GamecastPanelLiveTests
             text: "Tobin Reyes makes 26-foot three point jumper"));
         var cut = Render();
 
-        var hero = cut.Find(".gc__hero");
-        Assert.Equal("3PT made · 26 ft", cut.Find(".gc__hero-headline").TextContent);
-        Assert.Contains("Tobin Reyes makes 26-foot three point jumper", cut.Find(".gc__hero-text").TextContent);
-        Assert.Contains("PHI 2–3 WSH", cut.Find(".gc__hero-score").TextContent);
+        var hero = cut.Find(".gc__ticker-lead");
+        Assert.Equal("3PT made · 26 ft", cut.Find(".gc__ticker-headline").TextContent);
+        Assert.Contains("Tobin Reyes makes 26-foot three point jumper", cut.Find(".gc__ticker-text").TextContent);
+        Assert.Equal("Score", cut.Find(".gc__ticker-lead .gc__ticker-kind").TextContent.Trim());
         Assert.DoesNotContain("Last:", cut.Find(".ptitle").TextContent);
         Assert.NotNull(hero.GetAttribute("data-play"));
     }
@@ -89,10 +89,11 @@ public sealed partial class GamecastPanelLiveTests
         _data.Plays.Add(FakeGamecastData.Play(1, null, "Play 1") with { Type = null, Text = "Timeout" });
         var cut = Render();
 
-        // A play with nothing but its sentence: the sentence heads it, and the second line is still
-        // drawn, empty, so the card is the height of every other play's.
-        Assert.Equal("Timeout", cut.Find(".gc__hero-headline").TextContent);
-        Assert.Single(cut.FindAll(".gc__hero-text"));
+        // A play with nothing but its sentence: the sentence heads it, said once, on the one line
+        // every play's headline takes, so the band is the height it is for every other play.
+        Assert.Equal("Timeout", cut.Find(".gc__ticker-headline").TextContent);
+        Assert.Empty(cut.FindAll(".gc__ticker-lead .gc__ticker-text"));
+        Assert.Single(cut.FindAll(".gc__ticker-lead .gc__ticker-line"));
         Assert.Empty(cut.FindAll(".gc__last"));
     }
 }

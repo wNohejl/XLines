@@ -878,38 +878,10 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 }
 
 /* ---- Head to head (GameHeadToHead), a card of the Game window's flow ---------------------
-   A disclosure button (HIG) as the card's first row: the label leads with the answer, the
-   chevron trails at the row's end and points down while the meetings are hidden, up once they
-   show. Open, the meetings and the way to the full record are the card's second row, beneath
-   an inset hairline. The press spans the row, its hover plate inset from the card's edge. */
-.gameh2h__toggle {
-    appearance: none;
-    border: 0;
-    background: none;
-    font: inherit;
-    letter-spacing: inherit;
-    text-align: inherit;
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    min-height: 28px;
-    margin: 0 calc(-1.5 * var(--space-1));
-    padding: 2px calc(var(--space-1) * 1.5);
-    border-radius: var(--radius-sm);
-    color: var(--text-primary);
-    font-size: var(--text-body);
-    cursor: pointer;
-}
-.gameh2h__toggle:hover { background: var(--surface-3); }
-.gameh2h__toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.gameh2h__label { min-width: 0; font-weight: var(--weight-semibold); }
-.gameh2h__summary { font-weight: var(--weight-regular); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.gameh2h__chevron { display: inline-flex; flex: none; color: var(--text-secondary); }
-.gameh2h__chevron svg { width: 18px; height: 18px; }
-.wgroup__row.gameh2h__head { padding: var(--space-1) var(--space-4); }
+   A card that folds (FormGroup), and starts folded: the record beside the title in the bar is the
+   answer. Open, the meetings and the way to the full record are the card's one row. The crest
+   before the leader's name sits on the summary's line. */
+.gameh2h__summary { font-variant-numeric: tabular-nums; }
 .wgroup__row.gameh2h__region { display: block; padding: var(--space-2) var(--space-4) var(--space-3); }
 /* A score and a date are each one reading: in a narrow window the meeting's names give way (they
    truncate), never "10-" over "31". */
@@ -996,11 +968,12 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
    hold both; below that the sides stack, away above home. It was a card per side per unit
    stretched 1880px, the name at the far left and the numbers 1200px away (user, Nov 22). */
 /* The block starts at the flow's leading edge, where the cards above it do: centred, its edge
-   stood indented from theirs in a window between the two caps. The Gamecast's sections are the
-   same block (.gc__block), so its drives and box score are read at this width too. */
-.gameroster { display: block; }
+   stood indented from theirs in a window between the two caps. The Gamecast's box score is the
+   same block (its "box" card), so it is read at this width too. */
+/* The fight's block is a plain wrapper over its tabs; the players' and the box score's is a section
+   with a header over the sides' cards (FormGroup Cards), which keeps the section's column. */
+.gameroster:not(.wsection--cards) { display: block; }
 .gameroster__block { width: 100%; max-width: 1100px; margin-inline: 0; }
-.gameroster__block > .psection__head { padding: 0 var(--space-1); }
 .gameroster__cols {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1014,10 +987,22 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
     .gameroster__cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* The box score's bar (BoxScore): the view it is read through leading, the leaders-or-everyone key
+   trailing, across both sides' columns above their cards, as a card's keys sit across its bar. */
+.gameroster__cols > .boxscore__bar {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+}
+.boxscore__bar > .boxscore__more { margin-left: auto; }
+
 /* A side's box score or roster (a PanelSection about one club, with a wide table) is a card of
    its column: its rule becomes the card's bar (the headline style, the half-step fill and the
    one full-width hairline under it, as .wgroup__bar draws them) and the table is its body. The
-   Gamecast's Box score tab places its sides in the same .gameroster__cols, so they are the same
+   Gamecast's Box score card places its sides in the same .gameroster__cols, so they are the same
    cards there, and Line movement's Recent form (.oddsform) draws each club's roster the same way. */
 .gameroster__cols > .psection,
 .gameroster__side > .psection,
@@ -1053,7 +1038,7 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 /* A narrow card (a window beside two others) gives its inset back, as the Desk's rows do. */
 @container (max-width: 480px) {
     .gamecard .ptitle { --gamecard-inset: var(--space-3); }
-    .wgroup__row.gameh2h__head, .wgroup__row.gamebets__fold,
+    .wgroup__row.gamebets__fold,
     .wgroup__row.gamebets__row, .wgroup__row.gameteams__row { padding-left: var(--space-3); padding-right: var(--space-3); }
     .wgroup__row.gameh2h__region { padding-left: var(--space-3); padding-right: var(--space-3); }
 }
@@ -1282,7 +1267,6 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
    the window reads at a table's width maximised rather than as a list across 1600px. */
 .slatewatch { display: flex; flex-direction: column; gap: var(--space-3); max-width: 720px; }
 .slatewatch__prompt { margin: 0; font-size: var(--text-headline); font-weight: var(--weight-semibold); color: var(--text-primary); }
-.slatewatch__none { margin: 0; color: var(--text-secondary); font-size: var(--text-subheadline); }
 .slatewatch__row {
     position: relative;
     display: flex;

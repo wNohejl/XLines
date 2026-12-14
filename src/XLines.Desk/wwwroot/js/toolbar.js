@@ -64,7 +64,7 @@ function measure(state) {
     if (over && fold < state.steps) {
         state.need[fold] = row.scrollWidth;
         fold++;
-    } else if (!over && fold > 0 && width >= state.need[fold - 1] + HYSTERESIS) {
+    } else if (!over && fold > state.min && width >= state.need[fold - 1] + HYSTERESIS) {
         fold--;
     }
 
@@ -101,8 +101,10 @@ function watchChildren(state) {
     for (const child of state.row.children) state.resize.observe(child);
 }
 
-/// Starts watching a toolbar, or tells a watched one how far it may now fold.
-export function observe(row, dotNet, steps) {
+/// Starts watching a toolbar, or tells a watched one how far it may now fold. <min> is the
+/// fold the row is drawn at whatever its width (PanelToolbar's FoldFilters): the count starts
+/// there, so the first step measured is one that changes the row, and never unfolds below it.
+export function observe(row, dotNet, steps, min = 0) {
     if (!row) return;
 
     let state = rows.get(row);
@@ -113,7 +115,7 @@ export function observe(row, dotNet, steps) {
     }
 
     if (!state) {
-        state = { row, dotNet, steps, fold: 0, need: [], queued: false, waiting: false, timer: 0 };
+        state = { row, dotNet, steps, min, fold: min, need: [], queued: false, waiting: false, timer: 0 };
         state.resize = new ResizeObserver(() => schedule(state));
         state.mutation = new MutationObserver(() => state.waiting ? settle(state) : (watchChildren(state), schedule(state)));
         state.mutation.observe(row, { childList: true });
@@ -127,6 +129,22 @@ export function observe(row, dotNet, steps) {
 
     state.dotNet = dotNet;
     state.steps = steps;
+
+    // The floor moved. Raised, the count starts again at it. Lowered — the folded pickers are
+    // gone, or no longer kept folded — the steps the count stood on mean something else now, so
+    // it starts again from the new floor, the widths it measured forgotten, and .NET is told.
+    if (min !== state.min) {
+        const lowered = min < state.min;
+        state.min = min;
+        state.need = [];
+
+        if (lowered) {
+            flip(state, Math.min(min, steps));
+            return;
+        }
+
+        state.fold = Math.max(state.fold, min);
+    }
 
     if (state.fold > steps) flip(state, steps);
     else schedule(state);

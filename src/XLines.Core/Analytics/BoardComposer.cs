@@ -83,17 +83,24 @@ public static class BoardComposer
             return "Under way — and no closing line was captured before it started.";
 
         if (lastScanInLeague is not { } last)
-            return "No odds scan has run yet. Pull data → Pull lines.";
+            return "No odds scan has run yet. " + PullHint;
 
         // A pull from days ago "not covering" a fixture that did not exist yet is not a
         // coverage gap. Under manual polling it is the common case, and the fact worth acting
         // on is the age of the last pull, not the fixture.
         var age = now - last;
         if (age >= StalePull)
-            return $"No lines pulled in {Ago(age)}. Pull data → Pull lines.";
+            return $"No lines pulled in {Ago(age)}. {PullHint}";
 
         return "The last scan did not cover this fixture.";
     }
+
+    /// <summary>
+    /// The press a gap's reason names, as its closing words. One constant so a surface that offers
+    /// the press itself — the Board's banner and open row carry a Pull lines key — can drop the
+    /// directions to it and keep the fact, without the reason's wording drifting from its own.
+    /// </summary>
+    public const string PullHint = "Pull data → Pull lines.";
 
     /// <summary>
     /// How old a league's newest scan can be before an unpriced row blames the pull rather than

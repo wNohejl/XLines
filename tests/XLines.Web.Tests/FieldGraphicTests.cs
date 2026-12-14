@@ -986,4 +986,19 @@ public class FieldGraphicTests : DeskTestContext
         });
         Assert.Empty(cut.FindAll(".fieldgraphic__mark--club"));
     }
+
+    /// <summary>
+    /// Under a live field the line says the last play, and says that it is the last play: the
+    /// title's "Next:" is the snap after it. A replayed drive's line is the step it is on, unlabelled.
+    /// </summary>
+    [Fact]
+    public void A_live_fields_line_is_labelled_the_last_play_and_a_replays_is_not()
+    {
+        var live = LiveDrive(new PlayPointer(), 7, [Play(1, 75, 71, type: "Rush"), Play(2, 71, 66)], 66);
+
+        Assert.Equal("Last play", live.Find(".fieldgraphic__wordslabel").TextContent);
+        Assert.Equal(GamecastTelemetry.PlayWords(Play(2, 71, 66)), live.Find(".fieldgraphic__words").TextContent);
+
+        Assert.Empty(Replay().FindAll(".fieldgraphic__wordslabel"));
+    }
 }

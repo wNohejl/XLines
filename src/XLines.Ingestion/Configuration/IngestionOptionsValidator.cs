@@ -79,6 +79,12 @@ public sealed class IngestionOptionsValidator : IValidateOptions<IngestionOption
         if (options.Gamecast.MaxWatchedFast < 0)
             yield return $"{root}:Gamecast:MaxWatchedFast must not be negative; it is {options.Gamecast.MaxWatchedFast}.";
 
+        // A bare ESPN host name, or empty for the one every other request goes to: the summary is
+        // ESPN's document, and a typo must not send the feed's reads somewhere else.
+        if (!GamecastOptions.IsSummaryHost(options.Gamecast.SummaryHost))
+            yield return $"{root}:Gamecast:SummaryHost must be empty or a bare espn.com host name such as "
+                         + $"{GamecastOptions.DefaultSummaryHost}; it is '{options.Gamecast.SummaryHost}'.";
+
         // The lane's beats carry the polls: a poll falls on the beat that reaches its time, so a
         // Poll that is not a whole number of WatchedPolls would land polls on uneven beats.
         if (options.Gamecast is { MaxWatchedFast: > 0, Poll: var poll, WatchedPoll: var watched }

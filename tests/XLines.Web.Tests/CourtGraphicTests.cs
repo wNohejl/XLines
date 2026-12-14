@@ -37,6 +37,17 @@ public class CourtGraphicTests : DeskTestContext
             more?.Invoke(p);
         });
 
+    [Fact]
+    public void The_home_club_s_crest_is_at_centre_court_under_the_lines()
+    {
+        var cut = Render([]);
+
+        var crests = cut.FindAll("image.court__crest");
+        Assert.Equal(2, crests.Count);
+        Assert.Contains("/nba/500-dark/wsh.png", crests[0].GetAttribute("href"));
+        Assert.Empty(Render([], p => p.Add(c => c.HomeAbbrev, "XYZ")).FindAll(".court__crest"));
+    }
+
     private static string?[] Marks(IRenderedFragment cut) => cut.FindAll(".court__shot").Select(s => s.GetAttribute("data-sequence")).ToArray();
 
     private static void Choose(IRenderedFragment cut, string label)

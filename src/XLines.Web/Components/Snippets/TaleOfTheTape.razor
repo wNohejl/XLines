@@ -79,31 +79,28 @@ else
             @* Section cards in a flow (ADR 0032): a maximised Game window gets more cards across,
                not one row whose two corners stand a screen apart. *@
             <div class="wflow tape__flow">
-                @Group("The frame", tape.Physical)
-                @Group("Career, as ESPN rates it", tape.Career, "Rates over the whole career to date, not only the fights before this one.")
-                @Group("A fight, on average", tape.PerFight, "Averaged over the fights ESPN kept a stat sheet for — the UFC ones, in practice.")
+                @Group("The frame", tape.Physical, key: "tape-frame")
+                @Group("Career, as ESPN rates it", tape.Career, "Rates over the whole career to date, not only the fights before this one.", "tape-career")
+                @Group("A fight, on average", tape.PerFight, "Averaged over the fights ESPN kept a stat sheet for — the UFC ones, in practice.", "tape-per-fight")
 
                 @if (tape.Common.Count > 0)
                 {
-                    <section class="wsection tape__group" aria-label="Common opponents">
-                        <div class="wgroup tape__list">
-                            <div class="wgroup__bar"><h4 class="wgroup__title">Common opponents</h4></div>
-                            @foreach (var common in tape.Common)
-                            {
-                                <div class="tape__row">
-                                    <span class="tape__value">@Results(common.Home)</span>
-                                    <span class="tape__label">@common.Opponent</span>
-                                    <span class="tape__value tape__value--blue">@Results(common.Away)</span>
-                                </div>
-                            }
-                        </div>
-                    </section>
+                    <FormGroup Title="Common opponents" Key="tape-common" HeadingLevel="4" Class="tape__group" GroupClass="tape__list">
+                        @foreach (var common in tape.Common)
+                        {
+                            <div class="tape__row">
+                                <span class="tape__value">@Results(common.Home)</span>
+                                <span class="tape__label">@common.Opponent</span>
+                                <span class="tape__value tape__value--blue">@Results(common.Away)</span>
+                            </div>
+                        }
+                    </FormGroup>
                 }
 
                 @if (tape.Home.History.Count + tape.Away.History.Count > 0)
                 {
-                    @Recent(tape.Home)
-                    @Recent(tape.Away)
+                    @Recent(tape.Home, "tape-recent-home")
+                    @Recent(tape.Away, "tape-recent-away")
                 }
             </div>
         }
@@ -215,38 +212,48 @@ else
         </span>
     </div>;
 
-    private RenderFragment Group(string title, IReadOnlyList<TapeRow> rows, string? footer = null) => __builder =>
+    private RenderFragment Group(string title, IReadOnlyList<TapeRow> rows, string? footer = null, string? key = null) => __builder =>
     {
         if (rows.Count == 0)
             return;
 
-        @* In the window each group is a section card, its name in the bar; in the Board's snippet
-           the name stands above the list, as the team-sport answer (MatchupTapeView) has it. *@
-        <section class="tape__group@(Compact ? "" : " wsection")" aria-label="@title">
-            @if (Compact)
-            {
+        @* In the window each group is a section card (FormGroup), its name in the bar, folding as
+           every card does; in the Board's snippet the name stands above the list, as the team-sport
+           answer (MatchupTapeView) has it. *@
+        if (Compact)
+        {
+            <section class="tape__group" aria-label="@title">
                 <h4 class="tape__title">@title</h4>
-            }
-            <div class="tape__list@(Compact ? "" : " wgroup")">
-                @if (!Compact)
+                <div class="tape__list">@TapeRows(rows)</div>
+                @if (footer is not null)
                 {
-                    <div class="wgroup__bar"><h4 class="wgroup__title">@title</h4></div>
+                    <p class="tape__footer">@footer</p>
                 }
-                @foreach (var row in rows)
-                {
-                    <div class="tape__row">
-                        <span class="@ValueClass(row.Lean, blue: false)">@(row.Home ?? "—")</span>
-                        <span class="tape__label">@row.Label</span>
-                        <span class="@ValueClass(row.Lean, blue: true)">@(row.Away ?? "—")</span>
-                    </div>
-                }
-            </div>
-            @if (footer is not null)
-            {
-                <p class="@(Compact ? "tape__footer" : "wgroup__foot")">@footer</p>
-            }
-        </section>
+            </section>
+        }
+        else
+        {
+            <FormGroup Title="@title" Key="@key" HeadingLevel="4" Class="tape__group" GroupClass="tape__list"
+                       Footer="@(footer is null ? null : Words(footer))">
+                @TapeRows(rows)
+            </FormGroup>
+        }
     };
+
+    private RenderFragment TapeRows(IReadOnlyList<TapeRow> rows) => __builder =>
+    {
+        @foreach (var row in rows)
+        {
+            <div class="tape__row">
+                <span class="@ValueClass(row.Lean, blue: false)">@(row.Home ?? "—")</span>
+                <span class="tape__label">@row.Label</span>
+                <span class="@ValueClass(row.Lean, blue: true)">@(row.Away ?? "—")</span>
+            </div>
+        }
+    };
+
+    /// <summary>A sentence as a fragment, for a card's footer.</summary>
+    private static RenderFragment Words(string text) => builder => builder.AddContent(0, text);
 
     /// <summary>The reading that leans is full weight; the other, secondary.</summary>
     private static string ValueClass(int lean, bool blue)
@@ -264,9 +271,8 @@ else
             : method.Contains("Decision", StringComparison.OrdinalIgnoreCase) ? "Dec"
             : method;
 
-    private RenderFragment Recent(FighterCard card) => @<section class="wsection tape__group" aria-label="@($"{card.Team.Name}'s recent fights")">
-        <div class="wgroup tape__list">
-            <div class="wgroup__bar"><h4 class="wgroup__title">@card.Team.Name — last @Math.Min(FightService.RecentFights, card.History.Count)</h4></div>
+    private RenderFragment Recent(FighterCard card, string key) => @<FormGroup Title="@($"{card.Team.Name} — last {Math.Min(FightService.RecentFights, card.History.Count)}")"
+                                                                           Key="@key" HeadingLevel="4" Class="tape__group" GroupClass="tape__list">
         @if (card.History.Count == 0)
         {
             <p class="empty">No fights on record.</p>
@@ -285,6 +291,5 @@ else
                     </div>
                 }
         }
-        </div>
-    </section>;
+    </FormGroup>;
 }

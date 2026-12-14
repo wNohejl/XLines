@@ -124,7 +124,7 @@ public class GamecastWriterTests(PostgresFixture fixture)
         await using (var db = Context())
             result = await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, Gamecast(), CancellationToken.None);
 
-        Assert.Equal(new GamecastWriteResult(PlaysInserted: 3, PlaysUpdated: 0, DrivesInserted: 2, DrivesUpdated: 0), result);
+        Assert.Equal(new GamecastWriteResult(PlaysInserted: 3, PlaysUpdated: 0, DrivesInserted: 2, DrivesUpdated: 0), result with { NewestInserted = null });
 
         await using var read = fixture.CreateContext();
         var plays = await read.GamePlays.Where(p => p.GameId == seeded.GameId).OrderBy(p => p.Sequence).ToListAsync();
@@ -163,7 +163,7 @@ public class GamecastWriterTests(PostgresFixture fixture)
         await using (var db = Context(counter))
             again = await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, Gamecast(), CancellationToken.None);
 
-        Assert.Equal(new GamecastWriteResult(0, 0, 0, 0), again);
+        Assert.Equal(new GamecastWriteResult(0, 0, 0, 0), again with { NewestInserted = null });
         Assert.False(again.Changed);
         Assert.Equal(0, counter.Saves);
     }
@@ -209,7 +209,7 @@ public class GamecastWriterTests(PostgresFixture fixture)
         await using (var db = Context())
             result = await new GamecastWriter(db, clock).WriteAsync(seeded.GameId, seeded.SourceKey, corrected, CancellationToken.None);
 
-        Assert.Equal(new GamecastWriteResult(0, 1, 0, 0), result);
+        Assert.Equal(new GamecastWriteResult(0, 1, 0, 0), result with { NewestInserted = null });
 
         await using var after = fixture.CreateContext();
         var play = await after.GamePlays.SingleAsync(p => p.GameId == seeded.GameId);
@@ -242,7 +242,7 @@ public class GamecastWriterTests(PostgresFixture fixture)
         await using (var db = Context())
             first = await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, gamecast, CancellationToken.None);
 
-        Assert.Equal(new GamecastWriteResult(2, 0, 0, 0), first);
+        Assert.Equal(new GamecastWriteResult(2, 0, 0, 0), first with { NewestInserted = null });
 
         await using (var read = fixture.CreateContext())
         {
@@ -266,7 +266,7 @@ public class GamecastWriterTests(PostgresFixture fixture)
         await using (var db = Context())
             corrected = await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, reviewed, CancellationToken.None);
 
-        Assert.Equal(new GamecastWriteResult(0, 1, 0, 0), corrected);
+        Assert.Equal(new GamecastWriteResult(0, 1, 0, 0), corrected with { NewestInserted = null });
 
         await using var after = fixture.CreateContext();
         var shot = await after.GamePlays.SingleAsync(p => p.GameId == seeded.GameId && p.SourcePlayId == "900000001102");
@@ -362,7 +362,7 @@ public class GamecastWriterTests(PostgresFixture fixture)
         await using (var db = Context(counter))
             result = await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, reviewed, CancellationToken.None);
 
-        Assert.Equal(new GamecastWriteResult(0, 1, 0, 0), result);
+        Assert.Equal(new GamecastWriteResult(0, 1, 0, 0), result with { NewestInserted = null });
         Assert.Equal(1, counter.Saves);
 
         await using var after = fixture.CreateContext();
@@ -433,7 +433,7 @@ public class GamecastWriterTests(PostgresFixture fixture)
         {
             var result = await new GamecastWriter(db, clock).WriteAsync(seeded.GameId, seeded.SourceKey, next, CancellationToken.None);
 
-            Assert.Equal(new GamecastWriteResult(PlaysInserted: 1, PlaysUpdated: 2, DrivesInserted: 0, DrivesUpdated: 0), result);
+            Assert.Equal(new GamecastWriteResult(PlaysInserted: 1, PlaysUpdated: 2, DrivesInserted: 0, DrivesUpdated: 0), result with { NewestInserted = null });
             // Let go of once saved, so a second write on this context can attach the rows afresh.
             Assert.Empty(db.ChangeTracker.Entries<GamePlay>());
         }
@@ -476,7 +476,7 @@ public class GamecastWriterTests(PostgresFixture fixture)
         await using (var db = Context())
             result = await new GamecastWriter(db, TimeProvider.System).WriteAsync(seeded.GameId, seeded.SourceKey, next, CancellationToken.None);
 
-        Assert.Equal(new GamecastWriteResult(1, 0, 0, 0), result);
+        Assert.Equal(new GamecastWriteResult(1, 0, 0, 0), result with { NewestInserted = null });
 
         await using var read = fixture.CreateContext();
         Assert.Equal(4, await read.GamePlays.CountAsync(p => p.GameId == seeded.GameId));

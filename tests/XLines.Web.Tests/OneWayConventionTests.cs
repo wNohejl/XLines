@@ -167,20 +167,10 @@ public class OneWayConventionTests
     /// <summary>
     /// The section cards still spelled by hand, each with what FormGroup cannot yet say for it. A
     /// list that may only shrink: a card converted comes off it, and a new hand-spelled card fails.
+    /// Empty since FormGroup took After, TitleId and HeadingLevel and learnt to fold (ADR 0032,
+    /// addendum 2026-12-10): a hand-spelled bar would be the one card on the desk that does not.
     /// </summary>
-    private static readonly Dictionary<string, string> CardsSpelledByHand = new()
-    {
-        ["Components/Panels/HistoryPanel.razor"] =
-            "Under the Run card come a warning, the footer and what the last walk did, in that order: more than FormGroup's one Notice and one footer.",
-        ["Components/Panels/OpsPanel.razor"] =
-            "Scanning's price is several paragraphs under its card; Odds feeds' footer is a block with a tooltip; the drill's key row follows its footer.",
-        ["Components/Panels/OpsStatsSource.razor"] =
-            "Its footer is three paragraphs; FormGroup's is one.",
-        ["Components/Panels/SlipPanel.razor"] =
-            "The wagers list inside the card is named by the bar's heading id (aria-labelledby), which FormGroup keeps to itself.",
-        ["Components/Snippets/TaleOfTheTape.razor"] =
-            "A snippet's groups under a window's section: h4 headings and aria-label, and a Compact form of the same list that draws no card.",
-    };
+    private static readonly Dictionary<string, string> CardsSpelledByHand = new();
 
     /// <summary>
     /// The windows that still draw a section as PanelSection's rule rather than a card, with why. The
@@ -205,7 +195,9 @@ public class OneWayConventionTests
     public void A_section_card_is_drawn_by_FormGroup()
     {
         var spelled = Sources()
-            .Where(s => !IsGamecast(s.Path) && Regex.IsMatch(s.Text, @"class=""[^""]*\bwgroup__bar\b"))
+            // The Gamecast's files too: its window and play groups are FormGroups now (the
+            // addendum's own change), and its graphics draw no card.
+            .Where(s => Regex.IsMatch(s.Text, @"class=""[^""]*\bwgroup__bar\b"))
             .Select(s => s.Path)
             .ToList();
 
@@ -239,8 +231,11 @@ public class OneWayConventionTests
     private static readonly Dictionary<string, string> RawTables = new()
     {
         ["Components/Panels/TeamOverviewCards.razor"] =
-            "League stats and Top players are label-and-figure lists with no heading row, which DeskGrid always draws; Schedule and Injury report " +
-            "are expressible, but a sortable Mud heading in a team card is a visual change not yet looked at.",
+            "League stats and Top players are label-and-figure lists with no heading row, which DeskGrid always draws; Schedule " +
+            "is expressible, but a sortable Mud heading in a team card is a visual change not yet looked at.",
+        ["Components/Panels/InjuryList.razor"] =
+            "The Team window's Injury report, moved out so the Gamecast's Injuries card draws the same list: expressible, but a " +
+            "sortable Mud heading in a team card is a visual change not yet looked at.",
         ["Components/Panels/TeamsPanel.razor"] =
             "A division's standings read in rank order — GB is measured from the leader, who reads \"—\" — so a sortable column would undo the table's meaning.",
         ["Components/Snippets/BookMatrix.razor"] =

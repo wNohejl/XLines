@@ -11,6 +11,13 @@
     margin-top: var(--space-2);
 }
 
+.fieldgraphic__wordslabel {
+    flex: none;
+    font-size: var(--text-footnote);
+    font-weight: var(--weight-semibold);
+    color: var(--text-secondary);
+}
+
 .fieldgraphic__words {
     flex: 1 1 auto;
     min-width: 0;
@@ -25,11 +32,101 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* The play the field drew, under a newest it does not draw: its own line after the keys, quieter,
+   cut to fit as the line above is. */
+.fieldgraphic__now:has(.fieldgraphic__before) {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+}
+
+.fieldgraphic__before {
+    order: 10;
+    flex: 1 0 100%;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.fieldgraphic__before .fieldgraphic__wordslabel {
+    margin-inline-end: var(--space-1);
+}
+
+/* The keys give way before they overflow: the wheel between them narrows to its middle call. */
 .fieldgraphic__steps {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
+}
+
+/* The scrubber: the drive's plays as one strip under the words and the keys, a segment a play. A
+   segment is a full-height target with a thin bar drawn in it; the bar's ink is the play's kind
+   (its name says the same), the cursor's is taller and in the primary ink, and the plays after
+   the cursor are faint: where you are in the drive, at a glance. */
+.fieldgraphic__now--scrub {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+}
+
+.fieldgraphic__scrub {
+    order: 20;
+    flex: 1 0 100%;
+    display: flex;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.fieldgraphic__seg {
+    flex: 1 1 0;
+    min-width: 0;
+    height: var(--space-5);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    --seg-ink: var(--text-secondary);
+}
+
+.fieldgraphic__seg::before {
+    content: "";
+    display: block;
+    height: var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--seg-ink);
+}
+
+.fieldgraphic__seg--score { --seg-ink: var(--state-positive-ink); }
+.fieldgraphic__seg--turnover { --seg-ink: var(--state-negative-ink); }
+.fieldgraphic__seg--penalty { --seg-ink: var(--state-warning-ink); }
+.fieldgraphic__seg--kick { --seg-ink: var(--text-tertiary); }
+
+.fieldgraphic__seg--ahead::before {
+    opacity: 0.4;
+}
+
+.fieldgraphic__seg--at::before,
+.fieldgraphic__seg:hover::before {
+    height: var(--space-2);
+}
+
+.fieldgraphic__seg--at:not(.fieldgraphic__seg--score, .fieldgraphic__seg--turnover, .fieldgraphic__seg--penalty) {
+    --seg-ink: var(--text-primary);
+}
+
+.fieldgraphic__seg:focus {
+    outline: none;
+}
+
+.fieldgraphic__seg:focus-visible {
+    border-radius: var(--radius-sm);
+    box-shadow: var(--focus-ring);
 }
 
 .fieldgraphic__count {

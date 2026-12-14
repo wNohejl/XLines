@@ -332,8 +332,61 @@ public class JournalPanelTests : WagerTestContext
         Assert.Equal("Closes", cut.FindAll("thead th").First().TextContent.Trim());
         var first = cut.FindAll("tbody tr").First().QuerySelector("td")!;
         Assert.Contains(DisplayTime.Stamp(sunday.Game.StartsAt), first.TextContent);
-        Assert.Equal($"placed {DisplayTime.Stamp(sunday.PlacedAt)}", first.QuerySelector(".dim")!.TextContent.Trim());
-        Assert.Contains("Philadelphia Eagles", cut.FindAll("tbody tr").First().TextContent);
+        // The placement is short under the close (JournalDisplay.Placed), its full stamp a tooltip.
+        Assert.Equal(JournalDisplay.Placed(sunday.PlacedAt, sunday.Game.StartsAt), first.QuerySelector(".dim")!.TextContent.Trim());
+        Assert.Equal("0", first.QuerySelector(".dim")!.GetAttribute("tabindex"));
+
+        // The backed club by its short name beside its crest, the full name on the link.
+        var selection = cut.FindAll("tbody tr").First().QuerySelector(".desklink")!;
+        Assert.Contains("Eagles", selection.TextContent);
+        Assert.DoesNotContain("Philadelphia", selection.QuerySelector(".desklink__label")!.TextContent);
+        Assert.Equal("Philadelphia Eagles", selection.GetAttribute("title"));
+    }
+
+    /// <summary>
+    /// Each ledger says its totals under its card: the count, the stake and what the settled rows
+    /// netted. Two pending bets of $50 here, so no settled clause.
+    /// </summary>
+    [Fact]
+    public void The_straight_bets_ledger_says_its_totals_under_the_card()
+    {
+        var second = Pending();
+        second.Id = 8;
+        _journal.Entries.AddRange([Pending(), second]);
+
+        var window = Services.GetRequiredService<WindowManager>().Open(WindowCatalog.Find(WindowCatalog.Journal)!);
+        var cut = RenderComponent<JournalParlayTests.JournalUnderTest>(p => p.AddCascadingValue("WindowId", window.Id));
+        cut.WaitForAssertion(() => Assert.NotEmpty(JournalParlayTests.ActionsKeys(cut)));
+
+        var foot = cut.Find("section[data-section-key=straight] > p.wgroup__foot:not(.journal-folded)");
+        Assert.Equal("2 bets · $100 staked · 2 pending", foot.TextContent.Trim());
+    }
+
+    /// <summary>
+    /// A result picked on Settle is said back in a toast naming the bet, with Undo putting back the
+    /// result the row had; the undo is said plainly, with no second Undo.
+    /// </summary>
+    [Fact]
+    public void Settling_a_row_says_so_with_undo()
+    {
+        _journal.Entries.Add(Pending());
+
+        var window = Services.GetRequiredService<WindowManager>().Open(WindowCatalog.Find(WindowCatalog.Journal)!);
+        var cut = RenderComponent<JournalParlayTests.JournalUnderTest>(p => p.AddCascadingValue("WindowId", window.Id));
+        cut.WaitForAssertion(() => Assert.NotEmpty(JournalParlayTests.ActionsKeys(cut)));
+
+        cut.FindAll("button[aria-haspopup=menu]").First(b => b.TextContent.Trim() == "Settle").Click();
+        cut.FindAll("[role=menu] .menu__item").First(i => i.QuerySelector(".menu__label")!.TextContent.Trim() == "Win").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Kansas City Chiefs ML settled as a win.", LastToast.Message), Settle);
+        Assert.Equal("Undo", LastToast.ActionLabel);
+        Assert.Equal(new[] { (7, EntryResult.Win) }, _journal.Results);
+
+        PressToastKey();
+
+        cut.WaitForAssertion(() => Assert.Equal("Kansas City Chiefs ML back to pending.", LastToast.Message), Settle);
+        Assert.Null(LastToast.ActionLabel);
+        Assert.Equal(new[] { (7, EntryResult.Win), (7, EntryResult.Pending) }, _journal.Results);
     }
 
     /// <summary>

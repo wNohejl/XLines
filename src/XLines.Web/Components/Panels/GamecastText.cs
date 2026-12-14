@@ -1,6 +1,7 @@
 using XLines.Core.Analytics;
 using XLines.Core.Entities;
 using XLines.Data.Gamecast;
+using XLines.Web.Components.Snippets;
 
 namespace XLines.Web.Components.Panels;
 
@@ -38,6 +39,46 @@ public static class GamecastText
         => situation is not null
             ? $"Field: {situation.Replace("&", "and", StringComparison.Ordinal)}"
             : $"Field: {game.AwayTeam?.Abbrev} on the left, {game.HomeTeam?.Abbrev} on the right; no ball spotted";
+
+    /// <summary>
+    /// The title's situation, said as what it is. Football's — "PHI ball, 2nd &amp; 6 at WSH 34" — is
+    /// the next snap, while the hero under it and the line under the field name the last play by
+    /// the down it started on; unlabelled, "2nd &amp; 10" over "1st &amp; 10 · No gain" read as two
+    /// stories. So it is "Next: PHI ball, 2nd &amp; 6 at WSH 34". Basketball's possession is now, not
+    /// next, and is left as it is. Null for none.
+    /// </summary>
+    public static string? Next(string? situation, string? sport)
+        => situation is null ? null
+            : GamecastSports.IsBasketball(sport) ? situation
+            : $"Next: {situation}";
+
+    /// <summary>
+    /// Under the field while the drive ESPN still calls current is not the side's with the ball:
+    /// "MIN drive over, NE ball. The play that ended it is not in yet." A side not known is left out.
+    /// </summary>
+    public static string AwaitingLine(string? ended, string? holder)
+    {
+        var over = string.IsNullOrWhiteSpace(ended) ? "The drive is over" : $"{ended} drive over";
+        var ball = string.IsNullOrWhiteSpace(holder) ? null : $", {holder} ball";
+        return $"{over}{ball}. The play that ended it is not in yet.";
+    }
+
+    /// <summary>
+    /// The title's word on a turnover that has just landed, beside the next snap: "Interception ·
+    /// MIN ball"; the call alone when the side that took the ball is not known.
+    /// </summary>
+    public static string HandoverTag(string call, string? taker)
+        => string.IsNullOrWhiteSpace(taker) ? call : $"{call} · {taker} ball";
+
+    /// <summary>
+    /// The line under the field while the game stands on a takeaway: "NE drive over: Interception
+    /// by Demmings. MIN ball." A side not known is left out of its half.
+    /// </summary>
+    public static string TakeawayLine(string? gave, string words, string? taker)
+    {
+        var over = string.IsNullOrWhiteSpace(gave) ? words : $"{gave} drive over: {words}";
+        return string.IsNullOrWhiteSpace(taker) ? $"{over}." : $"{over}. {taker} ball.";
+    }
 
     /// <summary>"45 seconds", "2 minutes".</summary>
     public static string Span(TimeSpan span)
@@ -81,6 +122,28 @@ public static class GamecastText
             < 60 => $"updated {seconds}s ago",
             < 3600 => $"updated {seconds / 60}m ago",
             _ => $"updated {seconds / 3600}h ago"
+        };
+    }
+
+    /// <summary>
+    /// How far behind the field the plays have been landing, as the live tag says it beside its age:
+    /// "live · plays about 20 s behind", rounded to five seconds so the tag does not flicker with
+    /// every play's own few seconds. The typical delay, not the last: one play ESPN held back does not
+    /// speak for the rest. "live · plays within 5 s" under five. Null when nothing has been measured,
+    /// or when the measure is more than five minutes old — a game at halftime has no delay to state.
+    /// </summary>
+    public static string? PlaysBehind(XLines.Ingestion.Services.GamecastLatency? latency, DateTimeOffset now)
+    {
+        if (latency is null || now - latency.At > TimeSpan.FromMinutes(5))
+            return null;
+
+        var seconds = (int)(Math.Round(latency.Typical.TotalSeconds / 5, MidpointRounding.AwayFromZero) * 5);
+
+        return seconds switch
+        {
+            < 5 => "live · plays within 5 s",
+            < 90 => $"live · plays about {seconds} s behind",
+            _ => $"live · plays about {(int)Math.Round(latency.Typical.TotalMinutes, MidpointRounding.AwayFromZero)} min behind"
         };
     }
 

@@ -26,19 +26,24 @@ public class GraphicsReducedMotionTests
 
         // The title's "+7" fades out where it stood: under reduced motion it neither rises nor slides
         // its place shut, it only fades (opacity, not movement) and then gives the place back at once.
-        ["../Panels/GamecastPanel.razor.css"] = new HashSet<string> { ".gc__delta" },
+        // The title's "Interception · MIN ball" behaves as the "+7" does, for the same reason: it
+        // only fades, and then gives its place back at once.
+        ["../Panels/GamecastPanel.razor.css"] = new HashSet<string> { ".gc__delta", ".gc__turn" },
     };
 
     [Theory]
     [InlineData("FieldGraphic.razor.css")]
     [InlineData("FieldTurf.razor.css")]
     [InlineData("FieldPlayOut.razor.css")]
+    [InlineData("FieldMoment.razor.css")]
+    [InlineData("FieldStage.razor.css")]
     [InlineData("CourtGraphic.razor.css")]
     [InlineData("CourtShotFlight.razor.css")]
     [InlineData("GameFlow.razor.css")]
     [InlineData("PlayLog.razor.css")]
+    [InlineData("PlayWheel.razor.css")]
     [InlineData("../Panels/GamecastPanel.razor.css")]
-    [InlineData("../Panels/GamecastHero.razor.css")]
+    [InlineData("../Panels/GamecastTicker.razor.css")]
     public void Every_animated_selector_has_a_reduced_motion_counterpart(string sheet)
     {
         var css = File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "Components", "Snippets", sheet));

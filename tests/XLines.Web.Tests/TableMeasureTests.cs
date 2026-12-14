@@ -46,28 +46,28 @@ public class TableMeasureTests
     {
         // Each window's whole source: its markup, its code-behind and the child components split out of it.
         var ops = PanelSource.Of("OpsPanel");
-        Assert.Contains("<FormGroup Title=\"Source health\" Class=\"wsection--pair\">", ops);
-        Assert.Contains("<section class=\"wsection wsection--pair\" aria-labelledby=\"@($\"{_uid}-feeds\")\">", ops);
-        Assert.Contains("<FormGroup Title=\"Open alerts\" Class=\"@(_alerts.Count == 0 ? null : \"wsection--pair\")\">", ops);
+        Assert.Contains("<FormGroup Title=\"Source health\" Class=\"wsection--pair\"", ops);
+        Assert.Contains("<FormGroup Title=\"Odds feeds\" Class=\"wsection--pair\"", ops);
+        Assert.Contains("<FormGroup Title=\"Open alerts\" Class=\"@(_alerts.Count == 0 ? null : \"wsection--pair\")\"", ops);
         Assert.DoesNotContain("DeskCardSpan.Row", ops);
 
         var history = PanelSource.Of("HistoryPanel");
-        Assert.Contains("<FormGroup Title=\"Seasons\" Class=\"wsection--pair\">", history);
-        Assert.Contains("<FormGroup Title=\"Recent days\" Class=\"hist-recent\">", history);
+        Assert.Contains("<FormGroup Title=\"Seasons\" Class=\"wsection--pair\"", history);
+        Assert.Contains("<FormGroup Title=\"Recent days\" Class=\"hist-recent\"", history);
         Assert.DoesNotContain("DeskCardSpan.Row", history);
     }
 
     /// <summary>
-    /// The bankroll curve spans the rows the cards after it fill, so the one-field bankroll card
-    /// does not stand over 400px of nothing beside it.
+    /// The bankroll curve sits beside the cards after it without a row span of its own: the flow
+    /// packs each card under the one above it in its track (desk-flow.js), and a grid-row span
+    /// set beside the script's is discarded by the grid, folding the curve to a few pixels.
     /// </summary>
     [Fact]
-    public void The_bankroll_curve_spans_the_rows_beside_it()
+    public void The_bankroll_curve_leaves_its_rows_to_the_flow()
     {
         Assert.Contains("Span=\"DeskCardSpan.Rest\" Class=\"perf-curve\"", Panel("PerformancePanel.razor"));
 
         var css = Regex.Replace(Panel("PerformancePanel.razor.css"), @"/\*.*?\*/", "", RegexOptions.Singleline);
-        Assert.Matches(@"@container wflow \(min-width: 856px\) \{\s*\.perf-flow ::deep \.perf-curve \{ grid-row: span 2; \}", css);
-        Assert.Matches(@"@container wflow \(min-width: 1292px\) \{\s*\.perf-flow ::deep \.perf-curve \{ grid-row: span 3; \}", css);
+        Assert.DoesNotContain("grid-row", css);
     }
 }

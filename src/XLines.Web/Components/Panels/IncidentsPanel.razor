@@ -60,7 +60,7 @@
         <div class="wflow incflow">
         @if (_openIncidents.Count > 0)
         {
-            <FormGroup Title="Open" Span="DeskCardSpan.Row">
+            <FormGroup Title="Open" Key="open" Enlargeable="true" Span="DeskCardSpan.Row">
                 <DeskGrid T="Incident" Items="_openIncidents" Class="deskgrid--clickable"
                           OnRowClick="@(e => SelectAsync(e.Item.Id))"
                           EmptyText="No open incidents.">
@@ -113,7 +113,7 @@
             @* The record. Its state is in its name, so it has no State column; how long each took
                is the reading instead. Severity is a fact about the past here, said in words: a run
                of red capsules down a list of finished incidents would read as an alarm. *@
-            <FormGroup Title="Resolved" Span="DeskCardSpan.Row">
+            <FormGroup Title="Resolved" Key="resolved" Enlargeable="true" Span="DeskCardSpan.Row">
                 <DeskGrid T="Incident" Items="_resolvedIncidents" Class="deskgrid--clickable"
                           OnRowClick="@(e => SelectAsync(e.Item.Id))"
                           EmptyText="No resolved incidents.">
@@ -212,7 +212,7 @@ else
        the composer under them a field named only by its placeholder. Writing a note is the
        operator's; a visitor reads the timeline (ADR 0018). A note the database would not take is
        said in the card's Notice, under the note it is about. *@
-    <FormGroup Title="Timeline" GroupClass="opsgroup--log">
+    <FormGroup Title="Timeline" Key="timeline" Enlargeable="true" KeepAlive="true" GroupClass="opsgroup--log">
         <Keys>
             @if (_timeline.Count > 0)
             {
@@ -282,7 +282,7 @@ else
         {
             @* Read back as the facts of a grouped list, each under its own name; the two answers
                used to sit one above the other with nothing to say which was which. *@
-            <FormGroup Title="Root-cause analysis" GroupClass="opsgroup--log">
+            <FormGroup Title="Root-cause analysis" Key="rca" GroupClass="opsgroup--log">
                 <FormRow Label="Root cause">
                     <span class="opsrow__text">@_selected.RootCause</span>
                 </FormRow>

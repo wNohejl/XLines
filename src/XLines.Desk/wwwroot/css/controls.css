@@ -297,8 +297,9 @@
 /* A removable row's close (DeskMenuItem OnRemove): the pointer's way to what Delete does from
    the keyboard. Drawn at rest in tertiary ink, so the row says it can be closed before the
    pointer finds out, and lit with the row; the step of fill under the pointer says which of
-   the row's two targets it is on. */
-.menu__remove {
+   the row's two targets it is on. A row's aside (OnAside) is the same glyph-key, before it. */
+.menu__remove,
+.menu__aside {
     flex: none;
     align-self: center;
     display: grid;
@@ -313,18 +314,25 @@
                 color var(--dur-fast) var(--ease-standard);
 }
 
-.menu__remove svg { width: var(--glyph-sm); height: var(--glyph-sm); }
+.menu__aside { margin-right: 0; }
+
+.menu__remove svg,
+.menu__aside svg { width: var(--glyph-sm); height: var(--glyph-sm); }
 
 .menu__item:hover .menu__remove,
-.menu__item:focus-visible .menu__remove { color: var(--text-secondary); }
+.menu__item:focus-visible .menu__remove,
+.menu__item:hover .menu__aside,
+.menu__item:focus-visible .menu__aside { color: var(--text-secondary); }
 
-.menu__remove:hover {
+.menu__remove:hover,
+.menu__aside:hover {
     background: var(--control-fill-hover);
     color: var(--text-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .menu__remove { transition: none; }
+    .menu__remove,
+    .menu__aside { transition: none; }
 }
 
 .menu__sep {
@@ -671,6 +679,39 @@
 }
 .ptoolbar > .search ~ .ptoolbar__actions { margin-left: 0; }
 
+/* Leading the row, where PanelToolbar now sets it: the free space goes after it, before the keys,
+   and the comment above describes the search a caller still places by hand at the trailing end.
+   The filters are built into it: their key is a glyph inside the field's trailing end, where the
+   clear key sits, and the panel drops down from there. The key's box is drawn over the end of
+   the field (a negative margin the width of the row's gap and the key), the field keeps that
+   much clear of its text, and the clear key moves in beside it. No fill, no edge and no word:
+   it is part of the field, in secondary ink, the accent's once its panel is open. */
+.ptoolbar > .search:first-child { margin-left: 0; }
+.ptoolbar > .search:first-child ~ .ptoolbar__actions { margin-left: auto; }
+.ptoolbar > .search:has(+ .ptoolbar__more-key--joined) .search__field {
+    padding-right: calc(var(--control-h) + var(--control-h-sm) + var(--space-1));
+}
+.ptoolbar > .search:has(+ .ptoolbar__more-key--joined) .search__clear { right: var(--control-h); }
+.ptoolbar > .ptoolbar__more-key--joined {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h);
+    margin-left: calc(-1 * (var(--space-2) + var(--control-h)));
+}
+.ptoolbar > .ptoolbar__more-key--joined > .desk-btn {
+    width: var(--control-h-sm);
+    min-width: 0;
+    height: var(--control-h-sm);
+    padding: 0;
+    background: transparent;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+}
+.ptoolbar > .ptoolbar__more-key--joined > .desk-btn:hover { color: var(--text-primary); }
+.ptoolbar > .ptoolbar__more-key--joined > .desk-btn[aria-expanded="true"] { color: var(--accent-ink); }
+.ptoolbar > .ptoolbar__more-key--joined > .desk-btn svg { width: var(--glyph-sm); height: var(--glyph-sm); }
+
 .search__field {
     -webkit-appearance: none;
     appearance: none;
@@ -801,9 +842,13 @@
 /* The panel hangs from More's leading edge and is never wider than the toolbar
    (the ptoolbar container, so 100cqw is its width); popover.js slides it back
    inside the window if the key sits too far along for it to fit. */
+/* As wide as its widest row, said outright: the panel hangs from a key eighty pixels wide, and a
+   positioned box with only that to fill shrinks to its narrowest, so a five-segment switch was
+   cut off after its second segment with the toolbar's whole width free beside it. */
 .ptoolbar__more-key > .popover__panel {
+    width: max-content;
     min-width: min(200px, 100cqw);
-    max-width: min(360px, 100cqw);
+    max-width: min(520px, 100cqw);
 }
 
 .ptoolbar__more {
@@ -821,9 +866,12 @@
     max-width: 100%;
 }
 
+/* Where even the widest panel cannot hold a label beside its control, the control takes the
+   line under its label, whole, rather than losing its last segments to the panel's edge. */
 .ptoolbar__more > .ptoolbar__item {
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: var(--space-4);
+    gap: var(--space-1) var(--space-4);
     min-width: 0;
     min-height: var(--control-h);
 }

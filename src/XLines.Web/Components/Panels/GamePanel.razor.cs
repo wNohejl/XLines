@@ -300,11 +300,6 @@ public partial class GamePanel : PanelBase
             _expandedMarkets.Remove(market);
     }
 
-    /// <summary>From this many bets the rows fold behind one line; two rows fold to nothing smaller.</summary>
-    private const int FoldBetsAt = 3;
-
-    private bool _betsOpen;
-
     /// <summary>
     /// The folded bets' one line: what is open and what is riding, then what has settled —
     /// "3 pending · $335 at risk · 1 won".
@@ -326,6 +321,15 @@ public partial class GamePanel : PanelBase
 
         return parts.Count == 0 ? $"{bets.Count} bets" : string.Join(" · ", parts);
     }
+
+    /// <summary>
+    /// The score card's line while it is folded, away then home as the title reads: "BUF 17 · KC 24".
+    /// Empty before either side has a score, where the bar's title alone says what the card holds.
+    /// </summary>
+    public static string ScoreSummary(Game game)
+        => game.AwayScore is null && game.HomeScore is null
+            ? string.Empty
+            : $"{game.AwayTeam?.Abbrev ?? "Away"} {game.AwayScore ?? 0} · {game.HomeTeam?.Abbrev ?? "Home"} {game.HomeScore ?? 0}";
 
     /// <summary>A row's market, as the wager window names it.</summary>
     private static string MarketKey(string row) => row switch

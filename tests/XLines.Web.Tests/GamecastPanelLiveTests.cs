@@ -67,11 +67,10 @@ public sealed partial class GamecastPanelLiveTests : DeskTestContext
         ThreePlays();
         var cut = Render();
 
-        var hero = cut.Find(".gc__hero");
+        var hero = cut.Find(".gc__ticker-lead");
         Assert.Equal("1003", hero.GetAttribute("data-play"));
         Assert.Contains("Play 3", hero.TextContent);
-        Assert.Contains("PHI 7–3 WSH", cut.Find(".gc__hero-score").TextContent);
-        Assert.Equal("Latest play", hero.GetAttribute("aria-label"));
+        Assert.Equal("Plays, newest first", cut.Find(".gc__head .gc__ticker").GetAttribute("aria-label"));
     }
 
     [Fact]
@@ -83,22 +82,32 @@ public sealed partial class GamecastPanelLiveTests : DeskTestContext
         _data.Plays.Add(FakeGamecastData.Play(4, null, "J.Hurts pass to D.Smith for a touchdown", scoring: true));
         Publish($"plays:{Id}");
 
-        cut.WaitForAssertion(() => Assert.Equal("1004", cut.Find(".gc__hero").GetAttribute("data-play")), TimeSpan.FromSeconds(5));
-        Assert.Single(cut.FindAll(".gc__hero"));
-        Assert.Contains("gc__hero--score", cut.Find(".gc__hero").ClassList);
-        Assert.Contains("Score", cut.Find(".gc__hero-meta").TextContent);
+        cut.WaitForAssertion(() => Assert.Equal("1004", cut.Find(".gc__ticker-lead").GetAttribute("data-play")), TimeSpan.FromSeconds(5));
+        Assert.Single(cut.FindAll(".gc__ticker-lead"));
+        Assert.Contains("gc__ticker-lead--score", cut.Find(".gc__ticker-lead").ClassList);
+        Assert.Contains("Score", cut.Find(".gc__ticker-meta").TextContent);
     }
 
-    [Theory]
-    [InlineData(GameStatus.Final)]
-    [InlineData(GameStatus.Scheduled)]
-    public void A_game_not_on_shows_no_latest_play(GameStatus status)
+    [Fact]
+    public void A_game_not_started_draws_no_ticker()
     {
-        _data.Header = FakeGamecastData.Live(status: status);
+        _data.Header = FakeGamecastData.Live(status: GameStatus.Scheduled);
         ThreePlays();
         var cut = Render();
 
-        Assert.Empty(cut.FindAll(".gc__hero"));
+        Assert.Empty(cut.FindAll(".gc__ticker"));
+        Assert.Empty(cut.FindAll(".gc__fresh"));
+        Assert.Empty(cut.FindAll(".gc__delta"));
+    }
+
+    [Fact]
+    public void A_final_s_ticker_leads_with_its_last_play_and_says_nothing_about_freshness()
+    {
+        _data.Header = FakeGamecastData.Live(status: GameStatus.Final);
+        ThreePlays();
+        var cut = Render();
+
+        Assert.Equal("1003", cut.Find(".gc__ticker-lead").GetAttribute("data-play"));
         Assert.Empty(cut.FindAll(".gc__fresh"));
         Assert.Empty(cut.FindAll(".gc__delta"));
     }
@@ -110,7 +119,7 @@ public sealed partial class GamecastPanelLiveTests : DeskTestContext
         var cut = Render();
 
         Assert.Single(cut.FindAll("[aria-live]"));
-        Assert.Null(cut.Find(".gc__hero").GetAttribute("aria-live"));
+        Assert.Null(cut.Find(".gc__ticker-lead").GetAttribute("aria-live"));
     }
 
     // ---- The score change ------------------------------------------------------------------
@@ -127,6 +136,8 @@ public sealed partial class GamecastPanelLiveTests : DeskTestContext
 
         cut.WaitForAssertion(() => Assert.Equal("+7 PHI", cut.Find(".gc__delta").TextContent.Trim()), TimeSpan.FromSeconds(5));
         Assert.Equal("true", cut.Find(".gc__delta").GetAttribute("aria-hidden"));
+        // An update: it lands in the ticker, before the newest play.
+        Assert.NotNull(cut.Find(".gc__ticker .gc__ticker-head .gc__delta"));
         Assert.Single(cut.FindAll(".gc__scoreline--moved"));
     }
 

@@ -1,0 +1,66 @@
+/* The play-call wheel (PlayWheel.razor): three calls wide, the cursor's in the middle in the
+   primary ink and the label weight, its neighbours quieter, both ends fading out under a mask so
+   the strip reads as turning past rather than cut. The strip slides a call's width at a time. */
+.playwheel {
+    --call-w: 8.5rem;
+    flex: 0 1 calc(var(--call-w) * 3);
+    min-width: var(--call-w);
+    overflow: hidden;
+    mask-image: linear-gradient(to right, transparent, var(--text-primary) 22%, var(--text-primary) 78%, transparent);
+    cursor: ew-resize;
+}
+
+.playwheel__track {
+    display: flex;
+    /* The cursor's call centred whatever width the wheel is left with. */
+    margin-left: calc(50% - var(--call-w) / 2);
+    transform: translateX(calc(var(--wheel-at, 0) * -1 * var(--call-w)));
+    transition: transform var(--dur-base) var(--ease-standard);
+}
+
+.playwheel__call {
+    flex: 0 0 var(--call-w);
+    min-width: 0;
+    padding: var(--space-1) var(--space-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+}
+
+.playwheel__call--ahead {
+    color: var(--text-tertiary);
+}
+
+.playwheel__call:hover {
+    color: var(--text-primary);
+}
+
+.playwheel__call--at {
+    font-size: var(--text-subheadline);
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+    cursor: default;
+}
+
+/* The play's kind in the middle call's ink, as the scrubber's segment says it. */
+.playwheel__call--at.playwheel__call--score { color: var(--state-positive-ink); }
+.playwheel__call--at.playwheel__call--turnover { color: var(--state-negative-ink); }
+.playwheel__call--at.playwheel__call--penalty { color: var(--state-warning-ink); }
+
+/* In a narrow card the wheel keeps the middle call and lets the neighbours go first. */
+@container (max-width: 40rem) {
+    .playwheel {
+        --call-w: 7rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .playwheel__track {
+        transition: none;
+    }
+}

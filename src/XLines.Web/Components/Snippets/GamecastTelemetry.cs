@@ -64,6 +64,30 @@ public static partial class GamecastTelemetry
     /// <summary>The fifty's x.</summary>
     public const double Midfield = FieldGeometry.EndZone + 50;
 
+    /// <summary>The square the home club's crest is painted in at midfield, in the viewBox's units: between the hashes' rows of numbers.</summary>
+    public const double CrestSize = 15;
+
+    /// <summary>The crest's file, a square of this many pixels: sharp when the broadcast camera stands close on midfield.</summary>
+    public const int CrestPixels = 256;
+
+    /// <summary>Half the crossbar: the uprights stand 18 ft 6 in apart, 6.17 yards.</summary>
+    public const double PostHalfWidth = 3.08;
+
+    /// <summary>How far in from the image's edge a goal post is drawn, so its stroke is whole: the end line, near enough.</summary>
+    public const double PostInset = 0.7;
+
+    /// <summary>The x of the goal post behind an end zone: the away side's on the left, the home side's on the right.</summary>
+    public static double PostX(bool home) => home ? FieldGeometry.Width - PostInset : PostInset;
+
+    /// <summary>A goal post's crossbar from above, across the end line.</summary>
+    public static string CrossbarPath(bool home)
+        => string.Create(CultureInfo.InvariantCulture, $"M{PostX(home):0.##} {Middle - PostHalfWidth:0.##}V{Middle + PostHalfWidth:0.##}");
+
+    /// <summary>A goal post's two uprights from above: a dot at each end of the crossbar (a stroke of no length, round-capped).</summary>
+    public static string UprightDots(bool home)
+        => string.Create(CultureInfo.InvariantCulture,
+            $"M{PostX(home):0.##} {Middle - PostHalfWidth:0.##}h0.01M{PostX(home):0.##} {Middle + PostHalfWidth:0.##}h0.01");
+
     /// <summary>The centres of the yard numbers, a row in from each sideline.</summary>
     public const double TopNumberY = 6.5;
 
@@ -132,6 +156,18 @@ public static partial class GamecastTelemetry
 
     /// <summary>The dot a play for nothing leaves at its spot, and the last play's landing dot.</summary>
     public const double SpotRadius = 0.7;
+
+    /// <summary>A penalty's flag and a timeout's "T" (FieldGraphic's events): how tall, in the viewBox's units.</summary>
+    public const double EventSize = 2.4;
+
+    /// <summary>How far above its spot an event's mark stands, so it sits over the path and not on it.</summary>
+    public const double EventLift = 3.2;
+
+    /// <summary>A small flag's cloth, off the top of its pole at the origin.</summary>
+    public const string FlagPath = "M0 0 L1.6 0.45 L0 0.9 Z";
+
+    /// <summary>A "T", its bar across the origin and its stem down: drawn, so it needs no font.</summary>
+    public const string TeePath = "M-1 0 H1 M0 0 V2.4";
 
     /// <summary>The small dot where a completed pass was caught, between the throw and the run after it.</summary>
     public const double CatchRadius = 0.45;
@@ -266,7 +302,8 @@ public static partial class GamecastTelemetry
             var kick = IsKick(type);
 
             // A field goal goes at the posts: the goal the offence attacks, 100 for home, 0 for away.
-            if (kick && Has(type, "Field Goal") && !Has(type, "Blocked"))
+            var atPosts = kick && Has(type, "Field Goal") && !Has(type, "Blocked");
+            if (atPosts)
                 end = homeOffence ? 100 : 0;
 
             // Home attacks the away goal: a gain takes its yard line up the home-goal frame.
@@ -285,7 +322,9 @@ public static partial class GamecastTelemetry
 
             var lane = kind is DriveArcKind.Kick or DriveArcKind.Penalty ? null : PlayLanes.Of(play.Text);
             var x0 = FieldGeometry.X(start);
-            var x1 = FieldGeometry.X(end);
+            // And through them: the posts stand on the end line, ten yards behind the goal line
+            // (FieldStage stands them there), so the kick is drawn all the way to them.
+            var x1 = atPosts ? PostX(!homeOffence) : FieldGeometry.X(end);
             var y0 = SnapY(lastY);
             var laneY = lane is { } l ? LaneY(l.Lateral, homeOffence) : y0;
 
@@ -454,7 +493,11 @@ public static partial class GamecastTelemetry
     public static string? PlayWords(GamecastPlay play)
     {
         ArgumentNullException.ThrowIfNull(play);
+        return PlayCallCache.Line(play, ReadWords);
+    }
 
+    private static string? ReadWords(GamecastPlay play)
+    {
         var what = PlayHeadline.For(play) ?? Blank(play.Type) ?? Blank(play.Text);
         if (what is not null && AirAndAfter(play) is { } split)
             what = $"{what} ({split})";
@@ -501,7 +544,7 @@ public static partial class GamecastTelemetry
     public static string? ZoneStyle(string? color)
         => XLines.Core.Entities.Team.ValidColor(color) is { } hex ? $"--zone-club: #{hex}" : null;
 
-    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    internal static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private static double Distance(double x0, double y0, double x1, double y1)
         => Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
@@ -538,6 +581,17 @@ public static partial class GamecastTelemetry
     private static string Cross(double x, double y)
         => $"M {N(x - CrossHalf)} {N(y - CrossHalf)} L {N(x + CrossHalf)} {N(y + CrossHalf)} "
            + $"M {N(x - CrossHalf)} {N(y + CrossHalf)} L {N(x + CrossHalf)} {N(y - CrossHalf)}";
+
+    /// <summary>
+    /// Whether the field draws the play (<see cref="DriveArcs"/>): a snap with a spot either side. A
+    /// timeout, a kickoff, the two-minute warning and the end of a quarter are not moves, and a play
+    /// ESPN gave no spot has nowhere to be drawn.
+    /// </summary>
+    public static bool Draws(GamecastPlay play)
+        => play.Start?.YardLine is not null && play.End?.YardLine is not null && !IsNotAMove(play.Type);
+
+    /// <summary>A timeout, as ESPN types one ("Timeout", "Official Timeout").</summary>
+    public static bool IsTimeout(GamecastPlay play) => Has(play.Type, "Timeout");
 
     private static bool IsNotAMove(string? type)
         => type is not null

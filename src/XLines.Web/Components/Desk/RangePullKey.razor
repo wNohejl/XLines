@@ -82,7 +82,7 @@
     // While a pull runs: the day it has reached, or "Starting" before the first day is told.
     private string? _phrase;
 
-    private string Name => _phrase ?? "Date range";
+    private string Name => _phrase ?? "Date range…"; // it opens a popover that asks for more, so the name ends in an ellipsis
 
     private async Task ToggleAsync()
     {

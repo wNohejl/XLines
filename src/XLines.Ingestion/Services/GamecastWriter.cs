@@ -15,6 +15,12 @@ public sealed record GamecastWriteResult(int PlaysInserted, int PlaysUpdated, in
 {
     /// <summary>Whether the write saved anything — and so raised a <c>plays:{id}</c> notice.</summary>
     public bool Changed => PlaysInserted + PlaysUpdated + DrivesInserted + DrivesUpdated > 0;
+
+    /// <summary>
+    /// The provider's own stamp of the newest play this write added (its <c>wallclock</c>), when one
+    /// was added and stamped: what the feed measures a play's delay from.
+    /// </summary>
+    public DateTimeOffset? NewestInserted { get; init; }
 }
 
 /// <summary>
@@ -91,9 +97,9 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
             .GroupBy(d => ColumnText.Fit(d.SourceDriveId, columns.DriveId)!)
             .ToDictionary(g => g.Key, g => g.Last().Sequence);
 
-        var (playsInserted, playsUpdated) = await WritePlaysAsync(gameId, source.Id, gamecast.Plays, driveSeq, Side, columns, now, ct);
+        var (playsInserted, playsUpdated, newest) = await WritePlaysAsync(gameId, source.Id, gamecast.Plays, driveSeq, Side, columns, now, ct);
 
-        var result = new GamecastWriteResult(playsInserted, playsUpdated, drivesInserted, drivesUpdated);
+        var result = new GamecastWriteResult(playsInserted, playsUpdated, drivesInserted, drivesUpdated) { NewestInserted = newest };
 
         if (result.Changed)
         {
@@ -166,7 +172,7 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
         return (inserted, updated);
     }
 
-    private async Task<(int Inserted, int Updated)> WritePlaysAsync(
+    private async Task<(int Inserted, int Updated, DateTimeOffset? Newest)> WritePlaysAsync(
         int gameId, int sourceId, IReadOnlyList<CanonicalPlay> plays, IReadOnlyDictionary<string, int> driveSeq,
         Func<string?, int?> side, Columns columns, DateTimeOffset now, CancellationToken ct)
     {
@@ -176,6 +182,7 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
 
         var inserted = 0;
         var updated = 0;
+        DateTimeOffset? newest = null;
 
         foreach (var listed in plays.GroupBy(p => ColumnText.Fit(p.SourcePlayId, columns.PlayId)!))
         {
@@ -191,6 +198,9 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
                 row.UpdatedAt = now;
                 db.GamePlays.Add(row);
                 inserted++;
+
+                if (play.Wallclock is { } at && (newest is null || at > newest))
+                    newest = at;
             }
             else if (Apply(row, play, drive, side, columns) is { Count: > 0 } moved)
             {
@@ -200,7 +210,92 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
             }
         }
 
-        return (inserted, updated);
+        return (inserted, updated, newest);
+    }
+
+    /// <summary>
+    /// Adds the plays the store does not hold yet, and touches none it does: the core API's play,
+    /// read ahead of the summary (<c>GamecastFeed</c>'s core lead).
+    ///
+    /// <para>
+    /// The precedence is the summary's. A play's row is the summary's to write in full, every field
+    /// and every later correction, by <see cref="WriteAsync"/>; a play from here only ever opens a
+    /// row, so it can never write over what the summary said, however stale the core document it
+    /// came from. Once the summary lists the play its upsert sets the drive, the win probability, the
+    /// modified stamp and any word ESPN changed, and the row is the summary's like any other.
+    /// </para>
+    ///
+    /// <para>
+    /// A football play names its drive by the provider's id; it is filed under that drive when the
+    /// store holds it — the drive in progress, almost always — and under none when the drive is new,
+    /// until the summary brings it. One save, so one <c>plays:{id}</c> notice, and none at all when
+    /// every play was already held.
+    /// </para>
+    /// </summary>
+    public virtual async Task<GamecastWriteResult> WriteNewPlaysAsync(
+        int gameId, string sourceKey, IReadOnlyList<CanonicalPlay> plays, CancellationToken ct)
+    {
+        if (plays.Count == 0)
+            return new GamecastWriteResult(0, 0, 0, 0);
+
+        var source = await RunRecord.SourceRowAsync(db, sourceKey, ct);
+        var columns = Columns.Of(db.Model);
+
+        var ids = plays.Select(p => ColumnText.Fit(p.SourcePlayId, columns.PlayId)!).Distinct().ToList();
+        var held = await db.GamePlays.AsNoTracking()
+            .Where(p => p.GameId == gameId && p.SourceId == source.Id && ids.Contains(p.SourcePlayId))
+            .Select(p => p.SourcePlayId)
+            .ToListAsync(ct);
+
+        var fresh = plays
+            .GroupBy(p => ColumnText.Fit(p.SourcePlayId, columns.PlayId)!)
+            .Where(g => !held.Contains(g.Key))
+            .Select(g => (Id: g.Key, Play: g.Last()))
+            .ToList();
+
+        if (fresh.Count == 0)
+            return new GamecastWriteResult(0, 0, 0, 0);
+
+        var game = await db.Games.AsNoTracking()
+            .Where(g => g.Id == gameId)
+            .Select(g => new { g.HomeTeamId, g.AwayTeamId })
+            .FirstOrDefaultAsync(ct)
+            ?? throw new InvalidOperationException($"Game {gameId} does not exist.");
+
+        var sides = await SidesAsync(game.HomeTeamId, game.AwayTeamId, sourceKey, ct);
+        int? Side(string? sourceTeamId) => sourceTeamId is not null && sides.TryGetValue(sourceTeamId, out var id) ? id : null;
+
+        var driveIds = fresh.Select(f => ColumnText.Fit(f.Play.SourceDriveId, columns.DriveId)).OfType<string>().Distinct().ToList();
+        var drives = driveIds.Count == 0
+            ? new Dictionary<string, int>()
+            : await db.GameDrives.AsNoTracking()
+                .Where(d => d.GameId == gameId && d.SourceId == source.Id && driveIds.Contains(d.SourceDriveId))
+                .ToDictionaryAsync(d => d.SourceDriveId, d => d.Sequence, ct);
+
+        var now = clock.GetUtcNow();
+        DateTimeOffset? newest = null;
+
+        foreach (var (id, play) in fresh)
+        {
+            int? drive = ColumnText.Fit(play.SourceDriveId, columns.DriveId) is { } driveId && drives.TryGetValue(driveId, out var seq)
+                ? seq
+                : null;
+
+            var row = new GamePlay { GameId = gameId, SourceId = source.Id, SourcePlayId = id };
+            Apply(row, play, drive, Side, columns);
+            row.UpdatedAt = now;
+            db.GamePlays.Add(row);
+
+            if (play.Wallclock is { } at && (newest is null || at > newest))
+                newest = at;
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        foreach (var entry in db.ChangeTracker.Entries().Where(e => e.Entity is GamePlay).ToList())
+            entry.State = EntityState.Detached;
+
+        return new GamecastWriteResult(fresh.Count, 0, 0, 0) { NewestInserted = newest };
     }
 
     /// <summary>

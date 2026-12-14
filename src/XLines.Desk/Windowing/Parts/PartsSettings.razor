@@ -38,7 +38,9 @@
         <Footer>Arrives in two working days; a courier needs someone in to sign.</Footer>
     </FormGroup>
 
-    <FormGroup Title="Packing">
+    @* A card with a key folds: press its title, and folded it says what it holds in one line. *@
+    <FormGroup Title="Packing" Key="parts-packing">
+        <Summary>@_formBox · @_formWrap</Summary>
         <ChildContent>
             <div class="wgroup__row wgroup__split">
                 <div class="wgroup__cell">

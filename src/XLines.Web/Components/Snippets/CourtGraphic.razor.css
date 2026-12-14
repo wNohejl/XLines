@@ -58,6 +58,25 @@
     fill: color-mix(in srgb, var(--zone-club) 20%, var(--surface-3));
 }
 
+/* The home club's crest at centre court: a club's own drawing, faint so no shot's mark over it is
+   harder to read, and never under the pointer. One drawing per ground, as TeamMark's. */
+.court__crest {
+    opacity: 0.3;
+    pointer-events: none;
+}
+
+.court__crest--light {
+    display: none;
+}
+
+[data-theme$="-light"] .court__crest--light {
+    display: inline;
+}
+
+[data-theme$="-light"] .court__crest--dark {
+    display: none;
+}
+
 .court__line {
     fill: none;
     stroke: var(--separator-strong);
@@ -428,6 +447,22 @@
     line-height: var(--leading-body);
     color: var(--text-primary);
     font-variant-numeric: tabular-nums;
+}
+
+/* The shot placed last, under a newest play the court does not place: quieter, cut to fit. */
+.court__before {
+    margin: var(--space-1) 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.court__beforelabel {
+    margin-inline-end: var(--space-1);
+    font-weight: var(--weight-semibold);
 }
 
 .court__foot {

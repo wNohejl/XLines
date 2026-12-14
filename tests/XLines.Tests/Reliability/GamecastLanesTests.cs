@@ -136,4 +136,93 @@ public class GamecastLanesTests
 
         Assert.Empty(lanes.Watched(Now));
     }
+
+    // ---- Asks for a read (the feed woken between polls) ------------------------------------
+
+    [Fact]
+    public async Task A_new_watch_asks_the_feed_for_a_read_and_wakes_it()
+    {
+        var lanes = new GamecastLanes();
+        lanes.FeedLeads(true);
+        var woken = lanes.AskedAsync(CancellationToken.None);
+        Assert.False(woken.IsCompleted);
+
+        lanes.Watch(7, Now);
+
+        Assert.True(await woken);
+        Assert.Equal(new Dictionary<int, DateTimeOffset> { [7] = Now }, lanes.TakeAsked());
+        Assert.Empty(lanes.TakeAsked());
+    }
+
+    [Fact]
+    public void A_second_window_or_a_renewal_asks_nothing_more()
+    {
+        var lanes = new GamecastLanes();
+        lanes.FeedLeads(true);
+        lanes.Watch(7, Now);
+        Assert.Single(lanes.TakeAsked());
+
+        lanes.Watch(7, Now.AddSeconds(1));
+        lanes.Renew(7, Now.AddSeconds(2));
+        Assert.Empty(lanes.TakeAsked());
+
+        // Every window let go, then one back (a reconnect): asked again.
+        lanes.Unwatch(7);
+        lanes.Unwatch(7);
+        lanes.Watch(7, Now.AddSeconds(3));
+        Assert.Equal([7], lanes.TakeAsked().Keys);
+    }
+
+    [Fact]
+    public void Asks_for_one_game_fold_into_one_kept_at_the_first()
+    {
+        var lanes = new GamecastLanes();
+        lanes.FeedLeads(true);
+        lanes.AskRead(7, Now);
+        lanes.AskRead(7, Now.AddSeconds(2));
+        lanes.AskRead(8, Now.AddSeconds(1));
+
+        Assert.Equal(new Dictionary<int, DateTimeOffset> { [7] = Now, [8] = Now.AddSeconds(1) }, lanes.TakeAsked());
+    }
+
+    [Fact]
+    public void A_host_whose_feed_does_not_lead_asks_nothing_and_one_that_stops_leading_drops_its_asks()
+    {
+        var lanes = new GamecastLanes();
+        lanes.Watch(7, Now);
+        lanes.AskRead(8, Now);
+        Assert.Empty(lanes.TakeAsked());
+
+        lanes.FeedLeads(true);
+        lanes.AskRead(8, Now);
+        lanes.FeedLeads(false);
+        Assert.Empty(lanes.TakeAsked());
+    }
+
+    [Fact]
+    public void The_scoreboards_plays_are_kept_apart_from_the_asks_at_the_latest_and_taken_once()
+    {
+        var lanes = new GamecastLanes();
+        lanes.FeedLeads(true);
+
+        lanes.AskRead(7, Now, played: true);
+        lanes.AskRead(7, Now.AddSeconds(4), played: true);
+        lanes.AskRead(8, Now.AddSeconds(1));
+
+        Assert.Equal(new Dictionary<int, DateTimeOffset> { [7] = Now.AddSeconds(4) }, lanes.TakePlayed());
+        Assert.Empty(lanes.TakePlayed());
+        Assert.Equal([7, 8], lanes.TakeAsked().Keys.Order());
+    }
+
+    [Fact]
+    public void A_feed_that_gives_up_the_lead_drops_the_scoreboards_plays_with_the_asks()
+    {
+        var lanes = new GamecastLanes();
+        lanes.FeedLeads(true);
+
+        lanes.AskRead(7, Now, played: true);
+        lanes.FeedLeads(false);
+
+        Assert.Empty(lanes.TakePlayed());
+    }
 }

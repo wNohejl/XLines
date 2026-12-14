@@ -134,7 +134,7 @@ public class BoardToolbarTests : DeskTestContext
         var cut = Key();
         var key = DateRange(cut);
 
-        Assert.Equal("Date range", key.TextContent.Trim());
+        Assert.Equal("Date range…", key.TextContent.Trim());
         Assert.Contains("desk-btn--tinted", key.ClassList);
         Assert.Equal("true", key.GetAttribute("data-popover-return"));
         Assert.Equal("false", key.GetAttribute("aria-expanded"));
@@ -179,7 +179,7 @@ public class BoardToolbarTests : DeskTestContext
         _running!.SetResult(new RangePullSummary("nfl", new DateOnly(2026, 10, 31), new DateOnly(2026, 11, 6),
             7, 4, true, 4, 0, 16, 16, 700, 64, 24, 0, null));
 
-        cut.WaitForAssertion(() => Assert.Equal("Date range", DateRange(cut).TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.Equal("Date range…", DateRange(cut).TextContent.Trim()));
         Assert.Null(DateRange(cut).GetAttribute("aria-busy"));
         Assert.NotNull(toasts.Last);
     }
@@ -212,12 +212,14 @@ public class BoardToolbarTests : DeskTestContext
     [Fact]
     public void Board_filters_live_in_overflow()
     {
-        // At a narrow width the scope pickers and the value filter fold into More; the search
-        // and the keys stay on the row until the row is narrower still.
+        // The Journal's row: the league stays on it, and the narrower cuts and the value filter
+        // wait behind the Filters key at every width; the search and the keys stay on the row.
         var source = BoardSource();
         var overflow = Slot(source, "Overflow");
 
-        Assert.Contains("<SportPicker Sports=\"_sportOptions\"", overflow);
+        Assert.Contains("<PanelToolbar FoldFilters=\"true\">", source);
+        Assert.Contains("<SportPicker Sports=\"_sportOptions\"", Slot(source, "ChildContent"));
+        Assert.DoesNotContain("<SportPicker", overflow);
         Assert.Contains("Options=\"Horizons\"", overflow);
         Assert.Contains("Options=\"_phaseOptions\"", overflow);
         Assert.Contains("<BoardValueFilter", overflow);

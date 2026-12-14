@@ -27,17 +27,18 @@
     operator is working from.
 *@
 
-@* Every scope picker can leave the row: a narrow Board keeps one line by folding them into
-   More, each with the label it shows there, while the search and the keys stay put (HIG
-   toolbars: say in advance what overflows). *@
-<PanelToolbar>
-    <Overflow>
+@* The Journal's row (owner, 13 Dec): the league stays on the row, as the Journal's status does,
+   and the narrower cuts — horizon, state, value — wait behind the Filters key built into the
+   search, at every width, so the row spends its width on the slate rather than on scope. *@
+<PanelToolbar FoldFilters="true">
+    <ChildContent>
         @* Requested leagues, not merely the ones with games. A league the desk was told to poll
            and has nothing for is a different fact from a league nobody asked about, and the
            position says which by its count — see ADR 0003 on the two kinds of zero. *@
         <SportPicker Sports="_sportOptions" Value="@_sport" ValueChanged="OnSportChanged"
                      AllCount="@(_rows.Count > 0 ? _rows.Count : null)" />
-
+    </ChildContent>
+    <Overflow>
         <div class="ptoolbar__item">
             <span class="ptoolbar__label" aria-hidden="true">Horizon</span>
             <DeskSwitch Options="Horizons" Label="Slate horizon" Mono="true"
@@ -116,17 +117,39 @@
 }
 @if (Visible.Count > 0 && _unpriced > 0)
 {
+    var leagues = PullLeagues;
     <Note State="DeskState.Warning">
         @_unpriced of @_rows.Count fixtures have no price at all.
         @* One reason for the whole gap is stated here, since it is the same fact thirteen
-           times over; only a mix sends the reader row by row. *@
+           times over; only a mix sends the reader row by row. The reason's "Pull data → Pull
+           lines." is dropped where the keys below make the press; with none, it is the only
+           guidance and stays. *@
         @if (SharedGap is { } why)
         {
-            @why
+            @(leagues.Count > 0 ? GapText(why) : why)
         }
         else
         {
             @:Open a row to see why — a gap is usually a fixture the scan did not cover, not a broken feed.
+        }
+        @* The fix beside the fact: one key per league a pull could still price, the open row's
+           own key (ActionsFor) — the same job, busy together, and through the Pull data menu's
+           press, so a run that spends asks first exactly as the menu entry does. Tinted and
+           small: the banner offers, the toolbar's keys stay the window's. *@
+        @if (leagues.Count > 0)
+        {
+            <div class="board__pullkeys">
+                @foreach (var league in leagues)
+                {
+                    var job = LinesJob(league);
+                    var busy = _pullingKeys.Contains(job);
+                    <DeskButton Size="DeskKeySize.Small" Emphasis="DeskEmphasis.Tinted"
+                                Icon="@DeskIcons.CloudDownload" Busy="@busy"
+                                OnClick="() => PullAsync(job)">
+                        @(busy ? "Pulling" : "Pull") @league.ToUpperInvariant() lines
+                    </DeskButton>
+                }
+            </div>
         }
     </Note>
 }
@@ -147,7 +170,10 @@
 @if (Loaded)
 {
 @* Compact (.board__metrics): the figure and its label on one line, the note under them, so the
-   tiles are one short row a Board wraps by its own width rather than five 90px boxes. *@
+   tiles are one short row a Board wraps by its own width rather than five 90px boxes. The
+   wrapper (.board__figures) is the container the row asks its width of, so five tiles break
+   3 + 2 or 2 + 2 + 1 as a set rather than leaving a fifth alone under four. *@
+<div class="board__figures">
 <MetricRow Class="board__metrics">
     <Metric Label="Games" Value='@_rows.Count.ToString("N0")' Note="@HorizonNote"
             State="DeskState.Info" Numeric />
@@ -175,6 +201,7 @@
             OnClick="@(_alerts > 0 ? EventCallback.Factory.Create(this, Manager.OpenOps) : default)"
             ActionHint="Open the Ops window on source health and the open alerts" />
 </MetricRow>
+</div>
 }
 
 @if (Failed)
@@ -315,11 +342,13 @@ else
                            pulled in 2 days" under thirteen matchups said one fact thirteen times. When the
                            reasons differ the banner says to open a row, so the open row gives its own.
                            No title: the reason is always in visible text, on the banner or the open row,
-                           and a title on text that takes no focus reaches only a pointer (HIG 12). *@
+                           and a title on text that takes no focus reaches only a pointer (HIG 12).
+                           Where the open row's strip has the Pull lines key, the reason drops its
+                           directions to the menu (RowGap): the key is a line below. *@
                         @if (unpriced is { } reason)
                         {
                             <span class="board__gap">
-                                No price@(PolledWhy(context.Item))@(SharedGap is null && _open?.Game.Id == context.Item.Game.Id ? $" · {reason}" : "")
+                                No price@(PolledWhy(context.Item))@(SharedGap is null && _open?.Game.Id == context.Item.Game.Id ? $" · {RowGap(context.Item, reason)}" : "")
                             </span>
                         }
                     </div>
@@ -443,12 +472,19 @@ else
        even that is too wide, and scrolls only at the narrowest, the matchup pinned. *@
     </div>
 
-    @if (_closing > 0)
+    var totals = TotalsNote;
+    @if (_closing > 0 || totals is not null)
     {
-        @* Said once, under the grid, rather than repeated in every muted cell. *@
+        @* Said once, under the grid, rather than repeated in every muted cell. A Total column of
+           dashes down a priced board is said here too: a market never asked for and a market no
+           book quoted look the same from the cells, and only one is a setting. *@
         <Note>
-            @_closing of @Visible.Count rows show <strong>closing</strong> prices — the last
-            number on the board before the game started. Hover one for when it was captured.
+            @if (_closing > 0)
+            {
+                <text>@_closing of @Visible.Count rows show <strong>closing</strong> prices — the last
+                number on the board before the game started. Hover one for when it was captured.</text>
+            }
+            @totals
         </Note>
     }
 }

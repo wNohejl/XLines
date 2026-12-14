@@ -230,7 +230,7 @@ internal sealed class DeskRow
     /// Takes a tab out of its group into a column of its own, just right of the one it left, at
     /// its own default width, and puts the operator in it.
     /// </summary>
-    public void MoveToOwnColumn(WindowInstance window)
+    public void MoveToOwnColumn(WindowInstance window, int? at = null)
     {
         var columns = BuildColumns();
         var from = columns.First(c => c.Id == window.ColumnId);
@@ -241,7 +241,7 @@ internal sealed class DeskRow
         window.Maximised = false;
 
         var order = columns.Select(c => c.Tabs.Where(t => t != window).ToList()).ToList();
-        order.Insert(from.Position + 1, [window]);
+        order.Insert(Math.Clamp(at ?? from.Position + 1, 0, order.Count), [window]);
         RowLayout.Renumber(order);
 
         window.Recency = ++_recency;

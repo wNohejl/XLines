@@ -4,8 +4,9 @@
     Under the field (FieldGraphic's words and keys): one line saying the play pointed at, else the
     latest drawn (GamecastTelemetry.PlayWords), cut to fit so the card keeps its height; under a live
     field, Replay, the latest play played out again; under a finished drive of two plays or more,
-    its stepper — Play and Pause, Previous and Next, and "Play n of m". Then the situation and the
-    last play in words.
+    its stepper — Play and Pause, Previous and Next, and "Play n of m", which a window walking the
+    game draws as the play-call wheel (PlayWheel) between Previous and Next. Then the situation and
+    the last play in words.
 
     "Play n of m" is a polite status only while the drive is not playing itself, so a step by hand
     (Previous or Next, which hold the focus, not the field whose slider value says it) is announced
@@ -15,27 +16,84 @@
 
 @if (Shown)
 {
-    <div class="fieldgraphic__now">
+    <div class="fieldgraphic__now @(Segments is { Count: > 1 } ? "fieldgraphic__now--scrub" : null)">
+        @if (WordsLabel is not null)
+        {
+            @* What the line is: under a live field with nothing pointed at, the last play, which the
+               title's "Next:" follows on from. Apart from the words, which stay the play's own. *@
+            <span class="fieldgraphic__wordslabel">@WordsLabel</span>
+        }
         <p class="fieldgraphic__words">@Words</p>
+        @if (!string.IsNullOrWhiteSpace(Before))
+        {
+            @* The newest play is one the field does not draw (a timeout): the play it does draw, said
+               as the one before, so the field and its words agree. *@
+            <p class="fieldgraphic__before"><span class="fieldgraphic__wordslabel">Before that</span> @Before</p>
+        }
         @if (CanReplay)
         {
             @* The latest play, played out again. *@
             <DeskButton Icon="@DeskIcons.Replay" Size="DeskKeySize.Small" Class="fieldgraphic__replay"
-                        Title="Replay the last play" aria-label="Replay the last play" OnClick="OnReplay">Replay</DeskButton>
+                        Title="@ReplayTitle" aria-label="@ReplayTitle" OnClick="OnReplay">Replay</DeskButton>
         }
-        @if (Stepper)
+        @if (Stepper || Moves is not null)
         {
-            <div class="fieldgraphic__steps" role="group" aria-label="Step through the drive">
-                @* Play steps through the drive by itself, a play at a time; Pause, or any step, stops it. *@
-                <DeskButton Icon="@(Playing ? null : DeskIcons.PlayArrow)" Size="DeskKeySize.Small" Class="fieldgraphic__autoplay"
-                            Title="@(Playing ? "Pause the drive" : "Play the drive")"
-                            aria-label="@(Playing ? "Pause the drive" : "Play the drive")"
-                            OnClick="OnToggle">@(Playing ? "Pause" : "Play")</DeskButton>
+            var moves = Moves;
+            <div class="fieldgraphic__steps" role="group" aria-label="Move through the plays">
+                @if (moves is not null)
+                {
+                    @* The drive before the one on the field, shown whole. *@
+                    <DeskButton Size="DeskKeySize.Small" Title="Show the drive before this one"
+                                Disabled="@(!moves.Value.DriveBack)" OnClick="@(() => OnDriveBy.InvokeAsync(-1))">Prev drive</DeskButton>
+                }
                 <DeskButton Icon="@DeskIcons.ChevronLeft" Size="DeskKeySize.Small" Title="Previous play"
-                            aria-label="Previous play" Disabled="@(Value <= 0)" OnClick="OnBack" />
-                <span class="fieldgraphic__count" role="@(Playing ? null : "status")" aria-live="@(Playing ? null : "polite")">Play @Count(Value + 1) of @Count(Steps)</span>
-                <DeskButton Icon="@DeskIcons.ChevronRight" Size="DeskKeySize.Small" Title="Next play"
-                            aria-label="Next play" Disabled="@(Value >= Steps - 1)" OnClick="OnNext" />
+                            aria-label="Previous play" Disabled="@(moves is { } back ? !back.Back : Value <= 0)" OnClick="OnBack" />
+                @if (Steps > 0)
+                {
+                    @* Beside the wheel the count is the wheel's words for the accessibility tree; the
+                       wheel says where the cursor is to the eye. *@
+                    var wheel = Segments is { Count: > 1 };
+                    <span class="fieldgraphic__count @(wheel ? "sr-only" : null)" role="@(Playing ? null : "status")" aria-live="@(Playing ? null : "polite")">Play @Count(Value + 1) of @Count(Steps)</span>
+                    @if (wheel)
+                    {
+                        <PlayWheel Segments="Segments" Value="Value" OnSeek="OnSeek" OnBack="OnBack" OnNext="OnNext" />
+                    }
+                }
+                <DeskButton Icon="@DeskIcons.ChevronRight" Size="DeskKeySize.Small" Title="@(moves is { NextIsLive: true } ? "Next play: back to live" : "Next play")"
+                            aria-label="@(moves is { NextIsLive: true } ? "Next play: back to live" : "Next play")" Disabled="@(moves is { } next ? !next.Next : Value >= Steps - 1)" OnClick="OnNext" />
+                @if (moves is not null)
+                {
+                    <DeskButton Size="DeskKeySize.Small" Title="Show the drive after this one"
+                                Disabled="@(!moves.Value.DriveNext)" OnClick="@(() => OnDriveBy.InvokeAsync(1))">Next drive</DeskButton>
+                }
+                @if (Stepper)
+                {
+                    @* Play steps through the drive by itself, a play at a time; Pause, or any step, stops it. *@
+                    <DeskButton Icon="@(Playing ? null : DeskIcons.PlayArrow)" Size="DeskKeySize.Small" Class="fieldgraphic__autoplay"
+                                Title="@(Playing ? "Pause the drive" : "Play the drive")"
+                                aria-label="@(Playing ? "Pause the drive" : "Play the drive")"
+                                OnClick="OnToggle">@(Playing ? "Pause" : "Play")</DeskButton>
+                }
+            </div>
+        }
+        @if (Segments is { Count: > 1 } segments)
+        {
+            @* The drive at a glance, a play a segment, in order: its kind in the segment's ink and
+               in its name, the cursor's play lit. Pressing one moves the cursor to it. No Tab stop:
+               Previous and Next are the keyboard's way along. *@
+            <div class="fieldgraphic__scrub" role="group" aria-label="The drive's plays">
+                @for (var i = 0; i < segments.Count; i++)
+                {
+                    var segment = segments[i];
+                    var at = i == Value;
+                    var name = $"Play {Count(i + 1)}: {segment.Words}";
+                    <button type="button" @key="segment.Sequence"
+                            class="fieldgraphic__seg fieldgraphic__seg--@segment.Kind @(at ? "fieldgraphic__seg--at" : null) @(i > Value ? "fieldgraphic__seg--ahead" : null)"
+                            title="@name" aria-label="@name" aria-current="@(at ? "true" : null)"
+                            tabindex="-1"
+                            data-seg="@segment.Sequence"
+                            @onclick="@(() => OnSeek.InvokeAsync(segment.Sequence))"></button>
+                }
             </div>
         }
     </div>
@@ -69,10 +127,19 @@
     /// <summary>The play in words: the one pointed at, else the latest drawn.</summary>
     [Parameter] public string? Words { get; set; }
 
-    /// <summary>Whether Replay is offered: a live field with a play drawn.</summary>
+    /// <summary>What <see cref="Words"/> is, said before it: "Last play" for a live field's latest; null says nothing.</summary>
+    [Parameter] public string? WordsLabel { get; set; }
+
+    /// <summary>The play the field drew, when <see cref="Words"/> names a newer one it does not draw; null for none.</summary>
+    [Parameter] public string? Before { get; set; }
+
+    /// <summary>Whether Replay is offered: a play to play out again, the last or the one selected.</summary>
     [Parameter] public bool CanReplay { get; set; }
 
-    /// <summary>Whether the stepper is drawn: a finished drive of two plays or more.</summary>
+    /// <summary>What the Replay key plays, for its tooltip and its accessible name: the key itself always reads "Replay".</summary>
+    [Parameter] public string ReplayTitle { get; set; } = "Replay the last play";
+
+    /// <summary>Whether the drive can play itself back (Play and Pause): a finished drive of two plays or more.</summary>
     [Parameter] public bool Stepper { get; set; }
 
     /// <summary>Whether the drive is playing back by itself.</summary>
@@ -91,6 +158,22 @@
     [Parameter] public EventCallback OnBack { get; set; }
 
     [Parameter] public EventCallback OnNext { get; set; }
+
+    /// <summary>
+    /// Which of Previous, Next and the two drive keys have somewhere to go, from a window that
+    /// walks the whole game; null where the field stands alone, and Previous and Next then stop at
+    /// the ends of the drive drawn and no drive keys are offered.
+    /// </summary>
+    [Parameter] public FieldSteps? Moves { get; set; }
+
+    /// <summary>The drive before (-1) or after (+1) the one on the field.</summary>
+    [Parameter] public EventCallback<int> OnDriveBy { get; set; }
+
+    /// <summary>The drive's plays for the scrubber, in order; null or one play draws none.</summary>
+    [Parameter] public IReadOnlyList<FieldSegment>? Segments { get; set; }
+
+    /// <summary>A scrubber segment pressed, with its play's sequence.</summary>
+    [Parameter] public EventCallback<long> OnSeek { get; set; }
 
     /// <summary>The down and the spot in words, "2nd &amp; 6 at PHI 34".</summary>
     [Parameter] public string? Situation { get; set; }

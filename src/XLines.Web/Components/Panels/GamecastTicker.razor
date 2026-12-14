@@ -1,0 +1,304 @@
+@using XLines.Data.Gamecast
+@using XLines.Web.Components.Snippets
+@implements IDisposable
+
+@*
+    The scoreboard's second band (review 2026-12-13): the one standard place an update lands, in
+    step with the field or the court. Read from the leading edge — the newest play, then the plays
+    before it, newest first, as far as the width goes — and closed at the trailing edge by how fresh
+    the updates are. One fixed height whatever the play: every item is two lines, each cut to fit.
+
+    The newest leads: its kind as a tag when it is a score, a turnover or a play the scoreboard has
+    before the plays do ("Just in", GamecastJustIn), the side's mark and abbreviation, when, then
+    the headline in the primary ink and ESPN's sentence after it on one line. The window's own
+    update callouts — "+7 PHI", "Interception · MIN ball" — stand before it (Callouts), outside the
+    lead's key, so a play landing while one shows does not run it again.
+
+    Each earlier play is a button: pressing it is the window's ChoosePlay (OnPlay), so the play goes
+    on the field and its row is marked in the log; the one the PlayPointer points at, on the field,
+    the court or the log, is lit here too, and pointing at one here points at it there. Overflow is
+    clipped, never scrolled or wrapped, and nothing moves on its own.
+
+    Arrival: a new play is a new lead (keyed by the play), which comes in from the leading edge while
+    the earlier plays shift along after it — one motion, run only when the lead changes, never on a
+    redraw of the same play. The shift restarts on the elements already there by trading its
+    keyframes' name (a/b), so the buttons are not redrawn and focus on one is kept.
+
+    Not a live region: the window's one polite status says each play once. A list, with a name.
+    No plays held and nothing about the updates to say, it draws nothing.
+*@
+
+@if (HasLead || Freshness is not null)
+{
+    <section class="gc__ticker" aria-label="Plays, newest first">
+        <div class="gc__ticker-head">
+            @if (Callouts is not null)
+            {
+                <span class="gc__ticker-callouts">@Callouts</span>
+            }
+            @if (JustIn is not null)
+            {
+                <div class="gc__ticker-lead gc__ticker-lead--justin @(_moved ? "gc__ticker-lead--arrived" : null)"
+                     @key="@($"just-{JustIn}")" data-just-in="true">
+                    <span class="gc__ticker-meta">
+                        <Tag State="DeskState.Neutral" Class="gc__ticker-justin">Just in</Tag>
+                    </span>
+                    <span class="gc__ticker-line"><span class="gc__ticker-headline">@JustIn.Trim()</span></span>
+                </div>
+            }
+            else if (Newest is { } play)
+            {
+                var side = SideOf(play);
+                var when = PlayLog.When(Sport, play);
+                <div class="gc__ticker-lead @(play.IsScoring ? "gc__ticker-lead--score" : null) @(play.IsTurnover ? "gc__ticker-lead--turn" : null) @(_moved ? "gc__ticker-lead--arrived" : null)"
+                     @key="play.Id" data-play="@play.Id">
+                    <span class="gc__ticker-meta">
+                        @if (play.IsScoring)
+                        {
+                            <Tag State="DeskState.Positive" Class="gc__ticker-kind">Score</Tag>
+                        }
+                        else if (play.IsTurnover)
+                        {
+                            <Tag State="DeskState.Negative" Class="gc__ticker-kind">Turnover</Tag>
+                        }
+                        @if (side.Length > 0)
+                        {
+                            <span class="gc__ticker-side"><TeamMark Sport="@Sport" Abbrev="@side" />@side</span>
+                        }
+                        @if (when.Length > 0)
+                        {
+                            <span class="gc__ticker-when">@when</span>
+                        }
+                    </span>
+                    <span class="gc__ticker-line">
+                        <span class="gc__ticker-headline">@Lead(play)</span>
+                        @if (Sentence(play) is { } sentence)
+                        {
+                            @(" ")<span class="gc__ticker-text">@sentence</span>
+                        }
+                    </span>
+                </div>
+            }
+            else
+            {
+                <div class="gc__ticker-lead gc__ticker-lead--none">
+                    <span class="gc__ticker-meta">Plays</span>
+                    <span class="gc__ticker-line"><span class="gc__ticker-text">The first play appears here as it is called.</span></span>
+                </div>
+            }
+        </div>
+
+        @if (Earlier.Count > 0)
+        {
+            <ol class="gc__ticker-list @ShiftClass" aria-label="@(Drive is not null ? $"{DriveName ?? "Drive"} plays" : "Earlier plays")"
+                data-drive="@(Drive is not null ? "true" : null)">
+                @if (Drive is not null)
+                {
+                    @* The drive on the field, named first: the plays after it are its, not the game's newest. *@
+                    <li class="gc__tick-label" aria-hidden="true">@(DriveName ?? "Drive")</li>
+                }
+                @foreach (var play in Earlier)
+                {
+                    var seq = play.Sequence;
+                    var side = SideOf(play);
+                    var when = PlayLog.When(Sport, play);
+                    var lit = Pointer is not null && Pointer.Sequence == seq;
+                    <li class="gc__tick-item" @key="play.Id">
+                        <button type="button"
+                                class="gc__tick @(play.IsScoring ? "gc__tick--score" : null) @(lit ? "gc__tick--lit" : null) @(seq == Chosen ? "gc__tick--chosen" : null)"
+                                data-tick="@seq"
+                                aria-current="@(seq == Chosen ? "true" : null)"
+                                title="Put this play on the field and find it in the log"
+                                @onclick="() => OnPlay.InvokeAsync(seq)"
+                                @onmouseenter="() => Pointer?.Point(seq)" @onmouseleave="() => Pointer?.Leave(seq)"
+                                @onfocus="() => Pointer?.Point(seq)" @onblur="() => Pointer?.Leave(seq)">
+                            <span class="gc__tick-meta">@When(when, side)</span>
+                            <span class="gc__tick-headline">@Lead(play)</span>
+                        </button>
+                    </li>
+                }
+            </ol>
+        }
+
+        @if (Freshness is not null)
+        {
+            <div class="gc__ticker-fresh">@Freshness</div>
+        }
+    </section>
+}
+
+@code {
+    /// <summary>The plays held, in sequence order (newest last); swapped whole by the window, never changed in place.</summary>
+    [Parameter] public IReadOnlyList<GamecastPlay> Plays { get; set; } = [];
+
+    /// <summary>
+    /// The scoreboard's sentence for a play the list does not hold yet (<see cref="GamecastJustIn"/>):
+    /// it leads, tagged "Just in", and the newest held play is the first of the earlier ones.
+    /// </summary>
+    [Parameter] public string? JustIn { get; set; }
+
+    /// <summary>The league's key, for the side's mark and how the period is stamped.</summary>
+    [Parameter] public string? Sport { get; set; }
+
+    /// <summary>A play's headline in its league's words (PlayHeadline, CourtHeadline), or null when it has none.</summary>
+    [Parameter] public Func<GamecastPlay, string?>? Headline { get; set; }
+
+    /// <summary>A team id's short name; empty for neither side.</summary>
+    [Parameter] public Func<int?, string>? Side { get; set; }
+
+    /// <summary>The play pointed at, shared with the field, the court and the log: its item is lit.</summary>
+    [Parameter] public PlayPointer? Pointer { get; set; }
+
+    /// <summary>The <see cref="GamecastPlay.Sequence"/> of the play last chosen: its item is marked current.</summary>
+    [Parameter] public long? Chosen { get; set; }
+
+    /// <summary>An earlier play pressed, by <see cref="GamecastPlay.Sequence"/>: the window's ChoosePlay.</summary>
+    [Parameter] public EventCallback<long> OnPlay { get; set; }
+
+    /// <summary>The window's transient update callouts ("+7 PHI", a turnover's words), drawn before the newest play.</summary>
+    [Parameter] public RenderFragment? Callouts { get; set; }
+
+    /// <summary>How fresh the updates are, at the trailing end; owned by the window, which counts it in the browser.</summary>
+    [Parameter] public RenderFragment? Freshness { get; set; }
+
+    /// <summary>The most earlier plays drawn; the width clips what does not fit.</summary>
+    [Parameter] public int MaxEarlier { get; set; } = 12;
+
+    /// <summary>
+    /// The drive on the field, in order, when the operator has put one there: the earlier plays are
+    /// its plays, newest first, in place of the game's; null for the game's newest.
+    /// </summary>
+    [Parameter] public IReadOnlyList<GamecastPlay>? Drive { get; set; }
+
+    /// <summary>The drive's name, said before its plays: "SF drive".</summary>
+    [Parameter] public string? DriveName { get; set; }
+
+    private GamecastPlay? Newest => JustIn is null && Plays.Count > 0 ? Plays[^1] : null;
+
+    private bool HasLead => JustIn is not null || Plays.Count > 0;
+
+    /// <summary>The plays before the lead, newest first: with a play just in, every held play is before it.</summary>
+    private IReadOnlyList<GamecastPlay> Earlier
+    {
+        get
+        {
+            if (Drive is not null)
+            {
+                // Newest first, as the band reads; the lead (the game's newest) is not said twice.
+                // The band is cut at its trailing edge, so a play chosen far back in a long drive
+                // starts it, two plays after it ahead, rather than falling off the end.
+                var lead = Newest?.Sequence;
+                var from = Drive.Count - 1;
+                for (var i = 0; i < Drive.Count; i++)
+                {
+                    if (Drive[i].Sequence == Chosen)
+                    {
+                        from = Math.Min(from, i + 2);
+                        break;
+                    }
+                }
+
+                var plays = new List<GamecastPlay>(Math.Min(MaxEarlier, Drive.Count));
+                for (var i = from; i >= 0 && plays.Count < MaxEarlier; i--)
+                {
+                    if (Drive[i].Sequence != lead)
+                        plays.Add(Drive[i]);
+                }
+
+                return plays;
+            }
+
+            var skip = JustIn is null ? 1 : 0;
+            var count = Math.Min(MaxEarlier, Math.Max(0, Plays.Count - skip));
+            var list = new GamecastPlay[count];
+            for (var i = 0; i < count; i++)
+                list[i] = Plays[Plays.Count - 1 - skip - i];
+            return list;
+        }
+    }
+
+    private string SideOf(GamecastPlay play) => Side?.Invoke(play.TeamId) ?? string.Empty;
+
+    private static string When(string when, string side)
+        => when.Length > 0 && side.Length > 0 ? $"{when} · {side}" : when.Length > 0 ? when : side;
+
+    private static string? TextOf(GamecastPlay play)
+        => (play.Text ?? play.Type)?.Trim() is { Length: > 0 } text ? text : null;
+
+    /// <summary>The headline, else the play's type, else its sentence.</summary>
+    private string Lead(GamecastPlay play)
+        => Headline?.Invoke(play)
+           ?? (play.Type is { Length: > 0 } type && type != TextOf(play) ? type : null)
+           ?? TextOf(play) ?? "Play";
+
+    /// <summary>ESPN's sentence, unless the headline already is it.</summary>
+    private string? Sentence(GamecastPlay play)
+        => TextOf(play) is { } text && text != Lead(play) ? text : null;
+
+    // ---- Arrival ------------------------------------------------------------------------------
+
+    /// <summary>The lead last drawn, by play id or sentence just in; a new one is an arrival.</summary>
+    private string? _leadKey;
+
+    /// <summary>Whether a lead has arrived since the ticker was first drawn: only then does anything move.</summary>
+    private bool _moved;
+
+    /// <summary>Which of the two shift keyframes the list runs; traded at each arrival, which restarts it.</summary>
+    private bool _shiftB;
+
+    private string? ShiftClass => _moved ? _shiftB ? "gc__ticker-list--b" : "gc__ticker-list--a" : null;
+
+    private PlayPointer? _listening;
+
+    protected override void OnParametersSet()
+    {
+        var key = JustIn is not null ? $"just-{JustIn}" : Newest is { } newest ? newest.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        if (key != _leadKey)
+        {
+            if (_leadKey is not null && key is not null)
+            {
+                _moved = true;
+                _shiftB = !_shiftB;
+            }
+
+            _leadKey = key;
+        }
+
+        // The items may have changed under the pointer (the band took the field's drive): what is
+        // lit is read again, so a pointer leaving later finds it and puts it out.
+        _lit = Pointer?.Sequence is { } pointed && Earlier.Any(p => p.Sequence == pointed) ? pointed : null;
+
+        if (!ReferenceEquals(_listening, Pointer))
+        {
+            if (_listening is not null)
+                _listening.Changed -= OnPointed;
+            if (Pointer is not null)
+                Pointer.Changed += OnPointed;
+            _listening = Pointer;
+        }
+    }
+
+    /// <summary>The earlier play drawn lit at the last pointer change, or null when none was.</summary>
+    private long? _lit;
+
+    /// <summary>
+    /// The play pointed at, here or on a graphic or the log: the ticker is drawn again only when the
+    /// play lit, or the one it had lit, is among its items, so a pointer over the log's older rows
+    /// does not redraw it.
+    /// </summary>
+    private void OnPointed() => _ = InvokeAsync(() =>
+    {
+        var now = Pointer?.Sequence is { } s && Earlier.Any(p => p.Sequence == s) ? s : (long?)null;
+        if (now == _lit)
+            return;
+
+        _lit = now;
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        if (_listening is not null)
+            _listening.Changed -= OnPointed;
+    }
+}

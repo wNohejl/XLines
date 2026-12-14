@@ -96,7 +96,7 @@ else
        how many games had a closing line) is the footer under the card. The keys and the footer
        are handed over only when there is a log: a fragment that is present but empty would
        still draw its slot over the "nothing recorded" line. *@
-    <FormGroup Title="@(IsFight ? "Bouts on the desk" : "Recent games")"
+    <FormGroup Title="@(IsFight ? "Bouts on the desk" : "Recent games")" Key="games" Enlargeable="true"
                Keys="@(_log.Count > 0 ? RecordKeys : null)"
                Footer="@(_log.Count > 0 ? RecordFooter : null)"
                GroupClass="team-card">
@@ -225,7 +225,7 @@ else
     @* A fighter is a side of one (ADR 0021): no roster — the profile leads, above. *@
     @if (!IsFight)
     {
-    <FormGroup Title="Roster form" GroupClass="team-card">
+    <FormGroup Title="Roster form" Key="roster" Enlargeable="true" GroupClass="team-card">
     @if (_roster.Count == 0)
     {
         <EmptyState Kind="EmptyStateKind.Filtered">No appearances on record for this roster this season.</EmptyState>

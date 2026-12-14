@@ -1,6 +1,7 @@
 @*
-    The bet rows of the Game window's "Your bets on this game" card, folded behind one row or not:
-    a card row each, divided by inset hairlines. GamePanel holds the bets and the fold.
+    The bet rows of the "Your bets on this game" card (GameBetsCard), in the Game and Gamecast
+    windows, folded behind one row or not: a card row each, divided by inset hairlines. While the
+    game is on, an open bet says where it stands against the score now (BetStanding).
 *@
 @foreach (var bet in Bets)
 {
@@ -27,6 +28,10 @@
             <span class="num">@OddsText.Price(bet.PriceTaken)</span>
         }
         <span class="dim">@(bet.IsParlayLeg ? $"leg of a {(bet.Parlay is { } legOf ? OddsText.Money(legOf.Stake) : "")} parlay" : OddsText.Money(bet.Stake))</span>
+        @if (Live is { } game && BetStanding.Of(bet, game) is { } standing)
+        {
+            <Tag State="@standing.State" Class="gamebets__standing">@standing.Words</Tag>
+        }
         @if (clv is { } c)
         {
             <span class="@(c.BeatClose ? "up" : "down")">
@@ -39,6 +44,9 @@
 @code {
     /// <summary>The operator's bets on this game, as the window read them.</summary>
     [Parameter, EditorRequired] public IReadOnlyList<JournalEntry> Bets { get; set; } = [];
+
+    /// <summary>The game while it is on, so an open bet says where it stands; null once it is not.</summary>
+    [Parameter] public Game? Live { get; set; }
 
     private static DeskState BetState(EntryResult result) => result switch
     {

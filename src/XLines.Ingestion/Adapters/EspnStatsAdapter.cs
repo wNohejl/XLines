@@ -23,6 +23,15 @@ public partial class EspnStatsAdapter(HttpClient http, ILogger<EspnStatsAdapter>
     public string Key => SourceKey;
 
     /// <summary>
+    /// The host the gamecast feed reads a game's summary from (<c>Ingestion:Gamecast:SummaryHost</c>),
+    /// or null for the client's own, <c>site.api.espn.com</c>. Set by the host's registration from
+    /// the options it is bound with, not read from <c>IOptions</c> here: that would validate the
+    /// whole of <c>Ingestion</c> on the first adapter made, and a test's host that configures only
+    /// what it tests would refuse to build one. A test's adapter reads from the client's own.
+    /// </summary>
+    public string? SummaryHost { get; set; }
+
+    /// <summary>
     /// Pause between calls, for an adapter made without the host's <see cref="EspnPacer"/> — a
     /// test's, or a tool's. The host registers one pacer for the process, at
     /// <c>Ingestion:Espn:RequestDelay</c>, and every adapter it makes waits there instead.
@@ -258,6 +267,8 @@ public partial class EspnStatsAdapter(HttpClient http, ILogger<EspnStatsAdapter>
         if (read is null)
             return await SendAsync(relativeUrl, retry: true, ct);
 
+        read.Turned(clock.GetUtcNow());
+
         // A gamecast read: asked once, and given up on after its timeout, headers and body alike.
         // A linked token here and a flag the resilience handler reads, rather than a second named
         // client without the handler: the port keeps one HttpClient, its User-Agent and its
@@ -268,7 +279,9 @@ public partial class EspnStatsAdapter(HttpClient http, ILogger<EspnStatsAdapter>
 
         try
         {
-            return await SendAsync(relativeUrl, retry: false, timeout.Token);
+            var doc = await SendAsync(relativeUrl, retry: false, timeout.Token);
+            read.Arrived(clock.GetUtcNow());
+            return doc;
         }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested && timeout.IsCancellationRequested)
         {

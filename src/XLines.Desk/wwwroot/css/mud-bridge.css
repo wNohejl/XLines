@@ -233,6 +233,8 @@
     container: deskgrid / inline-size;
     --deskgrid-inset: var(--cell-inset);
     --deskgrid-sort: 14px;
+    /* What a pinned column's cell is filled with (.col--pin, below): the ground the grid stands on. */
+    --deskgrid-ground: var(--surface-1);
 }
 .deskgrid .mud-table-container { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 
@@ -636,6 +638,46 @@
         background-color: color-mix(in srgb, var(--surface-2) 50%, var(--surface-3));
     }
 }
+
+/* The column of a row's own keys (Settle, Actions), pinned: set on a column as HeaderClass and
+   CellClass both, it holds the grid's trailing edge while the rest of the row scrolls under it.
+   A grid that cannot fit scrolls inside itself (above), and the column that scrolled out of sight
+   first was the last one, the one holding the keys: in a window beside another a row could be
+   read and not edited, and nothing said the keys were a sideways scroll away. Wide enough, the
+   pin does nothing and the column sits where it always did.
+
+   The cell is opaque, in the ground it stands on: the window's, or a section card's. A row's
+   state colours (pointed at, pressed) are opaque too and still land on it, at more classes than
+   this; the open row's wash is not, so it is laid over the ground here. A short fade on its
+   leading side is what the row slides under; over an empty ground it is the ground and shows
+   nothing. The row with a menu open stands above the rows after it, whose pinned cells would
+   otherwise be drawn across the menu. */
+.wgroup .deskgrid { --deskgrid-ground: var(--surface-2); }
+.deskgrid .col--pin {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background-color: var(--deskgrid-ground);
+}
+.deskgrid .mud-table-head .mud-table-cell.col--pin { z-index: 2; }
+.deskgrid .mud-table-body .col--pin::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 100%;
+    width: var(--space-4);
+    background: linear-gradient(to right, transparent, var(--deskgrid-ground));
+    pointer-events: none;
+}
+.deskgrid .mud-table-body .mud-table-row:has([aria-expanded="true"]) > .col--pin { z-index: 3; }
+.deskgrid .mud-table-body .mud-table-row:hover > .col--pin::before { background: linear-gradient(to right, transparent, var(--surface-2)); }
+.deskgrid .mud-table-body .mud-table-row:has(+ .deskgrid__child) > .mud-table-cell.col--pin {
+    background: linear-gradient(var(--accent-wash-strong), var(--accent-wash-strong)), var(--deskgrid-ground);
+}
+/* A row's keys stand side by side and whole, at every width: stacked, two small keys made every
+   row two keys tall, and a key cut down to its dots was a key nobody could read (owner, 13 Dec). */
+.deskgrid .col--pin > .row { flex-wrap: nowrap; }
 
 /* Open: the row whose child row is showing (DeskGrid's ChildRow) is the selection, and takes the
    accent's stronger wash; its child row keeps the plain wash, so the pair reads as one thing with

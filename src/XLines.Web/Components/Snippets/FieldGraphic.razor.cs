@@ -78,6 +78,271 @@ public partial class FieldGraphic
     /// </summary>
     [Parameter] public IReadOnlyDictionary<long, double>? Swings { get; set; }
 
+    /// <summary>
+    /// True for a live game's drive that has just ended and is held on the field through the change
+    /// of possession (the window's handover): drawn as far as its last play with no ball, scrimmage
+    /// line or line to gain — the next snap is the other side's — and <see cref="YardLine"/> and
+    /// <see cref="Distance"/> ignored, yet still a live field: the play that ended it flies and is
+    /// called when it lands, and there is Replay under it, not a stepper. <see cref="HomeBall"/> is
+    /// the side whose drive it was. Ignored in <see cref="Replay"/>.
+    /// </summary>
+    [Parameter] public bool Over { get; set; }
+
+    /// <summary>
+    /// The ball given away on the play before this drive (<see cref="GamecastTelemetry.TakeawayOf"/>),
+    /// marked while the drive on the field has no play drawn: a ring where it was taken, its words
+    /// by it ("INT · Demmings") and the play that gave it away faint behind, so an empty field says
+    /// why it is empty. Null, or a drive with a play drawn, marks nothing. The window hands in the
+    /// same instance until the takeaway changes (it is compared by reference, <see cref="RenderGate"/>).
+    /// </summary>
+    [Parameter] public FieldTakeaway? Takeaway { get; set; }
+
+    /// <summary>
+    /// The game's newest play, live (<see cref="GamecastNow.Newest"/>), the one the window's card
+    /// names. When the field does not draw it — a timeout, the end of a quarter — the line under the
+    /// field names it too (<see cref="NewestWords"/>), and the play drawn is said under it as the one
+    /// before, so the card and the field never call two different plays the last. Null, or a play
+    /// the field draws, changes nothing. Ignored in <see cref="Replay"/>.
+    /// </summary>
+    [Parameter] public GamecastPlay? Newest { get; set; }
+
+    /// <summary>
+    /// <see cref="Newest"/> in the card's words ("Timeout · MIN", <see cref="GamecastNow.EventWords"/>),
+    /// handed in by the window, which knows the sides; null falls back to the play's type.
+    /// </summary>
+    [Parameter] public string? NewestWords { get; set; }
+
+    /// <summary>
+    /// What happened on the drive that the field does not draw as a move, marked where it happened:
+    /// a penalty's flag where it was thrown, a timeout's "T" at the ball's spot.
+    /// </summary>
+    private IReadOnlyList<FieldEvent> _events = [];
+
+    /// <summary>
+    /// One of <see cref="_events"/>: its play, whether a penalty (else a timeout), where on the field
+    /// in the viewBox's units, and its name for a reader ("Penalty: holding, 10 yards").
+    /// </summary>
+    private sealed record FieldEvent(long Sequence, bool Penalty, double X, double Y, string Name);
+
+    /// <summary>
+    /// The drive's penalties and timeouts, each at its spot: a penalty at its snap (on its drawn
+    /// path's start when it has one), a timeout at the spot of the snap after it, or where the play
+    /// before it ended. One with no spot to be had is left off.
+    /// </summary>
+    private IReadOnlyList<FieldEvent> EventsOf(IReadOnlyList<GamecastPlay> plays)
+    {
+        if (!_drawn || plays.Count == 0)
+            return [];
+
+        var events = new List<FieldEvent>();
+        int? spot = null;
+
+        foreach (var play in plays)
+        {
+            var timeout = GamecastTelemetry.IsTimeout(play);
+            var penalty = !timeout && (play.IsPenalty || play.Type?.Contains("Penalty", StringComparison.OrdinalIgnoreCase) == true);
+
+            if (timeout || penalty)
+            {
+                var arc = _all.FirstOrDefault(a => a.Sequence == play.Sequence);
+                var at = play.Start?.YardLine ?? spot;
+
+                if (arc is not null && penalty)
+                    events.Add(new FieldEvent(play.Sequence, true, arc.From, arc.FromY, EventName(play, "Penalty")));
+                else if (at is { } yard)
+                    events.Add(new FieldEvent(play.Sequence, penalty, FieldGeometry.X(Math.Clamp(yard, 0, 100)),
+                        GamecastTelemetry.Middle, EventName(play, penalty ? "Penalty" : "Timeout")));
+            }
+
+            spot = play.End?.YardLine ?? play.Start?.YardLine ?? spot;
+        }
+
+        return events;
+    }
+
+    /// <summary>"Penalty: Holding on MIN, 10 yards", from ESPN's sentence; the bare word when there is none.</summary>
+    private static string EventName(GamecastPlay play, string word)
+    {
+        var text = play.Text?.Trim();
+        if (string.IsNullOrEmpty(text))
+            return word;
+
+        const int Most = 80;
+        return $"{word}: {(text.Length > Most ? text[..Most].TrimEnd() + "…" : text)}";
+    }
+
+    /// <summary>
+    /// <see cref="Newest"/> when the field should name it in its place: a live field, not held through
+    /// a handover, nothing pointed at, and the newest play one the field does not draw that came after
+    /// the latest it did.
+    /// </summary>
+    private GamecastPlay? UndrawnNewest(DriveArc? latest, long? pointed)
+        => !Replay && !Held && pointed is null && Cursor is null
+           && Newest is { } newest && !GamecastTelemetry.Draws(newest)
+           && (latest is null || newest.Sequence > latest.Sequence)
+            ? newest
+            : null;
+
+    /// <summary>
+    /// True for the broadcast view: the field tilted inside a stage and painted as a field is, a
+    /// camera that follows the ball, and a play's moment over it (<see cref="FieldMoment"/>). False,
+    /// the default, is the field from above. The marks are the same in both; only how they are
+    /// seen changes, so the pointer, the keyboard and the words under the field are the same too.
+    /// </summary>
+    [Parameter] public bool Broadcast { get; set; }
+
+    /// <summary>The card the field is in, cascaded by FormGroup: enlarged to the window, the broadcast camera shows the whole field.</summary>
+    [CascadingParameter] public XLines.Desk.Primitives.DeskSectionState? Section { get; set; }
+
+    /// <summary>Asked for the other view, with what <see cref="Broadcast"/> should become; unset, the key is not drawn.</summary>
+    [Parameter] public EventCallback<bool> OnView { get; set; }
+
+    /// <summary>
+    /// The play the operator selected, in the log, the ticker or on the field, by its sequence.
+    /// While it is among the plays drawn, Replay plays that one; otherwise Replay is the last
+    /// play's, and no other play is played out again.
+    /// </summary>
+    [Parameter] public long? Chosen { get; set; }
+
+    /// <summary>
+    /// A number the window raises to have a live field's latest play fly again: the last play of a
+    /// drive it has just put back on a cleared field (<see cref="ReplayLast"/>).
+    /// </summary>
+    [Parameter] public int Again { get; set; }
+
+    /// <summary>
+    /// Replay pressed on a live field that draws no play (between drives, at the half): the window
+    /// puts the game's last play back on the field. Unset, a field with no play offers no Replay.
+    /// </summary>
+    [Parameter] public EventCallback ReplayLast { get; set; }
+
+    private int? _again;
+
+    /// <summary>
+    /// The cursor moved on this field — a step, a segment, the arrows, a drive playing back — with
+    /// the play's sequence, so the window's cursor is the field's (GamecastPanel.Cursor.cs).
+    /// </summary>
+    [Parameter] public EventCallback<long> OnCursor { get; set; }
+
+    /// <summary>Previous (-1) and Next (+1) handed to a window that walks the whole game; unset, they step the drive drawn.</summary>
+    [Parameter] public EventCallback<int> OnStepBy { get; set; }
+
+    /// <summary>The drive before (-1) or after (+1) the one on the field; the window's.</summary>
+    [Parameter] public EventCallback<int> OnDriveBy { get; set; }
+
+    /// <summary>Which of the transport's moves have somewhere to go, from the window; null where the field stands alone.</summary>
+    [Parameter] public FieldSteps? Moves { get; set; }
+
+    private long? _chosenSeen;
+
+    /// <summary>The drive's plays for the scrubber: each arc's kind (a score and a turnover before the shape) and its words.</summary>
+    private IReadOnlyList<FieldSegment> Segments()
+    {
+        // Built once per drawing of the drive (_all is replaced, never changed, when the plays
+        // move), not on every render a pointer or a step asks for.
+        if (ReferenceEquals(_segmentsOf, _all) && _segments is not null)
+            return _segments;
+
+        var segments = new FieldSegment[_all.Count];
+        for (var i = 0; i < _all.Count; i++)
+        {
+            var arc = _all[i];
+            var kind = arc.Score ? "score" : arc.Turnover ? "turnover" : Kind(arc.Kind);
+            var words = Words(arc.Sequence) ?? "play";
+            var call = _bySequence.TryGetValue(arc.Sequence, out var play)
+                ? PlayHeadline.For(play) ?? GamecastTelemetry.Blank(play.Type) ?? words
+                : words;
+            segments[i] = new FieldSegment(arc.Sequence, kind, words, call);
+        }
+
+        _segmentsOf = _all;
+        return _segments = segments;
+    }
+
+    private object? _segmentsOf;
+    private IReadOnlyList<FieldSegment>? _segments;
+
+    /// <summary>A scrubber segment pressed: a finished drive steps to it; a live field hands it to the window, which pins it.</summary>
+    private async Task SeekAsync(long sequence)
+    {
+        if (!Replay)
+        {
+            await OnCursor.InvokeAsync(sequence);
+            return;
+        }
+
+        for (var i = 0; i < _all.Count; i++)
+        {
+            if (_all[i].Sequence == sequence)
+            {
+                PauseAutoplay();
+                MoveTo(i);
+                return;
+            }
+        }
+    }
+
+    private async Task BackAsync()
+    {
+        if (OnStepBy.HasDelegate)
+        {
+            PauseAutoplay();
+            await OnStepBy.InvokeAsync(-1);
+        }
+        else
+        {
+            StepBack();
+        }
+    }
+
+    private async Task NextAsync()
+    {
+        if (OnStepBy.HasDelegate)
+        {
+            PauseAutoplay();
+            await OnStepBy.InvokeAsync(1);
+        }
+        else
+        {
+            StepOn();
+        }
+    }
+
+    /// <summary>
+    /// The stage's class for a long play in flight. The camera's pull-back is one of two animations of the
+    /// same shape, named by the run's parity: a class that changes name starts its animation again,
+    /// so each long play pulls back once, and a redraw for any other reason, which leaves the run
+    /// as it is, does not.
+    /// </summary>
+    private string? PullClass(FieldCamera? camera, bool flying)
+        => camera is { PullsBack: true } && flying ? (_run % 2 == 0 ? "fieldgraphic__stage--pull-a" : "fieldgraphic__stage--pull-b") : null;
+
+    /// <summary>The moment the play at <paramref name="sequence"/> is in the broadcast view; null when it is not one.</summary>
+    private FieldMomentInfo? MomentOf(long sequence, PlayCall? call, bool homeOffence)
+        => _bySequence.TryGetValue(sequence, out var play)
+            ? GamecastTelemetry.MomentOf(play, call, homeOffence, HomeAbbrev, AwayAbbrev)
+            : null;
+
+    /// <summary>
+    /// The side a moment's banner belongs to, for its crest: the offence for a score, the defence
+    /// for the ball (or two points) given away, and neither for a punt gone wrong (the sentence, not
+    /// the call, says who came up with it), a long gain or a chip.
+    /// </summary>
+    private string? MomentSide(FieldMomentInfo moment, PlayCall? call, bool? homeOffence)
+        => moment.Weight != FieldMomentWeight.Banner || homeOffence is not { } home ? null
+            : moment.Tone switch
+            {
+                PlayCallTone.Score => home ? HomeAbbrev : AwayAbbrev,
+                PlayCallTone.Turnover when call is not { Kind: PlayCallKind.Punt } => home ? AwayAbbrev : HomeAbbrev,
+                _ => null,
+            };
+
+    /// <summary>Whether the field holds a drive just ended: <see cref="Over"/>, outside a replay.</summary>
+    private bool Held => Over && !Replay;
+
+    /// <summary>The play that gave the ball away, laid out as the giving side's (<see cref="Takeaway"/>); null for none, or one with no spot.</summary>
+    private DriveArc? _taken;
+
     private FieldMarks? _marks;
     private bool _drawn;
     private IReadOnlyList<DriveArc> _all = [];
@@ -124,13 +389,16 @@ public partial class FieldGraphic
             return;
 
         var side = HomeBall;
-        _marks = !Replay && side is { } home ? FieldGeometry.Marks(YardLine, Distance, home) : null;
-        _drawn = side is not null && (Replay || _marks is not null);
+        _marks = !Replay && !Over && side is { } home ? FieldGeometry.Marks(YardLine, Distance, home) : null;
+        _drawn = side is not null && (Replay || Over || _marks is not null);
         _all = _drawn ? GamecastTelemetry.DriveArcs(DrivePlays, side!.Value) : [];
+        _taken = Takeaway is { } taken ? GamecastTelemetry.DriveArcs([taken.Play], taken.HomeGave).FirstOrDefault() : null;
 
         _bySequence = new Dictionary<long, GamecastPlay>();
         foreach (var play in DrivePlays)
             _bySequence.TryAdd(play.Sequence, play);
+
+        _events = EventsOf(DrivePlays);
 
         // Each drawn play's swing, home's way, and the ones the field marks.
         var swings = Swings ?? GamecastTelemetry.WinSwings(DrivePlays);
@@ -179,6 +447,43 @@ public partial class FieldGraphic
         else
         {
             _seenLatest = null;
+        }
+
+        // The window's cursor: a finished drive steps to the play it is pinned to, and the play
+        // flies; a play already under the stepper, or one this drive does not draw, moves nothing.
+        if (Chosen != _chosenSeen)
+        {
+            _chosenSeen = Chosen;
+            if (Replay && ChosenIndex is { } pinned && (pinned != Value || _step is null && pinned < _all.Count - 1))
+            {
+                _step = pinned >= _all.Count - 1 ? null : pinned;
+                Fly(_all[pinned].Sequence);
+            }
+            else if (Replay && Chosen is null && OnCursor.HasDelegate)
+            {
+                // The window let its play go for the drive whole (the same drive pressed in the
+                // chart): the stepper goes to the drive's end with it.
+                _step = null;
+            }
+        }
+
+        // Pinned on what was the drive's newest play (no step held), and a play has landed after
+        // it: the stepper stays on the pinned play and nothing flies.
+        if (Replay && _step is null && ChosenIndex is { } held && held < _all.Count - 1)
+            _step = held;
+
+        // The window asked for the last play again (Again): it flies once the drive is on the field.
+        // A field built after earlier replays takes the count as it stands: its first draw shows
+        // the drive as it stands, and only a raise after that flies.
+        if (_again is null)
+        {
+            _again = Again;
+        }
+        else if (Again != _again)
+        {
+            _again = Again;
+            if (!Replay && _all.Count > 0)
+                Fly(_all[^1].Sequence);
         }
 
         if (_step >= _all.Count)
@@ -238,7 +543,14 @@ public partial class FieldGraphic
         {
             _step = index >= _all.Count - 1 ? null : index;
             if (index >= 0 && index < _all.Count)
+            {
                 Fly(_all[index].Sequence);
+
+                // The window's cursor follows the field's: the same play is marked in the log.
+                _chosenSeen = _all[index].Sequence;
+                if (OnCursor.HasDelegate)
+                    _ = OnCursor.InvokeAsync(_all[index].Sequence);
+            }
         }
         else
         {
@@ -273,11 +585,40 @@ public partial class FieldGraphic
         _run++;
     }
 
-    /// <summary>Replay under a live field: the latest play flies again.</summary>
-    private void ReplayLatest()
+    /// <summary>The selected play's place among the plays drawn; null when none is selected or it is another drive's.</summary>
+    private int? ChosenIndex
+    {
+        get
+        {
+            if (Chosen is not { } chosen)
+                return null;
+
+            for (var i = 0; i < _all.Count; i++)
+            {
+                if (_all[i].Sequence == chosen)
+                    return i;
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Replay: the play the field is on flies again — a finished drive's stepped play, a live
+    /// field's latest; and a live field with no play asks the window for the game's last
+    /// (<see cref="ReplayLast"/>).
+    /// </summary>
+    private async Task ReplayLatest()
     {
         if (Shown is { Count: > 0 } shown)
+        {
+            PauseAutoplay();
             Fly(shown[^1].Sequence);
+        }
+        else if (ReplayLast.HasDelegate)
+        {
+            await ReplayLast.InvokeAsync();
+        }
     }
 
     // ---- Playing a drive back ---------------------------------------------------------------------
@@ -391,11 +732,18 @@ public partial class FieldGraphic
         _ => HomeBall == true ? "fieldgraphic__end--home" : "fieldgraphic__end--away",
     };
 
-    /// <summary>The label, with the finished drive's result after it when the label does not already say it.</summary>
-    private string AccessibleName(string? result)
-        => result is null || Label.Contains(result, StringComparison.OrdinalIgnoreCase)
+    /// <summary>The label, with the finished drive's result after it when the label does not already say it, and the takeaway marked.</summary>
+    private string AccessibleName(string? result, string? takeaway = null)
+    {
+        var name = result is null || Label.Contains(result, StringComparison.OrdinalIgnoreCase)
             ? Label
             : string.IsNullOrWhiteSpace(Label) ? $"Result: {result}" : $"{Label.TrimEnd('.', ' ')}. Result: {result}";
+
+        // The takeaway marked on an empty field, said after the label: "…. Interception by Demmings on the play before".
+        return takeaway is null ? name
+            : string.IsNullOrWhiteSpace(name) ? $"{takeaway} on the play before"
+            : $"{name.TrimEnd('.', ' ')}. {takeaway} on the play before";
+    }
 
     /// <summary>Only the latest solid path draws in: a dashed or dotted one keeps its dashes in its own units.</summary>
     private static bool DrawsIn(DriveArc arc)

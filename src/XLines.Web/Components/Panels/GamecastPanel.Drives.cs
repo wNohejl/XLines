@@ -36,21 +36,160 @@ public partial class GamecastPanel
         if (CurrentDrive is not { } drive)
             return ([], null);
 
-        if (drive.TeamId is { } owner && _header?.PossessionTeamId is { } holder && owner != holder)
+        if (DriveOwner(drive) is { } owner && _header?.PossessionTeamId is { } holder && owner != holder)
             return ([], null);
 
         return (PlaysOf(drive.Sequence), drive.StartYardLine);
     }
 
     /// <summary>
+    /// The side a drive belongs to: the drive's own team, else the side its newest held snap
+    /// started with the ball, else that play's own side. A drive ESPN sent with no team is still
+    /// told apart from the side the header gives the ball to. A timeout is passed over: it is filed
+    /// with the side that called it, often the defence, and would hand the drive to them.
+    /// </summary>
+    private int? DriveOwner(GamecastDrive drive)
+    {
+        if (drive.TeamId is { } team)
+            return team;
+
+        var plays = PlaysOf(drive.Sequence);
+        for (var i = plays.Count - 1; i >= 0; i--)
+        {
+            if (GamecastTelemetry.IsTimeout(plays[i]))
+                continue;
+
+            if ((plays[i].Start?.TeamId ?? plays[i].TeamId) is { } side)
+                return side;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The drive the header has moved past, while the game is live: the drive the field would follow
+    /// belongs to one side and the header gives the ball to the other. Null otherwise. Whether its
+    /// ending play is in yet is <see cref="AwaitingDrive"/>'s question; <see cref="EndedDrive"/> says
+    /// it when it is.
+    /// </summary>
+    private (GamecastDrive Drive, int Owner)? PassedDrive()
+    {
+        if (_game?.Status != GameStatus.Live || CurrentDrive is not { } drive
+            || DriveOwner(drive) is not { } owner || _header?.PossessionTeamId is not { } holder || owner == holder)
+            return null;
+
+        return (drive, owner);
+    }
+
+    /// <summary>
+    /// Whether the passed drive is still waiting for the play that ended it: ESPN still calls it
+    /// current, has given it no result, and its newest play (a timeout aside) is not one that ends a
+    /// drive. After a punt, a score and its try, a field goal made or missed, a turnover on downs, a
+    /// kickoff already landed or the end of a half, the header gives the ball away before the next
+    /// drive exists, and the play is in: nothing is awaited (review, 2026-12-11).
+    /// </summary>
+    private bool StillOpen(GamecastDrive drive)
+    {
+        if (!drive.IsCurrent || !string.IsNullOrWhiteSpace(drive.Result))
+            return false;
+
+        return EndingPlay(drive) is null;
+    }
+
+    /// <summary>
+    /// The drive's newest play, a timeout or a two-minute warning aside, when it is one that ends a
+    /// drive. With <paramref name="pastPeriodEnd"/> the end of a quarter is passed over as well,
+    /// for the play that closed the drive before the whistle (<see cref="ClosingPlay"/>).
+    /// </summary>
+    private GamecastPlay? EndingPlay(GamecastDrive drive, bool pastPeriodEnd = false)
+    {
+        var plays = PlaysOf(drive.Sequence);
+        for (var i = plays.Count - 1; i >= 0; i--)
+        {
+            var play = plays[i];
+            if (GamecastTelemetry.IsTimeout(play) || Says(play.Type, "Two-minute warning") || (pastPeriodEnd && IsPeriodEnd(play)))
+                continue;
+
+            return EndsDrive(play) ? play : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A play after which the ball changes hands or the drive is over: a score or a turnover, a kick
+    /// (kickoff, punt, field goal, the try after a touchdown), a turnover on downs, a safety, or the
+    /// end of a period, a half or the game, by ESPN's type and, for downs, its sentence.
+    /// </summary>
+    internal static bool EndsDrive(GamecastPlay play)
+        => play.IsScoring
+           || play.IsTurnover
+           || Says(play.Type, "Kickoff")
+           || Says(play.Type, "Punt")
+           || Says(play.Type, "Field Goal")
+           || Says(play.Type, "Extra Point")
+           || Says(play.Type, "Two-Point")
+           || Says(play.Type, "Two Point")
+           || Says(play.Type, "Touchdown")
+           || Says(play.Type, "Safety")
+           || Says(play.Type, "Downs")
+           || Says(play.Text, "turnover on downs")
+           || IsPeriodEnd(play);
+
+    /// <summary>The end of a quarter, a half or the game, as ESPN types it.</summary>
+    private static bool IsPeriodEnd(GamecastPlay play)
+        => play.Type?.StartsWith("End ", StringComparison.OrdinalIgnoreCase) ?? false;
+
+    private static bool Says(string? text, string part)
+        => text is not null && text.Contains(part, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The side whose drive is over and not yet closed in the plays, while the game is live: the
+    /// drive ESPN still calls current belongs to one side and the header gives the ball to the other
+    /// — an interception, a fumble, a score the summary has not delivered — and the drive holds no
+    /// play that ended it (<see cref="StillOpen"/>). Null otherwise, and while the field replays a
+    /// drive the operator chose.
+    /// </summary>
+    private string? AwaitingDrive()
+    {
+        if (PassedDrive() is not { } passed || !StillOpen(passed.Drive))
+            return null;
+
+        return SideWords(passed.Drive, passed.Owner);
+    }
+
+    /// <summary>
+    /// The drive the header has moved past whose ending play is in, said as finished: its side and
+    /// what it came to — its result, else the play that ended it ("Punt", "Field Goal Missed").
+    /// Null while the drive still awaits its play, and whenever no drive has been passed.
+    /// </summary>
+    private (string Side, string Words)? EndedDrive()
+    {
+        if (PassedDrive() is not { } passed || StillOpen(passed.Drive))
+            return null;
+
+        var drive = passed.Drive;
+        var words = !string.IsNullOrWhiteSpace(drive.Result) ? drive.Result!
+            : EndingPlay(drive)?.Type is { Length: > 0 } type ? type
+            : "Drive over";
+
+        return (SideWords(drive, passed.Owner), words);
+    }
+
+    private string SideWords(GamecastDrive drive, int owner)
+        => TeamAbbrev(owner) is { Length: > 0 } side ? side : drive.TeamAbbrev ?? string.Empty;
+
+    /// <summary>
     /// What the field shows, worked out once per change of what it depends on rather than once per
     /// mention in a render: the drive replayed, the drive in progress's plays and start, and the
-    /// drive the chart marks. Every input is a reference swapped whole or a value, so comparing
-    /// them is the whole of the invalidation.
+    /// drive the chart marks, and the takeaway the game stands on (GamecastPanel.Handover.cs).
+    /// Every input is a reference swapped whole or a value, so comparing them is the whole of the
+    /// invalidation.
     /// </summary>
     private sealed record FieldFrame(
-        object Drives, object Index, Game? Game, GamecastHeader? Header, bool Chosen, int? Drive,
-        GamecastDrive? Replay, IReadOnlyList<GamecastPlay> FieldPlays, int? FieldStart, int? FieldSequence);
+        object Drives, object Index, object Plays, Game? Game, GamecastHeader? Header, bool Chosen, int? Drive,
+        GamecastDrive? Replay, IReadOnlyList<GamecastPlay> FieldPlays, int? FieldStart, int? FieldSequence,
+        FieldTakeaway? Takeaway);
 
     private FieldFrame? _frame;
 
@@ -60,7 +199,7 @@ public partial class GamecastPanel
         {
             if (_frame is { } f
                 && ReferenceEquals(f.Drives, _drives) && ReferenceEquals(f.Index, _byDrive)
-                && ReferenceEquals(f.Game, _game) && ReferenceEquals(f.Header, _header)
+                && ReferenceEquals(f.Plays, _plays) && ReferenceEquals(f.Game, _game) && ReferenceEquals(f.Header, _header)
                 && f.Chosen == _fieldChosen && f.Drive == _fieldDrive)
                 return f;
 
@@ -68,8 +207,8 @@ public partial class GamecastPanel
             var (plays, start) = FieldDrive();
             var sequence = replay?.Sequence ?? (_game?.Status == GameStatus.Live ? CurrentDrive?.Sequence : null);
 
-            return _frame = new FieldFrame(_drives, _byDrive, _game, _header, _fieldChosen, _fieldDrive,
-                replay, plays, start, sequence);
+            return _frame = new FieldFrame(_drives, _byDrive, _plays, _game, _header, _fieldChosen, _fieldDrive,
+                replay, plays, start, sequence, ComputeTakeaway(_frame?.Takeaway));
         }
     }
 
@@ -109,7 +248,9 @@ public partial class GamecastPanel
     /// </summary>
     private GamecastDrive? ComputeReplayDrive() => _game?.Status switch
     {
-        GameStatus.Live => ChosenDrive is { } chosen && chosen.Sequence != CurrentDrive?.Sequence ? chosen : null,
+        // Reviewing: whichever drive the cursor is in, the one in progress included once a play
+        // of it is pinned (GamecastPanel.Cursor.cs). Choosing that drive whole is still following it.
+        GameStatus.Live => ChosenDrive,
         GameStatus.Final => ChosenDrive ?? FinalDrive(),
         _ => null
     };
@@ -126,16 +267,19 @@ public partial class GamecastPanel
 
     /// <summary>
     /// One drive chosen, from the chart or the log: it opens in the log and goes on the field.
-    /// The drive in progress, chosen while the game is on, is the field following it, so the
-    /// "Live drive" key does not offer to return to where the field already is.
+    /// The drive in progress, chosen while the game is on, is the field following it, so "Back to
+    /// live" does not offer to return to where the field already is; once a score has closed it
+    /// and the field is cleared, it is chosen as any finished drive is.
     /// </summary>
     private void SelectDrive(int sequence)
     {
+        NotePin();
         _chosenPlay = null;
         _driveChosen = true;
         _openDrive = sequence;
 
-        var following = _game?.Status == GameStatus.Live && sequence == CurrentDrive?.Sequence;
+        var following = _game?.Status == GameStatus.Live && CurrentDrive is { } current
+                        && sequence == current.Sequence && ClosingPlay(current) is null;
         _fieldChosen = !following;
         _fieldDrive = following ? null : sequence;
     }
@@ -159,15 +303,18 @@ public partial class GamecastPanel
     private long? _chosenPlay;
 
     /// <summary>
-    /// A play pressed on the field: its row is marked, the Plays tab comes up, and its drive opens
-    /// in the log when it is not already open, so the row is there to be brought into view (the
-    /// field scrolls to it once this render lands). The field already shows the drive, so nothing
-    /// else moves.
+    /// A play pressed on the field, the court or the game flow: its row is marked, the side card
+    /// swaps to the play by play on its Plays tab, and its drive opens in the log when it is not
+    /// already open, so the row is there to be brought into view (the field scrolls to it once this
+    /// render lands). The field already shows the drive, so nothing else moves; an enlarged card is
+    /// left enlarged, since the operator is looking at it.
     /// </summary>
     private void ChoosePlay(long sequence)
     {
-        _chosenPlay = sequence;
+        // The cursor goes to the play (GamecastPanel.Cursor.cs): its drive is on the field.
+        PinPlay(sequence);
         _view = View.Plays;
+        _chosenReading = Sections.Plays;
 
         if (_everyPlay || _plays.FirstOrDefault(p => p.Sequence == sequence) is not { } play)
             return;
@@ -198,16 +345,18 @@ public partial class GamecastPanel
     private IReadOnlyList<GamecastPlay> PlaysOf(int drive)
         => _byDrive.TryGetValue(drive, out var plays) ? plays : [];
 
+    /// <summary>The abbreviation of the side whose drive it is; the drive's own where the side is not known.</summary>
+    private string? DriveSide(GamecastDrive drive) => SideOf(drive) switch
+    {
+        true => _header?.Home.Abbrev,
+        false => _header?.Away.Abbrev,
+        null => drive.TeamAbbrev,
+    };
+
     /// <summary>A replayed drive in words, as its log row says it: "Field: PHI drive, 7 plays, 62 yds, 3:48, TD".</summary>
     private string ReplayLabel(GamecastDrive drive)
     {
-        var side = SideOf(drive) switch
-        {
-            true => _header!.Home.Abbrev,
-            false => _header!.Away.Abbrev,
-            null => drive.TeamAbbrev
-        };
-
+        var side = DriveSide(drive);
         var line = DriveLine(drive).Replace(" · ", ", ", StringComparison.Ordinal);
         return string.IsNullOrWhiteSpace(side) ? $"Field: drive, {line}" : $"Field: {side} drive, {line}";
     }
@@ -242,6 +391,7 @@ public partial class GamecastPanel
 
             if (sequence != OtherPlays && _game?.Status == GameStatus.Live)
             {
+                _chosenPlay = null;
                 _fieldChosen = false;
                 _fieldDrive = null;
             }
@@ -266,28 +416,27 @@ public partial class GamecastPanel
 
     // ---- The sections --------------------------------------------------------------------
 
-    /// <summary>Which reading is on screen: one at a time, as the Game window's sections are.</summary>
-    private enum View { Plays, Scoring, Probability, Box }
+    /// <summary>Which of the play by play's tabs is on screen: one at a time, as the Game window's sections are.</summary>
+    private enum View { Plays, Scoring, Probability }
 
     private View _view = View.Plays;
 
     /// <summary>
-    /// The sections this game has. Scoring and the probability wait for a play to draw from. A
-    /// basketball game has no Scoring: every other play scores, so it would be most of the log again.
+    /// The play by play's tabs this game has. Scoring and the probability wait for a play to draw
+    /// from. A basketball game has no Scoring: every other play scores, so it would be most of the log
+    /// again. The box score is a reading of its own ("box"), as the Game window's is a card.
     /// </summary>
     private IReadOnlyList<DeskTab<View>> Views() => Basketball
         ?
         [
             new(View.Plays, "Plays"),
-            new(View.Probability, "Win probability", HasSeries),
-            new(View.Box, "Box score")
+            new(View.Probability, "Win probability", HasSeries)
         ]
         :
         [
             new(View.Plays, "Plays"),
             new(View.Scoring, "Scoring", _plays.Count > 0),
-            new(View.Probability, "Win probability", HasSeries),
-            new(View.Box, "Box score")
+            new(View.Probability, "Win probability", HasSeries)
         ];
 
     /// <summary>

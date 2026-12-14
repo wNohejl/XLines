@@ -8,16 +8,21 @@
     templates it shares with the straight bets, and every key on a row is handed back to the
     Journal, which writes and reloads.
 *@
-<FormGroup Title="Parlays" Span="DeskCardSpan.Row" GroupClass="journal-list">
+<FormGroup Title="Parlays" Key="parlays" Enlargeable="true" Span="DeskCardSpan.Row" GroupClass="journal-list" Footer="@TotalsLine">
 <ChildContent>
 <DeskGrid T="Parlay" Items="Parlays" EmptyText="No parlays.">
     @* A parlay is ordered by its last leg's game: it is open until that one is. *@
     <DeskTemplateColumn T="Parlay" Title="Closes" Sortable="true" SortBy="@(p => JournalService.LastLegStart(p))"
                     InitialDirection="SortDirection.Descending" HeaderClass="ops-col--fit" CellClass="ops-col--fit">
         <CellTemplate>
+            @* The placement short, the full stamp its tooltip, as on a straight bet's row. *@
             <div class="journal-when">
                 @Starts(JournalService.LastLegStart(context.Item))
-                <div class="dim">placed @Starts(context.Item.PlacedAt)</div>
+                <div>
+                    <DeskTooltip Text="@($"Placed {Starts(context.Item.PlacedAt)}")">
+                        <span class="dim" tabindex="0">@Placed(context.Item.PlacedAt, JournalService.LastLegStart(context.Item))</span>
+                    </DeskTooltip>
+                </div>
             </div>
         </CellTemplate>
     </DeskTemplateColumn>
@@ -85,7 +90,7 @@
     </DeskColumn>
 
     <DeskTemplateColumn T="Parlay" Title="" Sortable="false" Align="Align.Right"
-                    HeaderClass="ops-col--fit" CellClass="ops-col--fit">
+                    HeaderClass="ops-col--fit col--pin" CellClass="ops-col--fit col--pin">
         <CellTemplate>
             <DeskRow Justify="DeskJustify.End" Gap="DeskSpace.Space1">
                 @* Legs grade themselves and the parlay follows. This is for the parlay a
@@ -128,6 +133,15 @@
     public readonly record struct Settlement(Parlay Parlay, EntryResult Result);
 
     [Parameter, EditorRequired] public List<Parlay> Parlays { get; set; } = [];
+
+    /// <summary>
+    /// The ledger's totals line, the card's footer (JournalDisplay.Ledger): the Journal says it,
+    /// because only the Journal knows whether these rows are the whole ledger or its latest page.
+    /// </summary>
+    [Parameter] public string? Totals { get; set; }
+
+    // No totals, no footer: an empty fragment would still draw the footer's paragraph.
+    private RenderFragment? TotalsLine => Totals is null ? null : (RenderFragment)(builder => builder.AddContent(0, Totals));
 
     /// <summary>The Journal's selection cell: a leg reads as a straight bet's selection does.</summary>
     [Parameter, EditorRequired] public Func<JournalEntry, RenderFragment> Selection { get; set; } = default!;
