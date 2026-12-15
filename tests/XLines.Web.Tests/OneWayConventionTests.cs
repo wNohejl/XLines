@@ -42,7 +42,7 @@ public class OneWayConventionTests
     /// </summary>
     private static bool IsGamecast(string path)
         => Regex.IsMatch(Path.GetFileName(path),
-            @"^(Gamecast|FieldGraphic|FieldTurf|FieldPlayOut|FieldDeck|CourtGraphic|CourtShotFlight|GameFlow|DriveChart|PlayLog|PlayCall|Autoplay|Court\w*\.cs$|GraphicScrubber|RenderGate)");
+            @"^(Gamecast|FieldGraphic|FieldTurf|FieldPlayOut|CourtGraphic|CourtShotFlight|GameFlow|DriveChart|PlayLog|PlayCall|Autoplay|Court\w*\.cs$|GraphicScrubber|RenderGate)");
 
     private static string Line(string text, int index) => (text[..index].Count(c => c == '\n') + 1).ToString();
 

@@ -1,7 +1,7 @@
 namespace XLines.Web.Components.Snippets;
 
 /// <summary>
-/// Which of the field's transport keys have somewhere to go (FieldDeck): the play before and the
+/// Which of the field's transport keys have somewhere to go (GamecastDeck): the play before and the
 /// play after the cursor, and the drive before and the drive after the one on the field. Worked out
 /// by the window, which holds the whole game; the field only knows the drive it draws.
 /// <c>NextIsLive</c>: the cursor is on the game's newest play, so Next leaves reviewing for live.

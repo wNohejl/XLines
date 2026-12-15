@@ -5,7 +5,7 @@ namespace XLines.Web.Components.Snippets;
 /// <summary>
 /// The court's cursor: the shot it stands on, pinned by Previous and Next or by the window's
 /// choice, and the transport's moves (PlaySteps) — the field's cursor (GamecastPanel.Cursor.cs,
-/// FieldDeck) by the court's nouns, a shot in a quarter for a play in a drive.
+/// GamecastDeck) by the court's nouns, a shot in a quarter for a play in a drive.
 /// </summary>
 public partial class CourtGraphic
 {

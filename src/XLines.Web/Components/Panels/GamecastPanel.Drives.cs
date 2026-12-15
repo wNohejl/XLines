@@ -221,7 +221,7 @@ public partial class GamecastPanel
     private void RebuildComparison()
     {
         _comparison = _header is null ? []
-            : Basketball ? CourtTelemetry.Compare(_header, _plays, _box)
+            : Shape.Kind == GamecastKind.Basketball ? CourtTelemetry.Compare(_header, _plays, _box)
             : GamecastTelemetry.Compare(_header, _drives, _plays, _box);
         _hasLeaders = GameLeadersModel.For(_box, _header?.SportKey).Count > 0;
     }
@@ -330,10 +330,10 @@ public partial class GamecastPanel
     /// </summary>
     private void OpenGroupOf(GamecastPlay play)
     {
-        if (Basketball)
-            OpenPeriodOf(play);
-        else
+        if (Shape.HasDrives)
             _driveFold.OpenTo(DriveKeyOf(play), CurrentDrive?.Sequence);
+        else
+            OpenPeriodOf(play);
     }
 
     /// <summary>True when the drive was the home side's, false for the away side's, null for neither.</summary>
@@ -428,16 +428,16 @@ public partial class GamecastPanel
     /// from. A basketball game has no Scoring: every other play scores, so it would be most of the log
     /// again. The box score is a reading of its own ("box"), as the Game window's is a card.
     /// </summary>
-    private IReadOnlyList<DeskTab<View>> Views() => Basketball
+    private IReadOnlyList<DeskTab<View>> Views() => Shape.HasScoring
         ?
         [
             new(View.Plays, "Plays"),
+            new(View.Scoring, "Scoring", _plays.Count > 0),
             new(View.Probability, "Win probability", HasSeries)
         ]
         :
         [
             new(View.Plays, "Plays"),
-            new(View.Scoring, "Scoring", _plays.Count > 0),
             new(View.Probability, "Win probability", HasSeries)
         ];
 
