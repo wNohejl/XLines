@@ -54,6 +54,11 @@ public partial class GamecastPanelTests : DeskTestContext
         Services.AddSingleton<IGamecastData>(_data);
         Services.AddSingleton<IGameWindowData>(_window);
 
+        // The wager form the side card embeds (GamecastPanelWagerTests): its data seam, the slip and the toasts.
+        Services.AddSingleton<XLines.Web.Services.IWagerData>(_wagers);
+        Services.AddScoped<XLines.Web.Services.WagerSlip>();
+        Services.AddScoped<XLines.Desk.Primitives.DeskToasts>();
+
         // The window hands the clock to the browser only once it is interactive; this bench is.
         SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         _clock = JSInterop.SetupModule("./js/gameclock.js");
@@ -1359,7 +1364,7 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.Empty(cut.FindAll(".wflow"));
 
         // The readings this game has, in the switch's order; no bets on the game, so none offered.
-        Assert.Equal(new[] { "Drive chart", "Stats", "Play by play", "Injuries", "Box score" }, Offered(cut));
+        Assert.Equal(new[] { "Drive chart", "Stats", "Play by play", "Place wager", "Injuries", "Box score" }, Offered(cut));
 
         // The stats: three readings of the game, each a card under the side card's bar.
         Read(cut, "Stats");

@@ -121,6 +121,20 @@ public partial class BoardWager : PanelBase
     /// </summary>
     [Parameter] public bool BuildParlay { get; set; }
 
+    /// <summary>
+    /// Hosted inside another window on the same game — the Gamecast's side card — rather than as a
+    /// window of its own: the host's head already names the game and its score, so the form draws
+    /// no title of its own, and the host's pulse stays the host's. Everything else is the one form.
+    /// </summary>
+    [Parameter] public bool Embedded { get; set; }
+
+    /// <summary>The window's pulse, which an embedded form leaves to the window it sits in.</summary>
+    private void Pulse(PulseState state, string? status = null)
+    {
+        if (!Embedded)
+            Report(state, status);
+    }
+
     [Parameter] public EventCallback OnPlaced { get; set; }
 
     /// <summary>
@@ -361,7 +375,7 @@ public partial class BoardWager : PanelBase
         // Its own catch rather than WithActivityAsync: a failed read here is not the window failing
         // to load, it is one check that cannot answer. The check says so (a warning, not a block),
         // where "reading" for ever would read as a check still on its way.
-        Report(PulseState.Active);
+        Pulse(PulseState.Active);
 
         try
         {
@@ -371,14 +385,14 @@ public partial class BoardWager : PanelBase
             if (_editing is { } self && _prior?.Id == self.Id)
                 _prior = null;
             _priorRead = true;
-            Report(PulseState.Healthy);
+            Pulse(PulseState.Healthy);
         }
         catch (Exception ex)
         {
             Log.LogError(ex, "The journal was not read for the duplicate check");
             _prior = null;
             _priorFailed = true;
-            Report(PulseState.Warn, "journal unread");
+            Pulse(PulseState.Warn, "journal unread");
         }
     }
 

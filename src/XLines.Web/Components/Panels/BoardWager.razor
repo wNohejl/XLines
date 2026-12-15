@@ -72,7 +72,9 @@ else if (!Searching && Row is null)
 }
 else
 {
-    <div class="whead">
+    @* Embedded in a window that already names the game (the Gamecast), the head is only its
+       trailing key, and is not drawn until there is a bet for the key to act on. *@
+    <div class="whead @(Embedded ? "whead--embedded" : null)" hidden="@(Embedded && !Searching && _offer is null)">
         @if (Searching)
         {
             @* A leg is graded from its game, so building a parlay offers no No game. *@
@@ -99,6 +101,10 @@ else
                     }
                 </p>
             }
+        }
+        else if (Embedded)
+        {
+            <span class="whead__keys">@DuplicateKey</span>
         }
         else if (Row is not null)
         {

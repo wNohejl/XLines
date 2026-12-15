@@ -119,7 +119,8 @@ public partial class GamecastPanelTests
         var cut = Render();
 
         // No bets on the game and no box score held: neither is offered empty.
-        Assert.Equal(new[] { "Drive chart", "Stats", "Play by play", "Injuries" }, Offered(cut));
+        // Placing a wager is a reading of its own for an operator, beside the gamecast.
+        Assert.Equal(new[] { "Drive chart", "Stats", "Play by play", "Place wager", "Injuries" }, Offered(cut));
         Assert.Equal("Show, Drive chart", cut.Find(".gc__switch .popup__key").GetAttribute("aria-label"));
     }
 
@@ -130,12 +131,12 @@ public partial class GamecastPanelTests
         _data.InjuriesServed = false;
         var cut = Render();
 
-        // No field, no drive chart, no figures: the play by play alone, the whole stage, saying why it
-        // is empty — and the pop-up a statement, since one reading is no choice.
+        // No field, no drive chart, no figures: the play by play, the whole stage, saying why it is
+        // empty; the only other reading is the operator's wager form, which a game not started takes too.
         Assert.Equal(new[] { "side" }, Keys(cut));
         Assert.Contains("gc__pair--alone", cut.Find(".gc__pair").ClassList);
-        Assert.Empty(cut.FindAll(".gc__switch .popup__key"));
-        Assert.Equal(new[] { "Play by play" }, Offered(cut));
+        Assert.Equal(new[] { "Play by play", "Place wager" }, Offered(cut));
+        Assert.Equal("plays", Reading(cut));
         Assert.Contains("Plays appear once the game kicks off.", Card(cut, "side").TextContent);
     }
 

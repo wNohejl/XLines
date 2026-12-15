@@ -42,3 +42,9 @@
     background: var(--text-secondary);
     box-shadow: none;
 }
+
+/* Basketball's reading: a side's team fouls in the period, in the figure's own ink. */
+.gc__fouls {
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}

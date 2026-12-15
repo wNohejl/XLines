@@ -110,6 +110,25 @@ and not taken, for five reasons:
 marks, a season of shots in one view (tens of thousands), or animated transitions between states
 that a CSS transition cannot express. A season-long shot chart per player is the likeliest of these.
 
+## 3a. The court takes the field's cursor (14 Dec)
+
+What the field gained on 13 December, the court now has, each from the field's own part:
+
+- **The transport.** `PlaySteps` is the field deck's keys lifted out and given nouns: "Prev drive ·
+  Previous play · Play n of m · Next play · Next drive" over the field, "Prev quarter · Previous
+  shot · Shot n of m · Next shot · Next quarter" under the court. The outer keys move the period
+  filter a quarter at a time, the whole game standing after the last.
+- **The cursor.** A shot stepped to, or a play the window chose (the ticker, the log), is pinned on
+  the court (`CourtGraphic.Chosen`, `OnCursor`, `OnLive`): ringed, said under the court, and nothing
+  that lands is flown over it. The card's bar says "Live" or "Reviewing · Q2 9:10" with "Back to
+  live · n new", the field's own `ModeKey`. Next past the newest shot, or a change of filter, is
+  back to live.
+- **The strip.** `GamecastFieldStatus` over a live court, by basketball's reading: each side's team
+  fouls in the period being played and "Bonus" beside the side that shoots on the other's next foul
+  (`CourtTelemetry.Fouls`: the fifth of a quarter, the fourth of an overtime, the second inside the
+  last two minutes; offensive, technical and double fouls left out), and its timeouts where the
+  provider states them. Counted from the plays, not the scorer's sheet.
+
 ## 4a. The window's sections
 
 Under the scoreboard (the score band and the ticker, which stays in view) the Gamecast is a stage
@@ -131,6 +150,7 @@ The side card's readings, in the switch's order, each with the line its entry sa
 | `drives` | Drive chart | Game flow | once a drive / a score is held | "14 drives · MIN 2 scores, NE 1" / "Largest lead MIA 31" |
 | `stats` | Score by quarter, Team comparison, Game leaders | the same | once any of the three has a figure | the score, "MIN 21 · NE 17" |
 | `plays` | Plays, Scoring, Win probability (tabs) | Plays, Win probability | always | "142 plays · last: punt" |
+| `wager` | Place wager: the wager form (`BoardWager`, embedded) | the same | an operator's desk, always | "Log a bet on this game, beside the play by play" |
 | `bets` | Your bets | the same | an operator's desk with a bet on the game | "2 open · MIN -6.5 covering", else the Game window's line |
 | `injuries` | Both clubs' injury reports | not offered | where the report is read and served | "MIN 4 · NE 6", once read |
 | `box` | Box score | Box score | once one is held | — |
@@ -146,7 +166,14 @@ The side card's readings, in the switch's order, each with the line its entry sa
   another game keep it, and a choice whose reading goes away (a box score withdrawn) comes back with
   it. It is not remembered for the kind of window: the Desk keeps a card's fold per kind
   (`DeskSections`) and nothing else a window chooses.
-- **Only the chosen reading is drawn.** A reading not shown renders no log, no chart and no tables,
+- **A wager is placed in the window, not beside it** (owner, 14 Dec). The scoreboard's Place wager
+  key turns the side card to `wager` and brings it into view; it no longer opens the wager window
+  (a game of a league the gamecast does not cover has no stage, and still does). The form is the
+  one form, `BoardWager` with `Embedded`: no title of its own, since the scoreboard names the game,
+  and the window's pulse left to the gamecast. Once opened it stays in the side card, hidden behind
+  whichever reading is shown, so a side chosen or a stake typed survives a look at the log; and a
+  play pressed on the field or the court while it shows pins the play without taking the form away.
+- **Only the chosen reading is drawn** (the wager form, once opened, apart). A reading not shown renders no log, no chart and no tables,
   and a play landing redraws only what the shown reading and the gamecast touch. The injury report
   is read when its reading is chosen, not before (so its line in the list counts only once read).
   The bets are read with the window, as the title's count already was.

@@ -582,3 +582,28 @@
         opacity: 1;
     }
 }
+
+/* The transport's count between Previous and Next: the field's own ("Play 3 of 9"), by the court's noun. */
+.court__count {
+    min-width: 11ch;
+    text-align: center;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* The shot the cursor stands on: a still ring in its side's ink, where the latest's breathes. */
+.court__pin {
+    fill: none;
+    stroke-width: 0.35;
+    pointer-events: none;
+}
+
+.court__pin--home {
+    stroke: var(--chart-side-home, var(--text-primary));
+}
+
+.court__pin--away {
+    stroke: var(--chart-side-away, var(--text-primary));
+}

@@ -26,6 +26,7 @@ public partial class GamecastPanel
         public const string Drives = "drives";
         public const string Stats = "stats";
         public const string Plays = "plays";
+        public const string Wager = "wager";
         public const string Bets = "bets";
         public const string Injuries = "injuries";
         public const string Box = "box";

@@ -59,6 +59,67 @@ public static partial class CourtTelemetry
         return shots;
     }
 
+    /// <summary>A quarter's team fouls before the next puts the other side on the line; an overtime's.</summary>
+    public const int BonusFouls = 5, OvertimeBonusFouls = 4;
+
+    /// <summary>Inside the last two minutes of a period a side's second foul is the penalty too.</summary>
+    public const int LateSeconds = 120, LateBonusFouls = 2;
+
+    /// <summary>
+    /// Each side's team fouls in the period being played — the latest a play is held for — counted
+    /// from the plays, and whether the other side is in the bonus for them: the fifth foul of a
+    /// quarter (the fourth of an overtime), or the second inside its last two minutes. A foul that
+    /// is not a team foul is left out: an offensive foul, a technical and a double foul. Null with
+    /// no play of a period held. A count from the plays, not the scorer's sheet: a foul ESPN
+    /// types some other way is not in it, and the strip that shows it names it "Fouls" for that reason.
+    /// </summary>
+    public static TeamFouls? Fouls(IReadOnlyList<GamecastPlay> plays, int homeTeamId, int awayTeamId)
+    {
+        ArgumentNullException.ThrowIfNull(plays);
+
+        var period = 0;
+        foreach (var play in plays)
+            period = Math.Max(period, play.Period ?? 0);
+        if (period == 0)
+            return null;
+
+        int home = 0, away = 0, homeLate = 0, awayLate = 0;
+        foreach (var play in plays)
+        {
+            if (play.Period != period || !IsTeamFoul(play))
+                continue;
+
+            var late = play.ClockSeconds is { } left && left <= LateSeconds;
+            if (play.TeamId == homeTeamId)
+            {
+                home++;
+                if (late) homeLate++;
+            }
+            else if (play.TeamId == awayTeamId)
+            {
+                away++;
+                if (late) awayLate++;
+            }
+        }
+
+        var limit = period >= Overtime ? OvertimeBonusFouls : BonusFouls;
+        return new TeamFouls(period, away, home,
+            AwayBonus: home >= limit || homeLate >= LateBonusFouls,
+            HomeBonus: away >= limit || awayLate >= LateBonusFouls);
+    }
+
+    /// <summary>Whether a play is a foul that counts toward its side's team fouls: any foul but an offensive, technical or double one.</summary>
+    public static bool IsTeamFoul(GamecastPlay play)
+    {
+        ArgumentNullException.ThrowIfNull(play);
+
+        return play.Type is { } type
+               && type.Contains("Foul", StringComparison.OrdinalIgnoreCase)
+               && !type.Contains("Offensive", StringComparison.OrdinalIgnoreCase)
+               && !type.Contains("Technical", StringComparison.OrdinalIgnoreCase)
+               && !type.Contains("Double", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Whether a period is kept by the period filter: every period for <see cref="AllPeriods"/>, every overtime for <see cref="Overtime"/>.</summary>
     public static bool InPeriod(int? period, int filter)
         => filter == AllPeriods || (filter >= Overtime ? period >= Overtime : period == filter);
@@ -296,3 +357,9 @@ public static partial class CourtTelemetry
     [GeneratedRegex(@"^(?<m>\d+)-(?<a>\d+)$")]
     private static partial Regex Pair();
 }
+
+/// <summary>
+/// Each side's team fouls in <see cref="Period"/>, and whether each side is in the bonus — shooting
+/// on the other's next foul (<see cref="CourtTelemetry.Fouls"/>).
+/// </summary>
+public readonly record struct TeamFouls(int Period, int Away, int Home, bool AwayBonus, bool HomeBonus);

@@ -41,7 +41,11 @@ public partial class GamecastPanelTests
         Assert.Single(cut.FindComponents<GameFlow>());
         Assert.Empty(cut.FindComponents<FieldGraphic>());
         Assert.Empty(cut.FindComponents<DriveChart>());
-        Assert.Empty(cut.FindComponents<GamecastFieldStatus>());
+
+        // Over the court, football's strip by basketball's reading: each side's team fouls, no red zone.
+        Assert.Equal(new[] { "PHI, 2 timeouts left, 0 team fouls this period", "WSH, 3 timeouts left, 0 team fouls this period" },
+            cut.FindAll(".gc__fieldstatus [role='img']").Select(s => s.GetAttribute("aria-label")).ToArray());
+        Assert.Empty(cut.FindAll(".gc__redzone"));
 
         // The court leads the stage, and the side card opens on the game flow, where the drive chart is.
         Assert.Equal("view", cut.Find(".gc__courtcard").GetAttribute("data-section-key"));
@@ -190,5 +194,48 @@ public partial class GamecastPanelTests
         var play = Hoops.FreeThrow(1, Hoops.Away, made: false, home: 10, away: 8, which: "2 of 2");
 
         Assert.Equal("Lena Voss: Free throw 2 of 2 missed. PHI 8, WSH 10.", GamecastPanel.CourtAnnouncement(play, game));
+    }
+
+    [Fact]
+    public void The_court_card_says_live_and_a_shot_stepped_to_is_reviewing_with_the_way_back()
+    {
+        NbaGame();
+        var cut = Render();
+        Assert.Equal("live", cut.Find(".gc__courtcard .gc__mode").GetAttribute("data-mode"));
+
+        // Previous under the court pins the shot before the latest: the bar says so, as the field's does,
+        // the strip over the court (a reading of now) is put away, and the side card keeps its reading.
+        cut.Find(".gc__courtcard button[title='Previous shot']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("reviewing", cut.Find(".gc__courtcard .gc__mode").GetAttribute("data-mode")));
+        Assert.Contains("Reviewing · Q1 10:00", cut.Find(".gc__courtcard .gc__mode").TextContent);
+        Assert.Equal("2", cut.Find(".court__pin").GetAttribute("data-sequence"));
+        Assert.Empty(cut.FindAll(".gc__fieldstatus"));
+        Assert.Equal("drives", Reading(cut));
+
+        // A play that lands while reviewing is counted on the way back, and not flown over the pin.
+        _data.Plays.Add(Hoops.Shot(6, Hoops.Home, true, 3, 4, points: 3, period: 2, clock: "6:40", home: 6, away: 3));
+        Signal("plays", Id);
+        cut.WaitForAssertion(() => Assert.Contains("Back to live · 1 new", cut.Find(".gc__backlive").TextContent), TimeSpan.FromSeconds(5));
+        Assert.DoesNotContain(cut.FindComponents<CourtShotFlight>(), f => f.Instance.Flight.Sequence == 6);
+
+        cut.Find(".gc__backlive").Click();
+        cut.WaitForAssertion(() => Assert.Equal("live", cut.Find(".gc__courtcard .gc__mode").GetAttribute("data-mode")));
+        Assert.Empty(cut.FindAll(".court__pin"));
+        Assert.Single(cut.FindAll(".gc__fieldstatus"));
+    }
+
+    [Fact]
+    public void The_strip_over_a_live_court_tells_the_team_fouls_and_the_bonus()
+    {
+        NbaGame();
+        for (var i = 0; i < 5; i++)
+            _data.Plays.Add(Hoops.Play(10 + i, "Personal Foul", "Kit Arden personal foul", Hoops.Away, period: 2, clock: "6:00") with { IsPenalty = true });
+        var cut = Render();
+
+        Assert.Equal(new[] { "PHI, 2 timeouts left, 5 team fouls this period", "WSH, 3 timeouts left, 0 team fouls this period, in the bonus" },
+            cut.FindAll(".gc__fieldstatus [role='img']").Select(s => s.GetAttribute("aria-label")).ToArray());
+        Assert.Equal("Bonus", cut.Find(".gc__timeouts--home .gc__bonus").TextContent.Trim());
+        Assert.Empty(cut.FindAll(".gc__timeouts--away .gc__bonus"));
     }
 }

@@ -1,0 +1,77 @@
+@*
+    The transport under a Gamecast graphic, written once for the field and the court: the group
+    before, Previous, whatever stands between them (the field's count or play-call wheel, the
+    court's "Shot n of m"), Next, the group after, and Play and Pause where the graphic can play
+    itself back. The nouns are the graphic's own — a play in a drive on the field, a shot in a
+    quarter on the court — so the keys read "Prev drive" over one and "Prev quarter" over the
+    other and do the same thing. The graphic owns what the keys do; this draws them.
+*@
+
+<div class="playsteps @Class" role="group" aria-label="@($"Move through the {Unit}s")">
+    @if (Moves is { } group)
+    {
+        <DeskButton Size="DeskKeySize.Small" Title="@($"Show the {Group} before this one")"
+                    Disabled="@(!group.DriveBack)" OnClick="@(() => OnGroupBy.InvokeAsync(-1))">Prev @Group</DeskButton>
+    }
+    <DeskButton Icon="@DeskIcons.ChevronLeft" Size="DeskKeySize.Small" Title="@($"Previous {Unit}")"
+                aria-label="@($"Previous {Unit}")" Disabled="@(Moves is { } back ? !back.Back : !CanBack)" OnClick="OnBack" />
+    @ChildContent
+    <DeskButton Icon="@DeskIcons.ChevronRight" Size="DeskKeySize.Small" Title="@NextTitle"
+                aria-label="@NextTitle" Disabled="@(Moves is { } next ? !next.Next : !CanNext)" OnClick="OnNext" />
+    @if (Moves is { } after)
+    {
+        <DeskButton Size="DeskKeySize.Small" Title="@($"Show the {Group} after this one")"
+                    Disabled="@(!after.DriveNext)" OnClick="@(() => OnGroupBy.InvokeAsync(1))">Next @Group</DeskButton>
+    }
+    @if (Stepper)
+    {
+        @* Play steps through by itself, one at a time; Pause, or any step, stops it. *@
+        var run = Playing ? $"Pause the {Group}" : $"Play the {Group}";
+        <DeskButton Icon="@(Playing ? null : DeskIcons.PlayArrow)" Size="DeskKeySize.Small" Class="@RunClass"
+                    Title="@run" aria-label="@run" OnClick="OnToggle">@(Playing ? "Pause" : "Play")</DeskButton>
+    }
+</div>
+
+@code {
+    /// <summary>What Previous and Next move by, singular and lower case: "play", "shot".</summary>
+    [Parameter] public string Unit { get; set; } = "play";
+
+    /// <summary>What the two outer keys move by: "drive", "quarter".</summary>
+    [Parameter] public string Group { get; set; } = "drive";
+
+    /// <summary>
+    /// Which of the four moves have somewhere to go, from whoever walks the whole game; null where
+    /// the graphic stands alone: no group keys are drawn, and Previous and Next answer
+    /// <see cref="CanBack"/> and <see cref="CanNext"/>.
+    /// </summary>
+    [Parameter] public FieldSteps? Moves { get; set; }
+
+    [Parameter] public bool CanBack { get; set; }
+
+    [Parameter] public bool CanNext { get; set; }
+
+    [Parameter] public EventCallback OnBack { get; set; }
+
+    [Parameter] public EventCallback OnNext { get; set; }
+
+    /// <summary>The group before (-1) or after (+1) the one shown.</summary>
+    [Parameter] public EventCallback<int> OnGroupBy { get; set; }
+
+    /// <summary>Whether Play and Pause are offered.</summary>
+    [Parameter] public bool Stepper { get; set; }
+
+    [Parameter] public bool Playing { get; set; }
+
+    [Parameter] public EventCallback OnToggle { get; set; }
+
+    /// <summary>A class for the group, beside its own.</summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>A class for the Play and Pause key.</summary>
+    [Parameter] public string? RunClass { get; set; }
+
+    /// <summary>What stands between Previous and Next: where the cursor is.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string NextTitle => Moves is { NextIsLive: true } ? $"Next {Unit}: back to live" : $"Next {Unit}";
+}

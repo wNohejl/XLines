@@ -40,6 +40,19 @@ public partial class CourtGraphic
     /// </summary>
     [Parameter] public IReadOnlyDictionary<long, double>? Swings { get; set; }
 
+    /// <summary>
+    /// The play the window's cursor is on (GamecastPanel.Cursor.cs): where it is a shot the court
+    /// places, the court stands on it — the filters opening to it if they hid it — and null lets it
+    /// go. A play the court does not place leaves the court as it is.
+    /// </summary>
+    [Parameter] public long? Chosen { get; set; }
+
+    /// <summary>Called with a shot's sequence when Previous or Next steps to it: the window's cursor goes there.</summary>
+    [Parameter] public EventCallback<long> OnCursor { get; set; }
+
+    /// <summary>Called when the court lets its pinned shot go — Next past the newest of a live game, or a change of filter.</summary>
+    [Parameter] public EventCallback OnLive { get; set; }
+
     /// <summary>A mark's radius in feet; a narrow card sets it larger in the sheet, so a mark stays a mark.</summary>
     public const double MarkRadius = 0.75;
 
@@ -127,9 +140,15 @@ public partial class CourtGraphic
         var fresh = Version is null
             ? !ReferenceEquals(_readPlays, Plays) || !ReferenceEquals(_readSwings, Swings)
             : Gate.Changed;
-        if (!fresh)
-            return;
+        if (fresh)
+            Reread();
 
+        ReadChosen();
+    }
+
+    /// <summary>The plays are new: the shots are placed again, and what has just landed is played out.</summary>
+    private void Reread()
+    {
         _readPlays = Plays;
         _readSwings = Swings;
         _swings = Swings ?? GamecastTelemetry.WinSwings(Plays);
@@ -163,7 +182,8 @@ public partial class CourtGraphic
 
         // Only what lands after the first read, while the game is on, is played out; and not over
         // shots being watched back, whose flight it would take — Replay plays it out after.
-        if (Live && !Autoplay.Active && before is { } seen && max > seen)
+        // Nor over a pinned shot: the court is reviewing, and the card's bar counts what has landed.
+        if (Live && !Autoplay.Active && !_pinned && before is { } seen && max > seen)
             Arrive(Plays.Where(p => p.Sequence > seen).OrderBy(p => p.Sequence).ThenBy(p => p.Id).ToList(), seen);
     }
 
@@ -176,6 +196,9 @@ public partial class CourtGraphic
     protected override bool Shows(long sequence) => _shownSet.Contains(sequence);
 
     protected override bool SliderDrawn => _all.Count > 0;
+
+    /// <summary>The slider keeps its place while watching back and while a shot is pinned.</summary>
+    protected override bool HoldsPlaceOnBlur => Autoplay.Active || _pinned;
 
     /// <summary>A key moved the slider: watching back pauses on that shot.</summary>
     protected override void Slide(int index)
@@ -240,20 +263,22 @@ public partial class CourtGraphic
             ReleaseKeyed();
     }
 
-    private void SetPeriod(int period)
+    private async Task SetPeriod(int period)
     {
         _period = period;
         StopReplay();
         Cursor = null;
         Filter();
+        await UnpinAsync();
     }
 
-    private void SetOutcome(ShotFilter outcome)
+    private async Task SetOutcome(ShotFilter outcome)
     {
         _outcome = outcome;
         StopReplay();
         Cursor = null;
         Filter();
+        await UnpinAsync();
     }
 
     private static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);

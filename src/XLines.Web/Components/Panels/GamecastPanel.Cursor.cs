@@ -30,7 +30,8 @@ public partial class GamecastPanel
     private int _pinnedAt;
 
     /// <summary>Whether a live game's field is on a pinned play or drive rather than following the game.</summary>
-    private bool Reviewing => _game?.Status == GameStatus.Live && Frame.Replay is not null;
+    /// <remarks>Basketball has no drive to put on a field: its court is reviewing while a play is pinned.</remarks>
+    private bool Reviewing => _game?.Status == GameStatus.Live && (Basketball ? _chosenPlay is not null : Frame.Replay is not null);
 
     /// <summary>The plays that have landed since the cursor was pinned.</summary>
     private int NewSincePinned => Reviewing ? Math.Max(0, _plays.Count - _pinnedAt) : 0;
@@ -93,7 +94,15 @@ public partial class GamecastPanel
     /// </summary>
     private void PinPlay(long sequence)
     {
-        if (Basketball || _plays.FirstOrDefault(p => p.Sequence == sequence) is not { } play)
+        if (Basketball)
+        {
+            // The court pins the shot itself (CourtGraphic's Chosen); the window notes where it left live.
+            NotePin();
+            _chosenPlay = sequence;
+            return;
+        }
+
+        if (_plays.FirstOrDefault(p => p.Sequence == sequence) is not { } play)
         {
             _chosenPlay = sequence;
             return;
