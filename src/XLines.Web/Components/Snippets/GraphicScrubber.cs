@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using XLines.Desk.Primitives;
 
@@ -35,8 +34,10 @@ namespace XLines.Web.Components.Snippets;
 /// </para>
 ///
 /// <para>
-/// <b>Watching back.</b> <see cref="Autoplay"/> and its timer, <see cref="Runner"/>; a step that
-/// throws puts the stepper back at rest and is logged (<see cref="AutoplayStopped"/>).
+/// <b>Watching back.</b> <see cref="Autoplay"/> and its timer, <see cref="Runner"/>, driven by one
+/// engine (GraphicScrubber.WatchBack.cs: <see cref="StartWatching"/>, <see cref="PauseWatching"/>,
+/// <see cref="StopWatching"/>) that each graphic steers through its hooks; a step that throws puts
+/// the stepper back at rest and is logged (<see cref="AutoplayStopped"/>).
 /// </para>
 ///
 /// <para>
@@ -44,7 +45,7 @@ namespace XLines.Web.Components.Snippets;
 /// <see cref="RenderGate"/>. Without it every update redraws, as before.
 /// </para>
 /// </summary>
-public abstract class GraphicScrubber : ComponentBase, IDisposable
+public abstract partial class GraphicScrubber : ComponentBase, IDisposable
 {
     /// <summary>The browser module that holds the slider's keys from the page beneath it.</summary>
     public const string KeysModule = "./js/fieldmap.js";
@@ -155,11 +156,6 @@ public abstract class GraphicScrubber : ComponentBase, IDisposable
 
     /// <summary>Whether the slider keeps its place when focus leaves: while watching back, which stands on a step.</summary>
     protected virtual bool HoldsPlaceOnBlur => Autoplay.Active;
-
-    /// <summary>Watching back ended by itself on a step that broke: the graphic lets go of what it was playing out.</summary>
-    protected virtual void AutoplayStopped()
-    {
-    }
 
     // ---- Redrawing -----------------------------------------------------------------------------
 
@@ -285,19 +281,6 @@ public abstract class GraphicScrubber : ComponentBase, IDisposable
         Pressing(sequence);
         _reveal = sequence;
         await OnPlay.InvokeAsync(sequence);
-    }
-
-    // ---- Watching back --------------------------------------------------------------------------
-
-    private async Task OnAutoplayFailedAsync(Exception error)
-    {
-        Loggers.CreateLogger(GetType()).LogWarning(error, "Watching back on the {Graphic} stopped: a step failed", GetType().Name);
-        await InvokeAsync(() =>
-        {
-            Autoplay.Stop();
-            AutoplayStopped();
-            StateHasChanged();
-        });
     }
 
     // ---- The browser ------------------------------------------------------------------------------

@@ -275,7 +275,7 @@ public partial class FieldGraphic
         {
             if (_all[i].Sequence == sequence)
             {
-                PauseAutoplay();
+                PauseWatching();
                 MoveTo(i);
                 return;
             }
@@ -286,7 +286,7 @@ public partial class FieldGraphic
     {
         if (OnStepBy.HasDelegate)
         {
-            PauseAutoplay();
+            PauseWatching();
             await OnStepBy.InvokeAsync(-1);
         }
         else
@@ -299,7 +299,7 @@ public partial class FieldGraphic
     {
         if (OnStepBy.HasDelegate)
         {
-            PauseAutoplay();
+            PauseWatching();
             await OnStepBy.InvokeAsync(1);
         }
         else
@@ -423,7 +423,7 @@ public partial class FieldGraphic
 
         // Playing back is a finished drive's, and that drive's only.
         if (drive != _stepDrive || !Replay)
-            StopAutoplay();
+            StopWatching();
 
         _stepDrive = drive;
 
@@ -505,7 +505,7 @@ public partial class FieldGraphic
     /// <summary>A key moved the slider: a drive playing back pauses there.</summary>
     protected override void Slide(int index)
     {
-        PauseAutoplay();
+        PauseWatching();
         MoveTo(index);
     }
 
@@ -560,7 +560,7 @@ public partial class FieldGraphic
     /// </summary>
     private void StepBack()
     {
-        PauseAutoplay();
+        PauseWatching();
         MoveTo(Math.Max(0, Value - 1));
         FocusSliderAfterRender = Value <= 0;
     }
@@ -568,7 +568,7 @@ public partial class FieldGraphic
     /// <inheritdoc cref="StepBack"/>
     private void StepOn()
     {
-        PauseAutoplay();
+        PauseWatching();
         MoveTo(Math.Min(_all.Count - 1, Value + 1));
         FocusSliderAfterRender = Value >= _all.Count - 1;
     }
@@ -607,7 +607,7 @@ public partial class FieldGraphic
     {
         if (Shown is { Count: > 0 } shown)
         {
-            PauseAutoplay();
+            PauseWatching();
             Fly(shown[^1].Sequence);
         }
         else if (ReplayLast.HasDelegate)
@@ -620,56 +620,26 @@ public partial class FieldGraphic
 
     /// <summary>
     /// Play and Pause. Play starts on the play after the one the stepper is at, or the drive's
-    /// first when it is shown whole (<see cref="Autoplay.Play"/>), and goes on by itself.
+    /// first when it is shown whole (<see cref="Autoplay.Play"/>), and goes on by itself
+    /// (<see cref="GraphicScrubber.StartWatching"/>); a pause by hand just holds, the play shown
+    /// standing as it is.
     /// </summary>
     private void TogglePlay()
     {
         if (Playing)
-        {
-            PauseAutoplay();
-            return;
-        }
-
-        if (Autoplay.Play(_all.Count, Value) is not { } first)
-            return;
-
-        MoveTo(first);
-        if (Autoplay.AtLast)
-        {
-            Autoplay.Stop();
-            return;
-        }
-
-        Runner.Start(PaceAt(first), PlayOnAsync);
+            PauseWatching();
+        else
+            StartWatching(_all.Count, Value);
     }
 
-    /// <summary>
-    /// One step of the drive playing back, once the play before has flown and been called
-    /// (<see cref="GamecastTelemetry.Pace"/>): the next is shown; the drive's last shown, playing
-    /// back is over and Play is offered again.
-    /// </summary>
-    private async Task<TimeSpan?> PlayOnAsync(CancellationToken stop)
-    {
-        TimeSpan? wait = null;
-        await InvokeAsync(() =>
-        {
-            if (stop.IsCancellationRequested)
-                return;
+    /// <summary>A step of the drive playing back: the stepper to that play, which flies.</summary>
+    protected override void ShowStep(int index) => MoveTo(index);
 
-            if (Autoplay.Advance() is { } next)
-            {
-                MoveTo(next);
-                if (Autoplay.AtLast)
-                    Autoplay.Stop();
-                else
-                    wait = PaceAt(next);
-            }
+    /// <summary>Once the play before has flown and been called (<see cref="GamecastTelemetry.Pace"/>).</summary>
+    protected override TimeSpan StepPace(int index) => PaceAt(index);
 
-            StateHasChanged();
-        });
-
-        return wait;
-    }
+    /// <summary>The drive's last play shown, with its result, playing back is over and Play is offered again: it is not waited out.</summary>
+    protected override bool StopsOnLast => true;
 
     /// <summary>How long playing back stays on the play at <paramref name="index"/>.</summary>
     private TimeSpan PaceAt(int index)
@@ -680,20 +650,6 @@ public partial class FieldGraphic
         var arc = _all[index];
         var called = HomeBall is { } offence && CallOf(arc.Sequence, offence) is not null;
         return GamecastTelemetry.Pace(GamecastTelemetry.FlightOf(arc), called);
-    }
-
-    /// <summary>Holds a drive playing back where it is: Pause, or a step by hand.</summary>
-    private void PauseAutoplay()
-    {
-        Runner.Cancel();
-        Autoplay.Pause();
-    }
-
-    /// <summary>Stops a drive playing back: a new drive, or the field gone from replay to live.</summary>
-    private void StopAutoplay()
-    {
-        Runner.Cancel();
-        Autoplay.Stop();
     }
 
     // ---- What is drawn ---------------------------------------------------------------------------
