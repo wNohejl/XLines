@@ -55,9 +55,7 @@ public partial class GamecastPanel
 
         _freshPlay = newest.Id;
         _arrived = _plays.Where(p => !before.Contains(p.Id)).Select(p => p.Id).ToHashSet();
-        _announcement = GamecastSports.IsBasketball(_game.Sport?.Key)
-            ? CourtAnnouncement(newest, _game)
-            : Announcement(newest, _game);
+        _announcement = GamecastSports.ShapeOf(_game.Sport?.Key).Announcement(newest, _game);
     }
 
     /// <summary>

@@ -75,7 +75,7 @@ public partial class GamecastPanel
     /// </summary>
     private (IReadOnlyList<GamecastPlay>? Plays, string? Name) TickerDrive(IReadOnlyList<GamecastPlay> tickerPlays)
     {
-        if (tickerPlays.Count == 0 || Basketball)
+        if (tickerPlays.Count == 0 || !Shape.HasDrives)
             return (null, null);
 
         var chosen = _game?.Status == GameStatus.Live ? Reviewing : _fieldChosen;
@@ -146,9 +146,9 @@ public partial class GamecastPanel
         }
     }
 
-    /// <summary>A play's headline in its league's words (PlayHeadline, CourtHeadline), or null.</summary>
+    /// <summary>A play's headline in its league's words (the shape's: PlayHeadline, CourtHeadline), or null.</summary>
     private string? HeroHeadline(GamecastPlay play)
-        => Basketball ? CourtHeadline.For(play) : PlayHeadline.For(play);
+        => Shape.Headline(play);
 
     // ---- The score change -----------------------------------------------------------------
 

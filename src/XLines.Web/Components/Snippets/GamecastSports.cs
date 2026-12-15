@@ -1,5 +1,3 @@
-using XLines.Desk;
-
 namespace XLines.Web.Components.Snippets;
 
 /// <summary>
@@ -33,8 +31,13 @@ public static class GamecastSports
     public static bool IsBasketball(string? sport) => sport is Nba;
 
     /// <summary>
-    /// The key's icon: football's ball, and for basketball the scoreboard — the Desk carries no
-    /// basketball glyph, and the board is true of any game followed play by play.
+    /// The game's shape, picked once: basketball's for a game of shots on a court, football's for
+    /// every other. A league the Gamecast does not cover gets football's, as every part chosen by
+    /// shape gave it before the shape was one thing — the icon a key shows for it, the words an empty
+    /// log says — and the window itself says <see cref="CoversSentence"/> for it instead of drawing one.
     /// </summary>
-    public static string Icon(string? sport) => IsBasketball(sport) ? DeskIcons.Scoreboard : DeskIcons.SportsFootball;
+    public static GamecastShape ShapeOf(string? sport) => IsBasketball(sport) ? GamecastShape.Basketball : GamecastShape.Football;
+
+    /// <summary>The key's icon, the shape's (<see cref="GamecastShape.Icon"/>).</summary>
+    public static string Icon(string? sport) => ShapeOf(sport).Icon;
 }
