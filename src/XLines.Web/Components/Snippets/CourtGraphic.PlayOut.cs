@@ -162,53 +162,34 @@ public partial class CourtGraphic
             moment is { Turn: not FlowTurn.None } m && m.Sequence == play.Sequence ? m : null);
     }
 
+    /// <summary>
+    /// Play and Pause. Play goes on from the shot it paused on, or from the first of those that can
+    /// be watched (<see cref="Watchable"/>), and goes on by itself (<see cref="GraphicScrubber.StartWatching"/>).
+    /// </summary>
     private async Task TogglePlay()
     {
         if (Autoplay.Playing)
         {
-            Autoplay.Pause();
-            Runner.Cancel();
+            PauseWatching();
             return;
         }
 
         // Watching back walks the court's own cursor: a pinned shot is let go first.
         await UnpinAsync();
-
-        if (Autoplay.Play(Watchable) is not { } index)
-            return;
-
-        ReleaseKeyed();
-        StepTo(index);
-        Runner.Start(CourtFlight.Pace(_flight?.HangMs ?? 0), StepOnAsync);
+        StartWatching(Watchable);
     }
 
-    /// <summary>
-    /// One step of watching back, once the last shot has flown and settled: the next shot, or past
-    /// the last the court whole again and the slider back on the latest.
-    /// </summary>
-    private async Task<TimeSpan?> StepOnAsync(CancellationToken stop)
-    {
-        TimeSpan? wait = null;
-        await InvokeAsync(() =>
-        {
-            if (stop.IsCancellationRequested)
-                return;
+    /// <summary>The keyboard's play is let go: watching back points at its own shots now.</summary>
+    protected override void WatchStarted() => ReleaseKeyed();
 
-            if (Autoplay.Advance() is { } next)
-            {
-                StepTo(next);
-                wait = CourtFlight.Pace(_flight?.HangMs ?? 0);
-            }
-            else
-            {
-                Cursor = null;
-            }
+    /// <summary>A step of watching back: the shot flies again, the slider and the line under the court on it.</summary>
+    protected override void ShowStep(int index) => StepTo(index);
 
-            StateHasChanged();
-        });
+    /// <summary>Once the shot just set flying has flown and settled: its own hang, read after it is shown.</summary>
+    protected override TimeSpan StepPace(int index) => CourtFlight.Pace(_flight?.HangMs ?? 0);
 
-        return wait;
-    }
+    /// <summary>The last shot waited out like the rest, the court whole again and the slider back on the latest.</summary>
+    protected override void WatchEnded() => Cursor = null;
 
     /// <summary>Plays the shot at <paramref name="index"/> out, and puts the line under the court and the slider on it.</summary>
     private void StepTo(int index)
@@ -238,20 +219,15 @@ public partial class CourtGraphic
     /// <summary>Stops watching back: the court whole, the slider on the latest, nothing being played out.</summary>
     private void StopReplay()
     {
-        Runner.Cancel();
-        Autoplay.Stop();
+        StopWatching();
         Cursor = null;
         ClearAnimation();
     }
 
-    /// <summary>A step by hand while watching back: it pauses on that shot.</summary>
+    /// <summary>A step by hand while watching back: it pauses on that shot, and the shot it left stops flying.</summary>
     private void PauseAt(int index)
     {
-        if (!Autoplay.Active)
-            return;
-
-        Runner.Cancel();
-        Autoplay.Seek(index);
-        ClearAnimation();
+        if (PauseWatching(index))
+            ClearAnimation();
     }
 }
