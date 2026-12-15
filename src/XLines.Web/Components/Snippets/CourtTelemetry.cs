@@ -59,16 +59,20 @@ public static partial class CourtTelemetry
         return shots;
     }
 
-    /// <summary>A quarter's team fouls before the next puts the other side on the line; an overtime's.</summary>
-    public const int BonusFouls = 5, OvertimeBonusFouls = 4;
+    /// <summary>
+    /// The team fouls a side may commit in a quarter, and in an overtime, without penalty: with
+    /// that many on it, its next is shot, and the other side is in the bonus.
+    /// </summary>
+    public const int BonusFouls = 4, OvertimeBonusFouls = 3;
 
-    /// <summary>Inside the last two minutes of a period a side's second foul is the penalty too.</summary>
-    public const int LateSeconds = 120, LateBonusFouls = 2;
+    /// <summary>Inside the last two minutes of a period a side has one foul to give, whatever it had before.</summary>
+    public const int LateSeconds = 120, LateBonusFouls = 1;
 
     /// <summary>
     /// Each side's team fouls in the period being played — the latest a play is held for — counted
-    /// from the plays, and whether the other side is in the bonus for them: the fifth foul of a
-    /// quarter (the fourth of an overtime), or the second inside its last two minutes. A foul that
+    /// from the plays, and whether the other side is in the bonus for them — shooting on this
+    /// side's next foul: after four in a quarter (three in an overtime), or one inside its last two
+    /// minutes. A foul that
     /// is not a team foul is left out: an offensive foul, a technical and a double foul. Null with
     /// no play of a period held. A count from the plays, not the scorer's sheet: a foul ESPN
     /// types some other way is not in it, and the strip that shows it names it "Fouls" for that reason.

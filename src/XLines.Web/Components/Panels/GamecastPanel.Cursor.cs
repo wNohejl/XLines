@@ -30,8 +30,13 @@ public partial class GamecastPanel
     private int _pinnedAt;
 
     /// <summary>Whether a live game's field is on a pinned play or drive rather than following the game.</summary>
-    /// <remarks>Basketball has no drive to put on a field: its court is reviewing while a play is pinned.</remarks>
-    private bool Reviewing => _game?.Status == GameStatus.Live && (Basketball ? _chosenPlay is not null : Frame.Replay is not null);
+    /// <remarks>
+    /// Basketball has no drive to put on a field: its court is reviewing while the play chosen is a
+    /// shot it places, which it pins (CourtGraphic.Chosen). A rebound or a free throw chosen in the
+    /// log marks its row and leaves the court following the game, so the bar goes on saying Live.
+    /// </remarks>
+    private bool Reviewing => _game?.Status == GameStatus.Live
+                              && (Basketball ? _chosenPlay is { } chosen && PlacedShot(chosen) : Frame.Replay is not null);
 
     /// <summary>The plays that have landed since the cursor was pinned.</summary>
     private int NewSincePinned => Reviewing ? Math.Max(0, _plays.Count - _pinnedAt) : 0;

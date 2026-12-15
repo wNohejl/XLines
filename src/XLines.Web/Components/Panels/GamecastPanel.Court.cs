@@ -65,6 +65,18 @@ public partial class GamecastPanel
         return _courtFouls.Fouls;
     }
 
+    /// <summary>The shots the court places, by sequence, held per list of plays: what the court can pin.</summary>
+    private (List<GamecastPlay>? Of, HashSet<long> Shots) _placed = (null, []);
+
+    /// <summary>Whether a play is a shot the court places (CourtTelemetry.Shots), so choosing it pins the court.</summary>
+    private bool PlacedShot(long sequence)
+    {
+        if (!ReferenceEquals(_placed.Of, _plays) && _header is { } header)
+            _placed = (_plays, CourtTelemetry.Shots(_plays, header.Home.Id, header.Away.Id).Select(s => s.Sequence).ToHashSet());
+
+        return _placed.Shots.Contains(sequence);
+    }
+
     /// <summary>The period a play is filed under in the log: its own, else <see cref="NoPeriod"/>.</summary>
     private static int PeriodKey(GamecastPlay play) => play.Period is int p && p > 0 ? p : NoPeriod;
 

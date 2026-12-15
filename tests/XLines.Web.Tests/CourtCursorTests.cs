@@ -161,4 +161,35 @@ public class CourtCursorTests : DeskTestContext
         Assert.Empty(cut.FindAll(".court__pin"));
         Assert.Equal(1, _live);
     }
+
+    [Fact]
+    public void The_pin_stays_on_its_shot_when_a_correction_puts_one_before_it_and_lets_go_when_its_shot_is_gone()
+    {
+        var plays = Game();
+        var cut = Render(plays, live: true, chosen: 3);
+        Assert.Equal("Shot 3 of 4", Count(cut));
+
+        // A shot ESPN placed late, before the pinned one: the ring stays on shot 3, now the fourth shown.
+        var corrected = new List<GamecastPlay> { plays[0], Hoops.Shot(2, Hoops.Away, made: true, 12, 12, clock: "10:45", away: 4), plays[1] with { Sequence = 25 }, plays[2], plays[3] };
+        corrected = corrected.OrderBy(p => p.Sequence).ToList();
+        cut.SetParametersAndRender(p => p.Add(c => c.Plays, corrected));
+        Assert.Equal("3", cut.Find(".court__pin").GetAttribute("data-sequence"));
+
+        // The pinned shot taken away: the court lets go and tells the window.
+        cut.SetParametersAndRender(p => p.Add(c => c.Plays, corrected.Where(s => s.Sequence != 3).ToList()));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".court__pin")));
+        Assert.Equal(1, _live);
+    }
+
+    [Fact]
+    public void A_final_s_change_of_filter_lets_the_pin_go_without_telling_the_window_to_go_live()
+    {
+        var cut = Render(Game());
+        Key(cut, "Previous shot").Click();
+
+        cut.FindAll(".gate__opt").First(o => o.TextContent.Trim() == "Made").Click();
+
+        Assert.Empty(cut.FindAll(".court__pin"));
+        Assert.Equal(0, _live);
+    }
 }
