@@ -56,16 +56,6 @@
     margin-inline-end: var(--space-1);
 }
 
-/* The keys give way before they overflow: the wheel between them narrows to its middle call. */
-.fieldgraphic__steps {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 100%;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-}
-
 /* The scrubber: the drive's plays as one strip under the words and the keys, a segment a play. A
    segment is a full-height target with a thin bar drawn in it; the bar's ink is the play's kind
    (its name says the same), the cursor's is taller and in the primary ink, and the plays after

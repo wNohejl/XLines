@@ -299,4 +299,50 @@ public class CourtTelemetryTests
         Assert.Equal("23 pts, 5 reb, 7 ast", GameLeadersModel.FiguresFor(Arden, "G", "nba"));
         Assert.Equal("11 pts, 12 reb, 1 ast", GameLeadersModel.FiguresFor(Marsh, "C", "nba"));
     }
+
+    private static GamecastPlay Foul(long sequence, int team, string type = "Personal Foul", int period = 1, int? left = 600)
+        => Hoops.Play(sequence, type, "foul", team, period) with { ClockSeconds = left, IsPenalty = true };
+
+    [Fact]
+    public void Team_fouls_are_counted_in_the_period_being_played_and_the_fifth_puts_the_other_side_in_the_bonus()
+    {
+        var plays = new List<GamecastPlay>
+        {
+            Foul(1, Hoops.Home, period: 1), Foul(2, Hoops.Home, period: 1),
+            Foul(3, Hoops.Home, period: 2), Foul(4, Hoops.Home, "Shooting Foul", 2), Foul(5, Hoops.Home, "Loose Ball Foul", 2),
+            Foul(6, Hoops.Home, period: 2), Foul(7, Hoops.Away, period: 2),
+        };
+
+        // Four in the second quarter: the first quarter's are not carried, and four is not the bonus.
+        Assert.Equal(new TeamFouls(2, Away: 1, Home: 4, AwayBonus: false, HomeBonus: false), CourtTelemetry.Fouls(plays, Hoops.Home, Hoops.Away));
+
+        plays.Add(Foul(8, Hoops.Home, period: 2));
+        Assert.Equal(new TeamFouls(2, Away: 1, Home: 5, AwayBonus: true, HomeBonus: false), CourtTelemetry.Fouls(plays, Hoops.Home, Hoops.Away));
+    }
+
+    [Fact]
+    public void An_offensive_a_technical_and_a_double_foul_are_not_team_fouls()
+    {
+        var plays = new List<GamecastPlay>
+        {
+            Foul(1, Hoops.Away, "Offensive Foul"), Foul(2, Hoops.Away, "Technical Foul"),
+            Foul(3, Hoops.Away, "Double Personal Foul"), Foul(4, Hoops.Away, "Flagrant Foul Type 1"),
+        };
+
+        Assert.Equal(new TeamFouls(1, Away: 1, Home: 0, AwayBonus: false, HomeBonus: false), CourtTelemetry.Fouls(plays, Hoops.Home, Hoops.Away));
+    }
+
+    [Fact]
+    public void The_second_foul_inside_the_last_two_minutes_and_the_fourth_of_an_overtime_are_the_bonus_too()
+    {
+        var late = new List<GamecastPlay> { Foul(1, Hoops.Away, left: 600), Foul(2, Hoops.Away, left: 110), Foul(3, Hoops.Away, left: 40) };
+        Assert.True(CourtTelemetry.Fouls(late, Hoops.Home, Hoops.Away)!.Value.HomeBonus);
+        Assert.False(CourtTelemetry.Fouls(late[..2], Hoops.Home, Hoops.Away)!.Value.HomeBonus);
+
+        var overtime = Enumerable.Range(1, 4).Select(i => Foul(i, Hoops.Home, period: 5)).ToList();
+        Assert.True(CourtTelemetry.Fouls(overtime, Hoops.Home, Hoops.Away)!.Value.AwayBonus);
+        Assert.False(CourtTelemetry.Fouls(overtime[..3], Hoops.Home, Hoops.Away)!.Value.AwayBonus);
+
+        Assert.Null(CourtTelemetry.Fouls([], Hoops.Home, Hoops.Away));
+    }
 }

@@ -4,7 +4,7 @@
     Under the field (FieldGraphic's words and keys): one line saying the play pointed at, else the
     latest drawn (GamecastTelemetry.PlayWords), cut to fit so the card keeps its height; under a live
     field, Replay, the latest play played out again; under a finished drive of two plays or more,
-    its stepper — Play and Pause, Previous and Next, and "Play n of m", which a window walking the
+    its stepper (PlaySteps, shared with the court) — Play and Pause, Previous and Next, and "Play n of m", which a window walking the
     game draws as the play-call wheel (PlayWheel) between Previous and Next. Then the situation and
     the last play in words.
 
@@ -39,15 +39,9 @@
         @if (Stepper || Moves is not null)
         {
             var moves = Moves;
-            <div class="fieldgraphic__steps" role="group" aria-label="Move through the plays">
-                @if (moves is not null)
-                {
-                    @* The drive before the one on the field, shown whole. *@
-                    <DeskButton Size="DeskKeySize.Small" Title="Show the drive before this one"
-                                Disabled="@(!moves.Value.DriveBack)" OnClick="@(() => OnDriveBy.InvokeAsync(-1))">Prev drive</DeskButton>
-                }
-                <DeskButton Icon="@DeskIcons.ChevronLeft" Size="DeskKeySize.Small" Title="Previous play"
-                            aria-label="Previous play" Disabled="@(moves is { } back ? !back.Back : Value <= 0)" OnClick="OnBack" />
+            <PlaySteps Class="fieldgraphic__steps" RunClass="fieldgraphic__autoplay" Moves="moves" OnGroupBy="OnDriveBy"
+                       CanBack="@(Value > 0)" CanNext="@(Value < Steps - 1)" OnBack="OnBack" OnNext="OnNext"
+                       Stepper="Stepper" Playing="Playing" OnToggle="OnToggle">
                 @if (Steps > 0)
                 {
                     @* Beside the wheel the count is the wheel's words for the accessibility tree; the
@@ -59,22 +53,7 @@
                         <PlayWheel Segments="Segments" Value="Value" OnSeek="OnSeek" OnBack="OnBack" OnNext="OnNext" />
                     }
                 }
-                <DeskButton Icon="@DeskIcons.ChevronRight" Size="DeskKeySize.Small" Title="@(moves is { NextIsLive: true } ? "Next play: back to live" : "Next play")"
-                            aria-label="@(moves is { NextIsLive: true } ? "Next play: back to live" : "Next play")" Disabled="@(moves is { } next ? !next.Next : Value >= Steps - 1)" OnClick="OnNext" />
-                @if (moves is not null)
-                {
-                    <DeskButton Size="DeskKeySize.Small" Title="Show the drive after this one"
-                                Disabled="@(!moves.Value.DriveNext)" OnClick="@(() => OnDriveBy.InvokeAsync(1))">Next drive</DeskButton>
-                }
-                @if (Stepper)
-                {
-                    @* Play steps through the drive by itself, a play at a time; Pause, or any step, stops it. *@
-                    <DeskButton Icon="@(Playing ? null : DeskIcons.PlayArrow)" Size="DeskKeySize.Small" Class="fieldgraphic__autoplay"
-                                Title="@(Playing ? "Pause the drive" : "Play the drive")"
-                                aria-label="@(Playing ? "Pause the drive" : "Play the drive")"
-                                OnClick="OnToggle">@(Playing ? "Pause" : "Play")</DeskButton>
-                }
-            </div>
+            </PlaySteps>
         }
         @if (Segments is { Count: > 1 } segments)
         {

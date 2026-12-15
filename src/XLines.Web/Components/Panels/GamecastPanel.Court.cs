@@ -51,6 +51,20 @@ public partial class GamecastPanel
         _hasFlow = scored;
     }
 
+    /// <summary>The timeouts an NBA side starts a game with: the strip's pips, where the provider states how many are left.</summary>
+    private const int CourtTimeouts = 7;
+
+    /// <summary>Each side's team fouls in the period being played, held per list of plays, which is swapped whole.</summary>
+    private (List<GamecastPlay> Of, TeamFouls? Fouls) _courtFouls;
+
+    private TeamFouls? CourtFouls()
+    {
+        if (!ReferenceEquals(_courtFouls.Of, _plays) && _header is { } header)
+            _courtFouls = (_plays, CourtTelemetry.Fouls(_plays, header.Home.Id, header.Away.Id));
+
+        return _courtFouls.Fouls;
+    }
+
     /// <summary>The period a play is filed under in the log: its own, else <see cref="NoPeriod"/>.</summary>
     private static int PeriodKey(GamecastPlay play) => play.Period is int p && p > 0 ? p : NoPeriod;
 

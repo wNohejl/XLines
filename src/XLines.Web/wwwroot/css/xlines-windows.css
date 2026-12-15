@@ -223,6 +223,10 @@
    from the Journal. */
 .whead__keys { margin-left: auto; display: flex; align-items: center; }
 .whead__keys:empty { display: none; }
+/* Embedded in a window that names the game already (the Gamecast's side card): no card of its
+   own, only the trailing key, and nothing at all until there is a bet for the key to act on. */
+.whead--embedded { padding: 0; border: 0; background: none; box-shadow: none; margin-bottom: var(--space-2); }
+.whead[hidden] { display: none; }
 .whead .game-search__chosen .game-search__match { font-size: var(--text-title2); }
 /* Every name in the header is a link, as in the Game window's title: the teams open their
    windows, the kickoff opens the game, the chosen game in the search changes it. A link set

@@ -314,7 +314,11 @@ public partial class GamecastPanel
         // The cursor goes to the play (GamecastPanel.Cursor.cs): its drive is on the field.
         PinPlay(sequence);
         _view = View.Plays;
-        _chosenReading = Sections.Plays;
+
+        // A bet being made is not pulled from under the operator by a play pressed on the field:
+        // the play is pinned and marked, and the log shows it when they turn back to it.
+        if (_chosenReading != Sections.Wager)
+            _chosenReading = Sections.Plays;
 
         if (_everyPlay || _plays.FirstOrDefault(p => p.Sequence == sequence) is not { } play)
             return;

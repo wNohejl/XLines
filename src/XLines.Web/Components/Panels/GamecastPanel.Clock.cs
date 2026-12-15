@@ -69,6 +69,9 @@ public partial class GamecastPanel
         // The live tag's count rides the module the clock imported; it starts none of its own.
         if (!_disposing)
             await HandFreshAsync(FreshAt, _freshCounting);
+
+        if (!_disposing)
+            await RevealWagerAsync();
     }
 
     /// <summary>Whether this render drew the live tag's "updated Ns ago" for the browser to count up.</summary>

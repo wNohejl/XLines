@@ -987,3 +987,9 @@
     align-items: center;
     gap: var(--space-2);
 }
+
+/* The wager form in the side card (BoardWager, embedded): kept behind another reading once opened,
+   so a card's own display does not show what the hidden attribute put away. */
+.gc__stage ::deep .gc__wagercard[hidden] {
+    display: none;
+}

@@ -33,7 +33,8 @@
     chart, keyed "view" — on the leading side, taking the larger share of the width, and beside it
     one side card ("side") whose reading is swapped by the pop-up in its bar: the drive chart or the
     game flow, the stats (the score by quarter, the comparison, the leaders), the play by play (its
-    Plays, Scoring and Win probability tabs inside it), the operator's own bets on the game, both
+    Plays, Scoring and Win probability tabs inside it), the wager form (the scoreboard's Place wager
+    key turns the card to it: a bet is placed here, not in a window of its own), the operator's own bets on the game, both
     clubs' injury reports, the box score. Only the reading chosen is drawn; one with nothing to hold
     is not offered. It opens on the drive chart or the game flow while there is one, else the play by
     play, and keeps the operator's choice for as long as the window is open. The two stand side by side
@@ -176,13 +177,13 @@ else
                             OnClick="() => Manager.OpenGame(game)">
                     Game
                 </DeskButton>
-                @* The wager window preloaded from this game, as the Game window's key opens it. A
-                   visitor has no wager to log (ADR 0018). *@
+                @* The wager form, in this window's side card beside the field or the court
+                   (PlaceWager); a visitor has no wager to log (ADR 0018). *@
                 @if (Manager.Access.CanOperate)
                 {
                     <WagerKey Kind="WagerKind.Place"
-                              Title="Log a bet on this game in the Place wager window"
-                              OnClick="() => Manager.OpenWager(game)" />
+                              Title="@(covered ? "Log a bet on this game here, beside the gamecast" : "Log a bet on this game in the Place wager window")"
+                              OnClick="() => PlaceWager(game)" />
                 }
             </DeskRow>
         </Keys>
@@ -228,7 +229,7 @@ else
            one side card beside it, whose reading the pop-up in its bar swaps; with no field or court to
            draw, the side card alone. Two keyed cards, each enlarging to the window's width under the
            head; the scheme is recorded in the NBA gamecast spec, §"The window's sections". *@
-        <div class="gc__stage">
+        <div class="gc__stage" @ref="_stageEl">
         <div class="gc__pair @(view ? null : "gc__pair--alone")">
             @if (view)
             {
@@ -245,7 +246,18 @@ else
             <FormGroup Title="@reading.Label" Key="@Sections.Side" Collapsible="false" Cards="true" Enlargeable="true"
                        Class="gc__sidecard" data-reading="@reading.Key"
                        Keys="@ReadingSwitch(readings, reading)">
-                @RenderReading(reading.Key, game, header, isLive, state, now, basketball, close, hasLinescore, compared)
+                @if (reading.Key != Sections.Wager)
+                {
+                    @RenderReading(reading.Key, game, header, isLive, state, now, basketball, close, hasLinescore, compared)
+                }
+                @if (_wagerOpened && Manager.Access.CanOperate)
+                {
+                    @* The one wager form (BoardWager), embedded: kept once opened and hidden behind
+                       another reading, so a bet half made survives a look at the log. *@
+                    <FormGroup Class="gc__wagercard" hidden="@(reading.Key != Sections.Wager)">
+                        <BoardWager GameId="GameId" Embedded="true" />
+                    </FormGroup>
+                }
             </FormGroup>
         </div>
         </div>
@@ -295,7 +307,7 @@ else
             var news = NewSincePinned;
             <span role="status"><Tag State="DeskState.Neutral">@(PinnedWhen() is { } when ? $"Reviewing · {when}" : "Reviewing")</Tag></span>
             <DeskButton Icon="@DeskIcons.Replay" Size="DeskKeySize.Small" Class="gc__backlive"
-                        Title="Put the drive in progress back on the field"
+                        Title="@(Basketball ? "Follow the game on the court again" : "Put the drive in progress back on the field")"
                         OnClick="FollowLiveDrive">@(news > 0 ? $"Back to live · {news} new" : "Back to live")</DeskButton>
         }
         else
@@ -445,21 +457,32 @@ else
     /// <summary>
     /// A basketball game's gamecast, where football's field sits: the shot chart, with how the plays
     /// are arriving said about it and the players on the last play under it while the game is on.
-    /// Drawn once a play is held or the game is on (<see cref="ViewDrawn"/>).
+    /// Drawn once a play is held or the game is on (<see cref="ViewDrawn"/>). It has the field's
+    /// cursor: a shot stepped to or chosen is pinned, the card's bar says "Reviewing" with the way
+    /// back, and while it follows the game the strip over it tells each side's team fouls and the bonus.
     /// </summary>
     private RenderFragment RenderCourtCard(Game game, bool isLive, FeedState state, GamecastFeedReading feed, DateTimeOffset now) => @<text>
+        @{
+            var reviewing = Reviewing;
+        }
         <FormGroup Title="Shot chart" Key="@Sections.View" Collapsible="false" Enlargeable="true" Class="gc__courtcard gc__viewcard"
+                   Keys="@(isLive ? ModeKey(reviewing) : null)"
                    Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
                    Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
             <div class="gc__cardbody gc__view">
                 @* Keyed on the game the plays are of (not the header's, read first): a window moved
                    to another game draws a fresh court once that game's plays are in, so they are
                    history, not arrivals, and the old game's filters stay behind. *@
+                @if (isLive && !reviewing)
+                {
+                    <GamecastFieldStatus Header="_header!" Fouls="@CourtFouls()" Timeouts="CourtTimeouts" />
+                }
                 <CourtGraphic @key="_playsOf" Plays="_plays" HomeTeamId="@_header!.Home.Id" AwayTeamId="@_header.Away.Id"
                               HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
                               HomeColor="@_header.Home.Color" AwayColor="@_header.Away.Color"
                               Live="isLive" Final="@(game.Status == GameStatus.Final)"
                               Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay"
+                              Chosen="_chosenPlay" OnCursor="PinPlay" OnLive="FollowLiveDrive"
                               Version="@GamecastLists.Stamp(_plays, _swings)" />
                 <LastPlayPlayers Live="isLive" Athletes="_header.LastPlayAthletes" Box="_box"
                                  HomeTeamId="_header.Home.Id" AwayTeamId="_header.Away.Id"

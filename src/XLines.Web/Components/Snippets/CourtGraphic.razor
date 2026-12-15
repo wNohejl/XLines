@@ -70,6 +70,14 @@
     to the shots being watched (a correction) stops it. A step that breaks ends the watch: Play is
     offered again, and the failure is logged (GraphicScrubber).
 
+    The court has the field's cursor and its transport (PlaySteps, the field's own keys): Previous
+    and Next walk the shots shown, each flying as it is stepped to, and the two outer keys move the
+    period shown a quarter at a time, the whole game standing after the last. A shot stepped to, or
+    one the window chose (Chosen: a play pressed in the ticker or the log), is pinned: it is ringed,
+    the line under the court says it, and while the game is on nothing that lands is played out over
+    it; the window is told (OnCursor) and says "Reviewing" in the card's bar, as it does for the
+    field. Next past the newest shot of a live game, or a change of filter, lets it go (OnLive).
+
     The latest shot's ring breathes twice and then rests (WCAG 2.2.2: nothing moves for more than
     five seconds unasked); it is keyed on its shot and the take, so the next shot's ring breathes
     again, and one round a shot still in the air waits for it to land. A court with no shot that
@@ -196,7 +204,15 @@
                 }
             </g>
 
-            @if (Live && latest is not null && !Autoplay.Active)
+            @if (_pinned && Cursor is { } at && at < shown.Count)
+            {
+                @* The shot the cursor stands on: ringed, and still. *@
+                var on = shown[at];
+                <circle class="court__pin court__pin--@(on.Home ? "home" : "away")" data-sequence="@on.Sequence"
+                        cx="@N(on.X)" cy="@N(on.Y)" r="@N(PulseRadius)" />
+            }
+
+            @if (Live && latest is not null && !Autoplay.Active && !_pinned)
             {
                 @* The latest shot, ringed while the game is on: it breathes twice once motion is allowed, and once its flight has landed.
                    Keyed on the shot and the take, so a new shot's ring is a new element and breathes again. *@
@@ -240,7 +256,7 @@
         }
         </div>
 
-        @if (Live || playable)
+        @* Always there, so a period with no shot in it still has the way to the next. *@
         {
             <div class="court__deck">
                 @if (Live)
@@ -252,6 +268,15 @@
                 {
                     <DeskButton Size="DeskKeySize.Small" OnClick="TogglePlay" data-key="play"
                                 Title="@(Autoplay.Playing ? "Hold on this shot" : "Watch the shots shown again, one at a time")">@(Autoplay.Playing ? "Pause" : "Play")</DeskButton>
+                }
+                {
+                    <PlaySteps Unit="shot" Group="quarter" Moves="@StepsNow()" OnGroupBy="StepPeriod"
+                               OnBack="@(() => StepShotAsync(-1))" OnNext="@(() => StepShotAsync(1))">
+                        @if (interactive && !Autoplay.Active)
+                        {
+                            <span class="court__count" role="status" aria-live="polite">Shot @Count(value + 1) of @Count(shown.Count)</span>
+                        }
+                    </PlaySteps>
                 }
                 @if (ReplayLine() is { } running)
                 {

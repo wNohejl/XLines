@@ -1,6 +1,10 @@
 using XLines.Core.Entities;
 using XLines.Data.Gamecast;
+using Microsoft.JSInterop;
 using XLines.Desk.Primitives;
+using XLines.Web.Components.Desk;
+using XLines.Web.Components.Snippets;
+using XLines.Web.Windowing;
 
 namespace XLines.Web.Components.Panels;
 
@@ -54,6 +58,11 @@ public partial class GamecastPanel
 
         list.Add(new(Sections.Plays, "Play by play", PlaysLine(_plays)));
 
+        // Placing a wager is a reading of the side card, not a window of its own: the form sits
+        // beside the field or the court it is being decided from. Never for a visitor (ADR 0018).
+        if (Manager.Access.CanOperate)
+            list.Add(new(Sections.Wager, WagerKey.PlaceLabel, "Log a bet on this game, beside the play by play"));
+
         if (Manager.Access.CanOperate && _bets.Count > 0)
             list.Add(new(Sections.Bets, "Your bets", GameBetsCard.SummaryOf(_bets, game.Status == GameStatus.Live ? game : null)));
 
@@ -77,7 +86,63 @@ public partial class GamecastPanel
            ?? readings.First(r => r.Key == Sections.Plays);
 
     /// <summary>A reading chosen in the switch.</summary>
-    private void ChooseReading(string key) => _chosenReading = key;
+    private void ChooseReading(string key)
+    {
+        _chosenReading = key;
+        _wagerOpened |= key == Sections.Wager;
+    }
+
+    /// <summary>
+    /// Whether the wager form has been opened in this window. Once it has, it stays in the side
+    /// card behind whichever reading is shown, so a bet half made — a side chosen, a stake typed —
+    /// is still there after a look at the box score, as it would be in a window of its own.
+    /// </summary>
+    private bool _wagerOpened;
+
+    /// <summary>Set when Place wager was pressed: the side card is brought into view once the render lands.</summary>
+    private bool _revealWager;
+
+    /// <summary>The stage, for bringing the side card into view (reveal.js looks near it).</summary>
+    private Microsoft.AspNetCore.Components.ElementReference _stageEl;
+
+    /// <summary>
+    /// The scoreboard's Place wager key: the side card turns to the wager form, in this window
+    /// (owner, 14 Dec: beside the gamecast, not a separate window). A game of a league the gamecast
+    /// does not cover has no stage to hold it, and opens the wager window as before.
+    /// </summary>
+    private void PlaceWager(Game game)
+    {
+        if (!GamecastSports.Covers(game.Sport?.Key))
+        {
+            Manager.OpenWager(game);
+            return;
+        }
+
+        ChooseReading(Sections.Wager);
+        _revealWager = true;
+    }
+
+    /// <summary>Brings the wager form into view after Place wager: under the field in a narrow window, it may be below the fold.</summary>
+    private async Task RevealWagerAsync()
+    {
+        if (!_revealWager)
+            return;
+
+        _revealWager = false;
+        try
+        {
+            var module = await JS.InvokeAsync<Microsoft.JSInterop.IJSObjectReference>("import", DriveChart.RevealModule);
+            if (module is null)
+                return;
+
+            await using (module)
+                await module.InvokeVoidAsync("revealNear", _stageEl, $"[data-reading=\"{Sections.Wager}\"]", "nearest");
+        }
+        catch (Exception ex) when (ex is Microsoft.JSInterop.JSException or InvalidOperationException or OperationCanceledException)
+        {
+            // A nicety: a page that is not there, or a module that will not load, leaves the form where it is.
+        }
+    }
 
     /// <summary>The switch's list: each reading by name, what it holds under the name.</summary>
     private static IReadOnlyList<DeskPopUpOption<string>> SwitchOptions(IReadOnlyList<Reading> readings)
