@@ -24,9 +24,8 @@ public partial class GamecastPanel
     /// <summary>Whether a play held carries a score, so the game flow has a line to draw.</summary>
     private bool _hasFlow;
 
-    /// <summary>The period the operator opened; until they open one, the latest.</summary>
-    private int? _openPeriod;
-    private bool _periodChosen;
+    /// <summary>The period the operator opened; until they open one, the latest (<see cref="LatestPeriod"/>).</summary>
+    private readonly GamecastFold _periodFold = new();
 
     /// <summary>
     /// Rebuilds the period index from <see cref="_plays"/>, with the drive indexes (a load, an
@@ -96,26 +95,13 @@ public partial class GamecastPanel
     }
 
     /// <summary>The period open in the log: the operator's, else the latest — the quarter being played, or a final's last.</summary>
-    private int? OpenPeriod => _periodChosen ? _openPeriod : LatestPeriod;
+    private int? OpenPeriod => _periodFold.Open(LatestPeriod);
 
     /// <summary>One period open at a time, as one drive is; pressing the open one closes it.</summary>
-    private void TogglePeriod(int period)
-    {
-        var open = OpenPeriod;
-        _periodChosen = true;
-        _openPeriod = open == period ? null : period;
-    }
+    private void TogglePeriod(int period) => _periodFold.Toggle(period, LatestPeriod);
 
     /// <summary>A play chosen on the court or the chart: its period opens in the log, if it is not already open.</summary>
-    private void OpenPeriodOf(GamecastPlay play)
-    {
-        var period = PeriodKey(play);
-        if (OpenPeriod == period)
-            return;
-
-        _periodChosen = true;
-        _openPeriod = period;
-    }
+    private void OpenPeriodOf(GamecastPlay play) => _periodFold.OpenTo(PeriodKey(play), LatestPeriod);
 
     /// <summary>A period's heading in the log: "1st quarter", "Overtime", or "Other plays".</summary>
     private string PeriodName(int period)

@@ -275,8 +275,7 @@ public partial class GamecastPanel
     {
         NotePin();
         _chosenPlay = null;
-        _driveChosen = true;
-        _openDrive = sequence;
+        _driveFold.Choose(sequence);
 
         var following = _game?.Status == GameStatus.Live && CurrentDrive is { } current
                         && sequence == current.Sequence && ClosingPlay(current) is null;
@@ -290,8 +289,7 @@ public partial class GamecastPanel
         _chosenPlay = null;
         _fieldChosen = false;
         _fieldDrive = null;
-        _driveChosen = false;
-        _openDrive = null;
+        _driveFold.Reset();
     }
 
     // ---- A play on the field and its row in the log -----------------------------------------
@@ -323,19 +321,19 @@ public partial class GamecastPanel
         if (_everyPlay || _plays.FirstOrDefault(p => p.Sequence == sequence) is not { } play)
             return;
 
-        // Basketball's log is grouped by period, not drive: the play's period opens.
-        if (Basketball)
-        {
-            OpenPeriodOf(play);
-            return;
-        }
+        OpenGroupOf(play);
+    }
 
-        var drive = DriveKeyOf(play);
-        if (OpenDrive != drive)
-        {
-            _driveChosen = true;
-            _openDrive = drive;
-        }
+    /// <summary>
+    /// The play's group in the log opens, if it is not already the one open: its period in
+    /// basketball, whose log is grouped by period, else its drive.
+    /// </summary>
+    private void OpenGroupOf(GamecastPlay play)
+    {
+        if (Basketball)
+            OpenPeriodOf(play);
+        else
+            _driveFold.OpenTo(DriveKeyOf(play), CurrentDrive?.Sequence);
     }
 
     /// <summary>True when the drive was the home side's, false for the away side's, null for neither.</summary>
@@ -371,11 +369,14 @@ public partial class GamecastPanel
         return Task.CompletedTask;
     }
 
-    /// <summary>The drive the operator opened; until they open one, the drive in progress.</summary>
-    private int? _openDrive;
-    private bool _driveChosen;
+    /// <summary>
+    /// The drive the operator opened; until they open one, the drive in progress. Every move of the
+    /// field's cursor writes it too (<see cref="PinPlay"/>, <see cref="StepDrive"/>,
+    /// <see cref="SelectDrive"/>, <see cref="FollowLiveDrive"/>), so the log opens on what the field shows.
+    /// </summary>
+    private readonly GamecastFold _driveFold = new();
 
-    private int? OpenDrive => _driveChosen ? _openDrive : CurrentDrive?.Sequence;
+    private int? OpenDrive => _driveFold.Open(CurrentDrive?.Sequence);
 
     /// <summary>
     /// One drive open at a time, as one row is everywhere on the desk; opening one is choosing it
@@ -386,12 +387,9 @@ public partial class GamecastPanel
     /// </summary>
     private void ToggleDrive(int sequence)
     {
-        var open = OpenDrive;
-
-        if (sequence == OtherPlays || open == sequence)
+        if (sequence == OtherPlays || OpenDrive == sequence)
         {
-            _driveChosen = true;
-            _openDrive = open == sequence ? null : sequence;
+            _driveFold.Toggle(sequence, CurrentDrive?.Sequence);
 
             if (sequence != OtherPlays && _game?.Status == GameStatus.Live)
             {

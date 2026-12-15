@@ -221,10 +221,12 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 _bets = bets;
                 _miss = miss;
                 _freshPlay = null;
-                // Another game's plays: the cursor is the old game's and goes with it.
+                // Another game's plays: the cursor is the old game's and goes with it, as does the
+                // quarter the operator opened, so the new game's log opens on its latest.
                 if (_playsOf != gameId)
                 {
                     FollowLiveDrive();
+                    _periodFold.Reset();
                     _pinnedAt = 0;
                 }
 
@@ -462,8 +464,8 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
         Rescore();
 
         // The operator left the drive in progress open; when the next one starts, follow it.
-        if (_driveChosen && !_fieldChosen && _openDrive == wasCurrent?.Sequence && current?.Sequence != wasCurrent?.Sequence)
-            _driveChosen = false;
+        if (_driveFold.Chosen && !_fieldChosen && _driveFold.Key == wasCurrent?.Sequence && current?.Sequence != wasCurrent?.Sequence)
+            _driveFold.Reset();
 
         RebuildComparison();
 

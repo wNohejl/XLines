@@ -29,14 +29,19 @@ public partial class GamecastPanel
     /// <summary>How many plays were held when the cursor was pinned, for "Back to live · 2 new".</summary>
     private int _pinnedAt;
 
-    /// <summary>Whether a live game's field is on a pinned play or drive rather than following the game.</summary>
+    /// <summary>Whether a live game's view is on a pinned play or drive rather than following the game.</summary>
+    private bool Reviewing => _game?.Status == GameStatus.Live && ViewPinned;
+
+    /// <summary>
+    /// Whether the view is pinned, whatever the game's state: the field while it replays a drive,
+    /// the court while the play chosen is a shot it places.
+    /// </summary>
     /// <remarks>
-    /// Basketball has no drive to put on a field: its court is reviewing while the play chosen is a
-    /// shot it places, which it pins (CourtGraphic.Chosen). A rebound or a free throw chosen in the
-    /// log marks its row and leaves the court following the game, so the bar goes on saying Live.
+    /// Basketball has no drive to put on a field: its court pins a shot it places itself
+    /// (CourtGraphic.Chosen). A rebound or a free throw chosen in the log marks its row and leaves
+    /// the court following the game, so the bar goes on saying Live.
     /// </remarks>
-    private bool Reviewing => _game?.Status == GameStatus.Live
-                              && (Basketball ? _chosenPlay is { } chosen && PlacedShot(chosen) : Frame.Replay is not null);
+    private bool ViewPinned => Basketball ? _chosenPlay is { } chosen && PlacedShot(chosen) : Frame.Replay is not null;
 
     /// <summary>The plays that have landed since the cursor was pinned.</summary>
     private int NewSincePinned => Reviewing ? Math.Max(0, _plays.Count - _pinnedAt) : 0;
@@ -97,35 +102,37 @@ public partial class GamecastPanel
     /// is the one marked. Nothing else moves — the side card keeps its reading (pressing a play,
     /// <see cref="ChoosePlay"/>, is what swaps it to the log). A play of no held drive only marks.
     /// </summary>
+    /// <remarks>
+    /// The court pins a shot itself (CourtGraphic's Chosen), so in basketball every play pinned is
+    /// noted and nothing more is done; on the field a play with a drive to put there is noted and its
+    /// drive pinned (<see cref="PinDrive"/>), and one of no held drive only marks, leaving the count.
+    /// The count is noted before the play is chosen, since choosing it is what can start reviewing.
+    /// </remarks>
     private void PinPlay(long sequence)
     {
-        if (Basketball)
-        {
-            // The court pins the shot itself (CourtGraphic's Chosen); the window notes where it left live.
+        var drive = Basketball ? null : HeldDriveOf(sequence);
+        if (Basketball || drive is not null)
             NotePin();
-            _chosenPlay = sequence;
-            return;
-        }
 
-        if (_plays.FirstOrDefault(p => p.Sequence == sequence) is not { } play)
-        {
-            _chosenPlay = sequence;
-            return;
-        }
-
-        var drive = DriveKeyOf(play);
-        if (!_driveBySequence.ContainsKey(drive))
-        {
-            _chosenPlay = sequence;
-            return;
-        }
-
-        NotePin();
         _chosenPlay = sequence;
+
+        if (drive is { } held)
+            PinDrive(held);
+    }
+
+    /// <summary>The drive the field would put a play on: its drive, when the window holds it; null for a play it does not hold or a drive it does not.</summary>
+    private int? HeldDriveOf(long sequence)
+        => _plays.FirstOrDefault(p => p.Sequence == sequence) is { } play && DriveKeyOf(play) is var drive
+           && _driveBySequence.ContainsKey(drive)
+            ? drive
+            : null;
+
+    /// <summary>A pinned play's drive goes on the field and opens in the log.</summary>
+    private void PinDrive(int drive)
+    {
         _fieldChosen = true;
         _fieldDrive = drive;
-        _driveChosen = true;
-        _openDrive = drive;
+        _driveFold.Choose(drive);
     }
 
     /// <summary>Where the cursor is among <paramref name="plays"/>: the pinned play, else the last play of the drive on the field, else the newest.</summary>
@@ -209,8 +216,7 @@ public partial class GamecastPanel
 
         NotePin();
         _chosenPlay = null;
-        _driveChosen = true;
-        _openDrive = drives[to].Sequence;
+        _driveFold.Choose(drives[to].Sequence);
         _fieldChosen = true;
         _fieldDrive = drives[to].Sequence;
     }

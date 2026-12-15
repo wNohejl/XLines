@@ -84,6 +84,30 @@ public partial class GamecastPanelTests
     }
 
     [Fact]
+    public void A_window_moved_to_another_game_opens_its_log_on_the_new_games_latest_quarter()
+    {
+        NbaGame();
+        var cut = Render(reading: "Play by play");
+        cut.Find("[data-period='1'] > summary").Click();
+        Assert.Equal(new string?[] { "3", "2", "1" }, Seqs(cut));
+
+        // Another live game, two quarters in: the quarter opened on the old game was the old game's.
+        var other = BoardRows.GameId + 1;
+        _data.Header = FakeGamecastData.Live("nba") with { GameId = other };
+        _data.Plays.Clear();
+        _data.Plays.AddRange([
+            Hoops.Shot(101, Hoops.Home, true, 25, 2, clock: "11:00", home: 2),
+            Hoops.Shot(102, Hoops.Away, true, 11, 14, period: 2, clock: "8:00", home: 2, away: 2),
+        ]);
+
+        cut.SetParametersAndRender(p => p.Add(g => g.GameId, other));
+
+        cut.WaitForAssertion(() => Assert.Equal(new string?[] { "102" }, Seqs(cut)), TimeSpan.FromSeconds(5));
+        Assert.Contains("gc__drive--open", cut.Find("[data-period='2']").ClassName);
+        Assert.DoesNotContain("gc__drive--open", cut.Find("[data-period='1']").ClassName);
+    }
+
+    [Fact]
     public void A_final_reads_from_the_tip_down_and_opens_on_its_last_quarter()
     {
         NbaGame(GameStatus.Final);
