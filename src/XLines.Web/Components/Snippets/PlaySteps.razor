@@ -26,7 +26,7 @@
     @if (Stepper)
     {
         @* Play steps through by itself, one at a time; Pause, or any step, stops it. *@
-        var run = Playing ? $"Pause the {Group}" : $"Play the {Group}";
+        var run = Playing ? PauseTitle ?? $"Pause the {Group}" : PlayTitle ?? $"Play the {Group}";
         <DeskButton Icon="@(Playing ? null : DeskIcons.PlayArrow)" Size="DeskKeySize.Small" Class="@RunClass"
                     Title="@run" aria-label="@run" OnClick="OnToggle">@(Playing ? "Pause" : "Play")</DeskButton>
     }
@@ -61,6 +61,12 @@
     [Parameter] public bool Stepper { get; set; }
 
     [Parameter] public bool Playing { get; set; }
+
+    /// <summary>Play's tooltip and accessible name; null says "Play the {Group}".</summary>
+    [Parameter] public string? PlayTitle { get; set; }
+
+    /// <summary>Pause's tooltip and accessible name; null says "Pause the {Group}".</summary>
+    [Parameter] public string? PauseTitle { get; set; }
 
     [Parameter] public EventCallback OnToggle { get; set; }
 

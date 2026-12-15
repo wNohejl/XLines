@@ -213,7 +213,7 @@ public class CourtPlayOutTests : DeskTestContext
         await PressAsync(cut, "Play");
         Assert.Equal("1", cut.Find(".court__flight").GetAttribute("data-sequence"));
         Assert.Equal(new[] { "2", "3", "5", "6" }, Ahead(cut));
-        Assert.Equal("PHI 2–0 WSH · shot 1 of 5", cut.Find(".court__running").TextContent);
+        Assert.Equal("PHI 2–0 WSH · shot 1 of 5", cut.Find(".gamecastdeck__running").TextContent);
         Assert.Equal("1", cut.Find("svg").GetAttribute("aria-valuenow"));
         Assert.Empty(cut.FindAll(".court__swing"));
         Assert.NotNull(Key(cut, "Pause"));
@@ -225,7 +225,7 @@ public class CourtPlayOutTests : DeskTestContext
         // Let go, the timer steps on.
         waits.Release(0);
         cut.WaitForAssertion(() => Assert.Equal("2", cut.Find(".court__flight").GetAttribute("data-sequence")));
-        Assert.Equal("PHI 2–0 WSH · shot 2 of 5", cut.Find(".court__running").TextContent);
+        Assert.Equal("PHI 2–0 WSH · shot 2 of 5", cut.Find(".gamecastdeck__running").TextContent);
         await waits.WaitFor(2);
 
         // Pause holds on the shot, and cancels the wait under way.
@@ -252,7 +252,7 @@ public class CourtPlayOutTests : DeskTestContext
             waits.Release(i);
         }
 
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".court__running")));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".gamecastdeck__running")));
         Assert.Empty(Ahead(cut));
         Assert.NotNull(Key(cut, "Play"));
         Assert.Equal("5", cut.Find("svg").GetAttribute("aria-valuenow"));
@@ -268,12 +268,12 @@ public class CourtPlayOutTests : DeskTestContext
         await cut.Find("svg").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowRight" });
         Assert.NotNull(Key(cut, "Play"));
         Assert.True(waits.Cancelled(0));
-        Assert.Equal("PHI 2–0 WSH · shot 2 of 5", cut.Find(".court__running").TextContent);
+        Assert.Equal("PHI 2–0 WSH · shot 2 of 5", cut.Find(".gamecastdeck__running").TextContent);
         Assert.Equal(new[] { "3", "5", "6" }, cut.FindAll(".court__shot--ahead").Select(s => s.GetAttribute("data-sequence")).ToArray());
 
         await ChooseAsync(cut, "Q1");
         Assert.Empty(cut.FindAll(".court__shot--ahead"));
-        Assert.Empty(cut.FindAll(".court__running"));
+        Assert.Empty(cut.FindAll(".gamecastdeck__running"));
         Assert.Empty(cut.FindAll(".court__flight"));
     }
 
@@ -375,7 +375,7 @@ public class CourtPlayOutTests : DeskTestContext
         var (cut, waits) = Watching();
         await PressAsync(cut, "Play");
         waits.Release(0);
-        cut.WaitForAssertion(() => Assert.Equal("PHI 2–0 WSH · shot 2 of 5", cut.Find(".court__running").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("PHI 2–0 WSH · shot 2 of 5", cut.Find(".gamecastdeck__running").TextContent));
 
         Assert.Empty(cut.FindAll("[aria-live]"));
         Assert.Empty(cut.FindAll("[role='status']"));

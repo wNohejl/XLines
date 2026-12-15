@@ -120,8 +120,11 @@
     says where the ball came from. No edge and no card: the window's card holds it.
 
     The parts: the ground is FieldTurf, the ball flying and the call FieldPlayOut, a play's moment
-    in the broadcast view FieldMoment and the stage it all sits in FieldStage, the words and keys under the field FieldDeck, each with its sheet; the slider, the pointer, pressing and watching
-    back are GraphicScrubber's, shared with the court and the game flow. The window stamps the lists
+    in the broadcast view FieldMoment and the stage it all sits in FieldStage, the words and keys
+    under the field GamecastDeck (the court's deck too), each with its sheet; the situation and the
+    last play under the deck, with the crest of the side with the ball, are this file's own. The
+    slider's attributes are SliderAria's; the slider, the pointer, pressing and watching back are
+    GraphicScrubber's, shared with the court and the game flow. The window stamps the lists
     it hands in with Version (GraphicScrubber, RenderGate): the field then redraws for its window's
     render only when the stamp or one of its values moved.
 *@
@@ -186,10 +189,7 @@
     // The game's newest play when the field does not draw it (a timeout, the end of a quarter): the
     // line under the field names it, as the card does, and the play drawn is said as the one before.
     var undrawn = UndrawnNewest(latest, pointedSeq);
-    var nowWords = undrawn is not null
-        ? NewestWords ?? GamecastNow.EventWords(undrawn, null)
-        : told is { } t ? Words(t) : null;
-    var before = undrawn is not null && latest is not null ? Words(latest.Sequence) : null;
+    var (nowWords, before) = GamecastNow.Told(undrawn, u => NewestWords ?? GamecastNow.EventWords(u, null), told, latest?.Sequence, Words);
     // A drive stepped through marks only what happened as far as the step.
     IReadOnlyList<FieldEvent> events = !drawn ? [] : whole ? _events : _events.Where(ev => latest is not null && ev.Sequence <= latest.Sequence).ToList();
 }
@@ -200,14 +200,8 @@
     <svg class="fieldgraphic__svg" viewBox="0 0 @N(FieldGeometry.Width) @N(GamecastTelemetry.Height)"
          style="@FlightVars(flight)"
          @ref="Slider"
-         role="@(interactive ? "slider" : "img")"
-         aria-label="@AccessibleName(drawn ? result : null, taken is not null ? Takeaway?.Words : null)"
-         tabindex="@(interactive || !Replay ? "0" : null)"
-         aria-orientation="@(interactive ? "horizontal" : null)"
-         aria-valuemin="@(interactive ? "1" : null)"
-         aria-valuemax="@(interactive ? Count(_all.Count) : null)"
-         aria-valuenow="@(interactive ? Count(value + 1) : null)"
-         aria-valuetext="@(interactive ? ValueText(value) : null)"
+         @attributes="@SliderAria.For(interactive, AccessibleName(drawn ? result : null, taken is not null ? Takeaway?.Words : null),
+                                      tabStop: interactive || !Replay, _all.Count, value, interactive ? ValueText(value) : null)"
          @onkeydown="OnKeyDownAsync"
          @onblur="OnBlur">
         @* The field, its end zones, a touchdown's pulse, the red zone, the lines, numbers and names. *@
@@ -431,16 +425,38 @@
     }
     </FieldStage>
 
-    @* The play pointed at, else the latest drawn, in words; a live field's Replay and a finished drive's stepper; the situation. *@
-    <FieldDeck Shown="@(interactive || undrawn is not null || Moves is not null || (!Replay && ReplayLast.HasDelegate))" Words="@nowWords"
-               WordsLabel="@(!Replay && pointedSeq is null && (latest is not null || undrawn is not null) ? "Last play" : null)"
-               Before="@before"
-               CanReplay="@(Replay ? latest is not null && (!whole || Moves is not null) : latest is not null || ReplayLast.HasDelegate)"
-               ReplayTitle="@(Replay ? "Replay this play" : "Replay the last play")"
-               Moves="Moves" OnDriveBy="OnDriveBy"
-               Segments="@(Moves is not null ? Segments() : null)" OnSeek="SeekAsync" Stepper="@(Replay && _all.Count > 1)"
-               Playing="Playing" Value="value" Steps="_all.Count"
-               OnReplay="ReplayLatest" OnToggle="TogglePlay" OnBack="BackAsync" OnNext="NextAsync"
-               Situation="@Situation" LastPlay="@LastPlay" Sport="@Sport"
-               Possession="@(side switch { true => HomeAbbrev, false => AwayAbbrev, null => null })" />
+    @* The play pointed at, else the latest drawn, in words; a live field's Replay and a finished drive's stepper (the deck the court has too). *@
+    <GamecastDeck Shown="@(interactive || undrawn is not null || Moves is not null || (!Replay && ReplayLast.HasDelegate))" Words="@nowWords"
+                  Unit="play" Group="drive"
+                  WordsLabel="@(!Replay && pointedSeq is null && (latest is not null || undrawn is not null) ? "Last play" : null)"
+                  Before="@before"
+                  CanReplay="@(Replay ? latest is not null && (!whole || Moves is not null) : latest is not null || ReplayLast.HasDelegate)"
+                  ReplayTitle="@(Replay ? "Replay this play" : "Replay the last play")"
+                  Moves="Moves" OnGroupBy="OnDriveBy"
+                  Segments="@(Moves is not null ? Segments() : null)" OnSeek="SeekAsync" Stepper="@(Replay && _all.Count > 1)"
+                  Playing="Playing" Value="value" Steps="_all.Count"
+                  OnReplay="ReplayLatest" OnToggle="TogglePlay" OnBack="BackAsync" OnNext="NextAsync" />
+
+    @if (!string.IsNullOrWhiteSpace(Situation) || !string.IsNullOrWhiteSpace(LastPlay))
+    {
+        @* The football the field alone has: the down and the spot, the crest of the side with the ball, and the last play. *@
+        var possession = side switch { true => HomeAbbrev, false => AwayAbbrev, null => null };
+        <p class="fieldgraphic__caption">
+            @if (!string.IsNullOrWhiteSpace(Situation))
+            {
+                <span class="fieldgraphic__situation">
+                    @if (possession is not null)
+                    {
+                        <TeamMark Sport="@Sport" Abbrev="@possession" />
+                        <span class="fieldgraphic__side">@possession</span>
+                    }
+                    @Situation
+                </span>
+            }
+            @if (!string.IsNullOrWhiteSpace(LastPlay))
+            {
+                <span class="fieldgraphic__lastplay">@LastPlay</span>
+            }
+        </p>
+    }
 </div>

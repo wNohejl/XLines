@@ -68,7 +68,7 @@ public class CourtWatchBackTests : DeskTestContext
         cut.Instance.AutoplayWait = new AutoplayWaits().Wait;
         await PressAsync(cut, "Play");
         Assert.Equal("5", cut.Find(".court__flight").GetAttribute("data-sequence"));
-        Assert.EndsWith("shot 1 of 1", cut.Find(".court__running").TextContent);
+        Assert.EndsWith("shot 1 of 1", cut.Find(".gamecastdeck__running").TextContent);
         Assert.Equal(new[] { "6" }, cut.FindAll(".court__shot--ahead").Select(s => s.GetAttribute("data-sequence")).ToArray());
     }
 
@@ -84,7 +84,7 @@ public class CourtWatchBackTests : DeskTestContext
             new List<GamecastPlay>([.. Game(), Hoops.Shot(4, Hoops.Home, made: true, 3, 4, period: 2, clock: "7:00", home: 4, away: 2)])));
 
         Assert.Equal("1", cut.Find(".court__flight").GetAttribute("data-sequence"));
-        Assert.Equal("PHI 2–0 WSH · shot 1 of 2", cut.Find(".court__running").TextContent);
+        Assert.Equal("PHI 2–0 WSH · shot 1 of 2", cut.Find(".gamecastdeck__running").TextContent);
         Assert.False(waits.Cancelled(0));
     }
 
@@ -100,7 +100,7 @@ public class CourtWatchBackTests : DeskTestContext
         corrected[1] = corrected[1] with { CoordX = 20, CoordY = 20 };
         cut.SetParametersAndRender(p => p.Add(c => c.Plays, corrected));
 
-        Assert.Empty(cut.FindAll(".court__running"));
+        Assert.Empty(cut.FindAll(".gamecastdeck__running"));
         Assert.Empty(cut.FindAll(".court__flight"));
         Assert.True(Offered(cut, "Play"));
         Assert.True(waits.Cancelled(0));
@@ -115,7 +115,7 @@ public class CourtWatchBackTests : DeskTestContext
         await PressAsync(cut, "Play");
 
         cut.WaitForAssertion(() => Assert.True(Offered(cut, "Play")));
-        Assert.Empty(cut.FindAll(".court__running"));
+        Assert.Empty(cut.FindAll(".gamecastdeck__running"));
         Assert.Empty(cut.FindAll(".court__shot--ahead"));
         Assert.Equal("3", cut.Find("svg").GetAttribute("aria-valuenow"));
     }
@@ -131,7 +131,7 @@ public class CourtWatchBackTests : DeskTestContext
 
         await cut.Find("svg").BlurAsync(new FocusEventArgs());
         Assert.Equal("2", cut.Find("svg").GetAttribute("aria-valuenow"));
-        Assert.NotEmpty(cut.FindAll(".court__running"));
+        Assert.NotEmpty(cut.FindAll(".gamecastdeck__running"));
     }
 
     [Fact]

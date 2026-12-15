@@ -480,7 +480,7 @@ public class FieldGraphicTests : DeskTestContext
         Assert.Empty(cut.FindAll(".fieldgraphic__play[tabindex]"));
 
         // Under the field, the latest play in words.
-        Assert.Equal(GamecastTelemetry.PlayWords(Drive9[^1]), cut.Find(".fieldgraphic__words").TextContent);
+        Assert.Equal(GamecastTelemetry.PlayWords(Drive9[^1]), cut.Find(".gamecastdeck__words").TextContent);
     }
 
     /// <summary>
@@ -491,12 +491,12 @@ public class FieldGraphicTests : DeskTestContext
     public void The_stepper_shows_the_drive_as_far_as_the_play_stepped_to()
     {
         var cut = Replay();
-        Assert.Equal("Play 4 of 4", cut.Find(".fieldgraphic__count").TextContent.Trim());
+        Assert.Equal("Play 4 of 4", cut.Find(".gamecastdeck__count").TextContent.Trim());
         Assert.True(cut.Find("button[title='Next play']").HasAttribute("disabled"));
 
         cut.Find("button[title='Previous play']").Click();
 
-        Assert.Equal("Play 3 of 4", cut.Find(".fieldgraphic__count").TextContent.Trim());
+        Assert.Equal("Play 3 of 4", cut.Find(".gamecastdeck__count").TextContent.Trim());
         var arcs = cut.FindAll(".fieldgraphic__arc");
         Assert.Equal(3, arcs.Count);
         Assert.Contains("fieldgraphic__arc--latest", arcs[^1].ClassName);
@@ -508,10 +508,10 @@ public class FieldGraphicTests : DeskTestContext
         Assert.Equal("79", cut.Find(".fieldgraphic__landing").GetAttribute("cx"));
         var band = cut.Find(".fieldgraphic__band");
         Assert.Equal(("33", "46"), (band.GetAttribute("x"), band.GetAttribute("width")));
-        Assert.Equal(GamecastTelemetry.PlayWords(Drive9[3]), cut.Find(".fieldgraphic__words").TextContent);
+        Assert.Equal(GamecastTelemetry.PlayWords(Drive9[3]), cut.Find(".gamecastdeck__words").TextContent);
 
         cut.Find("button[title='Next play']").Click();
-        Assert.Equal("Play 4 of 4", cut.Find(".fieldgraphic__count").TextContent.Trim());
+        Assert.Equal("Play 4 of 4", cut.Find(".gamecastdeck__count").TextContent.Trim());
         Assert.Single(cut.FindAll(".fieldgraphic__end"));
     }
 
@@ -574,10 +574,10 @@ public class FieldGraphicTests : DeskTestContext
     {
         var cut = Replay();
 
-        var count = cut.Find(".fieldgraphic__count");
+        var count = cut.Find(".gamecastdeck__count");
         Assert.Equal(("status", "polite"), (count.GetAttribute("role"), count.GetAttribute("aria-live")));
 
-        var words = cut.Find(".fieldgraphic__words");
+        var words = cut.Find(".gamecastdeck__words");
         Assert.Null(words.GetAttribute("role"));
         Assert.Null(words.GetAttribute("aria-live"));
     }
@@ -605,7 +605,7 @@ public class FieldGraphicTests : DeskTestContext
         var cut = Render(p => p.Add(s => s.YardLine, 60).Add(s => s.Distance, 10).Add(s => s.HomeBall, false)
             .Add(s => s.DrivePlays, [Play(1, 75, 71, type: "Rush"), Play(2, 71, 60)]).Add(s => s.DriveStartYardLine, 75));
 
-        Assert.Empty(cut.FindAll(".fieldgraphic__steps"));
+        Assert.Empty(cut.FindAll(".gamecastdeck__steps"));
         Assert.Equal("slider", cut.Find("svg").GetAttribute("role"));
         Assert.Equal("2", Now(cut));
 
@@ -722,7 +722,7 @@ public class FieldGraphicTests : DeskTestContext
         first.TriggerEvent("onmouseenter", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
         Assert.Equal(1, pointer.Sequence);
         Assert.Equal(new[] { "1" }, Pointed(cut));
-        Assert.Equal(GamecastTelemetry.PlayWords(Drive9[0]), cut.Find(".fieldgraphic__words").TextContent);
+        Assert.Equal(GamecastTelemetry.PlayWords(Drive9[0]), cut.Find(".gamecastdeck__words").TextContent);
 
         cut.Find(".fieldgraphic__play[data-sequence='1']").TriggerEvent("onmouseleave", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
         Assert.Null(pointer.Sequence);
@@ -779,7 +779,7 @@ public class FieldGraphicTests : DeskTestContext
         Assert.Empty(cut.FindAll(".fieldgraphic__swing, .fieldgraphic__swings"));
 
         var words = $"{GamecastTelemetry.PlayWords(plays[^1])} · PHI +8 win";
-        Assert.Equal(words, cut.Find(".fieldgraphic__words").TextContent);
+        Assert.Equal(words, cut.Find(".gamecastdeck__words").TextContent);
         Assert.Equal($"Play 4 of 4: {words}", cut.Find("svg").GetAttribute("aria-valuetext"));
     }
 
@@ -800,7 +800,7 @@ public class FieldGraphicTests : DeskTestContext
 
         Assert.Empty(cut.FindAll(".fieldgraphic__swing"));
         Assert.NotNull(cut.Find(".fieldgraphic__result"));
-        Assert.EndsWith("WSH +7 win", cut.Find(".fieldgraphic__words").TextContent);
+        Assert.EndsWith("WSH +7 win", cut.Find(".gamecastdeck__words").TextContent);
     }
 
     /// <summary>
@@ -822,7 +822,7 @@ public class FieldGraphicTests : DeskTestContext
         Assert.Empty(cut.FindAll(".fieldgraphic__swing"));
 
         cut.InvokeAsync(() => pointer.Point(3));
-        cut.WaitForAssertion(() => Assert.EndsWith("CIN +13 win", cut.Find(".fieldgraphic__words").TextContent));
+        cut.WaitForAssertion(() => Assert.EndsWith("CIN +13 win", cut.Find(".gamecastdeck__words").TextContent));
     }
 
     /// <summary>
@@ -925,7 +925,7 @@ public class FieldGraphicTests : DeskTestContext
         Assert.Equal(2, group.QuerySelectorAll(".fieldgraphic__core").Length);
         Assert.Contains("fieldgraphic__catch--draw", catchDot.ClassList);
 
-        Assert.EndsWith("(9 air, 7 after catch)", cut.Find(".fieldgraphic__words").TextContent);
+        Assert.EndsWith("(9 air, 7 after catch)", cut.Find(".gamecastdeck__words").TextContent);
     }
 
     /// <summary>A pass without its yards after the catch is drawn whole, as before: one path, no catch.</summary>
@@ -984,9 +984,9 @@ public class FieldGraphicTests : DeskTestContext
     {
         var live = LiveDrive(new PlayPointer(), 7, [Play(1, 75, 71, type: "Rush"), Play(2, 71, 66)], 66);
 
-        Assert.Equal("Last play", live.Find(".fieldgraphic__wordslabel").TextContent);
-        Assert.Equal(GamecastTelemetry.PlayWords(Play(2, 71, 66)), live.Find(".fieldgraphic__words").TextContent);
+        Assert.Equal("Last play", live.Find(".gamecastdeck__wordslabel").TextContent);
+        Assert.Equal(GamecastTelemetry.PlayWords(Play(2, 71, 66)), live.Find(".gamecastdeck__words").TextContent);
 
-        Assert.Empty(Replay().FindAll(".fieldgraphic__wordslabel"));
+        Assert.Empty(Replay().FindAll(".gamecastdeck__wordslabel"));
     }
 }

@@ -36,7 +36,7 @@ public class CourtCursorTests : DeskTestContext
 
     private static AngleSharp.Dom.IElement Key(IRenderedFragment cut, string title) => cut.Find($"button[title='{title}']");
 
-    private static string Count(IRenderedFragment cut) => cut.Find(".court__count").TextContent.Trim();
+    private static string Count(IRenderedFragment cut) => cut.Find(".gamecastdeck__count").TextContent.Trim();
 
     [Fact]
     public void The_court_has_the_field_s_transport_by_its_own_nouns()
@@ -45,7 +45,8 @@ public class CourtCursorTests : DeskTestContext
 
         Assert.Single(cut.FindComponents<PlaySteps>());
         Assert.Equal("Move through the shots", cut.Find(".playsteps").GetAttribute("aria-label"));
-        Assert.Equal(new[] { "Prev quarter", "Next quarter" },
+        // Play is the transport's last key (GamecastDeck), as under the field: a final's shots can be watched back.
+        Assert.Equal(new[] { "Prev quarter", "Next quarter", "Play" },
             cut.FindAll(".playsteps button").Select(b => b.TextContent.Trim()).Where(t => t.Length > 0).ToArray());
 
         // Following the newest: nothing after it, a shot before it, and the whole game is the last period.
@@ -85,7 +86,7 @@ public class CourtCursorTests : DeskTestContext
         // From the whole game, the quarter before is the last one.
         Key(cut, "Show the quarter before this one").Click();
         Assert.Empty(cut.FindAll(".court__shot"));
-        Assert.Empty(cut.FindAll(".court__count"));
+        Assert.Empty(cut.FindAll(".gamecastdeck__count"));
 
         Key(cut, "Show the quarter before this one").Click();
         Key(cut, "Show the quarter before this one").Click();
