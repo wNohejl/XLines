@@ -39,7 +39,8 @@
 
    Three parts of the field are child components with sheets of their own: the ground and a
    touchdown's pulse (FieldTurf.razor.css), the ball flying and the call (FieldPlayOut.razor.css),
-   and the words and keys under the field (FieldDeck.razor.css). */
+   and the words and keys under the field, which are the court's too (GamecastDeck.razor.css). The
+   situation and the last play under those are the field's own, and are here. */
 
 .fieldgraphic {
     width: 100%;
@@ -577,7 +578,7 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
    plays want the room; a replay's result word goes, because the line under the field
    (.gc__fielddrive) already names the drive and its result, as the image's accessible name does.
    The ground's numbers and names are FieldTurf's, reached from here so the narrow card is read in
-   one place; the call's size and the words over the stepper are in FieldPlayOut's and FieldDeck's
+   one place; the call's size and the words over the stepper are in FieldPlayOut's and GamecastDeck's
    own sheets. */
 @container (max-width: 480px) {
     .fieldgraphic ::deep .fieldgraphic__num {
@@ -615,6 +616,39 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
     .fieldgraphic__results {
         display: none;
     }
+}
+
+/* Under the deck, the football the field alone has: the situation, with the crest of the side with
+   the ball, then what happened, at most two lines. */
+.fieldgraphic__caption {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-subheadline);
+    line-height: var(--leading-body);
+    font-variant-numeric: tabular-nums;
+}
+
+.fieldgraphic__situation {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-primary);
+    font-weight: var(--weight-semibold);
+}
+
+.fieldgraphic__side {
+    color: var(--text-primary);
+}
+
+.fieldgraphic__lastplay {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    color: var(--text-secondary);
 }
 
 @media (prefers-reduced-motion: reduce) {

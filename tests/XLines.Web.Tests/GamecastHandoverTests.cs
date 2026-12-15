@@ -185,8 +185,8 @@ public sealed class GamecastHandoverTests : DeskTestContext
         Assert.Empty(cut.FindAll(".fieldgraphic__landing"));
 
         // A live field still: Replay, not a finished drive's stepper.
-        Assert.Single(cut.FindAll("button.fieldgraphic__replay"));
-        Assert.Empty(cut.FindAll(".fieldgraphic__steps"));
+        Assert.Single(cut.FindAll("button.gamecastdeck__replay"));
+        Assert.Empty(cut.FindAll(".gamecastdeck__steps"));
     }
 
     // ---- The window -----------------------------------------------------------------------------
@@ -412,8 +412,8 @@ public sealed class GamecastHandoverTests : DeskTestContext
 
         // Replay under the cleared field is the last play's: its drive goes back on the field
         // and the touchdown flies again; then the field is cleared as before.
-        Assert.Equal("Replay", cut.Find(".fieldgraphic__replay").TextContent.Trim());
-        cut.Find(".fieldgraphic__replay").Click();
+        Assert.Equal("Replay", cut.Find(".gamecastdeck__replay").TextContent.Trim());
+        cut.Find(".gamecastdeck__replay").Click();
         cut.WaitForAssertion(() =>
         {
             var replayed = cut.FindComponent<FieldGraphic>().Instance;
@@ -524,7 +524,7 @@ public sealed class GamecastHandoverTests : DeskTestContext
         var cut = Window();
 
         // The drive in progress: two plays, the newest lit.
-        var segments = cut.FindAll(".fieldgraphic__seg");
+        var segments = cut.FindAll(".gamecastdeck__seg");
         Assert.Equal(new[] { "2", "3" }, segments.Select(s => s.GetAttribute("data-seg")));
         Assert.Equal("true", segments[1].GetAttribute("aria-current"));
         Assert.StartsWith("Play 1: ", segments[0].GetAttribute("aria-label"));
@@ -534,7 +534,7 @@ public sealed class GamecastHandoverTests : DeskTestContext
         var field = cut.FindComponent<FieldGraphic>().Instance;
         Assert.True(field.Replay);
         Assert.Equal(2, field.Chosen);
-        Assert.Equal("true", cut.FindAll(".fieldgraphic__seg")[0].GetAttribute("aria-current"));
+        Assert.Equal("true", cut.FindAll(".gamecastdeck__seg")[0].GetAttribute("aria-current"));
 
         // The drive keys: the drive before, whole; and from the last drive, Next drive is live.
         cut.FindAll("button").First(b => b.TextContent.Trim() == "Prev drive").Click();
@@ -576,7 +576,7 @@ public sealed class GamecastHandoverTests : DeskTestContext
     {
         TwoDrivesOnTheField();
         var cut = Window();
-        string Lit() => cut.Find(".fieldgraphic__seg[aria-current='true']").GetAttribute("data-seg")!;
+        string Lit() => cut.Find(".gamecastdeck__seg[aria-current='true']").GetAttribute("data-seg")!;
 
         // Back a play and on again: reviewing, pinned on the drive's newest play.
         cut.Find("button[title='Previous play']").Click();
@@ -591,7 +591,7 @@ public sealed class GamecastHandoverTests : DeskTestContext
         Publish($"plays:{Id}");
         cut.WaitForAssertion(() => Assert.Equal("Back to live · 1 new", cut.Find(".gc__backlive").TextContent.Trim()), TimeSpan.FromSeconds(5));
 
-        Assert.Equal(3, cut.FindAll(".fieldgraphic__seg").Count);
+        Assert.Equal(3, cut.FindAll(".gamecastdeck__seg").Count);
         Assert.Equal("3", Lit());
         Assert.Equal("reviewing", Mode(cut));
     }
@@ -623,7 +623,7 @@ public sealed class GamecastHandoverTests : DeskTestContext
         TwoDrivesOnTheField();
         var cut = Window();
 
-        cut.FindAll(".fieldgraphic__seg")[0].Click();
+        cut.FindAll(".gamecastdeck__seg")[0].Click();
         cut.WaitForAssertion(() => Assert.Equal("This drive", cut.Find(".gc__fielddrive .gc__fieldnote").TextContent.Trim()));
         Assert.False(cut.FindComponent<FieldGraphic>().Instance.Over);
         Assert.Null(cut.FindComponent<FieldGraphic>().Instance.DriveResult);
@@ -687,7 +687,7 @@ public sealed class GamecastHandoverTests : DeskTestContext
         PhiDriving();
         Score();
         var cut = Window();
-        cut.Find(".fieldgraphic__replay").Click();
+        cut.Find(".gamecastdeck__replay").Click();
         cut.Instance.Ahead = GamecastPanel.HandoverHold;
         cut.Render();
 

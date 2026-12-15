@@ -55,6 +55,25 @@ public sealed record GamecastNow(GamecastPlay? Newest, GamecastPlay? NewestDrawn
     }
 
     /// <summary>
+    /// The line under a graphic and the one under it, worked out the same way for the field and the
+    /// court: with an <paramref name="undrawn"/> newest play (the graphic's own rule says when), its
+    /// words, and the play the graphic drew last (<paramref name="drawn"/>) said as the one before;
+    /// otherwise the play <paramref name="told"/> (pointed at, stepped to, else the latest) and no
+    /// line before. Either is null where there is nothing to say.
+    /// </summary>
+    public static (string? Words, string? Before) Told(
+        GamecastPlay? undrawn, Func<GamecastPlay, string?> undrawnWords, long? told, long? drawn, Func<long, string?> words)
+    {
+        ArgumentNullException.ThrowIfNull(undrawnWords);
+        ArgumentNullException.ThrowIfNull(words);
+
+        if (undrawn is not null)
+            return (undrawnWords(undrawn), drawn is { } last ? words(last) : null);
+
+        return (told is { } at ? words(at) : null, null);
+    }
+
+    /// <summary>
     /// A play the graphic does not draw, in a few words: its type and the side it was the side's
     /// ("Timeout · MIN", "Substitution · BOS"); the type alone for one of nobody's ("End of 1st
     /// Quarter", "Two-minute warning"); its sentence where ESPN typed it not at all.

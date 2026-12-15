@@ -120,7 +120,7 @@ public class FieldGraphicPlayOutTests : DeskTestContext
         var cut = Live(Converted);
         Assert.Empty(cut.FindAll(".fieldgraphic__flights"));
 
-        var replay = cut.Find("button.fieldgraphic__replay");
+        var replay = cut.Find("button.gamecastdeck__replay");
         Assert.Equal("Replay the last play", replay.GetAttribute("aria-label"));
         Assert.Contains("Replay", replay.TextContent);
         await replay.ClickAsync(new MouseEventArgs());
@@ -131,7 +131,7 @@ public class FieldGraphicPlayOutTests : DeskTestContext
 
         // Again: a new key, so the flight's elements are made anew and run once more.
         var key = first.GetAttribute("data-flight");
-        await cut.Find("button.fieldgraphic__replay").ClickAsync(new MouseEventArgs());
+        await cut.Find("button.gamecastdeck__replay").ClickAsync(new MouseEventArgs());
         Assert.NotEqual(key, cut.Find(".fieldgraphic__flights").GetAttribute("data-flight"));
         Assert.Single(cut.FindAll(".fieldgraphic__flights"));
     }
@@ -194,16 +194,16 @@ public class FieldGraphicPlayOutTests : DeskTestContext
             .Add(s => s.DriveStartYardLine, 77).Add(s => s.DriveEndYardLine, 0).Add(s => s.DriveResult, "Touchdown")
             .Add(s => s.DrivePlays, Drive9).Add(s => s.Drive, 9));
 
-    private static string Count(IRenderedFragment cut) => cut.Find(".fieldgraphic__count").TextContent.Trim();
+    private static string Count(IRenderedFragment cut) => cut.Find(".gamecastdeck__count").TextContent.Trim();
 
-    private static string PlayKey(IRenderedFragment cut) => cut.Find("button.fieldgraphic__autoplay").TextContent.Trim();
+    private static string PlayKey(IRenderedFragment cut) => cut.Find("button.gamecastdeck__autoplay").TextContent.Trim();
 
     [Fact]
     public async Task A_finished_drive_opens_whole_and_still_and_a_step_flies_the_play_stepped_to()
     {
         var cut = Finished();
         Assert.Empty(cut.FindAll(".fieldgraphic__flights"));
-        Assert.Empty(cut.FindAll("button.fieldgraphic__replay"));
+        Assert.Empty(cut.FindAll("button.gamecastdeck__replay"));
 
         await cut.Find("button[title='Previous play']").ClickAsync(new MouseEventArgs());
 
@@ -223,14 +223,14 @@ public class FieldGraphicPlayOutTests : DeskTestContext
         var waits = new AutoplayWaits();
         cut.Instance.AutoplayWait = waits.Wait;
 
-        var play = cut.Find("button.fieldgraphic__autoplay");
+        var play = cut.Find("button.gamecastdeck__autoplay");
         Assert.Equal(("Play", "Play the drive"), (PlayKey(cut), play.GetAttribute("aria-label")));
 
         // Shown whole, the drive plays from its first play.
         await play.ClickAsync(new MouseEventArgs());
         Assert.Equal("Play 1 of 4", Count(cut));
         Assert.Equal("Pause", PlayKey(cut));
-        Assert.Equal("Pause the drive", cut.Find("button.fieldgraphic__autoplay").GetAttribute("aria-label"));
+        Assert.Equal("Pause the drive", cut.Find("button.gamecastdeck__autoplay").GetAttribute("aria-label"));
         Assert.Equal("1", cut.Find(".fieldgraphic__flights").GetAttribute("data-sequence"));
         Assert.Equal(1, waits.Count);
 
@@ -260,7 +260,7 @@ public class FieldGraphicPlayOutTests : DeskTestContext
         var waits = new AutoplayWaits();
         cut.Instance.AutoplayWait = waits.Wait;
 
-        await cut.Find("button.fieldgraphic__autoplay").ClickAsync(new MouseEventArgs());
+        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
         waits.Release(0);
         cut.WaitForAssertion(() => Assert.Equal("Play 2 of 4", Count(cut)));
         await waits.WaitFor(2);
@@ -272,12 +272,12 @@ public class FieldGraphicPlayOutTests : DeskTestContext
         Assert.True(waits.Cancelled(1));
 
         // Play again goes on from where it stands.
-        await cut.Find("button.fieldgraphic__autoplay").ClickAsync(new MouseEventArgs());
+        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
         Assert.Equal("Play 2 of 4", Count(cut));
         Assert.Equal(3, waits.Count);
 
         // And Pause stops it where it is.
-        await cut.Find("button.fieldgraphic__autoplay").ClickAsync(new MouseEventArgs());
+        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
         Assert.Equal("Play 2 of 4", Count(cut));
         Assert.Equal("Play", PlayKey(cut));
         Assert.True(waits.Cancelled(2));
@@ -290,13 +290,13 @@ public class FieldGraphicPlayOutTests : DeskTestContext
         var waits = new AutoplayWaits();
         cut.Instance.AutoplayWait = waits.Wait;
 
-        await cut.Find("button.fieldgraphic__autoplay").ClickAsync(new MouseEventArgs());
+        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
         cut.SetParametersAndRender(p => p.Add(s => s.Drive, 10));
         Assert.True(waits.Cancelled(0));
         Assert.Equal("Play", PlayKey(cut));
         Assert.Equal("Play 4 of 4", Count(cut));
 
-        await cut.Find("button.fieldgraphic__autoplay").ClickAsync(new MouseEventArgs());
+        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
         Assert.Equal(2, waits.Count);
         DisposeComponents();
         Assert.True(waits.Cancelled(1));
@@ -309,7 +309,7 @@ public class FieldGraphicPlayOutTests : DeskTestContext
         var waits = new AutoplayWaits();
         cut.Instance.AutoplayWait = waits.Wait;
 
-        await cut.Find("button.fieldgraphic__autoplay").ClickAsync(new MouseEventArgs());
+        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
         Assert.Empty(cut.FindAll("[aria-live]"));
         Assert.Empty(cut.FindAll("[role='status']"));
 
@@ -319,10 +319,10 @@ public class FieldGraphicPlayOutTests : DeskTestContext
         Assert.Empty(cut.FindAll("[aria-live]"));
 
         // Paused, a step by hand is announced again.
-        await cut.Find("button.fieldgraphic__autoplay").ClickAsync(new MouseEventArgs());
+        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
         var count = Assert.Single(cut.FindAll("[aria-live]"));
         Assert.Equal(("status", "polite"), (count.GetAttribute("role"), count.GetAttribute("aria-live")));
-        Assert.Contains("fieldgraphic__count", count.ClassName);
+        Assert.Contains("gamecastdeck__count", count.ClassName);
     }
 
     [Fact]
@@ -355,7 +355,7 @@ public class FieldGraphicPlayOutTests : DeskTestContext
     {
         // The field's sheet and its parts': the flight and its call are drawn by FieldPlayOut, the turf by FieldTurf.
         var snippets = Path.Combine(Repo.Root(), "src", "XLines.Web", "Components", "Snippets");
-        var css = string.Concat(new[] { "FieldGraphic", "FieldPlayOut", "FieldTurf", "FieldDeck" }
+        var css = string.Concat(new[] { "FieldGraphic", "FieldPlayOut", "FieldTurf", "GamecastDeck" }
             .Select(name => File.ReadAllText(Path.Combine(snippets, name + ".razor.css"))));
 
         // The delay is the waiting class's, not every mover's.

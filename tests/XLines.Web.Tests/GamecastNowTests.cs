@@ -75,6 +75,23 @@ public class GamecastNowTests : DeskTestContext
     public void A_play_the_graphic_does_not_draw_is_named_by_its_type_and_its_side(string type, string? side, string expected)
         => Assert.Equal(expected, GamecastNow.EventWords(FakeGamecastData.Play(1, 1, "words") with { Type = type }, side));
 
+    [Fact]
+    public void The_line_under_a_graphic_names_an_undrawn_newest_with_the_drawn_play_before_it_else_the_play_told()
+    {
+        var timeout = Timeout(3, 60);
+        static string Words(long sequence) => $"play {sequence}";
+
+        // An undrawn newest: its own words, the play drawn last as the one before.
+        Assert.Equal(("Timeout · PHI", "play 2"), GamecastNow.Told(timeout, _ => "Timeout · PHI", told: 1, drawn: 2, Words));
+
+        // Nothing drawn yet: the newest alone.
+        Assert.Equal(("Timeout · PHI", (string?)null), GamecastNow.Told(timeout, _ => "Timeout · PHI", told: null, drawn: null, Words));
+
+        // Every play drawn: the play told, nothing before it; nothing told, nothing said.
+        Assert.Equal(("play 1", (string?)null), GamecastNow.Told(null, _ => "unused", told: 1, drawn: 2, Words));
+        Assert.Equal(((string?)null, (string?)null), GamecastNow.Told(null, _ => "unused", told: null, drawn: 2, Words));
+    }
+
     // ---- The field -------------------------------------------------------------------------------
 
     [Fact]
@@ -83,9 +100,9 @@ public class GamecastNowTests : DeskTestContext
         var plays = new[] { Snap(1, 75, 71), Snap(2, 71, 60, "Pass Reception") };
         var cut = Field(plays);
 
-        Assert.Equal("Last play", cut.Find(".fieldgraphic__wordslabel").TextContent.Trim());
-        Assert.Equal(GamecastTelemetry.PlayWords(plays[1], null, "WSH", "PHI"), cut.Find(".fieldgraphic__words").TextContent.Trim());
-        Assert.Empty(cut.FindAll(".fieldgraphic__before"));
+        Assert.Equal("Last play", cut.Find(".gamecastdeck__wordslabel").TextContent.Trim());
+        Assert.Equal(GamecastTelemetry.PlayWords(plays[1], null, "WSH", "PHI"), cut.Find(".gamecastdeck__words").TextContent.Trim());
+        Assert.Empty(cut.FindAll(".gamecastdeck__before"));
     }
 
     [Fact]
@@ -94,8 +111,8 @@ public class GamecastNowTests : DeskTestContext
         var plays = new[] { Snap(1, 75, 71), Snap(2, 71, 60, "Pass Reception"), Timeout(3, 60) };
         var cut = Field(plays, newest: plays[2], newestWords: "Timeout · PHI");
 
-        Assert.Equal("Timeout · PHI", cut.Find(".fieldgraphic__words").TextContent.Trim());
-        var before = cut.Find(".fieldgraphic__before");
+        Assert.Equal("Timeout · PHI", cut.Find(".gamecastdeck__words").TextContent.Trim());
+        var before = cut.Find(".gamecastdeck__before");
         Assert.Contains("Before that", before.TextContent);
         Assert.Contains(GamecastTelemetry.PlayWords(plays[1], null, "WSH", "PHI")!, before.TextContent);
 
@@ -166,8 +183,8 @@ public class GamecastNowTests : DeskTestContext
             .Add(c => c.Plays, plays).Add(c => c.HomeTeamId, Hoops.Home).Add(c => c.AwayTeamId, Hoops.Away)
             .Add(c => c.HomeAbbrev, "WSH").Add(c => c.AwayAbbrev, "PHI").Add(c => c.Live, true));
 
-        Assert.Equal("Substitution · WSH", cut.Find(".court__words").TextContent.Trim());
-        var before = cut.Find(".court__before");
+        Assert.Equal("Substitution · WSH", cut.Find(".gamecastdeck__words").TextContent.Trim());
+        var before = cut.Find(".gamecastdeck__before");
         Assert.Contains("Before that", before.TextContent);
         Assert.Contains(CourtTelemetry.ShotWords(plays[0], null, "WSH", "PHI"), before.TextContent);
     }
@@ -185,7 +202,7 @@ public class GamecastNowTests : DeskTestContext
             .Add(c => c.Plays, plays).Add(c => c.HomeTeamId, Hoops.Home).Add(c => c.AwayTeamId, Hoops.Away)
             .Add(c => c.HomeAbbrev, "WSH").Add(c => c.AwayAbbrev, "PHI").Add(c => c.Final, true));
 
-        Assert.Empty(cut.FindAll(".court__before"));
+        Assert.Empty(cut.FindAll(".gamecastdeck__before"));
     }
 
     // ---- The freshness tag -----------------------------------------------------------------------

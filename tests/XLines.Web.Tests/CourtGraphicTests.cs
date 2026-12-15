@@ -103,7 +103,7 @@ public class CourtGraphicTests : DeskTestContext
         Choose(cut, "Made");
         Assert.Empty(Marks(cut));
         Assert.Equal("img", cut.Find("svg").GetAttribute("role"));
-        Assert.Contains("No shots match what is shown.", cut.Find(".court__words").TextContent);
+        Assert.Contains("No shots match what is shown.", cut.Find(".gamecastdeck__words").TextContent);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class CourtGraphicTests : DeskTestContext
     {
         var cut = Render(Game());
 
-        Assert.Equal("Q2 7:30 · Kit Arden · Jumper missed · 12 ft · PHI 3–5 WSH", cut.Find(".court__words").TextContent);
+        Assert.Equal("Q2 7:30 · Kit Arden · Jumper missed · 12 ft · PHI 3–5 WSH", cut.Find(".gamecastdeck__words").TextContent);
         Assert.Equal(new[] { "PHI", "WSH" }, cut.FindAll(".court__total dt").Select(d => d.TextContent).ToArray());
         Assert.Equal(new[] { "FG 1–2 · 3PT 0–0 · FT 1–1", "FG 2–3 · 3PT 1–2" },
             cut.FindAll(".court__total dd").Select(d => d.TextContent).ToArray());
@@ -144,7 +144,7 @@ public class CourtGraphicTests : DeskTestContext
         Assert.Equal(3, pointer.Sequence);
         cut.WaitForAssertion(() => Assert.Equal("3", cut.Find(".court__shot--pointed").GetAttribute("data-sequence")));
         Assert.Single(cut.FindAll(".court__shots--pointing"));
-        Assert.Contains("Tobin Reyes · 3PT made · 26 ft", cut.Find(".court__words").TextContent);
+        Assert.Contains("Tobin Reyes · 3PT made · 26 ft", cut.Find(".gamecastdeck__words").TextContent);
 
         cut.Find(".court__shot[data-sequence='3']").TriggerEvent("onmouseleave", new MouseEventArgs());
         Assert.Null(pointer.Sequence);

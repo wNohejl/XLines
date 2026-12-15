@@ -394,21 +394,6 @@
     }
 }
 
-/* Under the court: Replay, or Play and Pause with the score the shot being watched left. */
-.court__deck {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
-    margin-top: var(--space-2);
-}
-
-.court__running {
-    font-size: var(--text-footnote);
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-}
-
 /* A shot's swing by its mark: the field's own words and inks (FieldGraphic.razor.css), laid out at
    its size (GamecastTelemetry.LabelFontSize, 2.2 units): change one, change the other. */
 .court__swings {
@@ -436,34 +421,8 @@
 
 /* ---- Under the court ----------------------------------------------------------------------- */
 
-/* The shot in words: one line, cut to fit, so the card does not change height as the pointer moves. */
-.court__words {
-    min-height: calc(var(--text-subheadline) * var(--leading-body));
-    margin: var(--space-2) 0 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-subheadline);
-    line-height: var(--leading-body);
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-}
-
-/* The shot placed last, under a newest play the court does not place: quieter, cut to fit. */
-.court__before {
-    margin: var(--space-1) 0 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-footnote);
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-}
-
-.court__beforelabel {
-    margin-inline-end: var(--space-1);
-    font-weight: var(--weight-semibold);
-}
+/* The shot in words, Replay, the transport and the running score are the field's own deck's
+   (GamecastDeck.razor.css); what is here is the court's alone: each side's shooting and the key. */
 
 .court__foot {
     display: flex;
@@ -581,16 +540,6 @@
         animation: none;
         opacity: 1;
     }
-}
-
-/* The transport's count between Previous and Next: the field's own ("Play 3 of 9"), by the court's noun. */
-.court__count {
-    min-width: 11ch;
-    text-align: center;
-    font-size: var(--text-footnote);
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
 }
 
 /* The shot the cursor stands on: a still ring in its side's ink, where the latest's breathes. */

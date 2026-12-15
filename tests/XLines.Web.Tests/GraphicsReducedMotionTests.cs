@@ -74,7 +74,7 @@ public class GraphicsReducedMotionTests
 
     /// <summary>The still sheets set nothing moving: a first animation there needs this test's theory too.</summary>
     [Theory]
-    [InlineData("FieldDeck.razor.css")]
+    [InlineData("GamecastDeck.razor.css")]
     [InlineData("DriveChart.razor.css")]
     [InlineData("../Panels/GamecastPlayGroups.razor.css")]
     [InlineData("../Panels/GamecastScoring.razor.css")]

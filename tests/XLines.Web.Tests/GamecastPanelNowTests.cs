@@ -29,8 +29,8 @@ public sealed partial class GamecastPanelLiveTests
         var cut = Render();
 
         Assert.Equal("1002", cut.Find(".gc__ticker-lead").GetAttribute("data-play"));
-        Assert.Equal(GamecastTelemetry.PlayWords(plays[1], null, "WSH", "PHI"), cut.Find(".fieldgraphic__words").TextContent.Trim());
-        Assert.Empty(cut.FindAll(".fieldgraphic__before"));
+        Assert.Equal(GamecastTelemetry.PlayWords(plays[1], null, "WSH", "PHI"), cut.Find(".gamecastdeck__words").TextContent.Trim());
+        Assert.Empty(cut.FindAll(".gamecastdeck__before"));
     }
 
     [Fact]
@@ -46,8 +46,8 @@ public sealed partial class GamecastPanelLiveTests
         var cut = Render();
 
         Assert.Equal("1003", cut.Find(".gc__ticker-lead").GetAttribute("data-play"));
-        Assert.Equal("Timeout · PHI", cut.Find(".fieldgraphic__words").TextContent.Trim());
-        Assert.Contains(GamecastTelemetry.PlayWords(plays[1], null, "WSH", "PHI")!, cut.Find(".fieldgraphic__before").TextContent);
+        Assert.Equal("Timeout · PHI", cut.Find(".gamecastdeck__words").TextContent.Trim());
+        Assert.Contains(GamecastTelemetry.PlayWords(plays[1], null, "WSH", "PHI")!, cut.Find(".gamecastdeck__before").TextContent);
         Assert.Single(cut.FindAll(".fieldgraphic__timeout"));
     }
 }

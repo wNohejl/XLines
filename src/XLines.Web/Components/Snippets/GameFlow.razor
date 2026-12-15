@@ -29,7 +29,8 @@
     to the new margin — from the step before; the rest of the line is already there. Under reduced
     motion it is simply drawn.
 
-    The slider, the pointer and pressing are GraphicScrubber's, shared with the field and the court.
+    The slider's attributes are SliderAria's, and the slider, the pointer and pressing
+    GraphicScrubber's, all shared with the field and the court.
     The window stamps the plays it hands in with Version (GraphicScrubber, RenderGate): the chart then
     redraws for its window's render only when the stamp or one of its values moved, and the flow, its
     paths and its index are rebuilt only then.
@@ -51,14 +52,7 @@
 <div class="gameflow">
     <svg class="gameflow__svg" viewBox="0 0 @N(FlowChart.Width) @N(FlowChart.Height)"
          @ref="Slider"
-         role="@(interactive ? "slider" : "img")"
-         aria-label="@AccessibleName()"
-         tabindex="0"
-         aria-orientation="@(interactive ? "horizontal" : null)"
-         aria-valuemin="@(interactive ? "1" : null)"
-         aria-valuemax="@(interactive ? Count(points.Count) : null)"
-         aria-valuenow="@(interactive ? Count(value + 1) : null)"
-         aria-valuetext="@(interactive ? ValueText(value) : null)"
+         @attributes="@SliderAria.For(interactive, AccessibleName(), tabStop: true, points.Count, value, interactive ? ValueText(value) : null)"
          @onkeydown="OnKeyDownAsync"
          @onblur="OnBlur">
         <defs>
@@ -270,10 +264,7 @@
     }
 
     private string ValueText(int index)
-    {
-        var count = $"Score {Count(index + 1)} of {Count(_flow.Points.Count)}";
-        return index < _flow.Points.Count ? $"{count}: {PointWords(_flow.Points[index])}" : count;
-    }
+        => SliderAria.ValueText("Score", index, _flow.Points.Count, index < _flow.Points.Count ? PointWords(_flow.Points[index]) : null);
 
     /// <summary>A change of score in words: "Q3 4:12 · PHI 54–50 WSH · PHI by 4".</summary>
     private string PointWords(FlowPoint point)

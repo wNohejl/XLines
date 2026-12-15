@@ -57,7 +57,8 @@
 
     A final, or a quarter of a live game that is over, can be watched back: Play steps through the
     shots shown in order (Autoplay, AutoplayRunner: the field's own stepper), each flying as it did,
-    the court filling as it goes, with the score it left beside the key; a step by hand or a change
+    the court filling as it goes, with the score it left in the count's place between Previous and
+    Next ("PHI 54–50 WSH · shot 3 of 12"); a step by hand or a change
     of filter pauses or stops it, and its timer goes with the component. Under reduced motion nothing
     travels or flashes: the mark is there at once and a call simply appears. The slider, its value
     and the window's announcement are as they were; nothing here is a live region.
@@ -70,8 +71,9 @@
     to the shots being watched (a correction) stops it. A step that breaks ends the watch: Play is
     offered again, and the failure is logged (GraphicScrubber).
 
-    The court has the field's cursor and its transport (PlaySteps, the field's own keys): Previous
-    and Next walk the shots shown, each flying as it is stepped to, and the two outer keys move the
+    The court has the field's cursor and the field's deck under it (GamecastDeck: the line in
+    words, Replay, and the transport, PlaySteps, with Play and Pause in it): Previous and Next walk
+    the shots shown, each flying as it is stepped to, and the two outer keys move the
     period shown a quarter at a time, the whole game standing after the last. A shot stepped to, or
     one the window chose (Chosen: a play pressed in the ticker or the log), is pinned: it is ringed,
     the line under the court says it, and while the game is on nothing that lands is played out over
@@ -83,8 +85,10 @@
     again, and one round a shot still in the air waits for it to land. A court with no shot that
     the filters keep is an image, not a slider, and no Tab stop.
 
-    The parts: the shot in the air is CourtShotFlight, with its sheet; the slider, the pointer,
-    pressing and watching back are GraphicScrubber's, shared with the field and the game flow. The
+    The parts: the shot in the air is CourtShotFlight, and the words and keys under the court
+    GamecastDeck, the field's own, each with its sheet; the slider's attributes are SliderAria's,
+    and the slider, the pointer, pressing and watching back GraphicScrubber's, shared with the
+    field and the game flow. The
     window stamps the lists it hands in with Version (GraphicScrubber, RenderGate): the court then
     redraws for its window's render only when the stamp or one of its values moved.
 *@
@@ -101,8 +105,7 @@
     // The newest play when the court does not place it: named as the card names it, the shot placed
     // last said under it as the one before (GamecastNow).
     var undrawn = UndrawnNewest(pointed);
-    var words = undrawn is not null ? EventWords(undrawn) : told is { } t ? Words(t) : null;
-    var before = undrawn is not null && _now.NewestDrawn is { } drawnLast ? Words(drawnLast.Sequence) : null;
+    var (words, before) = GamecastNow.Told(undrawn, EventWords, told, _now.NewestDrawn?.Sequence, Words);
     Lit = pointed;
     var awayTint = GamecastTelemetry.ZoneStyle(AwayColor);
     var homeTint = GamecastTelemetry.ZoneStyle(HomeColor);
@@ -131,14 +134,7 @@
         <div class="court__stage">
         <svg class="court__svg" viewBox="0 0 @N(CourtGeometry.Width) @N(CourtGeometry.Height)"
              @ref="Slider"
-             role="@(interactive ? "slider" : "img")"
-             aria-label="@AccessibleName()"
-             tabindex="@(interactive ? "0" : null)"
-             aria-orientation="@(interactive ? "horizontal" : null)"
-             aria-valuemin="@(interactive ? "1" : null)"
-             aria-valuemax="@(interactive ? Count(shown.Count) : null)"
-             aria-valuenow="@(interactive ? Count(value + 1) : null)"
-             aria-valuetext="@(interactive ? ValueText(value) : null)"
+             @attributes="@SliderAria.For(interactive, AccessibleName(), tabStop: interactive, shown.Count, value, interactive ? ValueText(value) : null)"
              @onkeydown="OnKeyDownAsync"
              @onblur="OnBlur">
             @* The floor, its two end strips, and each lane — a club's a little of its colour. *@
@@ -256,40 +252,19 @@
         }
         </div>
 
-        @* Always there, so a period with no shot in it still has the way to the next. *@
-        {
-            <div class="court__deck">
-                @if (Live)
-                {
-                    <DeskButton Size="DeskKeySize.Small" Disabled="@(LatestTold() is null)" OnClick="ReplayLatest" data-key="replay"
-                                Title="Play the latest play out again">Replay</DeskButton>
-                }
-                @if (playable)
-                {
-                    <DeskButton Size="DeskKeySize.Small" OnClick="TogglePlay" data-key="play"
-                                Title="@(Autoplay.Playing ? "Hold on this shot" : "Watch the shots shown again, one at a time")">@(Autoplay.Playing ? "Pause" : "Play")</DeskButton>
-                }
-                {
-                    <PlaySteps Unit="shot" Group="quarter" Moves="@StepsNow()" OnGroupBy="StepPeriod"
-                               OnBack="@(() => StepShotAsync(-1))" OnNext="@(() => StepShotAsync(1))">
-                        @if (interactive && !Autoplay.Active)
-                        {
-                            <span class="court__count" role="status" aria-live="polite">Shot @Count(value + 1) of @Count(shown.Count)</span>
-                        }
-                    </PlaySteps>
-                }
-                @if (ReplayLine() is { } running)
-                {
-                    <span class="court__running">@running</span>
-                }
-            </div>
-        }
-
-        <p class="court__words">@(words ?? (interactive ? null : "No shots match what is shown."))</p>
-        @if (before is not null)
-        {
-            <p class="court__before"><span class="court__beforelabel">Before that</span> @before</p>
-        }
+        @* The shot in words and the keys under it: the field's own deck, by the court's nouns. Always
+           there, so a period with no shot in it still has the way to the next. Replay is a live game's,
+           greyed while the court shown has nothing to play out; Play is offered only when the shots
+           shown can be watched back, and while they are, the score each left stands in the count's place. *@
+        <GamecastDeck Shown="true" Unit="shot" Group="quarter"
+                      Words="@(words ?? (interactive ? null : "No shots match what is shown."))" Before="@before"
+                      CanReplay="Live" ReplayDisabled="@(LatestTold() is null)" ReplayTitle="Play the latest play out again"
+                      OnReplay="ReplayLatest"
+                      Stepper="playable" Playing="Autoplay.Playing" OnToggle="TogglePlay"
+                      PlayTitle="Watch the shots shown again, one at a time" PauseTitle="Hold on this shot"
+                      Moves="@StepsNow()" OnGroupBy="StepPeriod"
+                      OnBack="@(() => StepShotAsync(-1))" OnNext="@(() => StepShotAsync(1))"
+                      Value="value" Steps="@(interactive && !Autoplay.Active ? shown.Count : 0)" Running="@ReplayLine()" />
 
         <div class="court__foot">
             <dl class="court__totals">
