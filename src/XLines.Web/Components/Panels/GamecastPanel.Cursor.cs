@@ -41,7 +41,7 @@ public partial class GamecastPanel
     /// (CourtGraphic.Chosen). A rebound or a free throw chosen in the log marks its row and leaves
     /// the court following the game, so the bar goes on saying Live.
     /// </remarks>
-    private bool ViewPinned => Basketball ? _chosenPlay is { } chosen && PlacedShot(chosen) : Frame.Replay is not null;
+    private bool ViewPinned => Shape.HasDrives ? Frame.Replay is not null : _chosenPlay is { } chosen && PlacedShot(chosen);
 
     /// <summary>The plays that have landed since the cursor was pinned.</summary>
     private int NewSincePinned => Reviewing ? Math.Max(0, _plays.Count - _pinnedAt) : 0;
@@ -110,8 +110,8 @@ public partial class GamecastPanel
     /// </remarks>
     private void PinPlay(long sequence)
     {
-        var drive = Basketball ? null : HeldDriveOf(sequence);
-        if (Basketball || drive is not null)
+        var drive = Shape.HasDrives ? HeldDriveOf(sequence) : null;
+        if (!Shape.HasDrives || drive is not null)
             NotePin();
 
         _chosenPlay = sequence;

@@ -73,9 +73,6 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     /// </summary>
     public static bool Offered(Game game) => GamecastOffer.Offered(game);
 
-    /// <summary>Whether the game on the window is basketball's: the court and the game flow, not the field and the drives.</summary>
-    private bool Basketball => GamecastSports.IsBasketball(_header?.SportKey);
-
     [Parameter, EditorRequired] public int GameId { get; set; }
 
     protected override string LoadSubject => "The gamecast";
