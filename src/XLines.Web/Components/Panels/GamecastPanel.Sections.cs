@@ -1,5 +1,6 @@
 using System.Globalization;
 using XLines.Data.Gamecast;
+using XLines.Web.Components.Snippets;
 using XLines.Web.Services;
 
 namespace XLines.Web.Components.Panels;
@@ -38,9 +39,17 @@ public partial class GamecastPanel
     /// <summary>The largest lead's line, held per list of plays: the list is swapped whole, never changed in place.</summary>
     private (List<GamecastPlay> Of, string? Line) _leadLine;
 
-    /// <summary>The drive chart's line in the switch: <see cref="DrivesLine"/> for football, the largest lead for basketball.</summary>
+    /// <summary>
+    /// The game's shape (<see cref="GamecastSports.ShapeOf"/>), by the header's league: the nouns,
+    /// flags and play words the window reads instead of asking which league it holds in each place.
+    /// The header's and not the game's key, though the two are one (the game is built from the header),
+    /// so every part of the window reads the shape from the same field.
+    /// </summary>
+    private GamecastShape Shape => GamecastSports.ShapeOf(_header?.SportKey);
+
+    /// <summary>The drive chart's line in the switch: <see cref="DrivesLine"/> for a game in drives, the largest lead for one without.</summary>
     private string? DrivesDetail()
-        => Basketball ? LeadLine() : DrivesLine(_drives, _header?.Away, _header?.Home);
+        => Shape.HasDrives ? DrivesLine(_drives, _header?.Away, _header?.Home) : LeadLine();
 
     /// <summary>
     /// "14 drives · MIN 2 scores, NE 1": how many drives, and how many each side scored on, away

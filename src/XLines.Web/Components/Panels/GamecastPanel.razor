@@ -212,7 +212,6 @@ else
     else
     {
         var (now, feed, state) = (feedAt, feedReading, feedState);
-        var basketball = GamecastSports.IsBasketball(game.Sport?.Key);
         var hasLinescore = header.AwayLinescore is { Count: > 0 } || header.HomeLinescore is { Count: > 0 };
         var compared = (game.Status is GameStatus.Live or GameStatus.Final) && _comparison.Count > 0;
 
@@ -233,7 +232,7 @@ else
         <div class="gc__pair @(view ? null : "gc__pair--alone")">
             @if (view)
             {
-                @if (basketball)
+                @if (Shape.Kind == GamecastKind.Basketball)
                 {
                     @RenderCourtCard(game, isLive, state, feed, now)
                 }
@@ -248,7 +247,7 @@ else
                        Keys="@ReadingSwitch(readings, reading)">
                 @if (reading.Key != Sections.Wager)
                 {
-                    @RenderReading(reading.Key, game, header, isLive, state, now, basketball, close, hasLinescore, compared)
+                    @RenderReading(reading.Key, game, header, isLive, state, now, close, hasLinescore, compared)
                 }
                 @if (_wagerOpened && Manager.Access.CanOperate)
                 {
@@ -307,7 +306,7 @@ else
             var news = NewSincePinned;
             <span role="status"><Tag State="DeskState.Neutral">@(PinnedWhen() is { } when ? $"Reviewing · {when}" : "Reviewing")</Tag></span>
             <DeskButton Icon="@DeskIcons.Replay" Size="DeskKeySize.Small" Class="gc__backlive"
-                        Title="@(Basketball ? "Follow the game on the court again" : "Put the drive in progress back on the field")"
+                        Title="@Shape.BackToLiveTitle"
                         OnClick="FollowLiveDrive">@(news > 0 ? $"Back to live · {news} new" : "Back to live")</DeskButton>
         }
         else
@@ -324,19 +323,29 @@ else
     /// the game is on, the card's one key brings the field back. Drawn only while there is a field to
     /// draw (<see cref="ViewDrawn"/>).
     /// </summary>
-    private RenderFragment RenderFieldCard(Game game, bool isLive, FeedState state, GamecastFeedReading feed, DateTimeOffset now, string? situation) => @<text>
-        @{
-            var header = _header!;
-            var frame = Frame;
-            var replay = frame.Replay;
-            var taken = isLive && replay is null ? frame.Takeaway : null;
-            var held = taken is not null ? HeldDrive(frame, now) : null;
-        }
-        <FormGroup Title="Field" Key="@Sections.View" Collapsible="false" Enlargeable="true" Class="gc__fieldcard gc__viewcard"
-                   Keys="@(isLive ? ModeKey(replay is not null) : null)"
-                   Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
-                   Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
-            <div class="gc__cardbody gc__view">
+    private RenderFragment RenderFieldCard(Game game, bool isLive, FeedState state, GamecastFeedReading feed, DateTimeOffset now, string? situation)
+    {
+        var frame = Frame;
+        var replay = frame.Replay;
+        var taken = isLive && replay is null ? frame.Takeaway : null;
+        var held = taken is not null ? HeldDrive(frame, now) : null;
+
+        return RenderViewCard(GamecastShape.Football, isLive, replay is not null, state, feed, now,
+                              RenderFieldBody(game, frame, taken, held, isLive, now, situation));
+    }
+
+    /// <summary>
+    /// The field card's body: a drive replayed, or the field following the game with what it stands
+    /// on said under it — a takeaway, a drive over by its own last play, a play awaited, a drive the
+    /// header has passed — and the players on the last play. The frame, the takeaway and the drive
+    /// held are read by <see cref="RenderFieldCard"/> before the card is built, as they always were.
+    /// </summary>
+    private RenderFragment RenderFieldBody(Game game, FieldFrame frame, FieldTakeaway? taken, GamecastDrive? held,
+                                           bool isLive, DateTimeOffset now, string? situation) => @<text>
+                @{
+                    var header = _header!;
+                    var replay = frame.Replay;
+                }
                 @if (replay is not null)
                 {
                     var plays = PlaysOf(replay.Sequence);
@@ -445,13 +454,8 @@ else
                             <span class="gc__fieldline">@over.Words</span>
                         </p>
                     }
-                    <LastPlayPlayers Live="isLive" Athletes="header.LastPlayAthletes" Box="_box"
-                                     HomeTeamId="header.Home.Id" AwayTeamId="header.Away.Id"
-                                     HomeAbbrev="@header.Home.Abbrev" AwayAbbrev="@header.Away.Abbrev"
-                                     Sport="@header.SportKey" OnPlayer="OpenPlayer" />
+                    @RenderLastPlayers(isLive)
                 }
-            </div>
-        </FormGroup>
     </text>;
 
     /// <summary>
@@ -461,15 +465,14 @@ else
     /// cursor: a shot stepped to or chosen is pinned, the card's bar says "Reviewing" with the way
     /// back, and while it follows the game the strip over it tells each side's team fouls and the bonus.
     /// </summary>
-    private RenderFragment RenderCourtCard(Game game, bool isLive, FeedState state, GamecastFeedReading feed, DateTimeOffset now) => @<text>
-        @{
-            var reviewing = Reviewing;
-        }
-        <FormGroup Title="Shot chart" Key="@Sections.View" Collapsible="false" Enlargeable="true" Class="gc__courtcard gc__viewcard"
-                   Keys="@(isLive ? ModeKey(reviewing) : null)"
-                   Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
-                   Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
-            <div class="gc__cardbody gc__view">
+    private RenderFragment RenderCourtCard(Game game, bool isLive, FeedState state, GamecastFeedReading feed, DateTimeOffset now)
+    {
+        var reviewing = Reviewing;
+        return RenderViewCard(GamecastShape.Basketball, isLive, reviewing, state, feed, now, RenderCourtBody(game, isLive, reviewing));
+    }
+
+    /// <summary>The court card's body: the strip while it follows the game, the shot chart, and the players on the last play.</summary>
+    private RenderFragment RenderCourtBody(Game game, bool isLive, bool reviewing) => @<text>
                 @* Keyed on the game the plays are of (not the header's, read first): a window moved
                    to another game draws a fresh court once that game's plays are in, so they are
                    history, not arrivals, and the old game's filters stay behind. *@
@@ -484,13 +487,32 @@ else
                               Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay"
                               Chosen="_chosenPlay" OnCursor="PinPlay" OnLive="FollowLiveDrive"
                               Version="@GamecastLists.Stamp(_plays, _swings)" />
-                <LastPlayPlayers Live="isLive" Athletes="_header.LastPlayAthletes" Box="_box"
-                                 HomeTeamId="_header.Home.Id" AwayTeamId="_header.Away.Id"
-                                 HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
-                                 Sport="@_header.SportKey" OnPlayer="OpenPlayer" />
+                @RenderLastPlayers(isLive)
+    </text>;
+
+    /// <summary>
+    /// The gamecast's card, the one shell the field and the court are drawn in: titled and classed by
+    /// the shape, never folded (half a pair folded leaves a hole beside the other), with the card's
+    /// mode key while the game is on, the warning note while the plays are not arriving and the one
+    /// footer line while the game is read in turn. Only the body is the shape's own.
+    /// </summary>
+    private RenderFragment RenderViewCard(GamecastShape shape, bool isLive, bool reviewing, FeedState state, GamecastFeedReading feed,
+                                          DateTimeOffset now, RenderFragment body) => @<text>
+        <FormGroup Title="@shape.ViewTitle" Key="@Sections.View" Collapsible="false" Enlargeable="true" Class="@($"{shape.ViewClass} gc__viewcard")"
+                   Keys="@(isLive ? ModeKey(reviewing) : null)"
+                   Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
+                   Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
+            <div class="gc__cardbody gc__view">
+                @body
             </div>
         </FormGroup>
     </text>;
+
+    /// <summary>The players on the last play, under the field or the court: the same row in both, by the header's league.</summary>
+    private RenderFragment RenderLastPlayers(bool isLive) => @<LastPlayPlayers Live="isLive" Athletes="_header!.LastPlayAthletes" Box="_box"
+                                                                               HomeTeamId="_header.Home.Id" AwayTeamId="_header.Away.Id"
+                                                                               HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
+                                                                               Sport="@_header.SportKey" OnPlayer="OpenPlayer" />;
 
     /// <summary>
     /// The side card's reading, the one chosen and nothing else: a reading not shown draws no log, no
@@ -498,14 +520,14 @@ else
     /// nothing is a box in a box: a reading that is not cards of its own is one card with no bar.
     /// </summary>
     private RenderFragment RenderReading(string key, Game game, GamecastHeader header, bool isLive, FeedState state, DateTimeOffset now,
-                                         bool basketball, string? close, bool hasLinescore, bool compared) => key switch
+                                         string? close, bool hasLinescore, bool compared) => key switch
     {
-        Sections.Drives => basketball ? RenderGameFlow(game) : RenderDriveChart(header, isLive, now),
+        Sections.Drives => Shape.Kind == GamecastKind.Basketball ? RenderGameFlow(game) : RenderDriveChart(header, isLive, now),
         Sections.Stats => RenderStats(game, header, hasLinescore, compared),
         Sections.Bets => RenderBets(game, isLive),
         Sections.Injuries => RenderInjuries(game, header),
         Sections.Box => RenderBox(game),
-        _ => RenderPlays(game, header, state, now, basketball, close)
+        _ => RenderPlays(game, header, state, now, close)
     };
 
     /// <summary>
@@ -665,11 +687,11 @@ else
     /// the side card's bar, the log drawing cards of its own. Enlarged, it takes the window, and the
     /// probability chart grows with it.
     /// </summary>
-    private RenderFragment RenderPlays(Game game, GamecastHeader header, FeedState state, DateTimeOffset now, bool basketball, string? close) => @<text>
+    private RenderFragment RenderPlays(Game game, GamecastHeader header, FeedState state, DateTimeOffset now, string? close) => @<text>
         <DeskTabs TValue="View" Tabs="@Views()" Label="Play by play" @bind-Value="_view">
             @if (context == View.Plays)
             {
-                @RenderLog(state, now, basketball)
+                @RenderLog(state, now)
             }
             else if (context == View.Scoring)
             {
@@ -727,17 +749,21 @@ else
     /// the game is on and from the start down once it is over; a game the feed wrote no drives for is
     /// one flat list. Empty, it says why for the state the game is in.
     /// </summary>
-    private RenderFragment RenderLog(FeedState state, DateTimeOffset now, bool basketball) => @<text>
+    private RenderFragment RenderLog(FeedState state, DateTimeOffset now) => @<text>
+        @{
+            var shape = Shape;
+            var byPeriod = shape.Kind == GamecastKind.Basketball;
+        }
         @if (_plays.Count == 0)
         {
             <EmptyState>@(state == FeedState.Final ? NoPlaysHeld(_miss, now) : NoPlays(state, _header?.SportKey))</EmptyState>
         }
-        else if (basketball || _drives.Count > 0)
+        else if (byPeriod || _drives.Count > 0)
         {
-            <GamecastPlayGroups Title="@(basketball ? "Quarters" : "Drives")" Groups="@(basketball ? PeriodGroups() : DriveGroups())"
-                                EveryPlayTitle="@(basketball ? "Open every quarter, so the whole game reads top to bottom" : "Open every drive, so the whole game reads top to bottom")"
+            <GamecastPlayGroups Title="@shape.LogTitle" Groups="@(byPeriod ? PeriodGroups() : DriveGroups())"
+                                EveryPlayTitle="@shape.EveryPlayTitle"
                                 EveryPlay="_everyPlay" EveryPlayChanged="@((bool on) => _everyPlay = on)"
-                                OnToggle="@((int key) => { if (basketball) TogglePeriod(key); else ToggleDrive(key); })" NewestFirst="NewestFirst"
+                                OnToggle="@((int key) => { if (byPeriod) TogglePeriod(key); else ToggleDrive(key); })" NewestFirst="NewestFirst"
                                 Sport="@_header?.SportKey" Fresh="_freshPlay" Arrived="_arrived"
                                 HomeAbbrev="@_header?.Home.Abbrev" AwayAbbrev="@_header?.Away.Abbrev"
                                 Swings="_swings" Pointer="_pointer" Chosen="_chosenPlay" />

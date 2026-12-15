@@ -36,7 +36,7 @@ public partial class GamecastPanel
     /// the game is on. Without it the side card takes the whole stage.
     /// </summary>
     private bool ViewDrawn(bool isLive)
-        => Basketball ? _plays.Count > 0 || isLive : isLive || Frame.Replay is not null;
+        => Shape.HasDrives ? isLive || Frame.Replay is not null : _plays.Count > 0 || isLive;
 
     /// <summary>
     /// The readings this game has, in the switch's order. One with nothing to hold is left out rather
@@ -47,11 +47,11 @@ public partial class GamecastPanel
     /// </summary>
     private IReadOnlyList<Reading> Readings(Game game, GamecastHeader header, bool hasLinescore, bool compared)
     {
-        var basketball = Basketball;
+        var shape = Shape;
         var list = new List<Reading>(6);
 
-        if (basketball ? _hasFlow : _drives.Count > 0)
-            list.Add(new(Sections.Drives, basketball ? "Game flow" : "Drive chart", DrivesDetail()));
+        if (shape.HasDrives ? _drives.Count > 0 : _hasFlow)
+            list.Add(new(Sections.Drives, shape.FlowLabel, DrivesDetail()));
 
         if (hasLinescore || compared || _hasLeaders)
             list.Add(new(Sections.Stats, "Stats", GamePanel.ScoreSummary(game)));

@@ -137,7 +137,7 @@ public partial class GamecastPanel
     /// <summary>The plays tab with nothing in it, said for the state the game is in.</summary>
     public static string NoPlays(FeedState state, string? sport = null) => state switch
     {
-        FeedState.NotStarted => GamecastSports.IsBasketball(sport) ? "Plays appear once the game tips off." : "Plays appear once the game kicks off.",
+        FeedState.NotStarted => $"Plays appear once the game {GamecastSports.ShapeOf(sport).StartsWord}.",
         FeedState.Final => "No play-by-play is held for this game.",
         _ => "No plays have landed yet."
     };

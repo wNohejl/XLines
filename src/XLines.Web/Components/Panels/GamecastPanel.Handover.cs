@@ -128,7 +128,7 @@ public partial class GamecastPanel
     /// <summary>The takeaway the game stands on, for a live football game; the same instance while the play is the same, so the field is not redrawn for it.</summary>
     private FieldTakeaway? ComputeTakeaway(FieldTakeaway? was)
     {
-        if (_game?.Status != GameStatus.Live || _header is null || Basketball || _playsOf != GameId)
+        if (_game?.Status != GameStatus.Live || _header is null || !Shape.HasDrives || _playsOf != GameId)
             return null;
 
         var now = GamecastTelemetry.TakeawayOf(_plays, _header.Home.Id, _header.Away.Id);

@@ -54,7 +54,7 @@ public partial class GamecastPanel
     /// </summary>
     private (GamecastDrive Drive, GamecastPlay Play)? ClosedDrive(FieldFrame frame, bool reviewingToo = false)
     {
-        if (_game?.Status != GameStatus.Live || Basketball || (frame.Replay is not null && !reviewingToo) || frame.Takeaway is not null
+        if (_game?.Status != GameStatus.Live || !Shape.HasDrives || (frame.Replay is not null && !reviewingToo) || frame.Takeaway is not null
             || CurrentDrive is not { } drive || PassedDrive() is not null
             || ClosingPlay(drive) is not { } play)
             return null;

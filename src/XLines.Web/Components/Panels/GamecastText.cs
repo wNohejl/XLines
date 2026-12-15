@@ -49,8 +49,8 @@ public static class GamecastText
     /// </summary>
     public static string? Next(string? situation, string? sport)
         => situation is null ? null
-            : GamecastSports.IsBasketball(sport) ? situation
-            : $"Next: {situation}";
+            : GamecastSports.ShapeOf(sport).SituationIsNext ? $"Next: {situation}"
+            : situation;
 
     /// <summary>
     /// Under the field while the drive ESPN still calls current is not the side's with the ball:
