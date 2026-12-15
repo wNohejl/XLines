@@ -61,7 +61,7 @@ public partial class GamecastPanel
         // Placing a wager is a reading of the side card, not a window of its own: the form sits
         // beside the field or the court it is being decided from. Never for a visitor (ADR 0018).
         if (Manager.Access.CanOperate)
-            list.Add(new(Sections.Wager, WagerKey.PlaceLabel, "Log a bet on this game, beside the play by play"));
+            list.Add(new(Sections.Wager, WagerKey.PlaceLabel, "Log a bet on this game, beside the gamecast"));
 
         if (Manager.Access.CanOperate && _bets.Count > 0)
             list.Add(new(Sections.Bets, "Your bets", GameBetsCard.SummaryOf(_bets, game.Status == GameStatus.Live ? game : null)));
@@ -138,7 +138,7 @@ public partial class GamecastPanel
             await using (module)
                 await module.InvokeVoidAsync("revealNear", _stageEl, $"[data-reading=\"{Sections.Wager}\"]", "nearest");
         }
-        catch (Exception ex) when (ex is Microsoft.JSInterop.JSException or InvalidOperationException or OperationCanceledException)
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
         {
             // A nicety: a page that is not there, or a module that will not load, leaves the form where it is.
         }

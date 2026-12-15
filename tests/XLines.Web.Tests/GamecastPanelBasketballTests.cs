@@ -229,13 +229,28 @@ public partial class GamecastPanelTests
     public void The_strip_over_a_live_court_tells_the_team_fouls_and_the_bonus()
     {
         NbaGame();
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 4; i++)
             _data.Plays.Add(Hoops.Play(10 + i, "Personal Foul", "Kit Arden personal foul", Hoops.Away, period: 2, clock: "6:00") with { IsPenalty = true });
         var cut = Render();
 
-        Assert.Equal(new[] { "PHI, 2 timeouts left, 5 team fouls this period", "WSH, 3 timeouts left, 0 team fouls this period, in the bonus" },
+        Assert.Equal(new[] { "PHI, 2 timeouts left, 4 team fouls this period", "WSH, 3 timeouts left, 0 team fouls this period, in the bonus" },
             cut.FindAll(".gc__fieldstatus [role='img']").Select(s => s.GetAttribute("aria-label")).ToArray());
         Assert.Equal("Bonus", cut.Find(".gc__timeouts--home .gc__bonus").TextContent.Trim());
         Assert.Empty(cut.FindAll(".gc__timeouts--away .gc__bonus"));
+    }
+
+    [Fact]
+    public void A_play_the_court_does_not_place_marks_its_row_and_leaves_the_court_live()
+    {
+        NbaGame();
+        var cut = Render(reading: "Play by play");
+
+        // The rebound, chosen from the ticker: no shot to pin, so the bar goes on saying Live and the strip stays.
+        cut.InvokeAsync(() => cut.FindComponent<GamecastTicker>().Instance.OnPlay.InvokeAsync(3));
+
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find(".gc__play[data-seq='3']").GetAttribute("aria-current")));
+        Assert.Equal("live", cut.Find(".gc__courtcard .gc__mode").GetAttribute("data-mode"));
+        Assert.Empty(cut.FindAll(".court__pin"));
+        Assert.Single(cut.FindAll(".gc__fieldstatus"));
     }
 }

@@ -9,8 +9,35 @@ namespace XLines.Web.Components.Snippets;
 /// </summary>
 public partial class CourtGraphic
 {
-    /// <summary>Whether the court stands on a shot — stepped to, or chosen by the window — rather than following the game.</summary>
-    private bool _pinned;
+    /// <summary>
+    /// The shot the court stands on — stepped to, or chosen by the window — rather than following
+    /// the game; null while it follows. A sequence and not a place among the shots shown: a
+    /// correction that adds, removes or reorders a shot before it leaves the pin on its own shot.
+    /// </summary>
+    private long? _pinnedSequence;
+
+    private bool _pinned => _pinnedSequence is not null;
+
+    /// <summary>
+    /// Puts the cursor back on the pinned shot after the shots shown changed or something cleared
+    /// the cursor (a filter, a correction, the end of watching back). A pinned shot no longer shown
+    /// is let go, and the window told, so it does not go on saying "Reviewing" over a court that
+    /// is following the game.
+    /// </summary>
+    private void Repin()
+    {
+        if (_pinnedSequence is not { } sequence)
+            return;
+
+        var at = IndexShown(sequence);
+        if (at >= 0)
+        {
+            Cursor = at;
+            return;
+        }
+
+        _ = InvokeAsync(UnpinAsync);
+    }
 
     /// <summary>The window's choice last read, so a redraw that hands the same one back moves nothing.</summary>
     private long? _readChosen;
@@ -29,7 +56,7 @@ public partial class CourtGraphic
         {
             if (_pinned)
             {
-                _pinned = false;
+                _pinnedSequence = null;
                 Cursor = null;
             }
 
@@ -51,7 +78,7 @@ public partial class CourtGraphic
 
         PauseAt(at);
         Cursor = at;
-        _pinned = true;
+        _pinnedSequence = sequence;
     }
 
     private int IndexShown(long sequence)
@@ -125,7 +152,7 @@ public partial class CourtGraphic
             StepTo(to);
         }
 
-        _pinned = true;
+        _pinnedSequence = _shown[to].Sequence;
         await OnCursor.InvokeAsync(_shown[to].Sequence);
     }
 
@@ -138,15 +165,21 @@ public partial class CourtGraphic
             await SetPeriod(walk[to]);
     }
 
-    /// <summary>Lets the pinned shot go and tells the window, which follows the game again.</summary>
+    /// <summary>
+    /// Lets the pinned shot go and, while the game is on, tells the window, which follows the game
+    /// again. A final has no live to go back to: the window keeps the play it marked in the log.
+    /// </summary>
     private async Task UnpinAsync()
     {
         if (!_pinned)
             return;
 
-        _pinned = false;
+        _pinnedSequence = null;
         Cursor = null;
         ClearAnimation();
-        await OnLive.InvokeAsync();
+        if (Live)
+            await OnLive.InvokeAsync();
+
+        StateHasChanged();
     }
 }

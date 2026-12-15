@@ -205,6 +205,15 @@ public partial class CourtGraphic
     {
         PauseAt(index);
         Cursor = index;
+
+        // Pinned, the keys move the pin, and the window's cursor with it, so "Reviewing · Q2 9:10"
+        // names the shot that is ringed.
+        if (_pinned && index < _shown.Count)
+        {
+            var sequence = _shown[index].Sequence;
+            _pinnedSequence = sequence;
+            _ = InvokeAsync(() => OnCursor.InvokeAsync(sequence));
+        }
     }
 
     /// <summary>A shot pressed while watching back: it pauses on that shot.</summary>
@@ -228,6 +237,7 @@ public partial class CourtGraphic
     {
         Cursor = null;
         ClearAnimation();
+        Repin();
     }
 
     private string AccessibleName()
@@ -259,6 +269,7 @@ public partial class CourtGraphic
 
         if (Cursor >= _shown.Count)
             Cursor = null;
+        Repin();
         if (Keyed is { } keyed && !_shownSet.Contains(keyed))
             ReleaseKeyed();
     }

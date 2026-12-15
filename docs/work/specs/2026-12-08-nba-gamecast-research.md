@@ -120,13 +120,15 @@ What the field gained on 13 December, the court now has, each from the field's o
   filter a quarter at a time, the whole game standing after the last.
 - **The cursor.** A shot stepped to, or a play the window chose (the ticker, the log), is pinned on
   the court (`CourtGraphic.Chosen`, `OnCursor`, `OnLive`): ringed, said under the court, and nothing
-  that lands is flown over it. The card's bar says "Live" or "Reviewing · Q2 9:10" with "Back to
+  that lands is flown over it. The pin is the shot's sequence, so a correction to the shots shown
+  leaves it on its own shot, and lets it go if that shot is gone. A play the court does not place
+  (a rebound, a free throw) marks its row in the log and leaves the court live. The card's bar says "Live" or "Reviewing · Q2 9:10" with "Back to
   live · n new", the field's own `ModeKey`. Next past the newest shot, or a change of filter, is
   back to live.
 - **The strip.** `GamecastFieldStatus` over a live court, by basketball's reading: each side's team
   fouls in the period being played and "Bonus" beside the side that shoots on the other's next foul
-  (`CourtTelemetry.Fouls`: the fifth of a quarter, the fourth of an overtime, the second inside the
-  last two minutes; offensive, technical and double fouls left out), and its timeouts where the
+  (`CourtTelemetry.Fouls`: after four in a quarter, three in an overtime, or one inside the last two
+  minutes; offensive, technical and double fouls left out), and its timeouts where the
   provider states them. Counted from the plays, not the scorer's sheet.
 
 ## 4a. The window's sections
@@ -150,7 +152,7 @@ The side card's readings, in the switch's order, each with the line its entry sa
 | `drives` | Drive chart | Game flow | once a drive / a score is held | "14 drives · MIN 2 scores, NE 1" / "Largest lead MIA 31" |
 | `stats` | Score by quarter, Team comparison, Game leaders | the same | once any of the three has a figure | the score, "MIN 21 · NE 17" |
 | `plays` | Plays, Scoring, Win probability (tabs) | Plays, Win probability | always | "142 plays · last: punt" |
-| `wager` | Place wager: the wager form (`BoardWager`, embedded) | the same | an operator's desk, always | "Log a bet on this game, beside the play by play" |
+| `wager` | Place wager: the wager form (`BoardWager`, embedded) | the same | an operator's desk, always | "Log a bet on this game, beside the gamecast" |
 | `bets` | Your bets | the same | an operator's desk with a bet on the game | "2 open · MIN -6.5 covering", else the Game window's line |
 | `injuries` | Both clubs' injury reports | not offered | where the report is read and served | "MIN 4 · NE 6", once read |
 | `box` | Box score | Box score | once one is held | — |
@@ -158,7 +160,7 @@ The side card's readings, in the switch's order, each with the line its entry sa
 - **One scheme for the slot, not two names.** The drive chart and the game flow are both "how the
   game moved", so both are `drives`; likewise the field and the court are `view`.
 - **The switch is a pop-up** (`DeskPopUp`, labelled "Show"), not a gate or a row of buttons: up to
-  six readings is past the gate's five, and six names side by side would wrap under the title in a
+  seven readings is past the gate's five, and seven names side by side would wrap under the title in a
   card 26 to 40rem wide. Its face is the reading shown, in the place of the card's name (the title
   stays the card's heading for a screen reader); with one reading it is a statement, not a key.
 - **Default and memory.** The stage opens on `drives` while there is one, else `plays`. The choice is

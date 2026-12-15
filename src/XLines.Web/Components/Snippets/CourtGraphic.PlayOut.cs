@@ -162,7 +162,7 @@ public partial class CourtGraphic
             moment is { Turn: not FlowTurn.None } m && m.Sequence == play.Sequence ? m : null);
     }
 
-    private void TogglePlay()
+    private async Task TogglePlay()
     {
         if (Autoplay.Playing)
         {
@@ -170,6 +170,9 @@ public partial class CourtGraphic
             Runner.Cancel();
             return;
         }
+
+        // Watching back walks the court's own cursor: a pinned shot is let go first.
+        await UnpinAsync();
 
         if (Autoplay.Play(Watchable) is not { } index)
             return;
