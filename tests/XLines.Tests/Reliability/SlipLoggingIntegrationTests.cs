@@ -11,11 +11,12 @@ namespace XLines.Tests.Reliability;
 /// with zero-stake legs in its group, a failure that writes nothing, and the lookup the wager
 /// window's duplicate check reads.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class SlipLoggingIntegrationTests(PostgresFixture fixture)
 {
     private static JournalService Service(XLinesDbContext db)
-        => new(db, new SettlementService(db, NullLogger<SettlementService>.Instance));
+        => new(db, new SettlementService(db, NullLogger<SettlementService>.Instance, TimeProvider.System), TimeProvider.System);
 
     private static async Task<(Game Game, Team Home, Team Away)> ScheduledGameAsync(XLinesDbContext db)
     {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using XLines.Core.Analytics;
 using XLines.Core.Contracts;
+using Microsoft.Extensions.Logging;
 
 namespace XLines.Ingestion.Adapters;
 
@@ -50,7 +51,30 @@ public interface IGamecastSource
     /// </summary>
     Task<StatsFetchResult> FetchBoxScoreAsync(
         string sportKey, DateOnly date, string sourceGameId, CancellationToken ct);
+
+    /// <summary>
+    /// The game's situation as the provider's fastest document states it: which play was the last.
+    /// Null when this source has no such document, or cannot address the league — then the feed
+    /// waits for the summary, as it did before there was one. A default, so a port that has no lead
+    /// need not say so.
+    /// </summary>
+    Task<CoreSituation?> FetchSituationAsync(string sportKey, string sourceGameId, CancellationToken ct)
+        => Task.FromResult<CoreSituation?>(null);
+
+    /// <summary>
+    /// One play, by the provider's id, read on its own ahead of the summary that will list it: the
+    /// fields the summary states, as far as the play's own document states them (no win
+    /// probability). Null when this source cannot read one play alone.
+    /// </summary>
+    Task<CanonicalPlay?> FetchPlayAsync(string sportKey, string sourceGameId, string playId, CancellationToken ct)
+        => Task.FromResult<CanonicalPlay?>(null);
 }
+
+/// <summary>
+/// The core API's situation for a game in play, as far as the feed reads it: the last play it names
+/// (<c>lastPlay.$ref</c>, by its id), or null when it names none yet.
+/// </summary>
+public sealed record CoreSituation(string? LastPlayId);
 
 /// <summary>
 /// One summary read two ways: the drives and plays, and the box score as the results pass parses
@@ -93,6 +117,12 @@ public record CanonicalPlayProbability(
 /// the drive and its plays are emitted once, marked current. And a play's win probability is
 /// not on the play: it is in <c>winprobability[]</c>, paired by <c>playId</c>.
 /// </para>
+///
+/// <para>
+/// Basketball's summary has no drives. Its plays are one flat <c>plays[]</c> at the top, each with
+/// the place on the court it happened, what the shot was worth and who took it, and its win
+/// probability in the same <c>winprobability[]</c>; so one summary is still the whole game.
+/// </para>
 /// </summary>
 public partial class EspnStatsAdapter : IGamecastSource
 {
@@ -103,7 +133,7 @@ public partial class EspnStatsAdapter : IGamecastSource
         if (FightSports.IsFight(sportKey) || MapPath(sportKey) is not { } path)
             return null;
 
-        using var doc = await GetJsonAsync($"{path}/summary?event={sourceGameId}", ct);
+        using var doc = await GetSummaryAsync(path, sourceGameId, ct);
 
         return ParseGamecast(doc.RootElement, sourceGameId);
     }
@@ -114,7 +144,7 @@ public partial class EspnStatsAdapter : IGamecastSource
         if (FightSports.IsFight(sportKey) || MapPath(sportKey) is not { } path)
             return null;
 
-        using var doc = await GetJsonAsync($"{path}/summary?event={sourceGameId}", ct);
+        using var doc = await GetSummaryAsync(path, sourceGameId, ct);
 
         // The results pass's own parse, on the same document it would read at the final.
         var players = new List<CanonicalPlayer>();
@@ -142,8 +172,8 @@ public partial class EspnStatsAdapter : IGamecastSource
             || path.Split('/') is not [var sport, var league])
             return new Dictionary<string, CanonicalPlayProbability>();
 
-        // One page, whole: a long NFL game is under two hundred plays, and the default page of
-        // twenty-five would make a game a dozen requests.
+        // One page, whole: a long NFL game is under two hundred plays and an NBA game about five
+        // hundred, and the default page of twenty-five would make a game a dozen requests or twenty.
         var url = $"https://sports.core.api.espn.com/v2/sports/{sport}/leagues/{league}"
                   + $"/events/{sourceGameId}/competitions/{sourceGameId}/probabilities?limit=1000";
 
@@ -153,9 +183,154 @@ public partial class EspnStatsAdapter : IGamecastSource
     }
 
     /// <summary>
+    /// The summary, from <see cref="SummaryHost"/> when one is set and from the client's own host
+    /// when it is not, or while that host is passed over after a failure.
+    ///
+    /// <para>
+    /// A failure there falls back to the client's own host. A feed read (<see cref="GamecastRequest"/>)
+    /// is asked once with a short timeout, and asking a second host straight away would be the retry
+    /// it is promised it does not get, and twice its timeout: so it fails as it would have, and the
+    /// host is passed over for <see cref="SummaryHostRest"/>, the feed's next reads going to the
+    /// client's own. Any other read asks the client's own host at once. A caller's cancellation is
+    /// not a failure.
+    /// </para>
+    /// </summary>
+    private async Task<JsonDocument> GetSummaryAsync(string path, string sourceGameId, CancellationToken ct)
+    {
+        var relative = $"{path}/summary?event={sourceGameId}";
+        var now = clock.GetUtcNow();
+
+        if (SummaryHost is not { } host || (DownUntil is { } down && now < down))
+            return await GetJsonAsync(relative, ct);
+
+        try
+        {
+            return await GetJsonAsync($"https://{host}/apis/site/v2/sports/{relative}", ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            DownUntil = now + SummaryHostRest;
+            logger.LogWarning("{Source}: summary {GameId} from {Host} failed ({Error}); the summary is read from {Fallback} for {Rest}",
+                SourceKey, sourceGameId, host, ex.Message, http.BaseAddress?.Host, SummaryHostRest);
+
+            if (GamecastRequest.Current is not null)
+                throw;
+
+            return await GetJsonAsync(relative, ct);
+        }
+    }
+
+    /// <summary>How long the configured summary host is passed over after it failed.</summary>
+    internal static readonly TimeSpan SummaryHostRest = TimeSpan.FromMinutes(5);
+
+    /// <summary>Until when the configured summary host is passed over: the pacer's, process-wide, where there is one.</summary>
+    private DateTimeOffset? DownUntil
+    {
+        get => pacer is not null ? pacer.SummaryHostDownUntil : _downUntil;
+        set
+        {
+            if (pacer is not null)
+                pacer.SummaryHostDownUntil = value;
+            else
+                _downUntil = value;
+        }
+    }
+
+    private DateTimeOffset? _downUntil;
+
+    public async Task<CoreSituation?> FetchSituationAsync(string sportKey, string sourceGameId, CancellationToken ct)
+    {
+        if (CoreCompetition(sportKey, sourceGameId) is not { } competition)
+            return null;
+
+        using var doc = await GetJsonAsync($"{competition}/situation", ct);
+
+        return ParseSituation(doc.RootElement);
+    }
+
+    public async Task<CanonicalPlay?> FetchPlayAsync(string sportKey, string sourceGameId, string playId, CancellationToken ct)
+    {
+        if (CoreCompetition(sportKey, sourceGameId) is not { } competition
+            || playId.Length == 0 || !playId.All(char.IsAsciiDigit))
+            return null;
+
+        using var doc = await GetJsonAsync($"{competition}/plays/{playId}", ct);
+
+        return ParseCorePlay(doc.RootElement, court: MapPath(sportKey)!.StartsWith("basketball/", StringComparison.Ordinal));
+    }
+
+    /// <summary>The core API's address for a game: <c>…/events/{id}/competitions/{id}</c>, or null for a league it does not narrate.</summary>
+    private string? CoreCompetition(string sportKey, string sourceGameId)
+        => !FightSports.IsFight(sportKey)
+           && MapPath(sportKey) is { } path
+           && path.Split('/') is [var sport, var league]
+           && sourceGameId.Length > 0 && sourceGameId.All(char.IsAsciiDigit)
+            ? $"https://sports.core.api.espn.com/v2/sports/{sport}/leagues/{league}/events/{sourceGameId}/competitions/{sourceGameId}"
+            : null;
+
+    /// <summary>The situation's last play, by the id its <c>lastPlay.$ref</c> ends in.</summary>
+    internal static CoreSituation ParseSituation(JsonElement root)
+        => new(root.TryGetProperty("lastPlay", out var last) ? GamecastJson.RefTail(GamecastJson.Str(last, "$ref")) : null);
+
+    /// <summary>
+    /// One play from the core API (<c>…/competitions/{id}/plays/{playId}</c>), read as the summary's
+    /// copy of it is (<see cref="ReadPlay"/>, <see cref="ReadCourtPlay"/>). The core document names a
+    /// team, an athlete or a drive by a <c>$ref</c> where the summary gives an id, so the id is taken
+    /// from the link's last segment rather than the link followed: one request a play, never three.
+    /// Football's drive is the one its <c>drive.$ref</c> names; win probability is not on the play,
+    /// and its <c>modified</c> is to the minute, so neither is read — the summary brings both.
+    /// </summary>
+    internal static CanonicalPlay? ParseCorePlay(JsonElement p, bool court)
+    {
+        if (p.ValueKind != JsonValueKind.Object || ReadCommonPlay(p, new Dictionary<string, decimal>(), new HashSet<string>()) is not { } play)
+            return null;
+
+        play = play with { Modified = null };
+
+        if (court)
+        {
+            var type = GamecastJson.OneLine(play.Type);
+            var (x, y) = GamecastJson.Coordinate(p);
+            var (athlete, assist) = GamecastJson.Participants(p);
+
+            return play with
+            {
+                Type = type,
+                IsTurnover = GamecastJson.Flag(p, "isTurnover")
+                             ?? type?.Contains("Turnover", StringComparison.OrdinalIgnoreCase) == true,
+                IsPenalty = GamecastJson.Flag(p, "isPenalty")
+                            ?? type?.Contains("Foul", StringComparison.OrdinalIgnoreCase) == true,
+                SourceTeamId = GamecastJson.TeamId(p, "team"),
+                CoordX = x,
+                CoordY = y,
+                ScoreValue = GamecastJson.Int(p, "scoreValue"),
+                PointsAttempted = GamecastJson.Int(p, "pointsAttempted"),
+                IsShot = GamecastJson.Bool(p, "shootingPlay"),
+                SourceAthleteId = athlete,
+                AssistAthleteId = assist
+            };
+        }
+
+        return play with
+        {
+            SourceDriveId = p.TryGetProperty("drive", out var drive) ? GamecastJson.RefTail(GamecastJson.Str(drive, "$ref")) : null,
+            IsTurnover = GamecastJson.Bool(p, "isTurnover"),
+            IsPenalty = GamecastJson.Bool(p, "isPenalty"),
+            Yardage = GamecastJson.Int(p, "statYardage"),
+            SourceTeamId = GamecastJson.Offence(p),
+            Start = GamecastJson.Situation(p, "start"),
+            End = GamecastJson.Situation(p, "end"),
+            YardsAfterCatch = GamecastJson.Int(p, "yardsAfterCatch")
+        };
+    }
+
+    /// <summary>
     /// The drives, in the order ESPN lists them, and every play in them once, in sequence
-    /// order. A summary without drives — a game not started, or a sport ESPN does not narrate
-    /// play by play — is an empty gamecast rather than an error.
+    /// order. Basketball has no drives: its summary lists every play at the top, in
+    /// <c>plays[]</c>, and those are read instead, each under no drive (<see cref="ReadCourtPlay"/>).
+    /// Drives win where a summary states both, so football reads exactly as it did. A summary with
+    /// neither — a game not started, or a sport ESPN does not narrate play by play — is an empty
+    /// gamecast rather than an error.
     /// </summary>
     internal static CanonicalGamecast ParseGamecast(JsonElement root, string sourceGameId)
     {
@@ -231,6 +406,19 @@ public partial class EspnStatsAdapter : IGamecastSource
             foreach (var p in playNodes.EnumerateArray())
             {
                 if (ReadPlay(p, driveId, winPct, scoringIds) is { } play)
+                    plays[play.SourcePlayId] = play;
+            }
+        }
+
+        // No drives read: the driveless shape, basketball's, with its plays at the top. A play
+        // listed twice keeps its later listing, as a drive's plays do.
+        if (parsedDrives.Count == 0
+            && root.TryGetProperty("plays", out var courtPlays)
+            && courtPlays.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var p in courtPlays.EnumerateArray())
+            {
+                if (ReadCourtPlay(p, winPct, scoringIds) is { } play)
                     plays[play.SourcePlayId] = play;
             }
         }
@@ -371,8 +559,71 @@ public partial class EspnStatsAdapter : IGamecastSource
             GamecastJson.Int(end, "yardLine"));
     }
 
+    /// <summary>A play in a drive: football's, with its yardage, the side with the ball and the situation either side.</summary>
     private static CanonicalPlay? ReadPlay(
         JsonElement p, string driveId, Dictionary<string, decimal> winPct, HashSet<string> scoringIds)
+    {
+        if (ReadCommonPlay(p, winPct, scoringIds) is not { } play)
+            return null;
+
+        return play with
+        {
+            SourceDriveId = driveId,
+            IsTurnover = GamecastJson.Bool(p, "isTurnover"),
+            IsPenalty = GamecastJson.Bool(p, "isPenalty"),
+            Yardage = GamecastJson.Int(p, "statYardage"),
+            SourceTeamId = GamecastJson.Offence(p),
+            Start = GamecastJson.Situation(p, "start"),
+            End = GamecastJson.Situation(p, "end"),
+            // On a completed pass, beside statYardage: the yards run after the catch.
+            YardsAfterCatch = GamecastJson.Int(p, "yardsAfterCatch")
+        };
+    }
+
+    /// <summary>
+    /// A play from the top-level <c>plays[]</c>: basketball's, under no drive. Where it differs from
+    /// football's it is read here — the acting side is <c>team.id</c> (absent on a timeout or the end
+    /// of a period, which act for nobody); the shot's place, worth and points; the players it names
+    /// (shooter first, the assist second). ESPN sets no turnover or penalty flag on these, so they
+    /// are read from the type where it does not: a type naming a turnover is one ("Lost Ball
+    /// Turnover", "Traveling Turnover"), and one naming a foul is the court's penalty.
+    /// </summary>
+    private static CanonicalPlay? ReadCourtPlay(
+        JsonElement p, Dictionary<string, decimal> winPct, HashSet<string> scoringIds)
+    {
+        if (ReadCommonPlay(p, winPct, scoringIds) is not { } play)
+            return null;
+
+        // ESPN breaks a long type over two lines ("Bad Pass\nTurnover"); a type is one line.
+        var type = GamecastJson.OneLine(play.Type);
+        var (x, y) = GamecastJson.Coordinate(p);
+        var (athlete, assist) = GamecastJson.Participants(p);
+
+        return play with
+        {
+            Type = type,
+            IsTurnover = GamecastJson.Flag(p, "isTurnover")
+                         ?? type?.Contains("Turnover", StringComparison.OrdinalIgnoreCase) == true,
+            IsPenalty = GamecastJson.Flag(p, "isPenalty")
+                        ?? type?.Contains("Foul", StringComparison.OrdinalIgnoreCase) == true,
+            SourceTeamId = GamecastJson.TeamId(p, "team"),
+            CoordX = x,
+            CoordY = y,
+            ScoreValue = GamecastJson.Int(p, "scoreValue"),
+            PointsAttempted = GamecastJson.Int(p, "pointsAttempted"),
+            IsShot = GamecastJson.Bool(p, "shootingPlay"),
+            SourceAthleteId = athlete,
+            AssistAthleteId = assist
+        };
+    }
+
+    /// <summary>
+    /// What every play states however its sport groups them: id and order, period and clock, type
+    /// and words, the score after it, whether it scored, its win probability and its times. The
+    /// sport's own reading (<see cref="ReadPlay"/>, <see cref="ReadCourtPlay"/>) lays the rest on.
+    /// </summary>
+    private static CanonicalPlay? ReadCommonPlay(
+        JsonElement p, Dictionary<string, decimal> winPct, HashSet<string> scoringIds)
     {
         if (GamecastJson.Str(p, "id") is not { } id)
             return null;
@@ -383,7 +634,7 @@ public partial class EspnStatsAdapter : IGamecastSource
         return new CanonicalPlay(
             id,
             GamecastJson.Long(p, "sequenceNumber") ?? 0,
-            driveId,
+            SourceDriveId: null,
             GamecastJson.Period(p),
             clock,
             GamecastJson.ClockSeconds(clock),
@@ -393,15 +644,15 @@ public partial class EspnStatsAdapter : IGamecastSource
             GamecastJson.Int(p, "homeScore"),
             GamecastJson.Int(p, "awayScore"),
             GamecastJson.Bool(p, "scoringPlay") || scoringIds.Contains(id),
-            GamecastJson.Bool(p, "isTurnover"),
-            GamecastJson.Bool(p, "isPenalty"),
-            GamecastJson.Int(p, "statYardage"),
-            GamecastJson.Offence(p),
-            GamecastJson.Situation(p, "start"),
-            GamecastJson.Situation(p, "end"),
+            IsTurnover: false,
+            IsPenalty: false,
+            Yardage: null,
+            SourceTeamId: null,
+            Start: null,
+            End: null,
             winPct.TryGetValue(id, out var pct) ? pct : null,
-            null,
-            null,
+            SpreadCoverPctHome: null,
+            TotalOverPct: null,
             GamecastJson.Time(p, "wallclock"),
             GamecastJson.Time(p, "modified"));
     }
@@ -469,13 +720,87 @@ public partial class EspnStatsAdapter : IGamecastSource
                 ? Str(clock, "displayValue")
                 : null;
 
-        /// <summary>"10:06" is 606 seconds left in the period; anything else is unknown.</summary>
-        public static int? ClockSeconds(string? clock)
-            => clock?.Split(':') is [var m, var s]
-               && int.TryParse(m, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes)
-               && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
-                ? minutes * 60 + seconds
+        /// <summary>A flag as stated — true or false — or null where the play does not state it at all.</summary>
+        public static bool? Flag(JsonElement e, string name)
+            => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v)
+                ? v.ValueKind switch
+                {
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    _ => null
+                }
                 : null;
+
+        /// <summary>
+        /// "10:06" is 606 seconds left in the period. Basketball's last minute is stated in seconds
+        /// and tenths — "45.2" — which is 45: the whole seconds left, as a clock under a minute
+        /// reads before it shows its tenths. Anything else is unknown.
+        /// </summary>
+        public static int? ClockSeconds(string? clock)
+        {
+            if (clock?.Split(':') is [var m, var s])
+            {
+                return int.TryParse(m, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes)
+                       && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+                    ? minutes * 60 + seconds
+                    : null;
+            }
+
+            return clock is { Length: > 0 } && clock.Contains('.')
+                   && decimal.TryParse(clock, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var left)
+                   && left < 60
+                ? (int)Math.Floor(left)
+                : null;
+        }
+
+        /// <summary>Text with every run of whitespace, line breaks included, as one space; null stays null.</summary>
+        public static string? OneLine(string? text)
+            => text is null ? null : string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        /// <summary>
+        /// The furthest a real court coordinate can be from the hoop, in feet, with room to spare for a
+        /// heave from the far baseline. ESPN marks a play with no place by a value near
+        /// <see cref="int.MinValue"/> (x −214748340, y −214748365), far past this.
+        /// </summary>
+        private const decimal CourtReach = 1000m;
+
+        /// <summary>
+        /// Basketball's <c>{ "coordinate": { "x": 25, "y": 18 } }</c>, rounded to the foot; both null
+        /// when either is missing or is ESPN's no-place sentinel, as on a free throw or a timeout.
+        /// </summary>
+        public static (int? X, int? Y) Coordinate(JsonElement p)
+        {
+            if (p.ValueKind != JsonValueKind.Object
+                || !p.TryGetProperty("coordinate", out var at)
+                || Dec(at, "x") is not { } x
+                || Dec(at, "y") is not { } y
+                || Math.Abs(x) > CourtReach
+                || Math.Abs(y) > CourtReach)
+                return (null, null);
+
+            return ((int)Math.Round(x, MidpointRounding.AwayFromZero), (int)Math.Round(y, MidpointRounding.AwayFromZero));
+        }
+
+        /// <summary>
+        /// The first two athletes named in <c>participants[]</c> — on a shot, the shooter and the
+        /// assist — by ESPN's id. A play naming nobody, as a timeout does, is neither.
+        /// </summary>
+        public static (string? First, string? Second) Participants(JsonElement p)
+        {
+            if (p.ValueKind != JsonValueKind.Object
+                || !p.TryGetProperty("participants", out var parts)
+                || parts.ValueKind != JsonValueKind.Array)
+                return (null, null);
+
+            var ids = parts.EnumerateArray()
+                .Select(part => part.ValueKind == JsonValueKind.Object && part.TryGetProperty("athlete", out var athlete)
+                    ? Id(athlete)
+                    : null)
+                .Take(2)
+                .ToList();
+
+            return (ids.ElementAtOrDefault(0), ids.ElementAtOrDefault(1));
+        }
 
         /// <summary>
         /// The side with the ball on the play, which ESPN names as the offence among the play's
@@ -494,10 +819,23 @@ public partial class EspnStatsAdapter : IGamecastSource
             }
 
             return p.TryGetProperty("start", out var start) && start.ValueKind == JsonValueKind.Object
-                   && start.TryGetProperty("team", out var team)
-                ? Str(team, "id")
+                ? TeamId(start, "team")
                 : null;
         }
+
+        /// <summary>
+        /// What a node names by id: its <c>id</c> where the summary states one, else the last segment
+        /// of its <c>$ref</c>, as the core API names a team or an athlete
+        /// (<c>…/seasons/2026/teams/17?lang=en</c> is 17).
+        /// </summary>
+        public static string? Id(JsonElement node)
+            => node.ValueKind == JsonValueKind.Object
+                ? Str(node, "id") ?? RefTail(Str(node, "$ref"))
+                : null;
+
+        /// <summary>The team a node names under <paramref name="name"/>, by <see cref="Id"/>.</summary>
+        public static string? TeamId(JsonElement e, string name)
+            => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var team) ? Id(team) : null;
 
         public static CanonicalPlaySituation? Situation(JsonElement p, string name)
         {
@@ -511,7 +849,7 @@ public partial class EspnStatsAdapter : IGamecastSource
                 Int(s, "yardsToEndzone"),
                 Str(s, "downDistanceText"),
                 Str(s, "possessionText"),
-                s.TryGetProperty("team", out var team) ? Str(team, "id") : null);
+                TeamId(s, "team"));
         }
 
         /// <summary>The last path segment of a <c>$ref</c>, query dropped.</summary>

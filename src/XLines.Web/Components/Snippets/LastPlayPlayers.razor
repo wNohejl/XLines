@@ -1,0 +1,118 @@
+@using XLines.Data.CrossReference
+@using XLines.Data.Gamecast
+
+@*
+    The players on the last play, under the live field: ESPN's scoreboard names them beside the
+    play's words (GamecastHeader.LastPlayAthletes), and this sets them in one quiet row each —
+    the side's crest, the jersey, the name, the position, and the one or two figures of their game
+    so far that fit what the position does on a play, from the box score the window already holds
+    (GameLeadersModel.FiguresFor: a passer's completions and yards, a rusher's carries and yards, a
+    receiver's catches and yards, a defender's tackles; a basketball player's points, rebounds and
+    assists). A figure the box does not hold is left out. Under the field for football, under the
+    court for basketball.
+
+    A name is a button to the Player window when ESPN's athlete resolves to a player the desk holds,
+    as the leaders' and the box score's names are; plain text when it does not. Nothing is drawn
+    for a game not in play or a play that names nobody, and there are no pictures: ESPN's headshots
+    are neither stored nor hotlinked. No edge and no card: the field's card holds it.
+*@
+
+@if (Live && _rows.Count > 0)
+{
+    <ul class="lastplayers" aria-label="Players on the last play">
+        @foreach (var row in _rows)
+        {
+            var athlete = row.Athlete;
+            <li class="lastplayers__who" data-athlete="@athlete.SourceAthleteId">
+                @if (row.Abbrev is { } abbrev)
+                {
+                    <TeamMark Sport="@Sport" Abbrev="@abbrev" />
+                    <span class="sr-only">@abbrev </span>
+                }
+                @if (!string.IsNullOrWhiteSpace(athlete.Jersey))
+                {
+                    <span class="lastplayers__jersey">#@athlete.Jersey</span>
+                }
+                @if (athlete.PlayerId is { } playerId)
+                {
+                    <span class="lastplayers__name">
+                        <DeskLink Destination="player" Icon="@DeskIcons.Person" Tooltip="@($"Open {row.Name}")"
+                                  OnClick="() => OnPlayer.InvokeAsync((playerId, row.Name))">@row.Name</DeskLink>
+                    </span>
+                }
+                else
+                {
+                    <span class="lastplayers__name lastplayers__name--plain">@row.Name</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(athlete.Position))
+                {
+                    <span class="lastplayers__pos">@athlete.Position</span>
+                }
+                @if (row.Figures is { } figures)
+                {
+                    <span class="lastplayers__figs">@figures</span>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    /// <summary>The players ESPN names on the last play, in its order; null or empty draws nothing.</summary>
+    [Parameter] public IReadOnlyList<GamecastAthlete>? Athletes { get; set; }
+
+    /// <summary>Whether the game is in play: a final, or a game not begun, draws nothing.</summary>
+    [Parameter] public bool Live { get; set; }
+
+    /// <summary>The game's box score, as the window already read it; a player's figures come from their line in it.</summary>
+    [Parameter] public GameBoxScore? Box { get; set; }
+
+    /// <summary>The home side's team id, to name each player's side by its abbreviation.</summary>
+    [Parameter] public int HomeTeamId { get; set; }
+
+    /// <summary>The away side's team id.</summary>
+    [Parameter] public int AwayTeamId { get; set; }
+
+    [Parameter] public string HomeAbbrev { get; set; } = "HOME";
+
+    [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
+
+    /// <summary>The league's key, for the crests.</summary>
+    [Parameter] public string? Sport { get; set; }
+
+    /// <summary>A held player's name pressed: their id and name, for the host to open the Player window.</summary>
+    [Parameter] public EventCallback<(int PlayerId, string Name)> OnPlayer { get; set; }
+
+    private sealed record Row(GamecastAthlete Athlete, string Name, string? Abbrev, string? Figures);
+
+    private IReadOnlyList<Row> _rows = [];
+
+    protected override void OnParametersSet()
+    {
+        if (!Live || Athletes is not { Count: > 0 } athletes)
+        {
+            _rows = [];
+            return;
+        }
+
+        var lines = new Dictionary<int, BoxScoreLine>();
+        if (Box is { IsEmpty: false } box)
+        {
+            foreach (var line in box.Home.Concat(box.Away))
+                lines.TryAdd(line.PlayerId, line);
+        }
+
+        _rows = athletes
+            .Select(a => new Row(
+                a,
+                Name(a),
+                a.TeamId == HomeTeamId ? HomeAbbrev : a.TeamId == AwayTeamId ? AwayAbbrev : null,
+                a.PlayerId is { } id && lines.TryGetValue(id, out var line) ? GameLeadersModel.FiguresFor(line, a.Position, Sport) : null))
+            .Where(r => r.Name.Length > 0)
+            .ToList();
+    }
+
+    /// <summary>The name ESPN prints in full, else its short form; blank when it gave neither.</summary>
+    private static string Name(GamecastAthlete athlete)
+        => (string.IsNullOrWhiteSpace(athlete.FullName) ? athlete.ShortName : athlete.FullName)?.Trim() ?? string.Empty;
+}

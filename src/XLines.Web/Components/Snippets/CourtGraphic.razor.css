@@ -1,0 +1,558 @@
+/* The shot chart (CourtGraphic.razor). The field's rules (FieldGraphic.razor.css), spent on a
+   court: every fill and stroke a token, so it re-themes with the desk, and no wood — a court's
+   colour would blur the inks that say something. The floor is the content fill, the lanes a tier
+   deeper, the markings hairlines, the dashed half of each free-throw circle fainter.
+
+   One exception, as on the field: a lane whose club's colour the desk holds is tinted with 20% of
+   it mixed into the lane's own token, handed in as --zone-club on that rect and nowhere else. The
+   lane is the club's painted ground, as an end zone is; the marks over it keep a halo of the
+   floor's fill (a made dot's edge, a ring's own fill), so they sit on the theme's own contrast
+   whatever the tint beneath does.
+
+   The marks are the shooting side's, in the desk's chart-side pair (--chart-side-home,
+   --chart-side-away), opaque, and not by colour alone: each side shoots at its own basket, so the
+   half a mark is in says whose it is; and shape says what happened — a made shot is a filled dot,
+   a miss a hollow ring of the floor's fill. Under the pointer or the keyboard a mark grows and the
+   rest fade back, found by weight and contrast rather than a colour of its own. The accent is spent
+   only by the focus ring round the court when the keyboard is on it. No edge: the window's card is
+   the group. */
+
+.court {
+    width: 100%;
+    max-width: 1040px;
+}
+
+.court__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
+}
+
+.court__svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-sm);
+    background: var(--surface-1);
+}
+
+.court__svg:focus {
+    outline: none;
+}
+
+.court__svg:focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
+.court__floor {
+    fill: var(--surface-1);
+}
+
+.court__lane {
+    fill: var(--surface-3);
+}
+
+.court__lane--club {
+    fill: color-mix(in srgb, var(--zone-club) 20%, var(--surface-3));
+}
+
+/* The home club's crest at centre court: a club's own drawing, faint so no shot's mark over it is
+   harder to read, and never under the pointer. One drawing per ground, as TeamMark's. */
+.court__crest {
+    opacity: 0.3;
+    pointer-events: none;
+}
+
+.court__crest--light {
+    display: none;
+}
+
+[data-theme$="-light"] .court__crest--light {
+    display: inline;
+}
+
+[data-theme$="-light"] .court__crest--dark {
+    display: none;
+}
+
+.court__line {
+    fill: none;
+    stroke: var(--separator-strong);
+    stroke-width: 0.2;
+}
+
+.court__line--dashed {
+    stroke: var(--separator);
+    stroke-dasharray: 0.8 0.6;
+}
+
+.court__board {
+    stroke: var(--text-tertiary);
+    stroke-width: 0.35;
+    stroke-linecap: round;
+}
+
+.court__hoop {
+    fill: none;
+    stroke: var(--text-tertiary);
+    stroke-width: 0.2;
+}
+
+.court__name {
+    fill: var(--text-secondary);
+    font-family: var(--face-ui);
+    font-size: 3.4px;
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.3px;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+/* ---- The shots ---------------------------------------------------------------------------- */
+
+.court__shot {
+    cursor: pointer;
+    transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.court__shots--pointing .court__shot:not(.court__shot--pointed) {
+    opacity: 0.3;
+}
+
+/* The pointer's aim: a wider circle round the mark, never painted. */
+.court__hit {
+    fill: var(--surface-1);
+    fill-opacity: 0;
+    pointer-events: all;
+}
+
+.court__mark {
+    stroke-width: 0.22;
+    transition: r var(--dur-fast) var(--ease-standard);
+}
+
+/* A made shot: a filled dot in the side's ink, its edge the floor's fill, so two dots touching stay two. */
+.court__shot--made .court__mark {
+    stroke: var(--surface-1);
+}
+
+.court__shot--made.court__shot--away .court__mark {
+    fill: var(--chart-side-away);
+}
+
+.court__shot--made.court__shot--home .court__mark {
+    fill: var(--chart-side-home);
+}
+
+/* A miss: a hollow ring in the side's ink, the floor's fill inside it. */
+.court__shot--missed .court__mark {
+    fill: var(--surface-1);
+    stroke-width: 0.3;
+}
+
+.court__shot--missed.court__shot--away .court__mark {
+    stroke: var(--chart-side-away);
+}
+
+.court__shot--missed.court__shot--home .court__mark {
+    stroke: var(--chart-side-home);
+}
+
+.court__shot--pointed .court__mark {
+    r: 1.1;
+}
+
+/* A live game's latest shot, ringed in its side's ink; the ring breathes out twice once motion is
+   allowed, 4.2 seconds in all, and then rests as a still ring: nothing moves for more than five
+   seconds unasked (WCAG 2.2.2). The ring is keyed on its shot and the take (CourtGraphic), so each
+   new shot's ring is a new element and breathes again. */
+.court__pulse {
+    fill: none;
+    stroke-width: 0.25;
+    pointer-events: none;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: court-pulse calc(var(--dur-slow) * 6) var(--ease-standard) 2;
+}
+
+.court__pulse--away {
+    stroke: var(--chart-side-away);
+}
+
+.court__pulse--home {
+    stroke: var(--chart-side-home);
+}
+
+/* A pulse round a shot still in the air waits for it to land. */
+.court__pulse--waiting {
+    animation-delay: var(--land);
+    animation-fill-mode: backwards;
+}
+
+@keyframes court-pulse {
+    0% {
+        transform: scale(0.7);
+        opacity: 0;
+    }
+
+    8% {
+        transform: scale(0.75);
+        opacity: 1;
+    }
+
+    70%,
+    100% {
+        transform: scale(1.6);
+        opacity: 0;
+    }
+}
+
+/* ---- A play played out (CourtFlight, CourtCall) ------------------------------------------------
+
+   The shot in the air — the ball, its shadow, the rim's flash, the points — is CourtShotFlight's,
+   in its own sheet (CourtShotFlight.razor.css). Here: the mark settling as it lands, and the call,
+   the run and the turn over the court. Every element is created once a take, so each animation
+   runs once and rests in its end state. */
+
+/* The shot's mark settles where it was taken as the ball reaches the rim: in from larger, as a
+   control settles. The mark's circle is keyed on the take (CourtGraphic's _take), so each take is
+   a new element and the animation runs once more, as every other element played out here does. */
+.court__shot--landing .court__mark {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: court-land var(--dur-slow) var(--ease-spring) var(--land) both;
+}
+
+@keyframes court-land {
+    0% {
+        transform: scale(1.8);
+        opacity: 0;
+    }
+
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+/* Watching back: a shot still to come is not drawn yet, and cannot be pointed at. */
+.court__shot--ahead {
+    visibility: hidden;
+}
+
+/* ---- Over the court: the call, the run, the turn ------------------------------------------------ */
+
+.court__stage {
+    position: relative;
+}
+
+/* A play called over the half it happened in: a chip of the raised fill with a dot of the acting
+   side's ink, set at its spot (CourtCall.Spot) as a share of the court. It is HTML over the SVG
+   rather than text in it, so it keeps the type ramp's size however narrow the card. It appears once
+   the shot before it has landed (--delay), holds, and fades. */
+.court__call {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 2px var(--space-2);
+    transform: translate(-50%, -50%);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    box-shadow: var(--shadow-1);
+    color: var(--text-primary);
+    font-size: var(--text-footnote);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-body);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    animation: court-call calc(var(--dur-slow) * 9) var(--ease-standard) var(--delay) forwards;
+}
+
+.court__call--away::before,
+.court__call--home::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+}
+
+.court__call--away::before {
+    background: var(--chart-side-away);
+}
+
+.court__call--home::before {
+    background: var(--chart-side-home);
+}
+
+@keyframes court-call {
+    0% {
+        transform: translate(-50%, -50%) scale(0.92);
+        opacity: 0;
+    }
+
+    8% {
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 1;
+    }
+
+    80% {
+        opacity: 1;
+    }
+
+    100% {
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 0;
+    }
+}
+
+/* The momentum, along the court's foot: a run worth naming stays while it lasts; a lead change or
+   tie is marked as it happens and fades. */
+.court__moments {
+    position: absolute;
+    left: 50%;
+    bottom: var(--space-2);
+    display: flex;
+    gap: var(--space-2);
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.court__run,
+.court__turn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    box-shadow: var(--shadow-1);
+    color: var(--text-primary);
+    font-size: var(--text-footnote);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-body);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.court__run::before {
+    content: "";
+    width: 3px;
+    align-self: stretch;
+    border-radius: 2px;
+}
+
+.court__run--away::before {
+    background: var(--chart-side-away);
+}
+
+.court__run--home::before {
+    background: var(--chart-side-home);
+}
+
+.court__run {
+    animation: court-rise var(--dur-base) var(--ease-spring) both;
+}
+
+.court__turn {
+    color: var(--text-secondary);
+    animation: court-turn calc(var(--dur-slow) * 9) var(--ease-standard) forwards;
+}
+
+@keyframes court-rise {
+    0% {
+        transform: translateY(4px);
+        opacity: 0;
+    }
+
+    100% {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+@keyframes court-turn {
+    0% {
+        transform: translateY(4px);
+        opacity: 0;
+    }
+
+    8% {
+        transform: translateY(0);
+        opacity: 1;
+    }
+
+    80% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 0;
+    }
+}
+
+/* A shot's swing by its mark: the field's own words and inks (FieldGraphic.razor.css), laid out at
+   its size (GamecastTelemetry.LabelFontSize, 2.2 units): change one, change the other. */
+.court__swings {
+    pointer-events: none;
+}
+
+.court__swing text {
+    fill: var(--text-secondary);
+    stroke: var(--surface-1);
+    stroke-width: 0.6;
+    stroke-linejoin: round;
+    paint-order: stroke;
+    font-family: var(--face-ui);
+    font-size: 2.2px;
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+.court__swing--big text {
+    fill: var(--text-primary);
+    font-weight: var(--weight-semibold);
+}
+
+/* ---- Under the court ----------------------------------------------------------------------- */
+
+/* The shot in words, Replay, the transport and the running score are the field's own deck's
+   (GamecastDeck.razor.css); what is here is the court's alone: each side's shooting and the key. */
+
+.court__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+    margin-top: var(--space-2);
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.court__totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: 0;
+}
+
+.court__total {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.court__total dt {
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+}
+
+.court__total dd {
+    margin: 0;
+}
+
+.court__key {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0;
+}
+
+/* The key's two marks, drawn as the court draws them, in the quiet ink rather than a side's. */
+.court__keymark {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.court__keymark--made {
+    background: var(--text-secondary);
+}
+
+.court__keymark--missed {
+    margin-left: var(--space-2);
+    box-shadow: inset 0 0 0 1.5px var(--text-secondary);
+}
+
+/* A narrow card. At ~340px a foot is about three pixels, so the marks grow to stay marks, the
+   names and the swing grow to read at 11px or more, and of the swings only the biggest stays: the
+   labels go before the marks do. The group (.wgroup) is the container. */
+@container (max-width: 480px) {
+    .court__mark {
+        r: 1.05;
+    }
+
+    .court__shot--pointed .court__mark {
+        r: 1.4;
+    }
+
+    .court__hit {
+        r: 1.9;
+    }
+
+    .court__name {
+        font-size: 4.4px;
+    }
+
+    .court__swing text {
+        font-size: 3.8px;
+        stroke-width: 1;
+    }
+
+    .court__swing:not(.court__swing--lead) {
+        display: none;
+    }
+
+    /* The chips over the court keep the type ramp's size, so the run's sits nearer the sideline to
+       cover less of the floor. (The ball and its points grow in CourtShotFlight's sheet.) */
+    .court__moments {
+        bottom: var(--space-1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .court__shot,
+    .court__mark {
+        transition: none;
+    }
+
+    .court__pulse {
+        animation: none;
+    }
+
+    /* Nothing settles from larger: the mark is where it lands at once, a call and a turn simply
+       appear and stay until the next play, and a run is there. (The flight is hidden in
+       CourtShotFlight's sheet.) */
+    .court__shot--landing .court__mark,
+    .court__run {
+        animation: none;
+    }
+
+    .court__call,
+    .court__turn {
+        animation: none;
+        opacity: 1;
+    }
+}
+
+/* The shot the cursor stands on: a still ring in its side's ink, where the latest's breathes. */
+.court__pin {
+    fill: none;
+    stroke-width: 0.35;
+    pointer-events: none;
+}
+
+.court__pin--home {
+    stroke: var(--chart-side-home, var(--text-primary));
+}
+
+.court__pin--away {
+    stroke: var(--chart-side-away, var(--text-primary));
+}

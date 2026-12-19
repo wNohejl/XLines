@@ -2,7 +2,7 @@
 
 One VM, five containers, Caddy in front. What this is for and why it is shaped this way:
 [ADR 0019](../docs/adr/0019-one-vm-caddy-in-front-the-worker-schedules.md) and the
-[going-public plan](../docs/specs/2026-09-27-going-public-plan.md) §3.
+[going-public plan](../docs/work/specs/2026-09-27-going-public-plan.md) §3.
 
 **Status, 2026-11-22.** Verified locally, never deployed. XLines 1.0 is a desk each person runs
 for themselves; this stack is for an optional hosted demo
@@ -71,7 +71,7 @@ A 2 GB VM is the floor (web 512 MB, worker 384 MB, Postgres 512 MB, Caddy and ba
 4. **The secrets.** Fill in `.env`:
    - `POSTGRES_PASSWORD`: generate with `openssl rand -base64 30 | tr -d '+/='`.
    - `ACCESS_OPERATOR_CODE_HASH`, and `ACCESS_GUEST_CODE_HASH` for reviewers. Generate both
-     on your own machine with `./scripts/new-access-code.ps1` (and `-Role Guest`). The codes
+     on your own machine with `./scripts/remote/new-access-code.ps1` (and `-Role Guest`). The codes
      are printed once; put them in a password manager. The server gets only the hashes.
    - `THE_ODDS_API_KEY`, with `THE_ODDS_API_ENABLED=true`, if the desk should price games.
    - `ESPN_ENABLED`, the stats source, is `false` and the desk has no games until it is `true`;

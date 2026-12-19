@@ -57,11 +57,12 @@ public static class ParlayGrading
     }
 
     /// <summary>Applies an outcome to the parlay, stamping when it settled.</summary>
-    public static void Apply(Parlay parlay, ParlayOutcome outcome, DateTimeOffset? at = null)
+    /// <param name="at">When it settled, on the caller's clock; not read for a pending outcome.</param>
+    public static void Apply(Parlay parlay, ParlayOutcome outcome, DateTimeOffset at)
     {
         parlay.Result = outcome.Result;
         parlay.Payout = outcome.Result == EntryResult.Pending ? null : outcome.Payout;
-        parlay.SettledAt = outcome.Result == EntryResult.Pending ? null : at ?? DateTimeOffset.UtcNow;
+        parlay.SettledAt = outcome.Result == EntryResult.Pending ? null : at;
     }
 
     /// <summary>

@@ -21,6 +21,12 @@ public interface IWagerData
 
     Task LogParlayAsync(ParlayDraft parlay, CancellationToken ct = default);
 
+    /// <summary>A logged straight, read for the wager window's edit door.</summary>
+    Task<JournalEntry?> EntryAsync(int id, CancellationToken ct = default);
+
+    /// <summary>A logged straight, saved over: the Journal's Edit, made in the wager window.</summary>
+    Task SaveEntryAsync(int id, EntryDraft draft, CancellationToken ct = default);
+
     /// <summary>The lines pull for one league (<c>odds:lines:{sport}</c>) as the pull menu describes it.</summary>
     Task<IngestionJob?> LinesJobAsync(string sportKey, CancellationToken ct = default);
 
@@ -54,6 +60,12 @@ public sealed class WagerData(IServiceScopeFactory scopes, IngestionJobs jobs) :
 
     public Task LogParlayAsync(ParlayDraft parlay, CancellationToken ct = default)
         => scopes.InScopeAsync<JournalService>(journal => journal.SaveParlayAsync(parlay, ct));
+
+    public Task<JournalEntry?> EntryAsync(int id, CancellationToken ct = default)
+        => scopes.InScopeAsync<JournalService, JournalEntry?>(journal => journal.EntryAsync(id, ct));
+
+    public Task SaveEntryAsync(int id, EntryDraft draft, CancellationToken ct = default)
+        => scopes.InScopeAsync<JournalService>(journal => journal.SaveEntryAsync(draft, id, ct));
 
     // The one entry, not the whole menu: a row press read every catch-up count to show one price.
     public Task<IngestionJob?> LinesJobAsync(string sportKey, CancellationToken ct = default)

@@ -21,6 +21,7 @@
      style="width:@Width; z-index:@ZIndex"
      role="dialog"
      aria-label="@Title"
+     data-section-stay
      tabindex="-1"
      @onmousedown="Raise"
      @onkeydown="OnKeyDown">
@@ -36,8 +37,8 @@
 
         <span class="deskdialog__spacer"></span>
 
-        <button type="button" class="win__ctl win__ctl--close" title="Close" @onclick="OnClose">
-            <Glyph Icon="@Icons.Material.Filled.Close" />
+        <button type="button" class="win__ctl win__ctl--close" title="Close" aria-label="Close" @onclick="OnClose">
+            <Glyph Icon="@DeskIcons.Close" />
         </button>
     </div>
 
@@ -49,7 +50,7 @@
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter] public string? Subtitle { get; set; }
-    [Parameter] public string Icon { get; set; } = Icons.Material.Filled.OpenInNew;
+    [Parameter] public string Icon { get; set; } = DeskIcons.OpenInNew;
     [Parameter] public string Width { get; set; } = "620px";
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }

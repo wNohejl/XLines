@@ -17,8 +17,8 @@
     it as the value check writes an edge ("+2.1%"), positive in the positive ink because that is a
     fact about the value; the best price on each side is heavier and carries a dot and the words
     ", best" for a screen reader — never colour alone, and never the accent, which is for what can
-    be pressed. The books are ranked (BookRanking) and capped at the top five, the rest behind a
-    key under the table that says how many (MoreBooks).
+    be pressed. The books are ranked (BookRanking): the main sportsbooks show, the rest behind a
+    More chip under the table that says how many (MoreBooks).
 
     No wrapper element: the grid is the card's own child where the host puts it straight in a
     FormGroup, so the card frames it (desk.css, ".wgroup > .deskgrid") and nothing frames it twice.
@@ -26,37 +26,41 @@
 
 @{
     var ranked = BookRanking.Priced(First, Second);
-    var shown = BookRanking.Visible(ranked, IsExpanded, Top);
+    var shown = BookRanking.Visible(ranked, IsExpanded);
 }
 
 @if (ranked.Count == 0)
 {
-    <EmptyState Kind="EmptyStateKind.New">Not priced by any book yet.</EmptyState>
+    @* With the polled list known, the empty state says how many books were asked, so "no price"
+       is not read as "no book is polled". *@
+    <EmptyState Kind="EmptyStateKind.New">@(BookCoverage.Of([], Polled) is { } none
+        ? $"Not priced by any of the {none.Polled} polled {(none.Polled == 1 ? "book" : "books")} yet."
+        : "Not priced by any book yet.")</EmptyState>
 }
 else
 {
     <DeskGrid T="string" Items="shown" Sortable="false" Resizable="false" Class="bookcmp" EmptyText="Not priced by any book yet.">
         @* The row's label: the book's own name ("DraftKings"), never the feed's key. *@
-        <PropertyColumn T="string" TProperty="string" Property="b => b" Title="Book" Sortable="false">
+        <DeskColumn T="string" TProperty="string" Property="b => b" Title="Book" Sortable="false">
             <CellTemplate>@BookNames.Display(context.Item)</CellTemplate>
-        </PropertyColumn>
+        </DeskColumn>
 
         @* A club's column is headed by its crest and name; Over and Under are words. *@
-        <TemplateColumn T="string" Title="@FirstSide" Align="Align.Right" Sortable="false">
+        <DeskTemplateColumn T="string" Title="@FirstSide" Align="Align.Right" Sortable="false">
             <HeaderTemplate><TeamMark Sport="@Sport" Abbrev="@FirstAbbrev" />@FirstSide</HeaderTemplate>
             <CellTemplate>@Cell(First, context.Item)</CellTemplate>
-        </TemplateColumn>
+        </DeskTemplateColumn>
 
-        <TemplateColumn T="string" Title="@SecondSide" Align="Align.Right" Sortable="false">
+        <DeskTemplateColumn T="string" Title="@SecondSide" Align="Align.Right" Sortable="false">
             <HeaderTemplate><TeamMark Sport="@Sport" Abbrev="@SecondAbbrev" />@SecondSide</HeaderTemplate>
             <CellTemplate>@Cell(Second, context.Item)</CellTemplate>
-        </TemplateColumn>
+        </DeskTemplateColumn>
 
         @if (ShowHold)
         {
             @* What the book keeps: its two prices' overshoot past certainty. The cheapest book to
                bet into over a season is the one with the lowest number here. *@
-            <TemplateColumn T="string" Title="Hold" Align="Align.Right" Sortable="false">
+            <DeskTemplateColumn T="string" Title="Hold" Align="Align.Right" Sortable="false">
                 <CellTemplate>
                     @if (BookRanking.Hold(context.Item, First, Second) is { } hold)
                     {
@@ -69,11 +73,12 @@ else
                         <span class="dim">no pair</span>
                     }
                 </CellTemplate>
-            </TemplateColumn>
+            </DeskTemplateColumn>
         }
     </DeskGrid>
 
-    <MoreBooks Total="ranked.Count" Top="Top" Expanded="IsExpanded" ExpandedChanged="SetExpandedAsync" Controls="@Controls" />
+    <MoreBooks Books="ranked" First="First" Second="Second" Expanded="IsExpanded" ExpandedChanged="SetExpandedAsync" Controls="@Controls"
+               Polled="Polled" />
 }
 
 @code {
@@ -107,9 +112,6 @@ else
     /// </summary>
     [Parameter] public EventCallback<BookDoor> OnTake { get; set; }
 
-    /// <summary>How many books show before the key.</summary>
-    [Parameter] public int Top { get; set; } = BookRanking.Top;
-
     /// <summary>
     /// Whether every book shows. Bound by a host that keeps the state itself (so it outlives this
     /// component); left unbound, the component keeps it for as long as it is on the page.
@@ -120,6 +122,12 @@ else
 
     /// <summary>The id of the region holding the table, for the key's aria-controls.</summary>
     [Parameter] public string? Controls { get; set; }
+
+    /// <summary>
+    /// The books the desk polls (<c>PolledBooks</c>), so the count under the table is priced of
+    /// polled and the polled books with no price are named. Null or empty: unknown, drawn as before.
+    /// </summary>
+    [Parameter] public IReadOnlyCollection<string>? Polled { get; set; }
 
     private bool _expanded;
 

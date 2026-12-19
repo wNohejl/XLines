@@ -11,6 +11,7 @@ namespace XLines.Tests.Reliability;
 /// The data rules: what is wrong with the games rather than with a feed. Each test seeds its own
 /// sport, so the counts it asserts on are its own whatever else the shared database holds.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class DataQualityTests(PostgresFixture fixture)
 {
@@ -181,7 +182,7 @@ public class DataQualityTests(PostgresFixture fixture)
         await seeded.Add(5 * 24, GameStatus.Live);
 
         var engine = new AlertEngine(db, new KpiCalculator(db), new BudgetCalculator(db),
-            new OptionsWrapper<ReliabilityOptions>(new ReliabilityOptions()), NullLogger<AlertEngine>.Instance);
+            new OptionsWrapper<ReliabilityOptions>(new ReliabilityOptions()), NullLogger<AlertEngine>.Instance, TimeProvider.System);
 
         var candidates = await engine.EvaluateAsync();
 

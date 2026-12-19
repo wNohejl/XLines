@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs inside the backup container (compose.yml): a dump now, then one every 24 hours, keeping
-# KEEP_DAYS days of them in /backups. Custom format, so scripts/restore-data.ps1's approach
+# KEEP_DAYS days of them in /backups. Custom format, so scripts/data/restore-data.ps1's approach
 # (reset the schema, pg_restore) and deploy/restore.sh both read them.
 #
 # A failed dump is loud in `docker compose logs backup` and leaves the previous files alone;

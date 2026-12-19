@@ -61,6 +61,24 @@ public sealed class FakeWagerData : IWagerData
         return Task.CompletedTask;
     }
 
+    /// <summary>The logged entries the edit door reads, by id.</summary>
+    public Dictionary<int, JournalEntry> Entries { get; } = [];
+
+    /// <summary>What the edit door saved, and over which entry.</summary>
+    public List<(int Id, EntryDraft Draft)> Saved { get; } = [];
+
+    public Task<JournalEntry?> EntryAsync(int id, CancellationToken ct = default)
+        => Task.FromResult(Entries.GetValueOrDefault(id));
+
+    public Task SaveEntryAsync(int id, EntryDraft draft, CancellationToken ct = default)
+    {
+        if (FailWith is { } ex)
+            return Task.FromException(ex);
+
+        Saved.Add((id, draft));
+        return Task.CompletedTask;
+    }
+
     public Task<IngestionJob?> LinesJobAsync(string sportKey, CancellationToken ct = default)
         => Task.FromResult(LinesJob);
 

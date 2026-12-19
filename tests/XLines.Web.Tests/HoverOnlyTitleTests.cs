@@ -22,14 +22,16 @@ public class HoverOnlyTitleTests : WagerTestContext
 {
     // ---- Every book ------------------------------------------------------------------------
 
-    /// <summary>A hold the book cannot have is said in the cell, not in a title on a dash.</summary>
+    /// <summary>
+    /// Every book's prices are said in the table, not in a title only a pointer raises: each
+    /// takeable price carries its side and book as its accessible name.
+    /// </summary>
     [Fact]
-    public void Every_book_says_in_the_cell_why_a_hold_is_missing()
+    public void Every_book_names_each_price_without_a_hover()
     {
         var cut = RenderComponent<BoardAllBets>(p => p.Add(x => x.GameId, BoardRows.GameId));
 
-        Assert.Contains(cut.FindAll("span.dim"), s => s.TextContent.Trim() == "no pair");
-        Assert.DoesNotContain("does not quote both sides", cut.Markup);
+        Assert.All(cut.FindAll("button.take"), b => Assert.False(string.IsNullOrWhiteSpace(b.GetAttribute("aria-label"))));
     }
 
     // ---- The board ---------------------------------------------------------------------------
@@ -153,7 +155,11 @@ public class HoverOnlyTitleTests : WagerTestContext
 
     // ---- The Gamecast -------------------------------------------------------------------------
 
-    /// <summary>The whole last play is a tooltip on the cut line, which takes focus.</summary>
+    /// <summary>
+    /// The whole last play is a tooltip on the cut line, which takes focus. A league the gamecast
+    /// draws no plays for, so the scoreboard's last play is the title's line (in a covered league
+    /// one the plays do not hold is the head's "Just in").
+    /// </summary>
     [Fact]
     public void The_gamecast_s_whole_last_play_is_on_a_focusable_trigger()
     {
@@ -168,8 +174,10 @@ public class HoverOnlyTitleTests : WagerTestContext
 
     private IRenderedComponent<GamecastPanelTests.Bench> Gamecast()
     {
-        GamecastPanelTests.Bench.Clock = null;
-        Services.AddSingleton<IGamecastData>(new FakeGamecastData());
+        Services.AddSingleton<IGamecastData>(new FakeGamecastData
+        {
+            Header = FakeGamecastData.Live("mlb") with { LastPlay = "J.Hurts pass short right to A.Brown for 9 yards" }
+        });
         Services.AddSingleton<IGameWindowData>(new FakeGameWindowData());
         SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         JSInterop.SetupModule("./js/gameclock.js").Mode = JSRuntimeMode.Loose;
@@ -205,8 +213,25 @@ public class HoverOnlyTitleTests : WagerTestContext
         });
     }
 
+    // A panel's markup may sit in child components beside it (BoardScoreCell beside BoardPanel,
+    // JournalParlays beside JournalPanel): a rule about a window's markup reads them all, or a
+    // moved element would pass by not being looked at.
     private static string Source(string folder, string file)
-        => File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "Components", folder, file));
+    {
+        var directory = Path.Combine(Repo.Root(), "src", "XLines.Web", "Components", folder);
+        var stem = Path.GetFileNameWithoutExtension(file);
+
+        if (!stem.EndsWith("Panel", StringComparison.Ordinal))
+            return File.ReadAllText(Path.Combine(directory, file));
+
+        var family = stem[..^"Panel".Length];
+
+        return string.Join("\n", Directory.EnumerateFiles(directory, family + "*.razor")
+            .Where(path => path.EndsWith(file, StringComparison.Ordinal)
+                           || !Path.GetFileNameWithoutExtension(path).EndsWith("Panel", StringComparison.Ordinal))
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .Select(File.ReadAllText));
+    }
 
     private static string Lf(string text) => text.Replace("\r\n", "\n");
 }

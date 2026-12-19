@@ -1,0 +1,59 @@
+@*
+    The stage the field sits in (FieldGraphic's): from above nothing but the field's box; in the
+    broadcast view the stadium the tilted field lies in, the camera's place (--cam-pan, --cam-zoom,
+    GamecastTelemetry.Camera) and the dark desk's tokens, whatever the desk's theme, since the turf
+    under every ink is dark in all of them. A part of its own so its sheet can be the one place a
+    literal colour is spent on the field, the turf's greens and the night behind the stands, while
+    FieldGraphic's stays the desk's tokens alone.
+
+    In the broadcast view the goal posts stand: a layer over the field that takes the field's own
+    camera (the same tilt, zoom and slide, so the two never part) and keeps its children in three
+    dimensions, each post a drawing stood up on the end line behind its end zone, turned a little
+    toward the camera so it is never seen edge on. A field goal that is good lights the posts it
+    went through as the ball lands (Good, keyed on the flight so it runs once). Decoration for a
+    reader: the call and the line under the field say the kick. Under reduced motion the field lies
+    flat and the posts are the turf's marks alone (FieldTurf).
+*@
+
+<div class="fieldgraphic__stage @(Camera is not null ? "fieldgraphic__stage--broadcast" : null) @Pull"
+     data-view="@(Camera is not null ? "broadcast" : "overhead")" data-theme="@(Camera is not null ? "apple-dark" : null)"
+     style="@(Camera is not null ? $"--cam-pan: {Camera.Pan}; --cam-zoom: {Camera.Scale}{(Fly is not null ? $"; --fly: {Fly}" : null)}" : null)">
+    @ChildContent
+    @if (Camera is not null)
+    {
+        <div class="fieldgraphic__uprights" aria-hidden="true">
+            @foreach (var home in Ends)
+            {
+                var good = GoodKey is not null && GoodHome == home;
+                <span @key="@(good ? GoodKey : home ? "upright:home" : "upright:away")" data-end="@(home ? "home" : "away")"
+                      class="fieldgraphic__upright @(home ? "fieldgraphic__upright--home" : "fieldgraphic__upright--away") @(good ? "fieldgraphic__upright--good" : null)">
+                    <svg viewBox="0 0 66 150" preserveAspectRatio="none" focusable="false">
+                        <path class="fieldgraphic__upright-stem" d="M33 150V117" />
+                        <path class="fieldgraphic__upright-fork" d="M3 0V117H63V0" />
+                    </svg>
+                </span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Where the broadcast view's camera stands; null is the field from above.</summary>
+    [Parameter] public FieldCamera? Camera { get; set; }
+
+    /// <summary>The class that pulls the camera back for a long play in flight; null for none.</summary>
+    [Parameter] public string? Pull { get; set; }
+
+    /// <summary>The play in flight's seconds, as CSS (<see cref="GamecastTelemetry.Seconds"/>): the posts' layer slides with the field for as long; null when nothing flies.</summary>
+    [Parameter] public string? Fly { get; set; }
+
+    /// <summary>The flight of a field goal that was good, its key; null lights no posts.</summary>
+    [Parameter] public string? GoodKey { get; set; }
+
+    /// <summary>Whether the kick went through the posts behind the home side's end zone, on the right.</summary>
+    [Parameter] public bool GoodHome { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private static readonly bool[] Ends = [false, true];
+}

@@ -15,6 +15,7 @@ namespace XLines.Tests.Reliability;
 /// providers with different ceilings and leaves the guard as the only thing between the
 /// schedule and an overrun.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class LinePollPlannerTests(PostgresFixture fixture)
 {
@@ -22,7 +23,7 @@ public class LinePollPlannerTests(PostgresFixture fixture)
         => new(
             db,
             Options.Create(options ?? new IngestionOptions { Sports = ["mlb"] }),
-            NullLogger<LinePollPlanner>.Instance);
+            NullLogger<LinePollPlanner>.Instance, TimeProvider.System);
 
     private static async Task<Source> SeedSourceAsync(
         XLinesDbContext db, int? perDay = null, int? perHour = null, int? monthlyCredits = null)
@@ -518,7 +519,7 @@ public class LinePollPlannerTests(PostgresFixture fixture)
         var registry = new SourceRegistry([new PricedSource(source.Key, new() { [mlb] = 2, [nfl] = 3 })], []);
         var options = new IngestionOptions { Sports = [mlb, nfl] };
 
-        var planner = new LinePollPlanner(db, Options.Create(options), NullLogger<LinePollPlanner>.Instance, registry);
+        var planner = new LinePollPlanner(db, Options.Create(options), NullLogger<LinePollPlanner>.Instance, TimeProvider.System, registry);
         var plan = await planner.PlanAsync([source.Key]);
 
         Assert.Equal(5, plan!.CreditsPerScan);

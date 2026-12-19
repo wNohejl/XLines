@@ -1,0 +1,64 @@
+@using XLines.Web.Components.Snippets
+@*
+    What a side's cell in the Game window's Lines card shows: spans only, since a button holds
+    phrasing content. GamePanel draws the cell around it, a press or a reading (LineCell).
+*@
+@{
+    // A club's side leads with its crest, and the book beneath starts at the name rather
+    // than under the crest; Over and Under, and a fighter, have none.
+    var crested = !Total && TeamLogos.Has(Sport, Abbrev);
+}
+<span class="gamelines__price">
+    @if (crested)
+    {
+        <TeamMark Sport="@Sport" Abbrev="@Abbrev" />
+    }
+    <span class="gamelines__side">@Side</span>
+    @if (Offer is null)
+    {
+        <span class="dim">—</span>
+    }
+    else
+    {
+        @* The number and its price are one reading and never part on a wrap: in a narrow
+           card the pair drops beneath the side's name whole, never "+3.5" over "−105". *@
+        <span class="gamelines__num">
+            @if (Offer.Line is { } line)
+            {
+                <span>@(Total ? Math.Abs(line).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : OddsMath.FormatLine(line, Offer.Outcome))</span>
+            }
+            <span>@OddsMath.FormatPrice(Offer.PriceAmerican)</span>
+        </span>
+    }
+</span>
+<span class="gamelines__book@(crested ? " gamelines__book--crested" : "")">
+    @if (Offer is null)
+    {
+        @:Not priced
+    }
+    else
+    {
+        @BookNames.Display(Offer.Book)@(Offer.IsClosing ? " · closing" : "")
+        @if (!Offer.IsClosing && Offer.Ev is { } ev)
+        {
+            <span class="@(ev > 0 ? "up" : null)"> · @PriceCell.EvLabel(ev)</span>
+        }
+    }
+</span>
+
+@code {
+    /// <summary>The side's best offer, or null where no book prices it.</summary>
+    [Parameter] public BestOffer? Offer { get; set; }
+
+    /// <summary>The side's name: a club, a fighter, Over or Under.</summary>
+    [Parameter, EditorRequired] public string Side { get; set; } = string.Empty;
+
+    /// <summary>A total names its number bare ("Over 47.5"), since the side already says which way.</summary>
+    [Parameter] public bool Total { get; set; }
+
+    /// <summary>The club's abbreviation, for its crest; null for Over, Under and a fighter.</summary>
+    [Parameter] public string? Abbrev { get; set; }
+
+    /// <summary>The game's league, for the crest.</summary>
+    [Parameter] public string? Sport { get; set; }
+}

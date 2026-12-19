@@ -19,8 +19,10 @@
 
     A pop-up rather than a pull-down, because what it chooses is one of several mutually
     exclusive states — which window the column shows — and the key says the current one (HIG,
-    Pop-up buttons). Its two commands, Move to its own column and Close, sit after a hairline as
-    the pop-up's "Custom" items do, heard as commands and never as choices.
+    Pop-up buttons). It holds the tabs and nothing else (amended 13 Dec): each row carries its two
+    actions as glyphs named by tooltips — a column of its own (ArrowRight), and close (Delete) —
+    and moving a tab anywhere else is a drag of its row or of the key: onto another window to
+    join its column, or into a gap of the row, while a column is free, to take one of its own.
 
     The menu lists the column's windows most recently shown first (the order the manager keeps),
     each with its icon, its name, its status line and, for a warning or a breach, a dot whose words
@@ -40,8 +42,10 @@
     var loud = hidden.Where(t => Loud(t.Pulse)).ToList();
 }
 
-@* A wrapper carries the window-control mark, so a press on the key or in its menu is a press,
-   never the start of a column drag. *@
+@* A wrapper carries the window-control mark, so a press on the key or in its menu is never the
+   start of a column drag. The key is the tab itself: a press that travels carries the window it
+   shows off on its own, as a browser's tab is dragged (data-tab-drag-id, windowing.js), onto
+   another window or into a gap of the row; a press that stays is the click that opens the menu. *@
 <div class="wtabs @DepthClass(Column.Tabs.Count)" data-window-control @ondblclick:stopPropagation="true">
     @* The windows behind, drawn as the key's own layers: an edge for each, stepped out to the
        right and a little shorter, two at most — the toast stack's language (ADR 0027, 0028).
@@ -58,8 +62,10 @@
                     aria-haspopup="menu"
                     aria-expanded="@(_open ? "true" : "false")"
                     aria-label="@KeyLabel(Column)"
-                    title="@(loud.Count > 0 ? KeyLabel(Column) : null)"
+                    title="@KeyTip(Column, loud.Count > 0)"
                     data-popover-return="true"
+                    data-tab-drag-id="@showing.Id"
+                    data-tab-drag-name="@showing.Title"
                     @onclick="Toggle"
                     @onkeydown="OnKeyDown">
                 @if (!string.IsNullOrEmpty(showing.Definition.Icon))
@@ -68,7 +74,7 @@
                 }
                 <span class="win__title wtabs__title">@showing.Title</span>
                 <span class="wtabs__count" aria-hidden="true"><span class="num">@Column.Tabs.Count</span><span class="wtabs__count-word"> tabs</span></span>
-                <span class="wtabs__chevron" aria-hidden="true"><Glyph Icon="@Icons.Material.Filled.UnfoldMore" /></span>
+                <span class="wtabs__chevron" aria-hidden="true"><Glyph Icon="@DeskIcons.UnfoldMore" /></span>
                 @if (loud.Count > 0)
                 {
                     <span class="wtabs__state @PulseClass(Worst(loud))" aria-hidden="true"></span>
@@ -77,7 +83,11 @@
         </Anchor>
         <ChildContent>
             <DeskMenu Label="@MenuLabel" Radio="true" Class="menu--wide wtabs__menu">
-                <DeskMenuGroup Label="@GroupLabel">
+                @* The tabs and nothing else: no heading, no commands under a hairline. What a
+                   tab can do is on its row as a glyph named by its tooltip — its own column
+                   (ArrowRight), close (Delete) — and moving it anywhere else is a drag of the
+                   row or of the key. The whole sentence is the tooltip, never a line of text. *@
+                <DeskMenuGroup>
                     @foreach (var tab in Column.Tabs)
                     {
                         @* Each tab is a key of its own, finished as the Desk's keys are; the one
@@ -92,20 +102,13 @@
                                       Attention="@AttentionOf(tab)"
                                       Checked="@(tab == showing)"
                                       DragId="@tab.Id"
+                                      AsideIcon="@DeskIcons.ViewColumn"
+                                      AsideLabel="Move to a column of its own"
+                                      OnAside="@(Manager.CanMoveToOwnColumn(tab.Id) ? EventCallback.Factory.Create(this, () => MoveOut(tab)) : default)"
                                       RemoveLabel="@($"Close {tab.Title}")"
                                       OnRemove="() => CloseAsync(tab)"
                                       OnClick="() => Select(tab)" />
                     }
-                </DeskMenuGroup>
-                <DeskMenuGroup>
-                    <DeskMenuItem Command="true"
-                                  Label="@($"Move {showing.Title} to its own column")"
-                                  Disabled="@(!Manager.CanMoveToOwnColumn(showing.Id))"
-                                  DisabledReason="Every column is in use. Raise the column limit in the Window manager to make room."
-                                  OnClick="MoveShowing" />
-                    <DeskMenuItem Command="true"
-                                  Label="@($"Close {showing.Title}")"
-                                  OnClick="() => CloseAsync(showing)" />
                 </DeskMenuGroup>
             </DeskMenu>
         </ChildContent>
@@ -171,7 +174,15 @@
 
     private string MenuLabel => $"Tabs in {Column.Showing.Title}'s column";
 
-    private string GroupLabel => $"{Column.Tabs.Count} tabs, most recent first";
+
+    /// <summary>
+    /// The key's tooltip: what a click and a drag do, and the chord that turns the column, or,
+    /// when a tab behind needs noticing, that first.
+    /// </summary>
+    private static string KeyTip(WindowColumn column, bool loud)
+        => loud
+            ? KeyLabel(column)
+            : "Tabs · drag to move · Ctrl+Shift+]";
 
     /// <summary>
     /// What the key is heard as: the window showing, its place among the column's tabs, and any
@@ -271,7 +282,14 @@
         Manager.Focus(tab.Id);
     }
 
-    private void MoveShowing() => Manager.MoveToOwnColumn(Column.Showing.Id);
+    /// <summary>A tab out into a column of its own, just right of this one; its key takes focus there.</summary>
+    private void MoveOut(WindowInstance tab)
+    {
+        _open = false;
+
+        if (Manager.MoveToOwnColumn(tab.Id))
+            Manager.RequestTabFocus(tab.Id);
+    }
 
     /// <summary>
     /// Closes a tab's window without bringing it forward. Closing the one showing reveals the

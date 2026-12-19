@@ -31,7 +31,17 @@
     min-width: 0;
 }
 
-/* The down and the spot head the play, as a league's play-by-play prints them. */
+/* The headline leads: what the play was, in the primary ink at the sentence's size, one weight
+   heavier, so the log scans down its first words. Size stays the sentence's: weight, not scale,
+   says which line to read first. */
+.gc__headline {
+    display: block;
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+    text-wrap: pretty;
+}
+
+/* The down and the spot sit under the headline, as a league's play-by-play prints them. */
 .gc__dd {
     display: block;
     font-size: var(--text-footnote);
@@ -56,8 +66,99 @@
     white-space: nowrap;
 }
 
+/* A basketball make's score: the figures of the title, quiet, since the headline already says it scored. */
+.gc__made {
+    color: var(--text-secondary);
+    font-size: var(--text-footnote);
+    font-variant-numeric: tabular-nums;
+}
+
 .gc__yards {
     min-width: 4ch;
     text-align: right;
     font-variant-numeric: tabular-nums;
+}
+
+/* A swing in the win probability, after what the play was worth: quiet, a step smaller and in the
+   secondary ink, because it is about the game and not the play; no hue, since neither side's
+   gain is a state. */
+.gc__swing {
+    color: var(--text-secondary);
+    font-size: var(--text-footnote);
+    font-variant-numeric: tabular-nums;
+}
+
+/* A swing of ten points or more, the size the field marks too: a weight heavier and the primary
+   ink, so the plays that moved the game are found down the log by weight, not by a colour. */
+.gc__swing--big {
+    color: var(--text-primary);
+    font-weight: var(--weight-semibold);
+}
+
+/* A row and its play's path on the field are one: the row under the pointer, here or on the
+   field, takes the raised fill a hovered row takes; the play chosen on the field keeps that fill
+   with a bar down its leading edge, and is said by aria-current. Not the accent: a row is not a
+   control, and the accent is kept for what can be pressed. The row's hairline stays; the fill
+   bleeds a step past the text either side so the words do not touch its edge. */
+.gc__play--pointed,
+.gc__play--chosen {
+    margin: 0 calc(-1 * var(--space-2));
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+    border-radius: var(--radius-sm);
+}
+
+.gc__play--pointed,
+.gc__play--chosen {
+    background: var(--surface-3);
+}
+
+.gc__play--chosen {
+    box-shadow: inset 2px 0 0 var(--text-secondary);
+}
+
+/* The plays that have just landed (gc__play--arrived: every play of the last append). Each row
+   drops a few pixels into place from above, where it came from, and is washed in the raised fill
+   a hovered row takes (the accent is kept for what can be pressed), which fades back. Transform
+   and colour only, never height: the browser's scroll anchoring then keeps a reader further down
+   exactly where they were. Under reduced motion the drop is gone and the wash alone says it: a
+   change of colour, not of place. The class stays on the row until the next append, and a row is
+   keyed by its play, so the entry runs once, when the row is drawn. */
+.gc__log {
+    overflow-anchor: auto;
+}
+
+.gc__play--arrived {
+    animation:
+        gc-play-enter var(--dur-base) var(--ease-enter) both,
+        gc-play-new calc(var(--dur-slow) * 4) var(--ease-standard) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gc__play--new,
+    .gc__play--arrived {
+        animation: gc-play-new calc(var(--dur-slow) * 4) var(--ease-standard) backwards;
+    }
+}
+
+@keyframes gc-play-enter {
+    from {
+        opacity: 0;
+        transform: translateY(calc(-1 * var(--space-2)));
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes gc-play-new {
+    from {
+        background-color: var(--surface-3);
+    }
+
+    to {
+        background-color: transparent;
+    }
 }

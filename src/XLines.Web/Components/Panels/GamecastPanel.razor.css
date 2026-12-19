@@ -1,21 +1,20 @@
-/* The Gamecast window (GamecastPanel.razor). Its cards flow in the Desk's .wflow (ADR 0032) and
-   are the desk's .wgroup — a fill with one hairline — and rows inside them are divided by its
-   inset hairlines, so nothing here draws an edge. Every figure is tabular, so a clock or a yardage changing does not shuffle the words
-   after it. */
+/* The Gamecast window (GamecastPanel.razor): the scoreboard at its head, and under it the stage —
+   the field or the court beside one side card whose reading is swapped. Its cards are the desk's
+   .wgroup — a fill with one hairline — and rows inside them are divided by its inset hairlines, so
+   nothing here draws an edge. Every figure is tabular, so a clock or a yardage changing does not
+   shuffle the words after it. */
 
 .gc__clock {
     font-variant-numeric: tabular-nums;
 }
 
-.gc__situation {
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
+/* The last play is a tooltip's trigger (HIG 12), so the tooltip's root stands between it and the
+   line: the root may shrink, and the span is a block inside it, to keep its ellipsis. */
+.gc__now ::deep :is(.mud-tooltip-root, .desk-tipped) {
+    min-width: 0;
+    max-width: 100%;
 }
 
-/* The last play is a tooltip's trigger (HIG 12), so MudTooltip's root stands between it and
-   the title line's flex row: the span is a block inside it, to keep its ellipsis, and the dot
-   follows the situation across the root. The root's own sizing is in xlines.css, since the
-   root is drawn by the tooltip and carries no scope of this window's. */
 .gc__last {
     display: block;
     min-width: 0;
@@ -23,11 +22,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.gc__situation + .mud-tooltip-root > .gc__last::before {
-    content: "·";
-    margin-right: var(--space-2);
 }
 
 /* The settings behind a quiet feed: on the note, on a line of their own, in its quieter ink. */
@@ -52,67 +46,265 @@
     }
 }
 
-/* A period's heading in the drive log: a quiet line the drives of that period sit under. */
-.gc__period {
-    min-height: 0;
-    padding-top: var(--space-2);
-    padding-bottom: var(--space-2);
-    font-size: var(--text-footnote);
+/* The stage (review 2026-12-13): the gamecast — the field or the court — on the leading side and one
+   side card beside it, whose reading is swapped (GamecastPanel.Stage.cs). The stage is the container
+   its two columns ask about, so it is the window's width that decides, not a card's: two columns from
+   64rem, where the gamecast keeps some 30rem and the side card its floor of 26rem — the box score's
+   tables and the play log read no narrower — and the rest is shared three to two, the gamecast the
+   larger; one above the other, the gamecast first, below that. With no field or court to draw, the
+   side card is the stage alone (gc__pair--alone). An enlarged card spans both columns, the other
+   standing aside (FormGroup's hidden). */
+.gc__stage {
+    container-type: inline-size;
+    container-name: gcstage;
+}
+
+.gc__pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-5) var(--space-4);
+}
+
+.gc__pair ::deep > .wsection[data-enlarged] {
+    grid-column: 1 / -1;
+}
+
+/* Side by side, the side card is as tall as the gamecast's card and no taller, so the pair reads as
+   one stage and the window does not scroll past the field for a long log: it takes no height of its
+   own to the row (height 0) and fills the row the field sets (min-height 100%), and its reading
+   scrolls inside it, under its bar. A wide table scrolls across inside the reading, as the Game
+   window's do; the window itself never scrolls sideways. */
+@container gcstage (min-width: 64rem) {
+    .gc__pair:not(.gc__pair--alone) {
+        grid-template-columns: minmax(0, 3fr) minmax(26rem, 2fr);
+    }
+
+    .gc__pair:not(.gc__pair--alone) ::deep > .gc__sidecard:not([data-enlarged]) {
+        align-self: stretch;
+        height: 0;
+        min-height: 100%;
+    }
+
+    .gc__pair:not(.gc__pair--alone) ::deep > .gc__sidecard:not([data-enlarged]) > .wsection__cards {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+}
+
+/* The side card is one card, as the gamecast's beside it is: a fill and its one hairline, the switch
+   in its header bar, and the reading under it. Its readings are cards of their own where they are
+   drawn alone (the stats' three, the log's groups, the box score's sides), so inside this one they
+   give up their edge and fill and are divided by a hairline instead — a card in a card is the
+   nesting the house rule forbids. */
+.gc__stage ::deep .gc__sidecard {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface-2);
+    border: 1px solid var(--separator-strong);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+}
+
+.gc__stage ::deep .gc__sidecard > .wgroup__bar {
+    min-height: var(--row-h);
+    padding: var(--space-2) var(--space-4);
+    background: color-mix(in srgb, var(--surface-2) 50%, var(--surface-1));
+    border-bottom: 1px solid var(--separator);
+}
+
+.gc__stage ::deep .gc__sidecard > .wsection__cards {
+    gap: 0;
+}
+
+.gc__stage ::deep .gc__sidecard > .wsection__cards .wgroup {
+    background: none;
+    border: 0;
+    border-radius: 0;
+}
+
+.gc__stage ::deep .gc__sidecard > .wsection__cards .wgroup + .wgroup,
+.gc__stage ::deep .gc__sidecard > .wsection__cards .wsection + .wsection {
+    border-top: 1px solid var(--separator);
+}
+
+/* The side card's bar: its switch where its name would be. The pop-up's face is the reading shown,
+   so the title is not drawn a second time beside it; it stays the card's heading for a screen reader
+   (the section is labelled by it), and the enlarge key keeps the trailing edge. */
+.gc__stage ::deep .gc__sidecard > .wgroup__bar > .wgroup__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.gc__stage ::deep .gc__sidecard > .wgroup__bar > .wgroup__keys {
+    margin-left: 0;
+}
+
+.gc__stage ::deep .gc__sidecard > .wgroup__bar > .wgroup__keys + .wgroup__enlarge {
+    margin-left: auto;
+}
+
+/* The switch's face in the bar's voice: the headline weight, the card's name. */
+.gc__stage ::deep .gc__switch .popup__label {
     font-weight: var(--weight-semibold);
+}
+
+/* The stats reading's three cards, and the box score's two sides: one above the other in a side
+   card's width, side by side as the card widens — enlarged, or alone on the stage. More width is
+   more cards across, never wider ones. */
+.gc__stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    align-items: start;
+    gap: var(--space-4);
+}
+
+.gc__box {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 36rem), 1fr));
+}
+
+/* Enlarged, the field or the court fills the window it is given (ADR 0032, addendum 2026-12-10):
+   the whole stage's width, past the 1040px the graphic stops at, but never taller than the window
+   leaves under the card's bar and the strip and keys about the picture, so it is always seen whole
+   without scrolling. Each picture scales by its width, so the cap is a width: the height left, times
+   the picture's own proportions (the field 120 by 48 seen from above, the court 104 by 52). The
+   cards are drawn by FormGroup, so the rule reaches them from the stage this window draws. The
+   window's head stays above an enlarged card (gc__head, data-section-stay), so its score band, its
+   ticker (two lines and their padding, some 4rem at every width) and its padding come off the
+   height too; and the height left never goes under 16rem, so a short window draws a small picture
+   to scroll to rather than a zero or negative width that draws none. */
+/* The Desk gives an enlarged card the whole body's height, which is right where nothing stays above
+   it. Here the head stays, so a card that tall would push its own foot out of view and scroll the
+   window for nothing: the card takes the height left under the head, with the same floor. */
+.gc__stage ::deep .wsection[data-enlarged] {
+    min-height: max(16rem, calc(100cqh - 16rem));
+}
+
+.gc__stage ::deep .gc__viewcard[data-enlarged] .fieldgraphic {
+    max-width: min(100%, calc(max(100cqh - 27rem, 16rem) * 2.5));
+    margin-inline: auto;
+}
+
+.gc__stage ::deep .gc__viewcard[data-enlarged] .court {
+    max-width: min(100%, calc(max(100cqh - 27rem, 16rem) * 2));
+    margin-inline: auto;
+}
+
+/* Enlarged, the field (either view) is as large as the height left allows and no larger, centred:
+   the lines under it keep to its width and centre with it, so its words sit under it and not out at
+   the card's edge. One rule for both views, so switching view never moves the words. */
+.gc__stage ::deep .gc__viewcard[data-enlarged] :is(.gc__fielddrive, .lastplayers) {
+    width: 100%;
+    max-width: min(100%, calc(max(100cqh - 27rem, 16rem) * 2.5));
+    margin-inline: auto;
+}
+
+/* Enlarged, the broadcast view stands back on the whole field (FieldGraphic), and the top quarter
+   of its box is the stands above the far sideline: the box is cut to the field's own depth, standing
+   on its foot, so the same height gives the field a third more width. The posts' layer keeps the
+   field's own box. A flat field (reduced motion) has no stands to cut and keeps its shape. */
+@media (prefers-reduced-motion: no-preference) {
+    .gc__stage ::deep .gc__viewcard[data-enlarged] .fieldgraphic:has(.fieldgraphic__stage--broadcast),
+    .gc__stage ::deep .gc__viewcard[data-enlarged]:has(.fieldgraphic__stage--broadcast) :is(.gc__fielddrive, .lastplayers) {
+        max-width: min(100%, calc(max(100cqh - 27rem, 16rem) * 120 / 36));
+    }
+
+    .gc__stage ::deep .gc__viewcard[data-enlarged] .fieldgraphic__stage--broadcast {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        aspect-ratio: 120 / 36;
+    }
+
+    .gc__stage ::deep .gc__viewcard[data-enlarged] .fieldgraphic__stage--broadcast > :is(.fieldgraphic__svg, svg) {
+        flex: none;
+    }
+
+    .gc__stage ::deep .gc__viewcard[data-enlarged] .fieldgraphic__uprights {
+        inset: auto 0 0;
+        aspect-ratio: 120 / 48;
+    }
+}
+
+/* Enlarged, the probability chart takes the room as well: wider than its reading width, so taller,
+   and capped by the height left as the pictures are, under the head, with the same floor. */
+.gc__stage ::deep .gc__sidecard[data-enlarged] .gc__chart {
+    max-width: min(100%, calc(max(100cqh - 25rem, 16rem) * 1.8));
+    margin-inline: auto;
+}
+
+/* Under 40rem the scoreboard is taller, some 4rem more (each crest over its name, and under 34rem
+   the lines under the score); what is left under it is less by that much. The ticker is one height at every width, so nothing else
+   moves. The cards are not inside the head, so these ask the stage, which is as wide. */
+@container (max-width: 40rem) {
+    .gc__stage ::deep .wsection[data-enlarged] {
+        min-height: max(16rem, calc(100cqh - 20rem));
+    }
+
+    .gc__stage ::deep .gc__viewcard[data-enlarged] .fieldgraphic {
+        max-width: min(100%, calc(max(100cqh - 31rem, 16rem) * 2.5));
+    }
+
+    .gc__stage ::deep .gc__viewcard[data-enlarged] .court {
+        max-width: min(100%, calc(max(100cqh - 31rem, 16rem) * 2));
+    }
+
+    .gc__stage ::deep .gc__viewcard[data-enlarged] :is(.gc__fielddrive, .lastplayers) {
+        max-width: min(100%, calc(max(100cqh - 31rem, 16rem) * 2.5));
+    }
+
+    /* The broadcast field's own width here too: its rule above is the more specific one. */
+    @media (prefers-reduced-motion: no-preference) {
+        .gc__stage ::deep .gc__viewcard[data-enlarged] .fieldgraphic:has(.fieldgraphic__stage--broadcast),
+        .gc__stage ::deep .gc__viewcard[data-enlarged]:has(.fieldgraphic__stage--broadcast) :is(.gc__fielddrive, .lastplayers) {
+            max-width: min(100%, calc(max(100cqh - 31rem, 16rem) * 120 / 36));
+        }
+    }
+
+    .gc__stage ::deep .gc__sidecard[data-enlarged] .gc__chart {
+        max-width: min(100%, calc(max(100cqh - 29rem, 16rem) * 1.8));
+    }
+}
+
+/* The drive the field replays, named under it in the drive log's words: one quiet line where a
+   live field's caption would sit, cut to fit rather than wrapped. While the game is on it opens
+   with "Earlier drive", so a replay is never read as the play in progress. */
+.gc__fielddrive {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-footnote);
+}
+
+.gc__fieldnote {
+    flex: 0 0 auto;
     color: var(--text-secondary);
 }
 
-/* A drive's line is its disclosure: the triangle, the side and the result, one press. A
-   <button>, so the browser's look is undone and the row's type kept. */
-.gc__drive {
-    justify-content: space-between;
+.gc__fieldnote::after {
+    content: "·";
+    margin-left: var(--space-2);
 }
 
-button.gc__toggle {
-    appearance: none;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    min-height: 28px;
-    margin: 0 0 0 calc(-1 * var(--space-1));
-    padding: 0 var(--space-2) 0 var(--space-1);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    font: inherit;
-    letter-spacing: inherit;
-    color: var(--text-primary);
-    text-align: start;
-    cursor: pointer;
-}
-
-button.gc__toggle:hover {
-    background: var(--surface-3);
-}
-
-/* With every play shown there is nothing to fold: the same line, as a heading. */
-.gc__toggle--still {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    min-height: 28px;
-}
-
-/* The side with the ball, its crest before its abbreviation (TeamMark's own rules, from
-   xlines.css). Wide enough for the crest and three letters, so a drive by BUF and one by KC
-   start their results at one edge. */
-.gc__team {
+/* The drive's side and its line, its own names here so no rule is shared with the drive log's. */
+.gc__fieldside {
     flex: 0 0 auto;
-    display: inline-flex;
-    align-items: baseline;
-    min-width: calc(18px + var(--space-2) + 3ch);
-    white-space: nowrap;
     font-weight: var(--weight-semibold);
+    white-space: nowrap;
 }
 
-.gc__result {
+.gc__fieldline {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -121,67 +313,362 @@ button.gc__toggle:hover {
     font-variant-numeric: tabular-nums;
 }
 
-.gc__drive--open .gc__result {
-    color: var(--text-primary);
+/* The title stays in view as the window scrolls (review §5): the score, the clock, the situation
+   and the line are what a reader of the plays looks back up for. It sticks at the body's top edge
+   — up through the body's own padding — on the window's own fill, so a play scrolling under it is
+   covered, not seen through. Above the cards (whose hover and focus rings rise a step).
+
+   Its own stacking context (isolation) above every step the cards take, and its fill
+   carried out through the body's side padding as well as its top: a strip the width of the content
+   alone left the window's gutters open either side of it, where the newest play and the field's caption
+   showed as they scrolled up beside the "Next:" line. Its lower edge is a hairline once something is
+   under it, so the strip reads as a surface and not as text overlapping text. */
+.gc__head {
+    position: sticky;
+    top: calc(-1 * var(--win-pad));
+    z-index: 3;
+    isolation: isolate;
+    container-type: inline-size;
+    margin-top: calc(-1 * var(--win-pad));
+    margin-inline: calc(-1 * var(--win-pad));
+    padding: var(--win-pad) var(--win-pad) var(--space-2);
+    background-color: var(--surface-1);
 }
 
-/* What a drive came to, at the row's trailing edge: where it ran, its result, the score it left. */
-.gc__drive-trail {
-    flex: 0 0 auto;
-    display: inline-flex;
+/* The scoreboard (review 2026-12-13): one card, the desk's group (a fill and its one hairline), in
+   two bands divided by a full-width hairline — the score band and the ticker (GamecastTicker, the one
+   place every update lands). Nothing inside it draws an edge of its own. */
+.gc__board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
+}
+
+.gc__board > * + * {
+    border-top: 1px solid var(--separator);
+}
+
+/* The score band, read as a scoreboard rather than a title with metadata: three columns on one
+   grid — the score, the largest thing in the window; past a hairline what is happening, in three
+   lines of falling weight; and the window's two keys against the trailing edge, centred on the
+   score. PanelTitle draws a name row and a meta row; here they give up their boxes and the name,
+   the lines and the keys are laid on this grid. */
+.gc__board ::deep .ptitle {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
     align-items: center;
-    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    column-gap: var(--space-5);
+    row-gap: var(--space-3);
 }
 
-/* A narrow window keeps the words: the field line goes first, then the score a drive that
-   did not score left unchanged. The group is the container (.wgroup). */
-@container (max-width: 620px) {
-    .gc__drive-trail ::deep .fieldspan {
-        display: none;
+.gc__board ::deep :is(.ptitle__row, .ptitle__meta) {
+    display: contents;
+}
+
+.gc__board ::deep .ptitle__name {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+/* The two scores share one right edge and a figure's width, so a 7 and a 17 stand in one column,
+   as a scoreboard's do. */
+.gc__board ::deep .scoreboard {
+    --scoreboard-score: var(--text-largetitle);
+    column-gap: var(--space-6);
+}
+
+.gc__board ::deep .scoreboard__score {
+    min-width: 2ch;
+    font-family: var(--face-display);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+}
+
+.gc__board ::deep .ptitle__text {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--space-1);
+    min-width: 0;
+    max-width: 32rem;
+    align-self: stretch;
+    justify-content: center;
+    padding-left: var(--space-5);
+    border-left: 1px solid var(--separator);
+}
+
+.gc__board ::deep .ptitle__keys {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    margin: 0;
+}
+
+/* Under 34rem of window — too narrow for the scoreboard across even in its compact form — the clubs
+   stand one over the other with the keys level with them, and the lines go under, past a hairline
+   across: beside the score they ran under the keys. Under 30rem the keys go under the lines, leading. */
+@container (width < 34rem) {
+    .gc__board ::deep .ptitle {
+        grid-template-columns: minmax(0, 1fr) max-content;
+    }
+
+    .gc__board ::deep .ptitle__keys {
+        grid-column: 2;
+    }
+
+    .gc__board ::deep .ptitle__text {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-self: stretch;
+        max-width: none;
+        padding-left: 0;
+        padding-top: var(--space-3);
+        border-left: 0;
+        border-top: 1px solid var(--separator);
     }
 }
 
-@container (max-width: 460px) {
-    .gc__tally--quiet {
-        display: none;
+@container (max-width: 30rem) {
+    .gc__board ::deep .ptitle {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .gc__board ::deep .ptitle__keys {
+        grid-column: 1;
+        grid-row: 3;
+        justify-self: start;
     }
 }
 
-/* An open drive's plays read as its row's continuation: no hairline between them, indented to
-   the side's leading edge as a disclosure's content is. */
-.gc__plays {
-    display: block;
-    padding-top: 0;
-    padding-left: calc(var(--space-3) + 12px + var(--space-2));
+@container (max-width: 480px) {
+    .gc__board ::deep .ptitle {
+        padding-left: var(--space-3);
+        padding-right: var(--space-3);
+    }
 }
 
-.gc__plays::before {
+/* From 34rem of window the band is a scoreboard across the whole card (review 2026-12-13, second
+   pass): the away club against the leading edge and the home club against the trailing one, each
+   with its score at the inner end, so the two figures — the largest type in the window — face each
+   other across the middle; and in the middle, centred, what is happening and the window's two keys.
+   Nothing is left over: the clubs take the width the middle does not.
+
+   The name row and the meta row share the band's one cell. The scoreboard is a grid of three
+   columns whose middle is kept clear for the meta row, which is laid over it at the same width
+   (--gc-mid), so the heading keeps its box and its words ("… 20, … 30") and nothing gives up
+   its semantics. The home row is the away row mirrored. */
+@container (min-width: 34rem) {
+    .gc__board ::deep .ptitle {
+        --gc-mid: 25rem;
+        grid-template-columns: minmax(0, 1fr);
+        padding: var(--space-3) var(--space-5);
+    }
+
+    .gc__board ::deep .ptitle__row {
+        display: block;
+        grid-area: 1 / 1;
+        min-width: 0;
+    }
+
+    .gc__board ::deep .ptitle__name {
+        display: block;
+    }
+
+    /* Named through the board: the score line's own rule, an inline block, comes later in the sheet. */
+    .gc__board .gc__scoreline {
+        display: block;
+    }
+
+    .gc__board ::deep .scoreboard {
+        --scoreboard-score: calc(var(--text-largetitle) * 1.6);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) var(--gc-mid) minmax(0, 1fr);
+        align-items: center;
+        gap: 0;
+        width: 100%;
+    }
+
+    .gc__board ::deep .scoreboard__row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-4);
+        min-width: 0;
+    }
+
+    .gc__board ::deep .scoreboard__row:first-child {
+        grid-column: 1;
+    }
+
+    .gc__board ::deep .scoreboard__row:last-child {
+        grid-column: 3;
+        flex-direction: row-reverse;
+    }
+
+    .gc__board ::deep .scoreboard__name {
+        gap: var(--space-3);
+        font-size: var(--text-title2);
+    }
+
+    .gc__board ::deep .scoreboard__row:last-child .scoreboard__name {
+        flex-direction: row-reverse;
+    }
+
+    /* The score never gives way: a long name is what shortens (to an ellipsis, its full words in
+       the window's title), so the two never run into each other in a narrow window. */
+    .gc__board ::deep .scoreboard__row .scoreboard__name {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .gc__board ::deep .scoreboard__name .desklink {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .gc__board ::deep .scoreboard__name .desklink__label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .gc__board ::deep .scoreboard__score {
+        flex: 0 0 auto;
+        line-height: 1;
+        letter-spacing: -0.02em;
+    }
+
+    /* The middle: the tags, the next snap, the facts and the keys, centred, between two hairlines. */
+    .gc__board ::deep .ptitle__meta {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        grid-area: 1 / 1;
+        justify-self: center;
+        align-self: stretch;
+        box-sizing: border-box;
+        width: var(--gc-mid);
+        margin: 0 var(--space-5);
+        padding: 0 var(--space-4);
+        text-align: center;
+    }
+
+    .gc__board ::deep .ptitle__text {
+        align-items: center;
+        max-width: 100%;
+        padding-left: 0;
+        border-left: 0;
+    }
+
+    .gc__board ::deep .ptitle__keys {
+        justify-self: auto;
+    }
+
+    .gc__status,
+    .gc__now,
+    .gc__facts {
+        justify-content: center;
+        max-width: 100%;
+    }
+}
+
+/* With a desk's whole width the clubs' names step up a size beside figures that large. */
+@container (min-width: 84rem) {
+    .gc__board ::deep .scoreboard__name {
+        font-size: var(--text-title1);
+    }
+}
+
+/* The three lines beside the score. The first is the period and the clock, as tags. The second is
+   the line the eye wants after the score — whose ball, the down and the spot — in the primary ink at
+   the headline size. The third is the quiet facts: the close and the operator's open bets, in the
+   footnote. How fresh the updates are is the ticker's, under it. */
+.gc__status,
+.gc__now,
+.gc__facts {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+/* The tags wrap rather than run under the keys in a narrow band. */
+.gc__status {
+    flex-wrap: wrap;
+}
+
+.gc__facts {
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0;
+    font-size: var(--text-footnote);
+    font-variant-numeric: tabular-nums;
+}
+
+/* A line with nothing on it takes no room (Razor leaves no text in an empty span). */
+:is(.gc__status, .gc__now, .gc__facts):empty {
     display: none;
 }
 
-/* A scoring row is stamped as a play is (PlayLog.razor.css holds the play rows' own rules). */
-.gc__when {
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.gc__score {
-    display: grid;
-    grid-template-columns: 7ch calc(18px + var(--space-2) + 4ch) minmax(0, 1fr) auto;
-    column-gap: var(--space-3);
-    align-items: baseline;
-}
-
-.gc__tally {
-    white-space: nowrap;
+.gc__now {
+    font-size: var(--text-headline);
     font-weight: var(--weight-semibold);
+    color: var(--text-primary);
     font-variant-numeric: tabular-nums;
 }
 
-.gc__tally--quiet {
+/* The next snap keeps its whole width beside a last play, which is the one cut to fit; alone on a
+   line too narrow for it, it is cut itself. */
+.gc__situation {
+    flex: 0 0 auto;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gc__now ::deep .gc__situation + :is(.mud-tooltip-root, .desk-tipped) > .gc__last::before {
+    content: "·";
+    margin-right: var(--space-2);
+    color: var(--text-tertiary);
+}
+
+/* The facts are divided by a middle dot, drawn after each but the last, so a line the row wraps
+   onto never opens with one. */
+.gc__facts > :not(:last-child)::after {
+    content: "·";
+    margin-inline: var(--space-2);
+    color: var(--text-tertiary);
     font-weight: var(--weight-regular);
-    color: var(--text-secondary);
+}
+
+.gc__close,
+.gc__bets {
+    white-space: nowrap;
+}
+
+.gc__bets {
+    color: var(--text-primary);
+    font-weight: var(--weight-semibold);
+}
+
+/* A game the feed wrote no drives for: its plays as the card's one body, at the rows' inset. */
+.gc__flat {
+    padding: 0 var(--space-4);
+}
+
+@container (max-width: 480px) {
+    .gc__flat {
+        padding: 0 var(--space-3);
+    }
 }
 
 /* The probability chart spans the section at a reading width and keeps its own proportions.
@@ -206,4 +693,303 @@ button.gc__toggle:hover {
 .gc__chart ::deep .mud-chart text {
     font-size: var(--text-footnote);
     fill: var(--text-secondary);
+}
+
+/* The title's score when a side has just scored: one settle, a hair larger and back, keyed to
+   the score so it runs once a change. */
+.gc__scoreline {
+    display: inline-block;
+}
+
+.gc__scoreline--moved {
+    animation: gc-score-pulse var(--dur-slow) var(--ease-spring) both;
+}
+
+/* Windowed (34rem to 56rem): the same scoreboard across, not a different one. The middle takes only
+   what its two keys need, the figures step down a size, and each club stands its crest over its name
+   — two lines at most, centred under the crest — with its score at the inner end, so a long name
+   wraps instead of crowding the figure. */
+@container (min-width: 34rem) and (width < 56rem) {
+    .gc__board ::deep .ptitle {
+        --gc-mid: 19rem;
+        padding-inline: var(--space-3);
+    }
+
+    /* The two keys stay one row under the lines, centred; only a window at the floor wraps them. */
+    .gc__board ::deep .gc__boardkeys {
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+
+    .gc__board ::deep .ptitle__meta {
+        margin: 0 var(--space-2);
+        padding: 0 var(--space-2);
+    }
+
+    .gc__board ::deep .scoreboard {
+        --scoreboard-score: var(--text-largetitle);
+    }
+
+    .gc__board ::deep .scoreboard__row {
+        gap: var(--space-2);
+    }
+
+    .gc__board ::deep .scoreboard__row:is(:first-child, :last-child) .scoreboard__name {
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-1);
+        font-size: var(--text-subheadline);
+        line-height: var(--leading-tight);
+        text-align: center;
+        overflow: hidden;
+    }
+
+    .gc__board ::deep .scoreboard__name .desklink__label {
+        white-space: normal;
+    }
+
+    .gc__board ::deep .scoreboard__name > :not(:first-child) {
+        display: -webkit-box;
+        max-width: 100%;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow-wrap: anywhere;
+    }
+
+    .gc__status,
+    .gc__now,
+    .gc__facts {
+        flex-wrap: wrap;
+    }
+}
+
+/* A window just wide enough for the broadcast scoreboard gives the middle less, so the names keep
+   room beside their scores. */
+@container (min-width: 56rem) and (max-width: 78rem) {
+    .gc__board ::deep .ptitle {
+        --gc-mid: 19rem;
+        padding-inline: var(--space-4);
+    }
+
+    .gc__board ::deep .scoreboard {
+        --scoreboard-score: var(--text-largetitle);
+    }
+
+    .gc__board ::deep .scoreboard__row .scoreboard__name {
+        font-size: var(--text-title3);
+    }
+}
+
+/* Across the window the band is too wide to swell as one: the figures settle instead. */
+@container (min-width: 34rem) {
+    .gc__scoreline--moved {
+        animation: none;
+    }
+
+    .gc__scoreline--moved ::deep .scoreboard__score {
+        animation: gc-score-pulse var(--dur-slow) var(--ease-spring) both;
+    }
+}
+
+@keyframes gc-score-pulse {
+    from {
+        transform: scale(1.06);
+    }
+
+    to {
+        transform: none;
+    }
+}
+
+/* "+7 PHI" at the head of the ticker, before the newest play, a few seconds and then gone: it rises into place, holds and fades.
+   The positive ink with the figure and the side in words, so the colour is never the only
+   carrier. Hidden from a screen reader (the live region says the play). Gone means gone from
+   the row too: as it fades its width closes to nothing and its end margin takes back the row's
+   gap, so the tags after it slide home rather than sit beside an invisible "+7" for good. */
+.gc__delta {
+    font-size: var(--text-subheadline);
+    font-weight: var(--weight-semibold);
+    color: var(--state-positive-ink);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    min-width: 0;
+    max-width: 0;
+    margin-inline-end: calc(-1 * var(--space-2));
+    opacity: 0;
+    pointer-events: none;
+    animation: gc-delta calc(var(--dur-slow) * 12) var(--ease-standard) both;
+}
+
+@keyframes gc-delta {
+    0% {
+        opacity: 0;
+        transform: translateY(var(--space-1));
+        max-width: 8em;
+        margin-inline-end: 0;
+    }
+
+    8%,
+    80% {
+        opacity: 1;
+        transform: none;
+        max-width: 8em;
+        margin-inline-end: 0;
+    }
+
+    100% {
+        opacity: 0;
+        transform: none;
+        max-width: 0;
+        margin-inline-end: calc(-1 * var(--space-2));
+    }
+}
+
+/* "Interception · MIN ball" at the head of the ticker, in the scoreboard that stays in view: a turnover
+   that has just landed, said where the eye is whatever has scrolled under the head. The "+7"'s
+   own behaviour — it rises in, holds, fades, and gives its place back — held a little longer,
+   since it is words to read and not a figure; the negative ink with the call and the side in
+   words, so the colour is never the only carrier. Hidden from a screen reader (the live region
+   says the play). */
+.gc__turn {
+    display: inline-block;
+    font-weight: var(--weight-semibold);
+    color: var(--state-negative-ink);
+    white-space: nowrap;
+    min-width: 0;
+    max-width: 0;
+    margin-inline-end: calc(-1 * var(--space-2));
+    opacity: 0;
+    pointer-events: none;
+    animation: gc-turn calc(var(--dur-slow) * 20) var(--ease-standard) both;
+}
+
+@keyframes gc-turn {
+    0% {
+        opacity: 0;
+        transform: translateY(var(--space-1));
+        max-width: 24em;
+        margin-inline-end: 0;
+    }
+
+    5%,
+    88% {
+        opacity: 1;
+        transform: none;
+        max-width: 24em;
+        margin-inline-end: 0;
+    }
+
+    100% {
+        opacity: 0;
+        transform: none;
+        max-width: 0;
+        margin-inline-end: calc(-1 * var(--space-2));
+    }
+}
+
+/* The line under the field while the game stands on a takeaway: its note in the negative ink,
+   with the word. */
+.gc__fieldnote--turn {
+    color: var(--state-negative-ink);
+    font-weight: var(--weight-semibold);
+}
+
+/* How fresh the plays are: "updated 4s ago" in the footnote's quiet ink at the ticker's trailing end (the period's tag is the window's one Live);
+   the count runs in the browser (gameclock.js startFresh). Read in turn and quiet say the feed's
+   word instead, quiet in the warning ink with the words, never the colour alone. */
+.gc__fresh {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.gc__fresh--quiet {
+    color: var(--state-warning-ink);
+}
+
+/* Reduced motion: nothing moves. The score simply appears (the ticker's own sheet stills its arrival); the "+7" is shown for its
+   few seconds, fades, which is not movement, and only then gives its place back, at once rather
+   than sliding. */
+@media (prefers-reduced-motion: reduce) {
+    .gc__scoreline--moved {
+        animation: none;
+    }
+
+    .gc__scoreline--moved ::deep .scoreboard__score {
+        animation: none;
+    }
+
+    /* The Desk shortens every animation to nothing under this preference (desk.css), which would
+       take the "+7" away before it is seen; its fade keeps its few seconds. */
+    .gc__delta {
+        animation-name: gc-delta-still;
+        animation-duration: calc(var(--dur-slow) * 12) !important;
+    }
+
+    /* The turnover's words keep their seconds too, and do not rise. */
+    .gc__turn {
+        animation-name: gc-turn-still;
+        animation-duration: calc(var(--dur-slow) * 20) !important;
+    }
+}
+
+@keyframes gc-turn-still {
+    0%,
+    88% {
+        opacity: 1;
+        max-width: 24em;
+        margin-inline-end: 0;
+    }
+
+    99% {
+        opacity: 0;
+        max-width: 24em;
+        margin-inline-end: 0;
+    }
+
+    100% {
+        opacity: 0;
+        max-width: 0;
+        margin-inline-end: calc(-1 * var(--space-2));
+    }
+}
+
+@keyframes gc-delta-still {
+    0%,
+    80% {
+        opacity: 1;
+        max-width: 8em;
+        margin-inline-end: 0;
+    }
+
+    99% {
+        opacity: 0;
+        max-width: 8em;
+        margin-inline-end: 0;
+    }
+
+    100% {
+        opacity: 0;
+        max-width: 0;
+        margin-inline-end: calc(-1 * var(--space-2));
+    }
+}
+
+/* The field card's mode, in its bar: the tag and, while reviewing, the way back to live. */
+.gc__mode {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+/* The wager form in the side card (BoardWager, embedded): kept behind another reading once opened,
+   so a card's own display does not show what the hidden attribute put away. */
+.gc__stage ::deep .gc__wagercard[hidden] {
+    display: none;
 }

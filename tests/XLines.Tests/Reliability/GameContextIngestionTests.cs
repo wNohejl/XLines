@@ -18,6 +18,7 @@ namespace XLines.Tests.Reliability;
 /// that states more fills and corrects, a fetch that states less erases nothing, a crew or a lineup
 /// is replaced whole, and the open sits beside the close without ever being read as it.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class GameContextIngestionTests(PostgresFixture fixture)
 {
@@ -54,9 +55,9 @@ public class GameContextIngestionTests(PostgresFixture fixture)
     }
 
     private static StatsIngestionService Service(XLinesDbContext db)
-        => new(db, new EntityResolver(db),
+        => new(db, new EntityResolver(db, TimeProvider.System),
             new CreditBudgetGuard(new BudgetCalculator(db), NullLogger<CreditBudgetGuard>.Instance),
-            NullLogger<StatsIngestionService>.Instance);
+            NullLogger<StatsIngestionService>.Instance, TimeProvider.System);
 
     private static async Task<IngestionOutcome> IngestAsync(XLinesDbContext db, Seeded s, StatsFetchResult result)
     {
@@ -96,10 +97,18 @@ public class GameContextIngestionTests(PostgresFixture fixture)
         // Before the gates close: venue and forecast, no crowd.
         await IngestAsync(db, s, With(s.Game, new CanonicalGameContext(id)
         {
-            VenueName = "Lambeau Field", VenueCity = "Green Bay", VenueState = "WI", Indoor = false,
-            Surface = GameSurfaces.Grass, WeatherCondition = "Partly Cloudy", TemperatureF = 61,
-            WindSpeedMph = 9, WindDirection = "NW", PrecipitationPercent = 10,
-            HomeWinPercent = 58.4m, AwayWinPercent = 41.6m
+            VenueName = "Lambeau Field",
+            VenueCity = "Green Bay",
+            VenueState = "WI",
+            Indoor = false,
+            Surface = GameSurfaces.Grass,
+            WeatherCondition = "Partly Cloudy",
+            TemperatureF = 61,
+            WindSpeedMph = 9,
+            WindDirection = "NW",
+            PrecipitationPercent = 10,
+            HomeWinPercent = 58.4m,
+            AwayWinPercent = 41.6m
         }));
 
         // After: the crowd, and the temperature taken again.
@@ -127,7 +136,10 @@ public class GameContextIngestionTests(PostgresFixture fixture)
         var s = await SeedAsync(db);
         var stated = new CanonicalGameContext(s.Game.SourceGameId)
         {
-            VenueName = "Crypto.com Arena", Indoor = true, HomeWinPercent = 62.345m, MatchupQuality = 71.2m,
+            VenueName = "Crypto.com Arena",
+            Indoor = true,
+            HomeWinPercent = 62.345m,
+            MatchupQuality = 71.2m,
             Officials = [new("Scott Foster", "Crew Chief"), new("Tony Brothers", "Referee"), new("Ben Taylor", "Umpire")]
         };
 
@@ -335,8 +347,12 @@ public class GameContextIngestionTests(PostgresFixture fixture)
         var day = new DateOnly(2031, 1, 1).AddDays(Random.Shared.Next(3000, 6000));
         var game = new Game
         {
-            SportId = sport.Id, HomeTeamId = home.Id, AwayTeamId = away.Id, SeasonYear = day.Year,
-            StartsAt = LeagueClock.StartOf(day).AddHours(19), Status = GameStatus.Scheduled
+            SportId = sport.Id,
+            HomeTeamId = home.Id,
+            AwayTeamId = away.Id,
+            SeasonYear = day.Year,
+            StartsAt = LeagueClock.StartOf(day).AddHours(19),
+            Status = GameStatus.Scheduled
         };
         db.Games.Add(game);
         await db.SaveChangesAsync();
@@ -348,7 +364,10 @@ public class GameContextIngestionTests(PostgresFixture fixture)
         {
             Context = new CanonicalGameContext(pk.ToString())
             {
-                VenueName = "Wrigley Field", DayNight = GameDayNight.Night, WindSpeedMph = 14, WindDirection = "Out To LF",
+                VenueName = "Wrigley Field",
+                DayNight = GameDayNight.Night,
+                WindSpeedMph = 14,
+                WindDirection = "Out To LF",
                 Officials = [new("Pat Hoberg", "Home Plate")],
                 HomeLineup = [new(1, "1", "Leadoff Hitter", "CF")]
             }
@@ -356,7 +375,7 @@ public class GameContextIngestionTests(PostgresFixture fixture)
 
         var spine = new MlbSpineService(db,
             new MlbStatsApiAdapter(new HttpClient(), Options.Create(new IngestionOptions()), NullLogger<MlbStatsApiAdapter>.Instance),
-            NullLogger<MlbSpineService>.Instance);
+            NullLogger<MlbSpineService>.Instance, TimeProvider.System);
 
         var outcome = await spine.ApplyAsync(day, [scheduled]);
 

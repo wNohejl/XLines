@@ -2,6 +2,7 @@ using System.Globalization;
 using XLines.Core.Analytics;
 using XLines.Core.Entities;
 using XLines.Desk.Primitives;
+using XLines.Web.Components.Panels;
 using XLines.Web.Services;
 
 namespace XLines.Web.Components.Desk;
@@ -65,7 +66,7 @@ public static class Checks
             : " against the fair price";
 
         var expected = stake > 0
-            ? $" · {Signed((decimal)ev * stake)} expected on {OddsMath.Money(stake)}"
+            ? $" · {OddsText.SignedToTheCent((decimal)ev * stake)} expected on {OddsText.Money(stake)}"
             : "";
 
         return ev > 0
@@ -128,19 +129,19 @@ public static class Checks
         var what = SelectionText.Of(prior.Market, prior.Outcome, prior.LineTaken);
 
         return new Check(DeskState.Warning,
-            $"Already in the journal: {OddsMath.Money(prior.Stake)} on {what} at "
-            + $"{OddsMath.FormatPrice(prior.PriceTaken)} ({prior.Book}), {DisplayTime.Stamp(prior.PlacedAt)}. "
+            $"Already in the journal: {OddsText.Money(prior.Stake)} on {what} at "
+            + $"{OddsMath.FormatPrice(prior.PriceTaken)} ({BookNames.Display(prior.Book)}), {DisplayTime.Stamp(prior.PlacedAt)}. "
             + "Logging again records a second bet.",
             actions.OpenJournal is not null ? OpenJournal : null, actions.OpenJournal);
     }
 
     /// <summary>
-    /// An earlier bet named without its side — "$25 at -128 (draftkings), Sep 26 13:18 ET" — for a
+    /// An earlier bet named without its side — "$25 at -128 (DraftKings), Sep 26 13:18 ET" — for a
     /// place that already shows the side, such as a slip card.
     /// </summary>
     public static string Prior(JournalEntry prior)
-        => $"{OddsMath.Money(prior.Stake)} at {OddsMath.FormatPrice(prior.PriceTaken)} "
-           + $"({prior.Book}), {DisplayTime.Stamp(prior.PlacedAt)}";
+        => $"{OddsText.Money(prior.Stake)} at {OddsMath.FormatPrice(prior.PriceTaken)} "
+           + $"({BookNames.Display(prior.Book)}), {DisplayTime.Stamp(prior.PlacedAt)}";
 
     /// <summary>"12 min", "2h 14m" — whole minutes, so a threshold reads the same on screen as in a test.</summary>
     public static string Span(TimeSpan span)
@@ -156,9 +157,6 @@ public static class Checks
     public static string Percent(double ev)
     {
         var percent = ev * 100;
-        return (percent >= 0 ? "+" : "\u2212") + Math.Abs(percent).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+        return (percent >= 0 ? "+" : OddsText.Minus) + Math.Abs(percent).ToString("0.0", CultureInfo.InvariantCulture) + "%";
     }
-
-    private static string Signed(decimal amount)
-        => (amount >= 0 ? "+" : "\u2212") + Math.Abs(amount).ToString("C2", CultureInfo.CurrentCulture);
 }

@@ -56,7 +56,7 @@ else
                 {
                     @(missing + ". ")
                     <DeskButton Size="DeskKeySize.Small" Emphasis="DeskEmphasis.Tinted"
-                                Icon="@Icons.Material.Filled.PersonSearch"
+                                Icon="@DeskIcons.PersonSearch"
                                 Busy="_reading"
                                 OnClick="ReadProfilesAsync">
                         Read fighter profiles
@@ -69,22 +69,23 @@ else
             </p>
         }
 
-        @Group("The frame", Compact ? tape.Physical.Where(r => r.Label is "Record" or "Age" or "Reach" or "Stance").ToList() : tape.Physical)
-
         @if (Compact)
         {
+            @Group("The frame", tape.Physical.Where(r => r.Label is "Record" or "Age" or "Reach" or "Stance").ToList())
             @Group("Form", tape.PerFight.Where(r => r.Label is "Last five" or "Finish rate").ToList())
         }
         else
         {
-            @Group("Career, as ESPN rates it", tape.Career, "Rates over the whole career to date, not only the fights before this one.")
-            @Group("A fight, on average", tape.PerFight, "Averaged over the fights ESPN kept a stat sheet for — the UFC ones, in practice.")
+            @* Section cards in a flow (ADR 0032): a maximised Game window gets more cards across,
+               not one row whose two corners stand a screen apart. *@
+            <div class="wflow tape__flow">
+                @Group("The frame", tape.Physical, key: "tape-frame")
+                @Group("Career, as ESPN rates it", tape.Career, "Rates over the whole career to date, not only the fights before this one.", "tape-career")
+                @Group("A fight, on average", tape.PerFight, "Averaged over the fights ESPN kept a stat sheet for — the UFC ones, in practice.", "tape-per-fight")
 
-            @if (tape.Common.Count > 0)
-            {
-                <section class="tape__group" aria-label="Common opponents">
-                    <h4 class="tape__title">Common opponents</h4>
-                    <div class="tape__list">
+                @if (tape.Common.Count > 0)
+                {
+                    <FormGroup Title="Common opponents" Key="tape-common" HeadingLevel="4" Class="tape__group" GroupClass="tape__list">
                         @foreach (var common in tape.Common)
                         {
                             <div class="tape__row">
@@ -93,17 +94,15 @@ else
                                 <span class="tape__value tape__value--blue">@Results(common.Away)</span>
                             </div>
                         }
-                    </div>
-                </section>
-            }
+                    </FormGroup>
+                }
 
-            @if (tape.Home.History.Count + tape.Away.History.Count > 0)
-            {
-            <div class="tape__recent">
-                @Recent(tape.Home)
-                @Recent(tape.Away)
+                @if (tape.Home.History.Count + tape.Away.History.Count > 0)
+                {
+                    @Recent(tape.Home, "tape-recent-home")
+                    @Recent(tape.Away, "tape-recent-away")
+                }
             </div>
-            }
         }
     </div>
 }
@@ -200,7 +199,7 @@ else
         <span class="tape__corner-name">
             @if (OnFighter.HasDelegate)
             {
-                <DeskLink Destination="team" Icon="@Icons.Material.Filled.Person"
+                <DeskLink Destination="team" Icon="@DeskIcons.Person"
                           OnClick="() => OnFighter.InvokeAsync((card.Team.Id, card.Team.Name))">@card.Team.Name</DeskLink>
             }
             else
@@ -213,29 +212,48 @@ else
         </span>
     </div>;
 
-    private RenderFragment Group(string title, IReadOnlyList<TapeRow> rows, string? footer = null) => __builder =>
+    private RenderFragment Group(string title, IReadOnlyList<TapeRow> rows, string? footer = null, string? key = null) => __builder =>
     {
         if (rows.Count == 0)
             return;
 
-        <section class="tape__group" aria-label="@title">
-            <h4 class="tape__title">@title</h4>
-            <div class="tape__list">
-                @foreach (var row in rows)
+        @* In the window each group is a section card (FormGroup), its name in the bar, folding as
+           every card does; in the Board's snippet the name stands above the list, as the team-sport
+           answer (MatchupTapeView) has it. *@
+        if (Compact)
+        {
+            <section class="tape__group" aria-label="@title">
+                <h4 class="tape__title">@title</h4>
+                <div class="tape__list">@TapeRows(rows)</div>
+                @if (footer is not null)
                 {
-                    <div class="tape__row">
-                        <span class="@ValueClass(row.Lean, blue: false)">@(row.Home ?? "—")</span>
-                        <span class="tape__label">@row.Label</span>
-                        <span class="@ValueClass(row.Lean, blue: true)">@(row.Away ?? "—")</span>
-                    </div>
+                    <p class="tape__footer">@footer</p>
                 }
-            </div>
-            @if (footer is not null)
-            {
-                <p class="tape__footer">@footer</p>
-            }
-        </section>
+            </section>
+        }
+        else
+        {
+            <FormGroup Title="@title" Key="@key" HeadingLevel="4" Class="tape__group" GroupClass="tape__list"
+                       Footer="@(footer is null ? null : Words(footer))">
+                @TapeRows(rows)
+            </FormGroup>
+        }
     };
+
+    private RenderFragment TapeRows(IReadOnlyList<TapeRow> rows) => __builder =>
+    {
+        @foreach (var row in rows)
+        {
+            <div class="tape__row">
+                <span class="@ValueClass(row.Lean, blue: false)">@(row.Home ?? "—")</span>
+                <span class="tape__label">@row.Label</span>
+                <span class="@ValueClass(row.Lean, blue: true)">@(row.Away ?? "—")</span>
+            </div>
+        }
+    };
+
+    /// <summary>A sentence as a fragment, for a card's footer.</summary>
+    private static RenderFragment Words(string text) => builder => builder.AddContent(0, text);
 
     /// <summary>The reading that leans is full weight; the other, secondary.</summary>
     private static string ValueClass(int lean, bool blue)
@@ -253,15 +271,14 @@ else
             : method.Contains("Decision", StringComparison.OrdinalIgnoreCase) ? "Dec"
             : method;
 
-    private RenderFragment Recent(FighterCard card) => @<section class="tape__group" aria-label="@($"{card.Team.Name}'s recent fights")">
-        <h4 class="tape__title">@card.Team.Name — last @Math.Min(FightService.RecentFights, card.History.Count)</h4>
+    private RenderFragment Recent(FighterCard card, string key) => @<FormGroup Title="@($"{card.Team.Name} — last {Math.Min(FightService.RecentFights, card.History.Count)}")"
+                                                                           Key="@key" HeadingLevel="4" Class="tape__group" GroupClass="tape__list">
         @if (card.History.Count == 0)
         {
-            <p class="tape__footer">No fights on record.</p>
+            <p class="empty">No fights on record.</p>
         }
         else
         {
-            <div class="tape__list">
                 @foreach (var fight in card.History.Take(FightService.RecentFights))
                 {
                     <div class="tape__fight">
@@ -270,10 +287,9 @@ else
                             <span class="tape__fight-opp trunc" tabindex="0">@fight.Opponent</span>
                         </DeskTooltip>
                         <span class="tape__fight-how">@(fight.Method is { } m ? Short(m) : "")@(fight.Round is { } r ? $" R{r} {fight.Clock}" : "")</span>
-                        <span class="tape__fight-date">@fight.Date?.ToString("MMM yyyy")</span>
+                        <span class="tape__fight-date">@(fight.Date is { } fought ? DisplayTime.Format(fought, "MMM yyyy") : null)</span>
                     </div>
                 }
-            </div>
         }
-    </section>;
+    </FormGroup>;
 }

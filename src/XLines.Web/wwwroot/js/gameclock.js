@@ -67,6 +67,62 @@ export function stopClock(el) {
     }
 }
 
+// The live tag's "updated 12s ago", counted up in the browser for the same reason the clock is
+// counted down: a render a second for every open gamecast is what this file exists to avoid. The
+// server draws the words as of its render and hands the element the age in seconds; this counts on
+// from there until the next render hands a fresh age. The words are GamecastText.UpdatedAgo's, and
+// must stay so. Nothing moves: only the text changes, so reduced motion has nothing to stop.
+const freshes = new WeakMap();
+
+export function startFresh(el, ageSeconds) {
+    if (!el) {
+        return;
+    }
+
+    stopFresh(el);
+
+    let age = Math.max(0, Math.floor(ageSeconds || 0));
+    const text = textNode(el);
+    text.nodeValue = freshWords(age);
+
+    const timer = setInterval(() => {
+        if (!el.isConnected) {
+            stopFresh(el);
+            return;
+        }
+
+        age += 1;
+        text.nodeValue = freshWords(age);
+    }, 1000);
+
+    freshes.set(el, timer);
+}
+
+export function stopFresh(el) {
+    if (!el) {
+        return;
+    }
+
+    const timer = freshes.get(el);
+    if (timer !== undefined) {
+        clearInterval(timer);
+        freshes.delete(el);
+    }
+}
+
+export function freshWords(seconds) {
+    if (seconds < 2) {
+        return 'updated just now';
+    }
+    if (seconds < 60) {
+        return `updated ${seconds}s ago`;
+    }
+    if (seconds < 3600) {
+        return `updated ${Math.floor(seconds / 60)}m ago`;
+    }
+    return `updated ${Math.floor(seconds / 3600)}h ago`;
+}
+
 function format(total) {
     const minutes = Math.floor(total / 60);
     const seconds = total % 60;

@@ -15,6 +15,7 @@ namespace XLines.Tests.Reliability;
 /// what is written for them, that a close once written is left alone, and that a game the
 /// provider has no close for is set aside rather than asked again on every press.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class ClosingLineRefillTests(PostgresFixture fixture)
 {
@@ -115,9 +116,9 @@ public class ClosingLineRefillTests(PostgresFixture fixture)
     private static StatsIngestionService CreateService(XLinesDbContext db)
         => new(
             db,
-            new EntityResolver(db),
+            new EntityResolver(db, TimeProvider.System),
             new CreditBudgetGuard(new BudgetCalculator(db), NullLogger<CreditBudgetGuard>.Instance),
-            NullLogger<StatsIngestionService>.Instance);
+            NullLogger<StatsIngestionService>.Instance, TimeProvider.System);
 
     private static string Key() => $"closer-{Guid.NewGuid():N}"[..20];
 

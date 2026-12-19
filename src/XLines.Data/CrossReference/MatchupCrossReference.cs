@@ -1,5 +1,5 @@
+using XLines.Core.Analytics;
 using XLines.Core.Contracts;
-using System.Text.Json;
 using XLines.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,10 +35,13 @@ namespace XLines.Data.CrossReference;
 /// only one of them belongs on screen.
 /// </para>
 /// </summary>
-public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null)
+public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null, TimeProvider? clock = null)
 {
     /// <summary>Who is reading, by tier (ADR 0024). Unregistered means a desk with one person at it.</summary>
     private IDataTier Tier { get; } = tier ?? FullDataTier.Instance;
+
+    /// <summary>The one clock this reader reads; the system's unless a host or test passes another.</summary>
+    private TimeProvider Clock { get; } = clock ?? TimeProvider.System;
 
     /// <summary>
     /// Recent form for both sides of a game.
@@ -49,7 +52,7 @@ public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null)
     public async Task<MatchupForm?> GetAsync(
         int gameId,
         TimeSpan window,
-        int maxPlayersPerTeam = 12,
+        int maxPlayersPerTeam = 40,
         int? seasonYear = null,
         CancellationToken ct = default)
     {
@@ -61,6 +64,9 @@ public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null)
 
         if (game is null)
             return null;
+
+        // ESPN's state of play and MLB's probables are columns, blanked for a visitor (ADR 0024).
+        game.ForTier(Tier);
 
         var since = game.StartsAt - window;
 
@@ -105,36 +111,10 @@ public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null)
             if (!byPlayer.TryGetValue(player.Id, out var appearances))
                 continue; // Did not play in the window. No row, same as storage.
 
-            var totals = new Dictionary<string, double>();
-            var counts = new Dictionary<string, int>();
-            var counting = new Dictionary<string, bool>();
-
-            foreach (var appearance in appearances)
-            {
-                foreach (var (key, value) in ParseNumeric(appearance.StatLine))
-                {
-                    totals[key] = totals.GetValueOrDefault(key) + value;
-                    counts[key] = counts.GetValueOrDefault(key) + 1;
-
-                    // Whole numbers every time means this counts things — hits, walks, pitches
-                    // — and adding them up is the right summary. A fractional value anywhere
-                    // means it is a rate, and summing a rate is nonsense: twenty games of a
-                    // .263 average must not read as 5.26.
-                    var isWhole = Math.Abs(value % 1) < 1e-9;
-                    counting[key] = counting.GetValueOrDefault(key, true) && isWhole;
-                }
-            }
-
-            rows.Add(new PlayerForm(
-                PlayerId: player.Id,
-                Name: player.FullName,
-                Position: player.Position,
-                IsHome: player.TeamId == game.HomeTeamId,
-                Appearances: appearances.Count,
-                LastPlayed: appearances.Max(a => a.StartsAt),
-                Totals: totals,
-                Counts: counts,
-                Counting: counting));
+            rows.Add(FormOf(
+                player.Id, player.FullName, player.Position,
+                isHome: player.TeamId == game.HomeTeamId,
+                appearances.Select(a => (a.StatLine, a.StartsAt)).ToList()));
         }
 
         var home = rows.Where(r => r.IsHome)
@@ -171,21 +151,30 @@ public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null)
         if (team is null)
             return null;
 
-        var now = DateTimeOffset.UtcNow;
+        var now = Clock.GetUtcNow();
         var since = now - window;
 
         var played = db.Games
-            .Include(g => g.HomeTeam)
-            .Include(g => g.AwayTeam)
             .Where(g => (g.HomeTeamId == teamId || g.AwayTeamId == teamId) && g.StartsAt <= now);
 
         played = seasonYear is { } year
             ? played.Where(g => g.SeasonYear == year)
             : played.Where(g => g.StartsAt >= since);
 
+        // The scalars a recent-game row reads, not the game entity with its state-of-play jsonb.
         var games = await played
             .OrderByDescending(g => g.StartsAt)
-            .AsNoTracking()
+            .Select(g => new
+            {
+                g.Id,
+                g.StartsAt,
+                g.HomeTeamId,
+                HomeName = g.HomeTeam!.Name,
+                AwayName = g.AwayTeam!.Name,
+                g.HomeScore,
+                g.AwayScore,
+                g.Status
+            })
             .ToListAsync(ct);
 
         var recent = games.Select(g =>
@@ -195,7 +184,7 @@ public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null)
             return new TeamRecentGame(
                 GameId: g.Id,
                 StartsAt: g.StartsAt,
-                Opponent: (isHome ? g.AwayTeam?.Name : g.HomeTeam?.Name) ?? "—",
+                Opponent: (isHome ? g.AwayName : g.HomeName) ?? "—",
                 Home: isHome,
                 ScoreFor: isHome ? g.HomeScore : g.AwayScore,
                 ScoreAgainst: isHome ? g.AwayScore : g.HomeScore,
@@ -254,35 +243,56 @@ public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null)
             if (!byPlayer.TryGetValue(player.Id, out var appearances))
                 continue;
 
-            var totals = new Dictionary<string, double>();
-            var counts = new Dictionary<string, int>();
-            var counting = new Dictionary<string, bool>();
-
-            foreach (var appearance in appearances)
-            {
-                foreach (var (key, value) in ParseNumeric(appearance.StatLine))
-                {
-                    totals[key] = totals.GetValueOrDefault(key) + value;
-                    counts[key] = counts.GetValueOrDefault(key) + 1;
-
-                    var isWhole = Math.Abs(value % 1) < 1e-9;
-                    counting[key] = counting.GetValueOrDefault(key, true) && isWhole;
-                }
-            }
-
-            rows.Add(new PlayerForm(
-                PlayerId: player.Id,
-                Name: player.FullName,
-                Position: player.Position,
-                IsHome: true,
-                Appearances: appearances.Count,
-                LastPlayed: appearances.Max(a => a.StartsAt),
-                Totals: totals,
-                Counts: counts,
-                Counting: counting));
+            rows.Add(FormOf(
+                player.Id, player.FullName, player.Position,
+                isHome: true,
+                appearances.Select(a => (a.StatLine, a.StartsAt)).ToList()));
         }
 
         return rows.OrderByDescending(r => r.Appearances).ThenBy(r => r.Name).Take(max).ToList();
+    }
+
+    /// <summary>
+    /// One player's form from the lines he played: each numeric stat totalled and counted, and
+    /// marked as counting or as a rate. Both lookups above read form this way.
+    /// </summary>
+    private static PlayerForm FormOf(
+        int playerId,
+        string name,
+        string? position,
+        bool isHome,
+        IReadOnlyList<(string StatLine, DateTimeOffset StartsAt)> appearances)
+    {
+        var totals = new Dictionary<string, double>();
+        var counts = new Dictionary<string, int>();
+        var counting = new Dictionary<string, bool>();
+
+        foreach (var appearance in appearances)
+        {
+            foreach (var (key, value) in ParseNumeric(appearance.StatLine))
+            {
+                totals[key] = totals.GetValueOrDefault(key) + value;
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+
+                // Whole numbers every time means this counts things — hits, walks, pitches
+                // — and adding them up is the right summary. A fractional value anywhere
+                // means it is a rate, and summing a rate is nonsense: twenty games of a
+                // .263 average must not read as 5.26.
+                var isWhole = Math.Abs(value % 1) < 1e-9;
+                counting[key] = counting.GetValueOrDefault(key, true) && isWhole;
+            }
+        }
+
+        return new PlayerForm(
+            PlayerId: playerId,
+            Name: name,
+            Position: position,
+            IsHome: isHome,
+            Appearances: appearances.Count,
+            LastPlayed: appearances.Max(a => a.StartsAt),
+            Totals: totals,
+            Counts: counts,
+            Counting: counting);
     }
 
     /// <summary>
@@ -294,27 +304,8 @@ public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null)
     /// </summary>
     internal static IEnumerable<KeyValuePair<string, double>> ParseNumeric(string statLineJson)
     {
-        Dictionary<string, string>? line;
-
-        try
+        foreach (var (key, raw) in StatLineKeys.Read(statLineJson))
         {
-            line = JsonSerializer.Deserialize<Dictionary<string, string>>(statLineJson) is { } read
-                ? StatLineKeys.Canonical(read)
-                : null;
-        }
-        catch (JsonException)
-        {
-            yield break;
-        }
-
-        if (line is null)
-            yield break;
-
-        foreach (var (key, raw) in line)
-        {
-            if (key == "category")
-                continue;
-
             if (double.TryParse(raw, System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out var value))
                 yield return new KeyValuePair<string, double>(key, value);

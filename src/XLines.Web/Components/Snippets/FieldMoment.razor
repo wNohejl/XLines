@@ -1,0 +1,67 @@
+@*
+    A play's moment in the broadcast view (FieldGraphic's stage, over the field and not on it, so
+    its words are never tilted with the turf): the game turning — a score, the ball given away, a
+    long gain — takes the field's lower third for a few seconds, a bar in its state's colour, its
+    title and a line under it ("Touchdown", "PHI 14–3 WSH"), the crest of the side whose moment it is beside them, with a wash of that colour over the
+    whole field as it lands; a lesser call (a first down, a sack, a punt) is a chip at the field's
+    top. Both wait for the ball to land (--fly, the field's), come in, hold and go.
+
+    FieldGraphic keys this on the flight, as it keys the ball: each flight is a new set of elements
+    whose animations run once, and a redraw for the pointer or the feed leaves them be. Hidden from
+    a screen reader: the window's live region says the play, and the line under the field holds it.
+    Under reduced motion none of it is drawn, and the call is on the turf as it always was
+    (FieldStage.razor.css).
+*@
+
+@if (Moment is not null)
+{
+    var crest = Moment.Weight == FieldMomentWeight.Banner && TeamLogos.Has(Sport, Abbrev);
+    <div class="fieldmoment @WeightClass @ToneClass" aria-hidden="true" data-moment="@FlyKey" data-tone="@Moment.Tone"
+         style="--fly: @GamecastTelemetry.Seconds(Fly)">
+        @if (Moment.Weight == FieldMomentWeight.Banner && Moment.Tone != PlayCallTone.Plain)
+        {
+            <span class="fieldmoment__wash"></span>
+        }
+        <span class="fieldmoment__card @(crest ? "fieldmoment__card--crest" : null)">
+            @if (crest)
+            {
+                @* Whose moment it is: the club's crest beside its words, the dark ground's drawing (the stage is dark in every theme). *@
+                <img class="fieldmoment__crest" src="@TeamLogos.For(Sport, Abbrev, onDark: true, 132)" alt="" width="44" height="44"
+                     decoding="async" draggable="false" data-crest="@Abbrev" />
+            }
+            <span class="fieldmoment__words">
+                <span class="fieldmoment__title">@Moment.Title</span>
+                @if (!string.IsNullOrWhiteSpace(Moment.Detail))
+                {
+                    <span class="fieldmoment__detail">@Moment.Detail</span>
+                }
+            </span>
+        </span>
+    </div>
+}
+
+@code {
+    /// <summary>The moment; null draws nothing.</summary>
+    [Parameter] public FieldMomentInfo? Moment { get; set; }
+
+    /// <summary>The flight's key: the play's sequence and the field's run count.</summary>
+    [Parameter, EditorRequired] public string FlyKey { get; set; } = string.Empty;
+
+    /// <summary>The flight's seconds, which the moment waits out (<see cref="PlayFlight.Seconds"/>).</summary>
+    [Parameter] public double Fly { get; set; }
+
+    /// <summary>The league's key, for the crest.</summary>
+    [Parameter] public string? Sport { get; set; }
+
+    /// <summary>The side a banner belongs to (the one that scored, or took the ball away); null draws no crest.</summary>
+    [Parameter] public string? Abbrev { get; set; }
+
+    private string WeightClass => Moment?.Weight == FieldMomentWeight.Banner ? "fieldmoment--banner" : "fieldmoment--chip";
+
+    private string ToneClass => Moment?.Tone switch
+    {
+        PlayCallTone.Score => "fieldmoment--score",
+        PlayCallTone.Turnover => "fieldmoment--turnover",
+        _ => "fieldmoment--plain",
+    };
+}

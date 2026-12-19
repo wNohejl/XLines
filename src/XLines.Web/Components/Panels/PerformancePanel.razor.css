@@ -1,7 +1,17 @@
-/* The chart's card: the plot and its takeaway inset from the card's edge as a row's text is. */
+/* The chart's card: the plot and its takeaway inset from the card's edge as a row's text is,
+   and a step in under 480px of card, as the Desk's rows, bar and footer step in there. */
 .perf-card__body {
     padding: var(--space-3) var(--space-4);
+}
+@container (max-width: 480px) {
+    .perf-card__body { padding-inline: var(--space-3); }
 }
 
 /* A table inside a card — no second frame, the last row's hairline standing down for the card's
    edge — is the Desk's (desk.css, "What a card holds that is not a row"). */
+
+/* The curve is the one large card beside the bankroll (Span Rest). It used to span two or three
+   grid rows so the breakdowns could take the track under the bankroll beside it; the Desk's flow
+   packs every card under the one above it in its track now (desk-flow.js), which does that by
+   itself, and a row span set here would be discarded beside the script's and fold the curve to
+   a few pixels. */

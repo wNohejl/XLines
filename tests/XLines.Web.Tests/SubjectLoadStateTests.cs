@@ -26,8 +26,8 @@ namespace XLines.Web.Tests;
 /// </summary>
 public class SubjectLoadStateTests
 {
-    private static string Panel(string name) => File.ReadAllText(Path.Combine(
-        Repo.Root(), "src", "XLines.Web", "Components", "Panels", name + ".razor"));
+    /// <summary>The panel's markup, its code-behind and the child components split out of it.</summary>
+    private static string Panel(string name) => PanelSource.Of(name);
 
     /// <summary>The failure block, and whether an <c>else</c> hangs off it.</summary>
     private static readonly Regex FailureThenElse = new(
@@ -157,10 +157,10 @@ public class SubjectLoadStateTests
         var source = Panel("TeamPanel");
 
         Assert.Contains("<div class=\"wflow team-flow\">", source);
-        Assert.Contains("<FormGroup Title=\"@(IsFight ? \"Bouts on the desk\" : \"Recent games\")\"", source);
+        Assert.Contains("<FormGroup Title=\"@(IsFight ? \"Bouts on the desk\" : \"Recent games\")\" Key=\"games\" Enlargeable=\"true\"", source);
         Assert.Contains("Keys=\"@(_log.Count > 0 ? RecordKeys : null)\"", source);
         Assert.Contains("Footer=\"@(_log.Count > 0 ? RecordFooter : null)\"", source);
-        Assert.Contains("<FormGroup Title=\"Roster form\" GroupClass=\"team-card\">", source);
+        Assert.Contains("<FormGroup Title=\"Roster form\" Key=\"roster\" Enlargeable=\"true\" GroupClass=\"team-card\">", source);
         Assert.Contains("<div class=\"wgroup__row wgroup__split team-splits\">", source);
         Assert.DoesNotContain("PanelSection Title=\"Recent games\"", source);
         Assert.DoesNotContain("PanelSection Title=\"Roster form\"", source);
@@ -181,8 +181,8 @@ public class SubjectLoadStateTests
         var source = Panel("PlayerPanel");
 
         Assert.Contains("<div class=\"wflow player-flow\">", source);
-        Assert.Contains("<FormGroup Title=\"Averages\" Span=\"DeskCardSpan.Row\">", source);
-        Assert.Contains("<FormGroup Title=\"Game log\" Span=\"DeskCardSpan.Row\" GroupClass=\"player-log\">", source);
+        Assert.Contains("<FormGroup Title=\"Averages\" Key=\"averages\" Span=\"DeskCardSpan.Row\">", source);
+        Assert.Contains("<FormGroup Title=\"Game log\" Key=\"game-log\" Enlargeable=\"true\" Span=\"DeskCardSpan.Row\" GroupClass=\"player-log\">", source);
         Assert.DoesNotContain("<PanelSection", source);
         Assert.DoesNotContain("wgroup__head", source);
     }

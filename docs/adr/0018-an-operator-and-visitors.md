@@ -6,7 +6,7 @@
 window is reached from, and [ADR 0006](0006-container-security-and-https.md), whose loopback-only
 binding this ADR is the first step away from.
 
-**Plan:** [Going public](../specs/2026-09-27-going-public-plan.md) §5.
+**Plan:** [Going public](../work/specs/2026-09-27-going-public-plan.md) §5.
 
 ## Context
 
@@ -67,7 +67,7 @@ behind the pull menu check again anyway, since those are the ones that spend.
 **Codes, hashed, and a cookie.** Configuration holds `Access:OperatorCodeHash` and optionally
 `Access:GuestCodeHash`, never a code. Each hash is PBKDF2-SHA-256 at 600,000 iterations with a
 per-hash salt, written `pbkdf2-sha256.<iterations>.<salt>.<hash>`. The separator is a dot
-because Compose would read `$600000` in a `.env` file as a variable. `scripts/new-access-code.ps1`
+because Compose would read `$600000` in a `.env` file as a variable. `scripts/remote/new-access-code.ps1`
 makes a code, prints it once and prints the hash. A test checks a hash from the script against
 `AccessCode`, so the two implementations stay one format.
 

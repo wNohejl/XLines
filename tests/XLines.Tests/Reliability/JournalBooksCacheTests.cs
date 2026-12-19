@@ -11,11 +11,12 @@ namespace XLines.Tests.Reliability;
 /// and the take's price fields all ask for it on opening; a save through the journal drops it, so
 /// a book just typed is offered at once.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class JournalBooksCacheTests(PostgresFixture fixture)
 {
     private static JournalService Service(XLinesDbContext db)
-        => new(db, new SettlementService(db, NullLogger<SettlementService>.Instance));
+        => new(db, new SettlementService(db, NullLogger<SettlementService>.Instance, TimeProvider.System), TimeProvider.System);
 
     private static EntryDraft Untracked(string book)
         => new(null, Markets.Moneyline, "a described bet", "Someone", null, -110, 10m, book, null);
@@ -34,9 +35,14 @@ public class JournalBooksCacheTests(PostgresFixture fixture)
         var stranger = $"side-{Guid.NewGuid():N}"[..13];
         db.JournalEntries.Add(new JournalEntry
         {
-            Market = Markets.Moneyline, FreeTextMarket = "a described bet", Outcome = "Someone",
-            PriceTaken = -110, Stake = 1m, Book = stranger,
-            PlacedAt = DateTimeOffset.UtcNow, Result = EntryResult.Pending
+            Market = Markets.Moneyline,
+            FreeTextMarket = "a described bet",
+            Outcome = "Someone",
+            PriceTaken = -110,
+            Stake = 1m,
+            Book = stranger,
+            PlacedAt = DateTimeOffset.UtcNow,
+            Result = EntryResult.Pending
         });
         await db.SaveChangesAsync();
 

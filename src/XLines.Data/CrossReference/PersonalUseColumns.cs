@@ -53,6 +53,7 @@ public static class PersonalUseColumns
         game.HomeTimeouts = null;
         game.AwayTimeouts = null;
         game.LastPlay = null;
+        game.LastPlayAthletes = null;
         game.Linescore = null;
         game.Situation = null;
         game.LiveUpdatedAt = null;

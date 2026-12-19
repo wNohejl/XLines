@@ -1,0 +1,137 @@
+@namespace XLines.Web.Components.Snippets
+@using XLines.Core.Entities
+@using XLines.Data.CrossReference
+@using XLines.Web.Components.Desk
+@using XLines.Web.Components.Panels
+@using Microsoft.AspNetCore.Components.Web
+
+@*
+    Every book against every side of one game, in one table: a row a book, a column a side —
+    the two moneylines, the two spreads, over and under — so "who is best where" is one look
+    across a row and down a column.
+
+    It replaces three cards a market, each its top five books with the rest behind a key: the
+    same prices spread over three times the room, and no way to see that one book leads two
+    markets or is never best at all. The marks are BookComparison's — the best price on a side
+    heavier with a dot and ", best" for a screen reader, value against fair after it — and a
+    live price is still the door it was (spec §5.3): pressed, its take opens; Shift-pressed, it
+    goes onto the slip as a leg. A book that leads no side reads as such, rather than hiding.
+*@
+
+@if (_books.Count == 0)
+{
+    <EmptyState Kind="EmptyStateKind.New">Not priced by any book yet.</EmptyState>
+}
+else
+{
+    <div class="gridwrap bookmatrix">
+        <table class="grid grid--tight bookcmp">
+            <thead>
+                <tr>
+                    <th rowspan="2">Book</th>
+                    @foreach (var market in _markets)
+                    {
+                        <th colspan="2" class="bookmatrix__market">@market.Name</th>
+                    }
+                    <th rowspan="2" class="r">Best on</th>
+                </tr>
+                <tr>
+                    @foreach (var market in _markets)
+                    {
+                        <th class="r"><TeamMark Sport="@Sport" Abbrev="@market.FirstAbbrev" />@market.FirstSide</th>
+                        <th class="r"><TeamMark Sport="@Sport" Abbrev="@market.SecondAbbrev" />@market.SecondSide</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var book in _books)
+                {
+                    var leads = Leads(book);
+                    <tr>
+                        <td class="trunc">@BookNames.Display(book)</td>
+                        @foreach (var market in _markets)
+                        {
+                            <td class="r">@Cell(market, market.First, book)</td>
+                            <td class="r">@Cell(market, market.Second, book)</td>
+                        }
+                        <td class="r @(leads == 0 ? "dim" : null)">@(leads == 0 ? "—" : $"{leads} of {_sides}")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    /// <summary>One market's two columns, in the order the game reads (away then home, Over then Under).</summary>
+    public sealed record Column(string Market, string Name, BestOffer? First, BestOffer? Second,
+                                string FirstSide, string SecondSide, string? FirstAbbrev, string? SecondAbbrev);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Column> Markets { get; set; } = [];
+
+    [Parameter] public string? Sport { get; set; }
+
+    /// <summary>A live price pressed: the side's offer, the book, and whether Shift was held.</summary>
+    [Parameter] public EventCallback<(string Market, BookDoor Door)> OnTake { get; set; }
+
+    private IReadOnlyList<Column> _markets = [];
+    private IReadOnlyList<string> _books = [];
+    private int _sides;
+
+    protected override void OnParametersSet()
+    {
+        _markets = Markets.Where(m => m.First is not null || m.Second is not null).ToList();
+        _sides = _markets.Sum(m => (m.First is null ? 0 : 1) + (m.Second is null ? 0 : 1));
+
+        // Ranked as every book table ranks a market (BookRanking), market by market: the books
+        // the moneyline leads with lead here, and a book only on a total still gets its row.
+        _books = _markets
+            .SelectMany(m => BookRanking.Priced(m.First, m.Second))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(Leads)
+            .ToList();
+    }
+
+    /// <summary>How many sides this book holds the best price on.</summary>
+    private int Leads(string book)
+        => _markets.Sum(m => (m.First is { } f && BookRanking.IsBest(book, f) ? 1 : 0)
+                             + (m.Second is { } s && BookRanking.IsBest(book, s) ? 1 : 0));
+
+    private RenderFragment Cell(Column market, BestOffer? side, string book) => __builder =>
+    {
+        if (side is null || BookRanking.Rung(book, side) is not { } rung)
+        {
+            <span class="dim">—</span>
+            return;
+        }
+
+        var best = BookRanking.IsBest(book, side);
+
+        if (OnTake.HasDelegate && !side.IsClosing)
+        {
+            <button type="button" class="take" title="Click to log this price. Shift-click adds it to the slip as a parlay leg."
+                    aria-label="@($"{(side == market.First ? market.FirstSide : market.SecondSide)} {market.Name} {BookRanking.Quote(rung, side.Outcome)} at {BookNames.Display(book)}{(best ? ", best" : "")}")"
+                    @onclick="@((MouseEventArgs e) => OnTake.InvokeAsync((market.Market, new BookDoor(side, book, e.ShiftKey))))">
+                @Price(rung, side, best)
+            </button>
+        }
+        else
+        {
+            @Price(rung, side, best)
+        }
+    };
+
+    private static RenderFragment Price(BookPrice rung, BestOffer side, bool best) => __builder =>
+    {
+        <span class="bookcmp__quote @(best ? "bookcmp__best" : null)">@BookRanking.Quote(rung, side.Outcome)</span>
+        @if (best)
+        {
+            <span class="bookcmp__dot" aria-hidden="true">●</span>
+            <span class="sr-only">, best</span>
+        }
+        @if (rung.Ev is { } ev)
+        {
+            <span class="bookcmp__ev @(ev > 0 ? "up" : "dim")">@Checks.Percent(ev)</span>
+        }
+    };
+}

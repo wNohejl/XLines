@@ -73,7 +73,7 @@ public static class MigrationPlacement
                 + $"It has {Count(unknown)} this code does not know ({string.Join(", ", unknown)}) and lacks "
                 + $"{Count(pending)} this code has ({string.Join(", ", pending)}): the two machines are on "
                 + "branches that have each added migrations. Put this machine on the commit the database's "
-                + "owner runs, or switch it to its own database (scripts/connect-remote-db.ps1 -Local).");
+                + "owner runs, or switch it to its own database (scripts/remote/connect-remote-db.ps1 -Local).");
 
         if (unknown.Count > 0)
             return MigrationDecision.Refuse(opening

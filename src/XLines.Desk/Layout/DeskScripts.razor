@@ -1,9 +1,23 @@
 @*
     The Desk's scripts, for the end of <body> after blazor.web.js: MudBlazor's, which its
     components call into, and desk-glide.js, the plate that slides between a cluster's flat
-    controls — delegated on the document, so it is loaded once rather than imported. The Desk's
+    controls — delegated on the document, so it is loaded once rather than imported (and
+    desk-flow.js, the card flow's packing, the same way). The Desk's
     other scripts are modules its components import when they first need them, so nothing else
     belongs here.
 *@
 <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
 <script src="@Assets[DeskAssets.Js("desk-glide.js")]"></script>
+@*  The card flow's packing: each card of a .wflow sits under the one above it in its track,
+    delegated on the document like the glide (ADR 0032, addendum 2026-12-13). *@
+<script src="@Assets[DeskAssets.Js("desk-flow.js")]"></script>
+@*  ADR 0034, step 2: the native tooltip's one script, delegated on the document like the glide,
+    and only on a desk whose tooltips have left MudBlazor. *@
+@if ((Services.GetService(typeof(DeskNative)) as DeskNative ?? DeskNative.Off).Tooltip)
+{
+    <script src="@Assets[DeskAssets.Js("tooltip.js")]"></script>
+}
+
+@code {
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+}

@@ -26,8 +26,8 @@ public class GameWindowInPlaceTests : DeskTestContext
         Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new JournalParlayTests.NoDatabase());
     }
 
-    private static string GamePanelSource()
-        => File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "Components", "Panels", "GamePanel.razor"));
+    /// <summary>The Game window's markup, its code-behind and the bet rows split out of it.</summary>
+    private static string GamePanelSource() => PanelSource.Of("GamePanel");
 
     private static BookPrice Rung(string book, int price, decimal? line = null)
         => new(book, price, line, OddsMath.ImpliedProbability(price));
@@ -59,9 +59,12 @@ public class GameWindowInPlaceTests : DeskTestContext
         Assert.Equal("1 meeting, no result", GameHeadToHead.Summary([Meeting(null)], "Broncos", "Chiefs"));
     }
 
-    /// <summary>Closed, it is one press and carries no meetings; open, it says it is open.</summary>
+    /// <summary>
+    /// Folded, it is the card's title as one press and carries no meetings; open, it says it is open
+    /// and the meetings are inside the card the press names.
+    /// </summary>
     [Fact]
-    public void Head_to_head_is_a_disclosure_button()
+    public void Head_to_head_is_a_card_whose_title_discloses_the_meetings()
     {
         Services.AddScoped<GameLogService>(_ => throw new InvalidOperationException("no database"));
 
@@ -70,31 +73,33 @@ public class GameWindowInPlaceTests : DeskTestContext
             .Add(c => c.HomeName, "Broncos")
             .Add(c => c.AwayName, "Chiefs"));
 
-        var toggle = cut.Find("button.gameh2h__toggle");
+        var toggle = cut.Find("button.wgroup__disclose");
         Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+        Assert.Contains("Head to head", toggle.TextContent);
         Assert.Empty(cut.FindAll(".gameh2h__region"));
 
         toggle.Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("button.gameh2h__toggle").GetAttribute("aria-expanded")));
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("button.wgroup__disclose").GetAttribute("aria-expanded")));
         var region = cut.Find(".gameh2h__region");
-        Assert.Equal(cut.Find("button.gameh2h__toggle").GetAttribute("aria-controls"), region.Id);
+        var card = cut.Find("#" + cut.Find("button.wgroup__disclose").GetAttribute("aria-controls"));
+        Assert.True(card.Contains(region));
         Assert.Contains("Previous meetings did not load.", region.TextContent);
     }
 
     // ---- A market opened in place --------------------------------------------------------
 
     [Fact]
-    public void Every_book_joins_both_sides_in_name_order()
+    public void Every_book_joins_both_sides_main_sportsbooks_first()
     {
         var away = Offer("Kansas City Chiefs", Rung("betmgm", -120), Rung("draftkings", -125));
         var home = Offer("Denver Broncos", Rung("draftkings", 105), Rung("fanduel", 102), Rung("betmgm", 100));
 
         var books = MarketMovement.EveryBook(away, home);
 
-        Assert.Equal(["betmgm", "draftkings", "fanduel"], books.Select(b => b.Book));
-        Assert.Null(books[2].First);
-        Assert.Equal(105, books[1].Second!.PriceAmerican);
+        Assert.Equal(["draftkings", "fanduel", "betmgm"], books.Select(b => b.Book));
+        Assert.Null(books[1].First);
+        Assert.Equal(105, books[0].Second!.PriceAmerican);
     }
 
     /// <summary>
@@ -119,8 +124,10 @@ public class GameWindowInPlaceTests : DeskTestContext
 
         var rows = cut.FindAll("tbody tr");
         Assert.Equal(2, rows.Count);
-        Assert.Contains("BetMGM", rows[0].TextContent);
-        Assert.Contains("-1.5 -108", rows[0].TextContent.Replace('−', '-'));
+        // Main sportsbooks in their fixed order: DraftKings, then BetMGM.
+        Assert.Contains("DraftKings", rows[0].TextContent);
+        Assert.Contains("BetMGM", rows[1].TextContent);
+        Assert.Contains("-1.5 -108", rows[1].TextContent.Replace('−', '-'));
         Assert.Equal(2, cut.FindAll(".bookcmp__best").Count);
         Assert.Equal(2, cut.FindAll(".bookcmp__dot").Count);
         Assert.Empty(cut.FindAll(".gate"));
@@ -183,6 +190,6 @@ public class GameWindowInPlaceTests : DeskTestContext
     {
         var bets = new[] { Bet(EntryResult.Pending, 110), Bet(EntryResult.Pending, 125), Bet(EntryResult.Pending, 100), Bet(EntryResult.Win, 50) };
 
-        Assert.Equal($"3 pending · {335m:C0} at risk · 1 won", GamePanel.BetsSummary(bets));
+        Assert.Equal($"3 pending · {OddsText.Dollars(335m)} at risk · 1 won", GamePanel.BetsSummary(bets));
     }
 }

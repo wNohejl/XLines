@@ -16,34 +16,24 @@
     so the label and the rows are one query and cannot disagree.
 *@
 
-@* A card of its own in the Game window's flow: the disclosure is its first row, the meetings a
-   second beneath an inset hairline once open. The card is the one edge; nothing in it is framed. *@
-<section class="wsection gameh2h">
-<div class="wgroup">
-<div class="wgroup__row gameh2h__head">
-    <button type="button" class="gameh2h__toggle"
-            aria-expanded="@(_open ? "true" : "false")" aria-controls="@_regionId"
-            @onclick="Toggle">
-        <span class="gameh2h__label">
-            @(IsFight ? "Previous fights" : "Head to head")
-            @if (!_read.Loading && _read.Error is null)
-            {
-                @* The side the record leads with carries its crest, before its name. *@
-                <span class="gameh2h__summary"> · @if (LeaderAbbrev is { } leader)
-                    {
-                        <TeamMark Sport="@Sport" Abbrev="@leader" />
-                    }@Summary(_rows, HomeName, AwayName, IsFight)</span>
-            }
-        </span>
-        <span class="gameh2h__chevron" aria-hidden="true">
-            <Glyph Icon="@(_open ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" />
-        </span>
-    </button>
-</div>
-
-    @if (_open)
-    {
-        <div class="wgroup__row gameh2h__region" id="@_regionId" role="region" aria-label="Previous meetings">
+@* A card of its own in the Game window's flow, folded as every card on the desk folds (FormGroup):
+   its title is the disclosure, and folded — as it starts — the bar carries the record beside it,
+   the answer people open it for. It used to draw a disclosure of its own as the card's first row,
+   a chevron at the trailing edge, the only card on the desk that opened that way. Open, the
+   meetings are the card's one row. The card is the one edge; nothing in it is framed. *@
+<FormGroup Title="@(IsFight ? "Previous fights" : "Head to head")" Key="head-to-head" StartsCollapsed="true" Class="gameh2h">
+    <Summary>
+        @if (!_read.Loading && _read.Error is null)
+        {
+            @* The side the record leads with carries its crest, before its name. *@
+            <span class="gameh2h__summary">@if (LeaderAbbrev is { } leader)
+                {
+                    <TeamMark Sport="@Sport" Abbrev="@leader" />
+                }@Summary(_rows, HomeName, AwayName, IsFight)</span>
+        }
+    </Summary>
+    <ChildContent>
+        <div class="wgroup__row gameh2h__region" role="region" aria-label="Previous meetings">
             @if (_read.Loading)
             {
                 <DeskSkeleton Lines="3" />
@@ -54,21 +44,24 @@
             }
             else
             {
-                <HeadToHeadSnippet GameId="GameId" Rows="_rows" Take="Take" />
+                <HeadToHeadSnippet GameId="GameId" Rows="_rows" Take="Take" SubjectName="@HomeName" />
                 @if (_rows.Count > 0 && OnOpenWindow.HasDelegate)
                 {
                     <div class="gameh2h__more">
-                        <DeskButton Size="DeskKeySize.Small" Icon="@Icons.Material.Filled.CompareArrows"
+                        @* Named for the window it opens, Tinted as every such key on the desk is;
+                           no ellipsis, since nothing more is asked before it opens. *@
+                        <DeskButton Size="DeskKeySize.Small" Emphasis="DeskEmphasis.Tinted"
+                                    Icon="@DeskIcons.CompareArrows"
+                                    Title="Every meeting on record, in the Head to head window"
                                     OnClick="() => OnOpenWindow.InvokeAsync()">
-                            Every meeting…
+                            Head to head
                         </DeskButton>
                     </div>
                 }
             }
         </div>
-    }
-</div>
-</section>
+    </ChildContent>
+</FormGroup>
 
 @code {
     [Parameter, EditorRequired] public int GameId { get; set; }
@@ -108,9 +101,7 @@
     /// <summary>How many meetings open in place before the window is the better place.</summary>
     public const int Take = 5;
 
-    private readonly string _regionId = $"h2h-{Guid.NewGuid():N}";
     private IReadOnlyList<HeadToHeadRow> _rows = [];
-    private bool _open;
     private readonly SnippetRead _read = new();
     private int? _loadedFor;
 
@@ -139,8 +130,6 @@
     }
 
     public void Dispose() => _read.Dispose();
-
-    private void Toggle() => _open = !_open;
 
     /// <summary>
     /// The label's answer, leader first: "Chiefs 4–1", "Level 2–2", "no meetings on record".

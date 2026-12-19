@@ -33,7 +33,7 @@
     /// <summary>Where the click goes, in the operator's words — "movement", "profile", "runs".</summary>
     [Parameter, EditorRequired] public string Destination { get; set; } = string.Empty;
 
-    [Parameter] public string Icon { get; set; } = Icons.Material.Filled.ArrowOutward;
+    [Parameter] public string Icon { get; set; } = DeskIcons.ArrowOutward;
 
     /// <summary>Overrides the default "Open {Destination}" title.</summary>
     [Parameter] public string? Tooltip { get; set; }

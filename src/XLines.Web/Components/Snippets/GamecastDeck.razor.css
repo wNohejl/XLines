@@ -1,0 +1,153 @@
+/* Under a Gamecast graphic, the field's or the court's (GamecastDeck.razor): the play in words and
+   the keys. Text inks and the type ramp; nothing here moves. */
+
+/* One line: the play pointed at, else the latest drawn, cut to fit rather than wrapped, so the
+   card does not change height as the pointer crosses the graphic; the stepper at its trailing edge. */
+.gamecastdeck__now {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    margin-top: var(--space-2);
+}
+
+.gamecastdeck__wordslabel {
+    flex: none;
+    font-size: var(--text-footnote);
+    font-weight: var(--weight-semibold);
+    color: var(--text-secondary);
+}
+
+.gamecastdeck__words {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: calc(var(--text-subheadline) * var(--leading-body));
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-subheadline);
+    line-height: var(--leading-body);
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The play the graphic drew, under a newest it does not draw: its own line after the keys, quieter,
+   cut to fit as the line above is. */
+.gamecastdeck__now:has(.gamecastdeck__before) {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+}
+
+.gamecastdeck__before {
+    order: 10;
+    flex: 1 0 100%;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.gamecastdeck__before .gamecastdeck__wordslabel {
+    margin-inline-end: var(--space-1);
+}
+
+/* The scrubber: the drive's plays as one strip under the words and the keys, a segment a play. A
+   segment is a full-height target with a thin bar drawn in it; the bar's ink is the play's kind
+   (its name says the same), the cursor's is taller and in the primary ink, and the plays after
+   the cursor are faint: where you are in the drive, at a glance. */
+.gamecastdeck__now--scrub {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+}
+
+.gamecastdeck__scrub {
+    order: 20;
+    flex: 1 0 100%;
+    display: flex;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.gamecastdeck__seg {
+    flex: 1 1 0;
+    min-width: 0;
+    height: var(--space-5);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    --seg-ink: var(--text-secondary);
+}
+
+.gamecastdeck__seg::before {
+    content: "";
+    display: block;
+    height: var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--seg-ink);
+}
+
+.gamecastdeck__seg--score { --seg-ink: var(--state-positive-ink); }
+.gamecastdeck__seg--turnover { --seg-ink: var(--state-negative-ink); }
+.gamecastdeck__seg--penalty { --seg-ink: var(--state-warning-ink); }
+.gamecastdeck__seg--kick { --seg-ink: var(--text-tertiary); }
+
+.gamecastdeck__seg--ahead::before {
+    opacity: 0.4;
+}
+
+.gamecastdeck__seg--at::before,
+.gamecastdeck__seg:hover::before {
+    height: var(--space-2);
+}
+
+.gamecastdeck__seg--at:not(.gamecastdeck__seg--score, .gamecastdeck__seg--turnover, .gamecastdeck__seg--penalty) {
+    --seg-ink: var(--text-primary);
+}
+
+.gamecastdeck__seg:focus {
+    outline: none;
+}
+
+.gamecastdeck__seg:focus-visible {
+    border-radius: var(--radius-sm);
+    box-shadow: var(--focus-ring);
+}
+
+.gamecastdeck__count {
+    min-width: 11ch;
+    text-align: center;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Watching back, in the count's place: the score the step left and where it is ("PHI 54–50 WSH ·
+   shot 3 of 12"), in the count's own ink and size, cut to fit rather than pushing Next away. */
+.gamecastdeck__running {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+/* A narrow card (FieldGraphic.razor.css and CourtGraphic.razor.css say which): the play's words take
+   their own line over the stepper. */
+@container (max-width: 480px) {
+    .gamecastdeck__now {
+        flex-wrap: wrap;
+    }
+
+    .gamecastdeck__words {
+        flex-basis: 100%;
+    }
+}

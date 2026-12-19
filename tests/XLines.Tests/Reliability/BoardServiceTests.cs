@@ -14,6 +14,7 @@ namespace XLines.Tests.Reliability;
 /// number": on a handicap the line outranks the price, and which line is better depends on
 /// which side you are taking.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class BoardServiceTests(PostgresFixture fixture)
 {
@@ -179,6 +180,9 @@ public class BoardServiceTests(PostgresFixture fixture)
         Assert.Equal(murray.FullName, aged.HomeQuarterback);
         Assert.Equal(Starters.LastGameBasis, aged.HomeQuarterbackBasis);
 
+        // The slate as the Board last read it, before kick-off: a patched row is named from it.
+        var before = await new BoardService(db).GetSlateAsync("nfl", TimeSpan.FromHours(24));
+
         // Kick-off. The game is under way with Wentz in its box score: the row reads tonight's
         // passer from tonight's game, whatever the report or the last game said.
         tonight.StartsAt = now.AddHours(-1);
@@ -189,6 +193,15 @@ public class BoardServiceTests(PostgresFixture fixture)
         var live = (await new BoardService(db).GetAsync("nfl", TimeSpan.FromHours(24))).Single(r => r.Game.Id == tonight.Id);
         Assert.Equal(wentz.FullName, live.HomeQuarterback);
         Assert.Equal(Starters.ThisGameBasis, live.HomeQuarterbackBasis);
+
+        // The Board's one-row patch (§2.3) names him too, from the slate read before kick-off and
+        // tonight's own box score read again — not the scan of every stat line.
+        var patched = await new BoardService(db).GetSlateRowAsync(tonight.Id, before.Passing);
+        Assert.NotNull(patched);
+        Assert.Equal(live.HomeQuarterback, patched.HomeQuarterback);
+        Assert.Equal(live.HomeQuarterbackBasis, patched.HomeQuarterbackBasis);
+        Assert.Equal(live.Game.Status, patched.Game.Status);
+        Assert.Equal(live.AwayQuarterback, patched.AwayQuarterback);
     }
 
     [Fact]
@@ -786,6 +799,48 @@ public class BoardServiceTests(PostgresFixture fixture)
 
         Assert.Contains("No lines pulled in 3 days", listed.Unpriced!);
         Assert.Contains("No lines pulled in 3 days", byId!.Unpriced!);
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    /// <summary>
+    /// The board reads "now" from its clock, not the machine's (architecture review §4): pinned to
+    /// an afternoon in June, a game that evening is on the board and its league's pull thirty hours
+    /// earlier is stale, though by the wall clock the game is months past and off the board entirely.
+    /// </summary>
+    [Fact]
+    public async Task AtAPinnedInstantTheBoardSaysHowStaleTheLeaguesLastPullIs()
+    {
+        var pinned = new DateTimeOffset(2026, 6, 1, 18, 0, 0, TimeSpan.Zero);
+
+        await using var db = fixture.CreateContext();
+        var s = await SeedAsync(db);
+        s.Game.StartsAt = pinned.AddHours(4);
+
+        db.IngestionRuns.Add(new IngestionRun
+        {
+            SourceId = s.Source.Id,
+            JobKey = BoardService.OddsLinesJobPrefix + s.Sport.Key,
+            StartedAt = pinned.AddHours(-30),
+            FinishedAt = pinned.AddHours(-30),
+            Status = RunStatus.Success
+        });
+        await db.SaveChangesAsync();
+
+        var board = new BoardService(db, clock: new FixedClock(pinned));
+
+        var listed = Assert.Single(await board.GetAsync(s.Sport.Key, TimeSpan.FromHours(24)));
+        var byId = await board.GetRowAsync(s.Game.Id);
+
+        Assert.Equal("No lines pulled in 30 hours. Pull data → Pull lines.", listed.Unpriced);
+        Assert.Equal(listed.Unpriced, byId!.Unpriced);
+        Assert.Equal(pinned, listed.ReadAt);
+
+        // By the machine's clock the same game is long started, and off a day's board.
+        Assert.Empty(await new BoardService(db).GetAsync(s.Sport.Key, TimeSpan.FromHours(24)));
     }
 
     [Fact]

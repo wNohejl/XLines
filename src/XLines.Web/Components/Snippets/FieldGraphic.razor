@@ -2,108 +2,445 @@
 @using XLines.Data.Gamecast
 
 @*
-    The field, drawn as a field: a hundred yards between two end zones, the away side's on the
-    left and the home side's on the right, with the yard lines and their numbers, the drive in
-    progress laid out play by play from where it started, the line of scrimmage, the line to gain
-    and the ball, pointing the way it is going.
+    The field, drawn as a field and seen from above: a hundred yards between two end zones, the
+    away side's on the left and the home side's on the right, sideline to sideline down the image,
+    with the yard lines, the fives fainter, a tick at every yard in the two rows of hashes and in
+    from each sideline, and the numbers a row in from each sideline. An end zone whose club's colour
+    is held (HomeColor, AwayColor) is tinted with a little of it, the one place a club's colour is
+    spent on the field (the sheet's header says why). On it a drive is laid out play
+    by play as a map of where the ball went (GamecastTelemetry.DriveArcs): each play from its snap
+    to where it ended, down the field by its yards and across it toward the lane ESPN's sentence
+    names (PlayLanes, from the offence's own left and right, which on the screen turn with the way
+    it is going). The plays connect as the officials spot the ball: the drive's first snap in the
+    middle, each later one where the play before it ended, brought in to the nearer hash.
+
+    The shape says what a play was before its colour does: a pass is a curve, bowed outward, the
+    ball in the air — and where ESPN states the yards after the catch, the curve ends where it was
+    caught, at a small dot, and a carry's straight line runs on along the lane to where the play
+    ended (GamecastTelemetry.CatchYardLine), drawing in after the throw; a carry is angular, across to its gap and then straight down the field; a loss
+    is the same going back, with a bar where it was stopped; a penalty a dashed straight line along
+    its row; a punt or a field goal a long, faint dotted curve, to the middle where the posts are;
+    an incompletion is dashed and faint as far as it was thrown (8 yards short, 22 deep, 12 when the
+    sentence does not say), ending in a small cross; a snap for nothing a dot, or a short line
+    across to the lane it was run at. The play that scored and the one that gave the ball away are
+    marked in their state colours. Each first down the offence earned is a short upright at its
+    spot, and a third- or fourth-down conversion a stronger one with its down set over it. The
+    paths are in the colour of the side with the ball, the desk's chart-side pair
+    (--chart-side-home, --chart-side-away: the accent's ink and the chart neutral, re-pointed on
+    Graphite), and not by colour alone: an away drive is drawn hollow — its solid paths carry a
+    core of the field's own fill, its dots and end are rings — and a home drive solid. The latest
+    play is drawn heavier, and draws itself in, from where the ball was.
+
+    A play's swing in the win probability is not written on the turf (owner, 13 Dec). It was, by
+    the ends of the plays that moved the game most — "BUF +21", "GB +17" — and on a scoring drive
+    the labels piled up at the goal line over the result and the end zone's name, read as scores,
+    and named one side or both by no rule a reader could see. The turf carries the drive and its
+    result, the same for every drive of either side; the line under the field tells the swing of
+    the play it names, and the log every notable one.
+
+    Two modes. Live (Replay false): the drive in progress, with the line of scrimmage, the line to
+    gain and the ball at the next snap's spot, pointing the way it is going; no spot, or nobody on
+    the ball, draws the field alone, so the window does not jump between plays. Replay: a drive
+    that is over, from DrivePlays for the side HomeBall names, with no ball and no lines (there is
+    no next snap), its start marked and its end ringed with the result named by it — the one piece
+    of words on the turf that is not a number or an end zone's name, because the drive's last word
+    belongs where it happened. The result is in the image's accessible name as well.
+
+    The plays answer the pointer and the keyboard. Under the pointer a play's path is drawn heavier
+    and the rest fade back, and the line under the field says it — its down and spot, then its
+    headline, then its swing when that was five points or more (GamecastTelemetry.PlayWords: "3rd &
+    4 at PHI 34 · 16-yard pass · WSH +14 win"); with nothing pointed at, that line says the latest play
+    drawn. Pressing a path hands its Sequence to OnPlay, and the window marks the play's row in the
+    log, the one RevealAttribute names, which is brought into view. Pointing is shared with the log
+    (PlayPointer): a row under the pointer lights its path here, and a path here its row there; the
+    field redraws for a change of pointer only when the play pointed at, or the one it had lit, is
+    among the plays it draws, so a pointer crossing other drives' rows costs it nothing. For
+    the keyboard the field is one Tab stop, a slider over the drive's plays rather than a stop a
+    play: Right and Up move it to the next play and Left and Down to the one before, as a slider's
+    arrows do (not Roving's radiogroup order), Home and End to the ends, and Enter or Space presses
+    the play it is on. A live field stays a stop while it has no plays to move over — an image then,
+    not a slider — so focus held on it when a drive ends is not dropped to the page. A replayed
+    drive of two plays or more has a stepper under the field: Previous and Next, and "Play n of m",
+    a polite status, so a step is announced. Its m counts the plays drawn, which leaves out a play
+    with no mark on the field (a timeout), so it can be fewer than the drive line's "9 plays";
+    stepping shows the drive up to that play, drawn as the latest, and the slider is the stepper. A
+    step that reaches an end disables the button pressed, which cannot keep focus, so focus moves to
+    the field, whose arrows step on from there. It opens on the whole drive, the last play its
+    latest, and goes back to it when the drive on the field changes. A live drive has no stepper:
+    the field follows the play, and its keys only point; what they point at is let go when focus
+    leaves the field or a new drive takes it.
+
+    A play plays out. When a new play lands on a live drive, or a finished drive is stepped or
+    played back, the ball flies the play's own path (GamecastTelemetry.FlightOf: a throw's curve
+    to the catch and then the run after it, a carry's angle, a kick's long hang, a loss going
+    back), between 0.9 and 1.8 seconds by its kind and length, and the path draws in behind it;
+    once it lands, its marks (a first down, the stop's bar or cross, the ball at the next snap,
+    the drive's end) appear, and the play is called on the turf (PlayCalls: "Touchdown", "First
+    down", "Interception"…), a score in the positive state's ink, the ball given away in the
+    negative's, a touchdown pulsing the end zone the ball ended in. The call settles and fades;
+    the line under the field and the slider's value text still say the play. Each flight is a
+    set of elements keyed on the play and a run count (_run), so it runs once when the play
+    lands and again only when it is asked for — Replay under a live field, a step of a finished
+    drive — never on a redraw for the pointer. A finished drive also has Play: it steps through
+    the drive at a watchable pace (GamecastTelemetry.Pace), each step flying and called, stops at
+    the end, and pauses on any manual step; its timer goes with the field. Under reduced motion
+    nothing travels or pulses: the end state is drawn at once, and the call simply appears. The
+    stepper is the court's too (Autoplay, AutoplayRunner), and "Play n of m" is a polite status only
+    while the drive is not playing itself, so a step by hand is announced and a drive playing back
+    does not talk over the window's announcer. The ball and the lines wait for a flight only on the
+    render that sets it going (moverClass), so a later move of the line slides at once.
+
+    The change of possession. A live drive that has just ended in a turnover is held on the field
+    for a few seconds (Over, the window's handover): drawn as a live drive with no ball and no
+    lines, so the play that ended it flies and is called as any play that lands is, and where the
+    ball was given away is ringed in the negative state's ink. Then the new drive's field, empty
+    until its first snap, carries the takeaway (Takeaway): the same ring at the spot, its words by
+    it ("INT · Demmings") and the play that gave the ball away faint behind — an empty field that
+    says why it is empty. The words are in the image's accessible name as well.
+
+    Two views (Broadcast). From above, as everything before this paragraph describes it. And the
+    broadcast view, the window's own choice for a game: the same marks on the same field, tilted
+    away from the eye inside a stage and painted as a field is — mown stripes, the white round it,
+    each end zone in its club's colour, the home club's crest at midfield, the goal posts standing
+    behind each end zone — with a camera that stands close on the ball, a little
+    ahead of it the way the offence is going, and goes with a play as it lands: the field slides
+    under it for as long as the ball flies, and on a long play it pulls back and comes in again
+    (GamecastTelemetry.Camera). A finished drive shown whole is the wide shot. A ball in the air
+    leaves the ground — its shadow keeps to the path — and a play that is a moment takes the field
+    for a few seconds (FieldMoment: a banner across the lower third for a score, the ball given
+    away or a long gain, a chip for a lesser call), in place of the call on the turf, whose words
+    would be tilted with it. Nothing in it is a player: the feed says where the ball went and who
+    the sentence names, not where anyone stood. Under reduced motion the field lies flat, nothing
+    travels, and the call is on the turf again.
 
     Every position is GamecastTelemetry's or FieldGeometry's, in the viewBox's own units (yards
-    across, the same frame as the drive log's FieldSpan), so the markup says only how each mark looks. The ball
-    and the two lines sit in groups moved by a transform, so when the server redraws on the next
-    snap they slide from the old spot to the new one: motion that says where the ball came from.
+    across, the same frame as the drive log's FieldSpan and the drive chart), so the markup says
+    only how each mark looks. The ball and the two lines sit in groups moved by a transform, so when
+    the server redraws on the next snap they slide from the old spot to the new one: motion that
+    says where the ball came from. No edge and no card: the window's card holds it.
 
-    Text on the field is the yard numbers and the end zones' abbreviations, nothing else; the play
-    in words is the caption under the field, real text. No spot (nobody on the ball, or none sent)
-    draws the field alone, so the window does not jump between plays. No edge and no card: the
-    window's card holds it.
+    The parts: the ground is FieldTurf, the ball flying and the call FieldPlayOut, a play's moment
+    in the broadcast view FieldMoment and the stage it all sits in FieldStage, the words and keys
+    under the field GamecastDeck (the court's deck too), each with its sheet; the situation and the
+    last play under the deck, with the crest of the side with the ball, are this file's own. The
+    slider's attributes are SliderAria's; the slider, the pointer, pressing and watching back are
+    GraphicScrubber's, shared with the court and the game flow. The window stamps the lists
+    it hands in with Version (GraphicScrubber, RenderGate): the field then redraws for its window's
+    render only when the stamp or one of its values moved.
 *@
 
+@inherits GraphicScrubber
+
 @{
-    var marks = HomeBall is { } home ? FieldGeometry.Marks(YardLine, Distance, home) : null;
-    var segments = marks is not null ? GamecastTelemetry.DriveSegments(DrivePlays, HomeBall!.Value) : [];
-    var band = marks is not null ? GamecastTelemetry.Band(DriveStartYardLine, YardLine) : null;
-    var possession = HomeBall switch { true => HomeAbbrev, false => AwayAbbrev, null => null };
-    var hasCaption = !string.IsNullOrWhiteSpace(Situation) || !string.IsNullOrWhiteSpace(LastPlay);
+    var side = HomeBall;
+    var marks = _marks;
+    var drawn = _drawn;
+    var arcs = Shown;
+    var whole = arcs.Count == _all.Count;
+    var interactive = arcs.Count > 0;
+    var value = Value;
+    var pointedSeq = Pointed.Sequence is { } p && arcs.Any(a => a.Sequence == p) ? p : (long?)null;
+    var latest = arcs.Count > 0 ? arcs[^1] : null;
+    var held = Held;
+    var band = !drawn ? null
+        : Replay ? GamecastTelemetry.Band(DriveStartYardLine, whole ? DriveEndYardLine : EndYardLineOf(latest))
+        : held ? GamecastTelemetry.Band(DriveStartYardLine, EndYardLineOf(latest))
+        : GamecastTelemetry.Band(DriveStartYardLine, YardLine);
+
+    // The ball given away on the play before, marked only while this drive has no play drawn.
+    var taken = !Replay && !held && arcs.Count == 0 ? _taken : null;
+    var sideClass = side switch { true => "fieldgraphic__arc--home", false => "fieldgraphic__arc--away", null => null };
+    double? startX = drawn && DriveStartYardLine is { } s ? FieldGeometry.X(Math.Clamp(s, 0, 100)) : null;
+    double? endX = drawn && Replay && whole && DriveEndYardLine is { } e ? FieldGeometry.X(Math.Clamp(e, 0, 100)) : null;
+    var endY = latest?.ToY ?? GamecastTelemetry.Middle;
+    var result = Replay && !string.IsNullOrWhiteSpace(DriveResult) ? DriveResult.Trim() : null;
+    var told = pointedSeq ?? latest?.Sequence;
+    var resultDrawn = result is not null && endX is not null;
+    // The play this field last drew lit, so a pointer moving among other drives' plays leaves it be (OnPointed).
+    Lit = pointedSeq;
+    var ballY = GamecastTelemetry.SnapY(latest?.ToY);
+
+    // The play flying, when the latest drawn is the one set flying (Fly), its flight and its call.
+    var flying = _flight is { } fs && latest is not null && latest.Sequence == fs ? latest : null;
+    var flight = flying is not null ? GamecastTelemetry.FlightOf(flying) : null;
+    var flyKey = flying is not null ? FlyKey(flying.Sequence) : "still";
+    var call = flying is not null && side is { } offence ? CallOf(flying.Sequence, offence) : null;
+    var lateClass = flying is not null ? "fieldgraphic__late" : null;
+    var touchdown = flying is not null && call is { Kind: PlayCallKind.Touchdown };
+
+    // The ball and the two lines wait for a flight only on the render that sets it going: a later
+    // move of the line with no new play (a correction, a penalty marked off) slides at once.
+    var moverClass = flying is not null && _moversWaited != _run ? "fieldgraphic__mover fieldgraphic__mover--wait" : "fieldgraphic__mover";
+    _moversWaited = _run;
+    var afterCallClass = flying is null ? null : call is not null ? "fieldgraphic__late--call" : "fieldgraphic__late";
+
+    // The broadcast view: where its camera stands, and the moment the play in flight is.
+    // In a card enlarged to the window the camera stands back on the whole field, which the
+    // room now shows large: the close view would be a few yards of turf, very large.
+    var camera = !Broadcast ? null
+        : Section is { Enlarged: true } ? GamecastTelemetry.WholeField
+        : GamecastTelemetry.Camera(marks?.Spot, marks?.Leftward ?? false, latest, Replay && whole && flying is null, flying);
+    // A field goal that is good lights the posts it went through: the goal the offence attacks,
+    // the away side's (left) for the home side and the home side's for the away.
+    var goodKey = flying is not null && call is { Kind: PlayCallKind.FieldGoal } ? $"good:{flyKey}" : null;
+    var goodHome = side == false;
+    var moment = Broadcast && flying is not null && side is { } attacking ? MomentOf(flying.Sequence, call, attacking) : null;
+
+    // The game's newest play when the field does not draw it (a timeout, the end of a quarter): the
+    // line under the field names it, as the card does, and the play drawn is said as the one before.
+    var undrawn = UndrawnNewest(latest, pointedSeq);
+    var (nowWords, before) = GamecastNow.Told(undrawn, u => NewestWords ?? GamecastNow.EventWords(u, null), told, latest?.Sequence, Words);
+    // A drive stepped through marks only what happened as far as the step.
+    IReadOnlyList<FieldEvent> events = !drawn ? [] : whole ? _events : _events.Where(ev => latest is not null && ev.Sequence <= latest.Sequence).ToList();
 }
 
-<div class="fieldgraphic">
+<div class="fieldgraphic @(Replay ? "fieldgraphic--replay" : null)">
+    <FieldStage Camera="camera" Pull="@PullClass(camera, flying is not null)"
+                Fly="@(flight is { Seconds: > 0 } ? GamecastTelemetry.Seconds(flight.Seconds) : null)" GoodKey="@goodKey" GoodHome="goodHome">
     <svg class="fieldgraphic__svg" viewBox="0 0 @N(FieldGeometry.Width) @N(GamecastTelemetry.Height)"
-         role="img" aria-label="@Label">
-        @* The field and its two end zones. *@
-        <rect class="fieldgraphic__field" x="@N(FieldGeometry.EndZone)" y="0" width="100" height="@N(GamecastTelemetry.Height)" />
-        <rect class="fieldgraphic__zone fieldgraphic__zone--away" x="0" y="0" width="@N(FieldGeometry.EndZone)" height="@N(GamecastTelemetry.Height)" />
-        <rect class="fieldgraphic__zone fieldgraphic__zone--home" x="@N(FieldGeometry.EndZone + 100)" y="0" width="@N(FieldGeometry.EndZone)" height="@N(GamecastTelemetry.Height)" />
+         style="@FlightVars(flight)"
+         @ref="Slider"
+         @attributes="@SliderAria.For(interactive, AccessibleName(drawn ? result : null, taken is not null ? Takeaway?.Words : null),
+                                      tabStop: interactive || !Replay, _all.Count, value, interactive ? ValueText(value) : null)"
+         @onkeydown="OnKeyDownAsync"
+         @onblur="OnBlur">
+        @* The field, its end zones, a touchdown's pulse, the red zone, the lines, numbers and names. *@
+        <FieldTurf HomeAbbrev="@HomeAbbrev" AwayAbbrev="@AwayAbbrev" Sport="@Sport" GoodKey="@goodKey" GoodHome="goodHome"
+                   HomeTint="@GamecastTelemetry.ZoneStyle(HomeColor)" AwayTint="@GamecastTelemetry.ZoneStyle(AwayColor)"
+                   RedFrom="@(marks is { InRedZone: true } ? marks.RedFrom : null)" RedTo="@(marks is { InRedZone: true } ? marks.RedTo : null)"
+                   PulseKey="@(touchdown ? $"pulse:{flyKey}" : null)" PulseHome="@(touchdown && GamecastTelemetry.ScoredInHomeZone(flying!))" />
 
-        @* The red zone, only once the ball is inside the defence's twenty. *@
-        @if (marks is { InRedZone: true })
+        @if (drawn)
         {
-            <rect class="fieldgraphic__red"
-                  x="@N(marks.RedFrom)" y="0" width="@N(marks.RedTo - marks.RedFrom)" height="@N(GamecastTelemetry.Height)" />
-        }
-
-        @* A tick at each five, top and bottom edge; a hairline at each ten, the fifty stronger. *@
-        @foreach (var x in GamecastTelemetry.FiveYardTicks)
-        {
-            <line class="fieldgraphic__tick" x1="@N(x)" x2="@N(x)" y1="0" y2="@N(GamecastTelemetry.TickLength)" />
-            <line class="fieldgraphic__tick" x1="@N(x)" x2="@N(x)" y1="@N(GamecastTelemetry.BottomTickTop)" y2="@N(GamecastTelemetry.Height)" />
-        }
-
-        @foreach (var x in GamecastTelemetry.TenYardLines)
-        {
-            <line class="fieldgraphic__yard @(x == GamecastTelemetry.Midfield ? "fieldgraphic__yard--mid" : null)"
-                  x1="@N(x)" x2="@N(x)" y1="0" y2="@N(GamecastTelemetry.Height)" />
-        }
-
-        @foreach (var number in GamecastTelemetry.YardNumbers)
-        {
-            @* A group round each pair: Razor reads a bare <text> straight inside a loop as its own tag. *@
-            <g class="fieldgraphic__nums">
-                <text class="fieldgraphic__num" x="@N(number.X)" y="@N(GamecastTelemetry.TopNumberY)">@number.Number</text>
-                <text class="fieldgraphic__num" x="@N(number.X)" y="@N(GamecastTelemetry.BottomNumberY)">@number.Number</text>
-            </g>
-        }
-
-        @* Each side's abbreviation, set up its end zone. *@
-        <text class="fieldgraphic__mark" transform="translate(@N(GamecastTelemetry.AwayMarkX) @N(GamecastTelemetry.Middle)) rotate(-90)">@AwayAbbrev</text>
-        <text class="fieldgraphic__mark" transform="translate(@N(GamecastTelemetry.HomeMarkX) @N(GamecastTelemetry.Middle)) rotate(90)">@HomeAbbrev</text>
-
-        @if (marks is not null)
-        {
-            @* The ground the drive has covered, then its plays, one lane each. *@
+            @* The ground the drive has covered, a quiet strip along the bottom sideline; then where it began, across the hashes. *@
             @if (band is not null)
             {
                 <rect class="fieldgraphic__band" x="@N(band.Left)" y="@N(GamecastTelemetry.BandTop)"
-                      width="@N(band.Width)" height="@N(GamecastTelemetry.BandHeight)" />
+                      width="@N(band.Width)" height="@N(GamecastTelemetry.BandThickness)" />
             }
 
-            @foreach (var segment in segments)
+            @if (startX is { } sx)
             {
-                <rect class="fieldgraphic__play fieldgraphic__play--@Kind(segment.Kind) @(segment.Latest ? "fieldgraphic__play--latest" : null)"
-                      data-kind="@Kind(segment.Kind)"
-                      x="@N(segment.Left)" y="@N(segment.Top)" width="@N(segment.Width)" height="@N(segment.Thickness)" />
+                <line class="fieldgraphic__start" data-x="@N(sx)" x1="@N(sx)" x2="@N(sx)"
+                      y1="@N(GamecastTelemetry.HashTop - GamecastTelemetry.StartMarkReach)"
+                      y2="@N(GamecastTelemetry.HashBottom + GamecastTelemetry.StartMarkReach)" />
             }
 
+            @* The plays, one group each, in order: a new play is appended as a new element, so only it draws in. *@
+            <g class="fieldgraphic__plays @(pointedSeq is not null ? "fieldgraphic__plays--pointing" : null)">
+                @foreach (var arc in arcs)
+                {
+                    var classes = ArcClasses(arc, sideClass);
+                    var sequence = arc.Sequence;
+                    var hands = Hands(sequence);
+                    <g @key="PlayKey(arc)"
+                       class="fieldgraphic__play @(pointedSeq == sequence ? "fieldgraphic__play--pointed" : null) @(ReferenceEquals(arc, flying) ? "fieldgraphic__play--flying" : null)"
+                       data-sequence="@sequence"
+                       @onmouseenter="hands.Enter"
+                       @onmouseleave="hands.Leave"
+                       @onclick="hands.Press">
+                        @if (arc.Path is { } path)
+                        {
+                            @* A wide, unpainted stroke along the path (and the run after a catch), so a thin line is not a pixel's aim. *@
+                            <path class="fieldgraphic__hit" d="@(arc.AfterCatch is { } rest ? $"{path} {rest}" : path)" />
+                            <path class="@classes" data-kind="@Kind(arc.Kind)" d="@path"
+                                  pathLength="@(DrawsIn(arc) ? "1" : null)" />
+                            @if (Hollow(arc, side))
+                            {
+                                @* The away side's hollow: the field's own fill down the path's middle, drawn in with it. *@
+                                <path class="@CoreClasses(arc)" d="@path" pathLength="@(DrawsIn(arc) ? "1" : null)" />
+                            }
+                            @if (arc.AfterCatch is { } after && arc.CatchX is { } catchX)
+                            {
+                                @* The run after the catch: a carry's straight line along the lane, drawn in once the throw has landed; the catch a small dot between. *@
+                                <path class="@AfterClasses(arc, sideClass)" data-kind="after" d="@after"
+                                      pathLength="@(DrawsIn(arc) ? "1" : null)" />
+                                @if (Hollow(arc, side))
+                                {
+                                    <path class="@CoreClasses(arc) fieldgraphic__core--after" d="@after" pathLength="@(DrawsIn(arc) ? "1" : null)" />
+                                }
+                                <circle class="@CatchClasses(arc, sideClass)" cx="@N(catchX)" cy="@N(arc.ToY)" r="@N(GamecastTelemetry.CatchRadius)" />
+                            }
+                        }
+                        else
+                        {
+                            <circle class="fieldgraphic__hit fieldgraphic__hit--dot" cx="@N(arc.From)" cy="@N(arc.FromY)" r="2" />
+                            <circle class="@classes" data-kind="@Kind(arc.Kind)"
+                                    cx="@N(arc.From)" cy="@N(arc.FromY)" r="@N(GamecastTelemetry.SpotRadius)" />
+                        }
+                        @if (arc.Mark is { } mark)
+                        {
+                            @* An incompletion's cross, a loss's bar: solid, over the path's dashes. *@
+                            <path class="fieldgraphic__stop @StopClasses(arc, sideClass)" d="@mark" />
+                        }
+                    </g>
+                }
+            </g>
+
+            @* Each first down earned, a short upright at its spot; a third- or fourth-down conversion stronger, with its down. *@
+            <g class="fieldgraphic__downs" aria-hidden="true">
+                @foreach (var arc in arcs.Where(a => a.FirstDownOn is not null))
+                {
+                    var converted = arc.FirstDownOn is 3 or 4;
+                    <g @key="PlayKey(arc)" class="fieldgraphic__first @(ReferenceEquals(arc, flying) ? lateClass : null)" data-down="@arc.FirstDownOn">
+                        <line class="fieldgraphic__down @(converted ? "fieldgraphic__down--conv" : null)"
+                              x1="@N(arc.To)" x2="@N(arc.To)"
+                              y1="@N(arc.ToY - GamecastTelemetry.DownTickHalf)" y2="@N(arc.ToY + GamecastTelemetry.DownTickHalf)" />
+                        @if (converted)
+                        {
+                            @* In a group: a bare <text> here is Razor's own tag. *@
+                            <g class="fieldgraphic__convs">
+                                <text class="fieldgraphic__conv" x="@N(arc.To)" y="@N(arc.ToY - GamecastTelemetry.ConversionGap)">@arc.FirstDownOn</text>
+                            </g>
+                        }
+                    </g>
+                }
+            </g>
+
+            @* What the drive held that is not a move, where it happened: a penalty's flag where it was
+               thrown, a timeout's "T" at the ball's spot. Each named for a reader (its title); under
+               the pointer's paths, so it never takes a press meant for a play. *@
+            @if (events.Count > 0)
+            {
+                <g class="fieldgraphic__events">
+                    @foreach (var ev in events)
+                    {
+                        var ey = ev.Y - GamecastTelemetry.EventLift;
+                        @if (ev.Penalty)
+                        {
+                            <g @key="@($"flag:{ev.Sequence}")" class="fieldgraphic__flag" role="img" aria-label="@ev.Name" data-sequence="@ev.Sequence"
+                               transform="translate(@N(ev.X) @N(ey))">
+                                <title>@ev.Name</title>
+                                <line class="fieldgraphic__flagpole" x1="0" x2="0" y1="0" y2="@N(GamecastTelemetry.EventSize)" />
+                                <path class="fieldgraphic__flagcloth" d="@GamecastTelemetry.FlagPath" />
+                            </g>
+                        }
+                        else
+                        {
+                            <g @key="@($"timeout:{ev.Sequence}")" class="fieldgraphic__timeout" role="img" aria-label="@ev.Name" data-sequence="@ev.Sequence"
+                               transform="translate(@N(ev.X) @N(ey))">
+                                <title>@ev.Name</title>
+                                <path class="fieldgraphic__tee" d="@GamecastTelemetry.TeePath" />
+                            </g>
+                        }
+                    }
+                </g>
+            }
+
+            @* Where the latest play ended, so the eye finds the end of the drive's story. *@
+            @if (latest is not null && marks is null && endX is null)
+            {
+                @if (held && latest.Turnover)
+                {
+                    @* A drive held through the change of possession: where the ball was given away, ringed once it lands. *@
+                    <circle @key="@($"taken:{flyKey}")" class="fieldgraphic__takeaway-ring @lateClass" data-sequence="@latest.Sequence"
+                            cx="@N(latest.To)" cy="@N(latest.ToY)" r="@N(GamecastTelemetry.TakeawayRadius)" />
+                }
+                else
+                {
+                    <circle @key="@($"landing:{flyKey}")" class="fieldgraphic__landing @sideClass @lateClass" cx="@N(latest.To)" cy="@N(latest.ToY)" r="@N(GamecastTelemetry.SpotRadius)" />
+                }
+            }
+
+            @if (endX is { } ex)
+            {
+                <circle @key="@($"end:{flyKey}")" class="fieldgraphic__end @EndClass @lateClass" data-x="@N(ex)"
+                        cx="@N(ex)" cy="@N(endY)" r="@N(GamecastTelemetry.EndMarkRadius)" />
+                @if (result is not null)
+                {
+                    @* In a group, for the same reason as the yard numbers: a bare <text> here is Razor's own tag. *@
+                    <g @key="@($"result:{flyKey}")" class="fieldgraphic__results @afterCallClass">
+                        <text class="fieldgraphic__result @EndClass" x="@N(GamecastTelemetry.ResultX(ex))" y="@N(GamecastTelemetry.ResultY(endY))">@result</text>
+                    </g>
+                }
+            }
+
+            @* The ball flying the play, then the play called on the turf once it lands: made anew each flight. *@
+            @if (flying is not null)
+            {
+                var (callX, callY) = call is null ? (0d, 0d)
+                    : GamecastTelemetry.CallSpot(flying, call.Text, resultDrawn ? GamecastTelemetry.ResultY(endY) : null);
+                <FieldPlayOut @key="flyKey" FlyKey="@flyKey" Sequence="flying.Sequence"
+                              Path="@(flight is { Seconds: > 0 } ? flying.Path : null)" AfterPath="@flying.AfterCatch"
+                              Throw="flight!.Throw" AfterCatch="flight.AfterCatch"
+                              CallText="@call?.Text" Kind="@(call?.Kind ?? default)" Tone="@(call?.Tone ?? default)"
+                              CallX="callX" CallY="callY"
+                              Lift="@GamecastTelemetry.LiftOf(flying)" Heading="@GamecastTelemetry.HeadingOf(flying)" Tumbles="@(flying.Kind == DriveArcKind.Kick)"
+                              Impact="@GamecastTelemetry.HitsHard(call)" ImpactX="flying.To" ImpactY="flying.ToY" />
+            }
+        }
+
+        @if (taken is not null)
+        {
+            @* The new drive's field before its first snap: the play that gave the ball away, faint,
+               the spot ringed, and its words by it. Under the ball and the lines, and never under
+               the pointer: it is the drive before's play, which the log holds. *@
+            <g class="fieldgraphic__takeaway" aria-hidden="true" data-sequence="@taken.Sequence">
+                @if (taken.Path is { } gone)
+                {
+                    <path class="fieldgraphic__takeaway-path" d="@gone" />
+                }
+                <circle class="fieldgraphic__takeaway-ring" cx="@N(taken.To)" cy="@N(taken.ToY)" r="@N(GamecastTelemetry.TakeawayRadius)" />
+                @* In a group: a bare <text> here is Razor's own tag. *@
+                <g class="fieldgraphic__takeaway-words">
+                    <text x="@N(GamecastTelemetry.ResultX(taken.To))" y="@N(GamecastTelemetry.ResultY(taken.ToY))">@Takeaway!.Label</text>
+                </g>
+            </g>
+        }
+
+        @if (marks is not null)
+        {
             @if (marks.Gain is { } gain)
             {
-                <g class="fieldgraphic__mover fieldgraphic__gain" style="transform: translateX(@(N(gain))px)">
+                <g class="@moverClass fieldgraphic__gain" style="transform: translateX(@(N(gain))px)">
                     <line x1="0" x2="0" y1="@N(GamecastTelemetry.LineTop)" y2="@N(GamecastTelemetry.LineBottom)" />
                 </g>
             }
 
-            <g class="fieldgraphic__mover fieldgraphic__scrim" style="transform: translateX(@(N(marks.Spot))px)">
+            <g class="@moverClass fieldgraphic__scrim" style="transform: translateX(@(N(marks.Spot))px)">
                 <line x1="0" x2="0" y1="@N(GamecastTelemetry.LineTop)" y2="@N(GamecastTelemetry.LineBottom)" />
             </g>
 
-            @* The ball at the spot, its arrow toward the goal being attacked. *@
-            <g class="fieldgraphic__mover fieldgraphic__ball" data-spot="@N(marks.Spot)" style="transform: translateX(@(N(marks.Spot))px)">
-                <polygon class="fieldgraphic__arrow" points="@(marks.Leftward ? LeftArrow : RightArrow)" />
-                <ellipse class="fieldgraphic__spot" cx="0" cy="@N(GamecastTelemetry.Middle)" rx="1.6" ry="1" />
+            @* The ball at the next snap's spot, its arrow toward the goal being attacked. *@
+            <g @key="@($"ball:{flyKey}")" class="@moverClass fieldgraphic__ball @lateClass" data-spot="@N(marks.Spot)" data-y="@N(ballY)"
+               style="transform: translate(@(N(marks.Spot))px, @(N(ballY))px)">
+                <polygon class="fieldgraphic__arrow" points="@GamecastTelemetry.ArrowPoints(marks.Leftward)" />
+                <ellipse class="fieldgraphic__spot" cx="0" cy="0" rx="1.6" ry="1" />
             </g>
         }
     </svg>
-
-    @if (hasCaption)
+    @if (OnView.HasDelegate)
     {
+        @* The other view, a key in the stage's corner: named for where it goes. *@
+        <DeskButton Size="DeskKeySize.Small" Class="fieldgraphic__view"
+                    Title="@(Broadcast ? "See the field from above" : "See the field as a broadcast does")"
+                    aria-label="@(Broadcast ? "See the field from above" : "See the field as a broadcast does")"
+                    OnClick="@(() => OnView.InvokeAsync(!Broadcast))">@(Broadcast ? "Overhead" : "Broadcast")</DeskButton>
+    }
+    @if (moment is not null)
+    {
+        @* The play's moment, over the field and not on it: made anew each flight, as the ball is. *@
+        <FieldMoment @key="@($"moment:{flyKey}")" Moment="moment" FlyKey="@flyKey" Fly="@(flight?.Seconds ?? 0)"
+                     Sport="@Sport" Abbrev="@MomentSide(moment, call, side)" />
+    }
+    </FieldStage>
+
+    @* The play pointed at, else the latest drawn, in words; a live field's Replay and a finished drive's stepper (the deck the court has too). *@
+    <GamecastDeck Shown="@(interactive || undrawn is not null || Moves is not null || (!Replay && ReplayLast.HasDelegate))" Words="@nowWords"
+                  Unit="play" Group="drive"
+                  WordsLabel="@(!Replay && pointedSeq is null && (latest is not null || undrawn is not null) ? "Last play" : null)"
+                  Before="@before"
+                  CanReplay="@(Replay ? latest is not null && (!whole || Moves is not null) : latest is not null || ReplayLast.HasDelegate)"
+                  ReplayTitle="@(Replay ? "Replay this play" : "Replay the last play")"
+                  Moves="Moves" OnGroupBy="OnDriveBy"
+                  Segments="@(Moves is not null ? Segments() : null)" OnSeek="SeekAsync" Stepper="@(Replay && _all.Count > 1)"
+                  Playing="Playing" Value="value" Steps="_all.Count"
+                  OnReplay="ReplayLatest" OnToggle="TogglePlay" OnBack="BackAsync" OnNext="NextAsync" />
+
+    @if (!string.IsNullOrWhiteSpace(Situation) || !string.IsNullOrWhiteSpace(LastPlay))
+    {
+        @* The football the field alone has: the down and the spot, the crest of the side with the ball, and the last play. *@
+        var possession = side switch { true => HomeAbbrev, false => AwayAbbrev, null => null };
         <p class="fieldgraphic__caption">
             @if (!string.IsNullOrWhiteSpace(Situation))
             {
@@ -123,53 +460,3 @@
         </p>
     }
 </div>
-
-@code {
-    // The arrow, drawn about the ball at x = 0: from just behind its nose to a point ahead of it.
-    private const string LeftArrow = "-1.4,14.2 -4,16 -1.4,17.8";
-    private const string RightArrow = "1.4,14.2 4,16 1.4,17.8";
-
-    [Parameter] public string HomeAbbrev { get; set; } = "HOME";
-
-    [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
-
-    /// <summary>Yards from the home goal line; null draws no ball, band or lines.</summary>
-    [Parameter] public int? YardLine { get; set; }
-
-    /// <summary>Yards to go for a first down; null draws no line to gain.</summary>
-    [Parameter] public int? Distance { get; set; }
-
-    /// <summary>True when the home side has the ball, false for the away side, null when nobody does.</summary>
-    [Parameter] public bool? HomeBall { get; set; }
-
-    /// <summary>The field in words, for a reader who cannot see it: "Field: PHI ball, 2nd and 6 at WSH 34".</summary>
-    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
-
-    /// <summary>The league's key, for the crest beside the side with the ball in the caption.</summary>
-    [Parameter] public string? Sport { get; set; }
-
-    /// <summary>The plays of the drive on the field, in sequence order; empty draws no segments.</summary>
-    [Parameter] public IReadOnlyList<GamecastPlay> DrivePlays { get; set; } = [];
-
-    /// <summary>Where the drive on the field started, on the home-goal frame; null draws no band under its plays.</summary>
-    [Parameter] public int? DriveStartYardLine { get; set; }
-
-    /// <summary>The last play in words, under the field.</summary>
-    [Parameter] public string? LastPlay { get; set; }
-
-    /// <summary>The down and the spot in words, "2nd & 6 at PHI 34", under the field.</summary>
-    [Parameter] public string? Situation { get; set; }
-
-    private static string Kind(DriveSegmentKind kind) => kind switch
-    {
-        DriveSegmentKind.Gain => "gain",
-        DriveSegmentKind.NoGain => "nogain",
-        DriveSegmentKind.Loss => "loss",
-        DriveSegmentKind.Penalty => "penalty",
-        DriveSegmentKind.Score => "score",
-        DriveSegmentKind.Turnover => "turnover",
-        _ => "gain",
-    };
-
-    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
-}

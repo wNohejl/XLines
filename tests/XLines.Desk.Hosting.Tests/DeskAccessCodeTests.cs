@@ -30,7 +30,7 @@ public class DeskAccessCodeTests
         => Assert.False(DeskAccessCode.Matches("open-sesame", stored));
 
     /// <summary>
-    /// Made by <c>scripts/new-access-code.ps1 -Code 'test-code-1'</c>. The script and this class
+    /// Made by <c>scripts/remote/new-access-code.ps1 -Code 'test-code-1'</c>. The script and this class
     /// are two implementations of one format; this is what keeps them one.
     /// </summary>
     [Fact]

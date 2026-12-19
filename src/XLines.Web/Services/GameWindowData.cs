@@ -117,7 +117,7 @@ public sealed class GameWindowData(IServiceScopeFactory scopes) : IGameWindowDat
         // for a game that has not been played. Both are loaded because the fallback has to be
         // ready the moment the box score turns out to be empty.
         var box = await log.BoxScoreAsync(game.Id, ct);
-        var matchup = await lookup.GetAsync(game.Id, FallbackWindow, maxPlayersPerTeam: 8, seasonYear: season, ct: ct);
+        var matchup = await lookup.GetAsync(game.Id, FallbackWindow, maxPlayersPerTeam: 40, seasonYear: season, ct: ct);
 
         // Only the recent record is wanted here — the roster comes from the matchup lookup
         // above, which resolves both sides in one query rather than two.

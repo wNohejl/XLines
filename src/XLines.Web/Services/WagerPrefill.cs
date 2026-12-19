@@ -51,6 +51,18 @@ public sealed record WagerPrefill(
             described);
     }
 
+    /// <summary>
+    /// The Journal's Edit, as the wager window's parameters: the bet as logged, its price always
+    /// typed — the number taken is history, and today's best price is not it — and the id of the
+    /// entry the window saves over.
+    /// </summary>
+    public static Dictionary<string, object> ForEdit(JournalEntry entry)
+    {
+        var parameters = (From(entry) with { PriceAmerican = entry.PriceTaken }).ToParameters();
+        parameters["EntryId"] = entry.Id;
+        return parameters;
+    }
+
     public static WagerPrefill From(WagerOffer offer, int? gameId, decimal stake, string? note)
         => new(gameId, offer.Market, offer.Outcome, offer.Line, offer.Book,
             offer.Manual ? offer.PriceAmerican : null, stake,

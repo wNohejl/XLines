@@ -1,0 +1,82 @@
+@using System.Globalization
+
+@*
+    The play-call wheel, beside the play in words under the field (GamecastDeck): the drive's plays as
+    their calls ("8-yard run", "Incomplete pass", "Touchdown, 31-yard pass") on one strip that
+    slides so the cursor's play stands in the middle, the play before it to the left and the one
+    after to the right, fading out at both ends. It follows the drive: a play that lands slides the
+    strip on to it, a step by hand or a segment pressed slides it there, and a new drive brings its
+    own calls.
+
+    The pointer turns it: the wheel (or a trackpad's swipe) over it steps a play at a time, and a
+    call pressed moves the cursor to that play. The keyboard has Previous and Next beside it, so
+    its calls are not controls (nothing here takes the focus) and the strip is hidden from the
+    accessibility tree, where "Play n of m" already says where the cursor is.
+*@
+
+@if (Segments is { Count: > 1 } segments)
+{
+    <div class="playwheel" aria-hidden="true"
+         @onwheel="TurnAsync" @onwheel:preventDefault="true">
+        <div class="playwheel__track" style="--wheel-at: @Count(Value)">
+            @for (var i = 0; i < segments.Count; i++)
+            {
+                var segment = segments[i];
+                var at = i == Value;
+                <span @key="segment.Sequence"
+                        class="playwheel__call playwheel__call--@segment.Kind @(at ? "playwheel__call--at" : null) @(i > Value ? "playwheel__call--ahead" : null)"
+                        data-call="@segment.Sequence"
+                        @onclick="@(() => OnSeek.InvokeAsync(segment.Sequence))">@segment.Call</span>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>The drive's plays, in order; one play or none draws no wheel.</summary>
+    [Parameter] public IReadOnlyList<FieldSegment>? Segments { get; set; }
+
+    /// <summary>The cursor's play, an index into <see cref="Segments"/>: the call in the middle.</summary>
+    [Parameter] public int Value { get; set; }
+
+    /// <summary>A call pressed, with its play's sequence.</summary>
+    [Parameter] public EventCallback<long> OnSeek { get; set; }
+
+    /// <summary>Turned back a play.</summary>
+    [Parameter] public EventCallback OnBack { get; set; }
+
+    /// <summary>Turned on a play.</summary>
+    [Parameter] public EventCallback OnNext { get; set; }
+
+    /// <summary>How far the wheel turns before it steps: one notch of a mouse wheel, a short swipe of a trackpad.</summary>
+    public const double Notch = 40;
+
+    /// <summary>The least time between two steps, so a trackpad's long swipe does not run through the drive.</summary>
+    public static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(180);
+
+    private double _turned;
+    private long? _steppedAt;
+
+    private async Task TurnAsync(WheelEventArgs e)
+    {
+        // A horizontal swipe turns it as a vertical wheel does; whichever moved more.
+        var delta = Math.Abs(e.DeltaX) > Math.Abs(e.DeltaY) ? e.DeltaX : e.DeltaY;
+        if (e.DeltaMode != 0)
+            delta *= Notch;
+
+        _turned += delta;
+        if (Math.Abs(_turned) < Notch)
+            return;
+
+        var now = Environment.TickCount64;
+        var forward = _turned > 0;
+        _turned = 0;
+        if (_steppedAt is { } last && now - last < Settle.TotalMilliseconds)
+            return;
+
+        _steppedAt = now;
+        await (forward ? OnNext : OnBack).InvokeAsync();
+    }
+
+    private static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
+}

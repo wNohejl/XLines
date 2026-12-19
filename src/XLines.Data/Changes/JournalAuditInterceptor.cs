@@ -41,7 +41,10 @@ public sealed class JournalAuditInterceptor : SaveChangesInterceptor
         Converters = { new JsonStringEnumConverter() }
     };
 
-    private JournalAuditInterceptor() { }
+    private readonly TimeProvider _clock;
+
+    /// <summary>The interceptor on <paramref name="clock"/>, the system's when none is given (<see cref="Instance"/>).</summary>
+    public JournalAuditInterceptor(TimeProvider? clock = null) => _clock = clock ?? TimeProvider.System;
 
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
@@ -57,12 +60,12 @@ public sealed class JournalAuditInterceptor : SaveChangesInterceptor
     }
 
     /// <summary>A moment as Postgres keeps it: whole microseconds, so a value read back equals the one written.</summary>
-    public static DateTime Now() => Truncate(DateTime.UtcNow);
+    public static DateTime At(DateTimeOffset now) => Truncate(now.UtcDateTime);
 
     public static DateTime Truncate(DateTime utc)
         => new(utc.Ticks - utc.Ticks % 10, DateTimeKind.Utc);
 
-    private static void Stamp(DbContext? context)
+    private void Stamp(DbContext? context)
     {
         if (context is not XLinesDbContext db)
             return;
@@ -75,7 +78,7 @@ public sealed class JournalAuditInterceptor : SaveChangesInterceptor
         if (rows.Count == 0)
             return;
 
-        var now = Now();
+        var now = At(_clock.GetUtcNow());
         var machine = Environment.MachineName;
         var importing = db.ImportingJournal;
 

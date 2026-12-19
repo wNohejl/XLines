@@ -60,20 +60,17 @@
     else
     {
         <div class="wflow slip__flow">
-        @* Spelled by hand rather than as a FormGroup, so the mode gate can trail the count in the
-           bar and the rows under it can be one list. The list is the rows alone: the bar, with
-           its heading and its gate, is the card's head and not an item of it. *@
-        <section class="wsection slip-wagers" aria-labelledby="slip-wagers-h">
-            <div class="wgroup slip-cards">
-                <div class="wgroup__bar">
-                    <h3 class="wgroup__title" id="slip-wagers-h">
-                        @(Slip.Items.Count == 1 ? "1 wager" : $"{Slip.Items.Count} wagers")
-                    </h3>
-                    <div class="wgroup__keys">
-                        <DeskSwitch Options="Modes" Label="Logged as" Size="DeskKeySize.Small"
-                                    Value="Slip.Mode" ValueChanged="@((SlipMode m) => Slip.SetMode(m))" />
-                    </div>
-                </div>
+        @* The mode gate trails the count in the bar, and the rows under it are one list. The list
+           is the rows alone: the bar, with its heading and its gate, is the card's head and not an
+           item of it, and the list is named by the card's title (TitleId). *@
+        <FormGroup Title="@(Slip.Items.Count == 1 ? "1 wager" : $"{Slip.Items.Count} wagers")" Key="wagers"
+                   TitleId="slip-wagers-h" Class="slip-wagers" GroupClass="slip-cards"
+                   Footer="@SessionFooter">
+            <Keys>
+                <DeskSwitch Options="Modes" Label="Logged as" Size="DeskKeySize.Small"
+                            Value="Slip.Mode" ValueChanged="@((SlipMode m) => Slip.SetMode(m))" />
+            </Keys>
+            <ChildContent>
                 <div role="list" aria-labelledby="slip-wagers-h">
                 @foreach (var item in Slip.Items)
                 {
@@ -87,7 +84,7 @@
                         <div class="slip-card__top">
                             <div>
                                 <div class="slip-card__sel"><TeamMark Sport="@item.SportKey" Abbrev="@item.OutcomeAbbrev" />@item.Selection</div>
-                                <div class="slip-card__meta">@item.Matchup · @Day(item.StartsAt) · @item.Book@(item.ManualPrice ? " · your price" : "")</div>
+                                <div class="slip-card__meta">@item.Matchup · @Day(item.StartsAt) · @item.BookName@(item.ManualPrice ? " · your price" : "")</div>
                             </div>
 
                             @if (Slip.Mode == SlipMode.Straight)
@@ -95,13 +92,13 @@
                                 @* A leg carries no stake, so the field goes in parlay mode. The slip
                                    refuses an edit to zero, so the field cannot take a card there. *@
                                 <DeskField TValue="decimal" Mono="true" Immediate="true" Class="slip-card__stake"
-                                           type="number" step="5" min="1" aria-label="Stake on this wager"
+                                           type="number" step="5" min="1" aria-label="@($"Stake on {item.Selection}")"
                                            Value="item.Stake"
                                            ValueChanged="@((decimal s) => SetStake(item, s))" />
                             }
 
-                            <DeskButton Icon="@Icons.Material.Filled.Close" Role="DeskRole.Destructive"
-                                        Title="Drop from the slip" aria-label="Drop from the slip"
+                            <DeskButton Icon="@DeskIcons.Close" Role="DeskRole.Destructive"
+                                        Title="Drop from the slip" aria-label="@($"Drop {item.Selection} from the slip")"
                                         OnClick="() => Drop(item)" />
                         </div>
 
@@ -141,22 +138,21 @@
                             @* The field holds a number the slip refused; the card keeps its stake
                                and says so, rather than letting a $0 sit there looking banked. *@
                             <div class="slip-card__remedy slip-card__zero">
-                                Needs a stake above zero. The slip keeps @OddsMath.Money(item.Stake) until you type one.
+                                Needs a stake above zero. The slip keeps @OddsText.Money(item.Stake) until you type one.
                             </div>
                         }
                     </div>
                 }
                 </div>
-            </div>
-            <p class="wgroup__foot">Belongs to this desk session, not to a game.</p>
-        </section>
+            </ChildContent>
+        </FormGroup>
 
         @if (Slip.Mode == SlipMode.Parlay)
         {
             @* The parlay as form rows: the combined price, the stake, the book's own price and the
                book, each label leading; the legs' count trails the title, and how the price was
                reached is the footer, under the card. *@
-            <FormGroup Title="Parlay" GroupClass="slip-parlay">
+            <FormGroup Title="Parlay" Key="parlay" GroupClass="slip-parlay">
                 <Keys>@(Slip.Legs.Count == 1 ? "1 leg" : $"{Slip.Legs.Count} legs")</Keys>
                 <ChildContent>
                     @* Each leg's odds, then their product: the parlay's price is the legs' decimal
@@ -205,10 +201,7 @@
                                     aria-label="Book the parlay was placed at"
                                     ValueChanged="@((string? b) => Slip.SetParlay(Slip.ParlayStake, Slip.ParlayPriceQuoted, b))">
                             <option value="">Book</option>
-                            @foreach (var book in Books)
-                            {
-                                <option value="@book">@BookNames.Display(book)</option>
-                            }
+                            <XLines.Web.Components.Snippets.BookOptions Books="ParlayBooks" />
                         </DeskSelect>
                     </FormRow>
                 </ChildContent>
@@ -249,12 +242,13 @@
         </div>
 
         @* The keys read as every window's do (KeyRow, HIG 3): Start over, then what Log waits
-           for, then Log — the one Filled key last. Log used to lead with its reason trailing it.
-           The row starts at the groups' leading edge, as the groups above it do. *@
+           for, then Log — the one Filled key last. Trailing, as the Wager tab beside this one
+           and the Board's take set theirs: started at the leading edge, the Filled key changed
+           sides as the window changed tabs. Start over empties the slip, so it is red. *@
         <div class="waction">
-            <KeyRow Justify="DeskJustify.Start" Reason="@Waiting">
+            <KeyRow Reason="@Waiting">
                 <Secondary>
-                    <DeskButton OnClick="StartOverAsync">Start over</DeskButton>
+                    <DeskButton Role="DeskRole.Destructive" OnClick="StartOverAsync">Start over</DeskButton>
                 </Secondary>
                 <Primary Context="why">
                     <WagerKey Kind="WagerKind.Log" Label="@LogLabel"
@@ -273,6 +267,9 @@
 
 
 @code {
+    /// <summary>The wagers card's footer: whose the slip is.</summary>
+    private RenderFragment SessionFooter => @<text>Belongs to this desk session, not to a game.</text>;
+
     private static readonly IReadOnlyList<DeskSwitchOption<SlipMode>> Modes =
     [
         new(SlipMode.Straight, "Straight bets", "Each wager is its own bet"),
@@ -314,7 +311,7 @@
 
     private void OnSlipChanged() => _ = InvokeAsync(StateHasChanged);
 
-    private IEnumerable<string> Books
+    private IEnumerable<string> ParlayBooks
         => JournalService.CommonBooks
             .Concat(Slip.Items.Select(i => i.Book))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -478,7 +475,7 @@
 
     private string LogLabel
         => Slip.Mode == SlipMode.Straight
-            ? $"Log {Slip.Ready.Count} ready · {OddsMath.Money(Slip.Ready.Sum(i => i.Stake))}"
+            ? $"Log {Slip.Ready.Count} ready · {OddsText.Money(Slip.Ready.Sum(i => i.Stake))}"
             : $"Log parlay · {(Slip.CombinedPrice is { } combined ? Price(combined) : "—")}";
 
     private async Task LogAsync()
@@ -512,12 +509,12 @@
             var steps = Slip.Items.Select(i => !ids.Contains(i.Id)
                     ? $"Left on the slip: {i.Selection} — {(i.IsClosing ? "closing line" : parlay ? $"another leg is on this game's {MarketWord(i.Market)}" : "a parlay leg with no stake")}."
                     : parlay
-                        ? $"Leg: {i.Selection} ({i.Book})."
-                        : $"Logged {OddsMath.Money(i.Stake)} on {i.Selection} ({i.Book}).")
+                        ? $"Leg: {i.Selection} ({i.BookName})."
+                        : $"Logged {OddsText.Money(i.Stake)} on {i.Selection} ({i.BookName}).")
                 .ToList();
 
             if (parlay)
-                steps.Add($"Parlay: {OddsMath.Money(Slip.ParlayStake)} at {(Slip.CombinedPrice is { } c ? Price(c) : "—")} ({Slip.ParlayBook}).");
+                steps.Add($"Parlay: {OddsText.Money(Slip.ParlayStake)} at {(Slip.CombinedPrice is { } c ? Price(c) : "—")} ({Slip.ParlayBook}).");
 
             Slip.Logged(ids);
 
@@ -547,11 +544,29 @@
                 confirmLabel: "Start over", destructive: true))
             return;
 
-        var count = Slip.Items.Count;
+        // Clear also zeroes the parlay's stake, quoted price and book, so they are kept with the
+        // cards: an Undo that brought back only the wagers would leave the parlay half typed again.
+        var items = Slip.Items.ToList();
+        var mode = Slip.Mode;
+        var parlayStake = Slip.ParlayStake;
+        var parlayPrice = Slip.ParlayPriceQuoted;
+        var parlayBook = Slip.ParlayBook;
+
+        var count = items.Count;
         Slip.Clear();
         _report = null;
         _error = null;
-        Toasts.Removed($"Cleared the slip: {count} {(count == 1 ? "wager" : "wagers")}.");
+        Toasts.Removed($"Cleared the slip: {count} {(count == 1 ? "wager" : "wagers")}.",
+            () => _ = InvokeAsync(() =>
+            {
+                // In order, each at its own place: Restore inserts at an index, and an item already
+                // back is a no-op, so a second Undo changes nothing.
+                for (var i = 0; i < items.Count; i++)
+                    Slip.Restore(items[i], i);
+
+                Slip.SetMode(mode);
+                Slip.SetParlay(parlayStake, parlayPrice, parlayBook);
+            }));
     }
 
     /// <summary>

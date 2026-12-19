@@ -5,18 +5,58 @@
     A list of plays, as a league's play-by-play prints them: when, then the down and the spot
     over what happened, then what it was worth. A scoring play's words carry the weight.
 
+    A football play leads with its headline (PlayHeadline: "16-yard pass", "Punt, 48 yards"),
+    as NFL.com's Game Center heads each play, so the log scans down its first words and ESPN's
+    sentence stays beneath for the detail. A basketball play leads with its own (CourtHeadline:
+    "3PT made · 23 ft", "Defensive rebound", "Free throw 1 of 2 made"), and a made shot carries the
+    score it left where football's scoring play carries a tag, since every other basketball play
+    scores. Each league's table is its own types; any other league's plays are not headed. A play
+    with nothing worth heading draws no headline, and its row is the down and the sentence as before.
+
     The order is the caller's — newest first for a game that is on, from the kickoff down for one
     that is over — and so is the grouping: the Gamecast gives it one drive at a time, or every
     play of a game the feed wrote no drives for. Each row is keyed by the play's id, so a play
     appended is an insert and a play corrected is its own row redrawn, never a rewrite of the list.
-    Past VirtualizeAt rows the list is virtualised.
-*@
+    Past VirtualizeAt rows the list is virtualised: forty by default, so a basketball quarter (a
+    hundred and ten to a hundred and thirty plays) is, and so is each quarter of "Every play".
 
-<ol class="gc__log">
+    A play that moved the home side's win probability five points or more (GamecastTelemetry's
+    NotableSwing) from the latest play before it in the game that holds one ends its row with the
+    swing, from the side that gained ("WSH +14"), and the same in words for a reader who cannot see
+    it; a swing of ten or more (BigSwing, the size the field marks too) is a weight heavier and in
+    the primary ink. Nothing for a play that holds no probability, or has none before it. The
+    window hands the swings in, measured once over the whole game; without them the log measures
+    Game, else its own plays.
+
+    A row and the play's path on the field are one (PlayPointer, shared with FieldGraphic): a row
+    under the pointer lights the play's path when its drive is on the field, and a path under the
+    pointer there lights its row here (gc__play--pointed). The play last pressed on the field is
+    the Chosen row, marked as the current one (aria-current) and brought into view by the field.
+    The window may show a log a drive, all sharing the pointer, so a log redraws for it only when
+    the play pointed at, or the one it had lit, is among its own rows. The rows carry no pointer
+    handlers of their own: one listener on the list in the browser (playhover.js) hears them all
+    and tells the server only the row the pointer settles on, after HoverDelay, so a sweep down a
+    quarter is one round trip and not a hundred; a log with no Pointer is not listened to at all. A
+    row it had lit that goes — the log gone, or the rows handed in no longer holding it — is let go
+    of here, since the pointer leaving a removed row is never heard.
+
+    The window stamps the lists it hands in with Version (RenderGate): the log then redraws for its
+    window's render only when the stamp or one of its values moved, and measures the swings again
+    only for a new stamp.
+    Rows are not stops of their own: a drive of a dozen plays would be a dozen more Tabs, and the
+    field already reaches each play from the keyboard.
+*@
+@implements IDisposable
+
+<ol class="gc__log" @ref="_list">
     @if (Plays.Count > VirtualizeAt)
     {
-        @* SpacerElement: inside an <ol> the spacers must be list items too. *@
-        <Virtualize Items="Plays" Context="play" ItemSize="48" SpacerElement="li">
+        @* SpacerElement: inside an <ol> the spacers must be list items too. ItemSize is a headed
+           play of one line at the standard density: --space-2 above and below (16), the headline
+           and the sentence at subheadline (12px × 1.45, twice), the down at footnote (11px × 1.45)
+           and the hairline (1) — 68. A sentence that wraps is taller; Virtualize measures the rows
+           it draws and only estimates the ones it has not. *@
+        <Virtualize Items="Plays" Context="play" ItemSize="68" SpacerElement="li">
             @Row(play)
         </Virtualize>
     }
@@ -36,13 +76,253 @@
     /// <summary>The league's key, for how a period is marked beside the clock.</summary>
     [Parameter] public string? Sport { get; set; }
 
-    /// <summary>Past this many rows the list is virtualised.</summary>
-    [Parameter] public int VirtualizeAt { get; set; } = 150;
+    /// <summary>
+    /// Past this many rows the list is virtualised: <see cref="DefaultVirtualizeAt"/> unless the
+    /// window says otherwise.
+    /// </summary>
+    [Parameter] public int VirtualizeAt { get; set; } = DefaultVirtualizeAt;
+
+    /// <summary>
+    /// The rows a log draws whole before it is virtualised: about a screen and a half of rows, so a
+    /// drive's few plays are drawn whole and a basketball quarter's hundred and more are not.
+    /// </summary>
+    public const int DefaultVirtualizeAt = 40;
+
+    /// <summary>
+    /// The stamp of the lists handed in (<see cref="Plays"/>, <see cref="Game"/>, <see cref="Arrived"/>,
+    /// <see cref="Swings"/>): while it is the same they are the same, and the log does not redraw
+    /// for its window's render unless one of its values changed (<see cref="RenderGate"/>). Null
+    /// redraws on every render of the window, as before.
+    /// </summary>
+    [Parameter] public long? Version { get; set; }
+
+    /// <summary>How long the pointer rests on a row before the row is pointed at (playhover.js).</summary>
+    public const int HoverDelay = 60;
+
+    /// <summary>The browser module that hears the rows under the pointer.</summary>
+    public const string HoverModule = "./js/playhover.js";
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private readonly RenderGate _gate = new();
+    private ElementReference _list;
+    private DotNetObjectReference<PlayLog>? _self;
+    private bool _heard;
+
+    /// <summary>The row the browser last said the pointer rests on; null when it is off the rows.</summary>
+    private long? _hovered;
+
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        _gate.Read(parameters);
+        _gate.Begin();
+        try
+        {
+            return base.SetParametersAsync(parameters);
+        }
+        finally
+        {
+            _gate.End();
+        }
+    }
+
+    protected override bool ShouldRender() => _gate.ShouldRender();
+
+    /// <summary>
+    /// The id of the play that has just landed, null when none has since the window opened: its row
+    /// is marked (gc__play--new), and under reduced motion — where the field's arc does not draw
+    /// itself in — briefly washed, so the eye still finds what changed.
+    /// </summary>
+    [Parameter] public long? Fresh { get; set; }
+
+    /// <summary>
+    /// Every play the window's last append added, <see cref="Fresh"/> among them: each row enters
+    /// once (gc__play--arrived) — a short drop into place and a wash that fades, or under reduced
+    /// motion the wash alone — keyed by the play's id, so a redraw does not run it again. Nothing
+    /// here scrolls or takes focus: a row inserted above where someone is reading moves nothing
+    /// they are looking at (the browser's scroll anchoring holds their place, and the entry
+    /// animates only transform and colour, never height), and the window's one live region says
+    /// the play, so the row is not announced a second time.
+    /// </summary>
+    [Parameter] public IReadOnlySet<long>? Arrived { get; set; }
+
+    /// <summary>The home side's short name, for whom a swing in its favour is told.</summary>
+    [Parameter] public string? HomeAbbrev { get; set; }
+
+    /// <summary>The away side's short name.</summary>
+    [Parameter] public string? AwayAbbrev { get; set; }
+
+    /// <summary>
+    /// Every play of the game, in any order, so a swing is measured from the play before in the
+    /// game — a drive's first play from the last of the drive before it — rather than from the play
+    /// before in <see cref="Plays"/>. Null measures within <see cref="Plays"/>, by sequence.
+    /// </summary>
+    [Parameter] public IReadOnlyCollection<GamecastPlay>? Game { get; set; }
+
+    /// <summary>The play pointed at, shared with the field graphic; null leaves the rows deaf to the pointer.</summary>
+    [Parameter] public PlayPointer? Pointer { get; set; }
+
+    /// <summary>The <see cref="GamecastPlay.Sequence"/> of the play chosen on the field: its row is marked as the current one.</summary>
+    [Parameter] public long? Chosen { get; set; }
+
+    private PlayPointer? _listening;
+
+    /// <summary>The pointed play last drawn lit here, when it was one of this log's rows; null when none was.</summary>
+    private long? _lit;
+
+    /// <summary>
+    /// The pointer moved. With every play shown there is a log a drive, each listening, so a log
+    /// redraws only when the play pointed at is one of its rows or the one it had lit was.
+    /// </summary>
+    private void OnPointed() => InvokeAsync(() =>
+    {
+        var now = Mine(Pointer?.Sequence);
+        if (now == _lit)
+            return;
+
+        _lit = now;
+        StateHasChanged();
+    });
+
+    /// <summary>The sequence when it is one of this log's plays, else null.</summary>
+    private long? Mine(long? sequence)
+        => sequence is { } s && Plays.Any(p => p.Sequence == s) ? s : null;
+
+    /// <summary>
+    /// The browser says which row the pointer has settled on (playhover.js), or null once it has
+    /// left the rows: that row's play is pointed at, and the one it rested on before let go of. Not
+    /// a redraw of this log by itself: the point redraws whichever log and graphic it concerns,
+    /// through <see cref="OnPointed"/>. A log with no <see cref="Pointer"/> is never listened to.
+    /// </summary>
+    [JSInvokable]
+    public void Hover(long? sequence)
+    {
+        if (Pointer is not { } pointer)
+            return;
+
+        if (_hovered is { } was && was != sequence)
+            pointer.Leave(was);
+
+        _hovered = sequence;
+        if (sequence is not null)
+            pointer.Point(sequence);
+    }
+
+    /// <summary>Once the list is in the page and the log shares a pointer, the browser listens to its rows.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_heard || Pointer is null)
+            return;
+
+        _heard = true;
+        _self ??= DotNetObjectReference.Create(this);
+        try
+        {
+            var module = await JS.InvokeAsync<IJSObjectReference>("import", HoverModule);
+
+            // A runtime with no browser behind it (a render test that set nothing up) hands back no module.
+            if (module is null)
+                return;
+
+            await using (module)
+                await module.InvokeVoidAsync("hear", _list, _self, HoverDelay);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit went: there is no page.
+        }
+        catch (InvalidOperationException)
+        {
+            // Prerendering, or the runtime or the module went with the component.
+        }
+        catch (JSException)
+        {
+            // The module would not load (a stale asset after a deploy) or threw: hovering is a nicety.
+        }
+        catch (OperationCanceledException)
+        {
+            // The interop call timed out or was called off.
+        }
+    }
+
+    /// <summary>
+    /// The log goes, and a row it had lit goes with it: the pointer leaving a removed row is never
+    /// heard, so the pointer is let go here, or the play would stay pointed and its path lit on the field.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_listening is not null)
+        {
+            _listening.Changed -= OnPointed;
+            if (_lit is { } lit)
+                _listening.Leave(lit);
+        }
+
+        _self?.Dispose();
+    }
+
+    /// <summary>
+    /// Every play's swing in the home side's win probability, in points, by <see cref="GamecastPlay.Id"/>
+    /// (<see cref="GamecastTelemetry.WinSwings"/> over the whole game), measured once by the window;
+    /// null measures <see cref="Game"/>, else <see cref="Plays"/>, here.
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<long, double>? Swings { get; set; }
+
+    /// <summary>The swings told, by play id, in points home's way.</summary>
+    private IReadOnlyDictionary<long, double> _swings = new Dictionary<long, double>();
+
+    // Measured on every set when the window stamps nothing and hands none in: a game's few hundred
+    // plays sort in no time, and a list the caller appends to in place would leave a cached measure
+    // behind. With a stamp, only when it moved.
+    protected override void OnParametersSet()
+    {
+        if (_gate.DataChanged)
+            _swings = Swings ?? GamecastTelemetry.WinSwings(Game ?? (IEnumerable<GamecastPlay>)Plays);
+
+        if (!ReferenceEquals(_listening, Pointer))
+        {
+            if (_listening is not null)
+                _listening.Changed -= OnPointed;
+            if (Pointer is not null)
+                Pointer.Changed += OnPointed;
+            _listening = Pointer;
+            _hovered = null;
+        }
+
+        // The row lit at the last render is gone from the rows handed in: no mouseleave will come
+        // for it, so the pointer is let go of it here, as Dispose does for the whole log.
+        var lit = Mine(Pointer?.Sequence);
+        if (_lit is { } was && lit is null && Pointer is not null)
+            Pointer.Leave(was);
+
+        _lit = lit;
+    }
+
+    /// <summary>A play's swing when it is told on its row (<see cref="GamecastTelemetry.NotableSwing"/> or more), else null.</summary>
+    private double? ToldSwing(GamecastPlay play)
+        => _swings.TryGetValue(play.Id, out var swing) && GamecastTelemetry.IsNotable(swing)
+           && GamecastTelemetry.SwingPoints(swing) != 0 ? swing : null;
+
+    /// <summary>Whether the plays are football's, headed from the NFL's types.</summary>
+    private bool Football => GamecastSports.IsFootball(Sport);
+
+    /// <summary>Whether the plays are basketball's, headed from the NBA's types, and whose made shots carry the score.</summary>
+    private bool Basketball => GamecastSports.IsBasketball(Sport);
+
+    /// <summary>A play's headline in its league's words; none for a league neither table knows.</summary>
+    private string? Headline(GamecastPlay play)
+        => Football ? PlayHeadline.For(play) : Basketball ? CourtHeadline.For(play) : null;
 
     private RenderFragment Row(GamecastPlay play) => @<text>
-        <li class="gc__play @(play.IsScoring ? "gc__play--score" : null)" @key="play.Id" data-seq="@play.Sequence" data-play="@play.Id">
+        <li class="gc__play @(play.IsScoring ? "gc__play--score" : null) @(play.Id == Fresh ? "gc__play--new" : null) @(play.Id == Fresh || Arrived?.Contains(play.Id) == true ? "gc__play--arrived" : null) @(play.Sequence == Chosen ? "gc__play--chosen" : null) @(Pointer is not null && play.Sequence == Pointer.Sequence ? "gc__play--pointed" : null)"
+            @key="play.Id" data-seq="@play.Sequence" data-play="@play.Id"
+            aria-current="@(play.Sequence == Chosen ? "true" : null)">
             <span class="gc__when">@When(Sport, play)</span>
             <span class="gc__body">
+                @if (Headline(play) is { } headline)
+                {
+                    <span class="gc__headline">@headline</span>
+                }
                 @if (play.Start?.DownDistanceText is { Length: > 0 } dd)
                 {
                     <span class="gc__dd">@dd</span>
@@ -50,7 +330,13 @@
                 <span class="gc__text">@(play.Text ?? play.Type ?? "Play")</span>
             </span>
             <span class="gc__trail">
-                @if (play.IsScoring)
+                @if (play.IsScoring && Basketball && play.AwayScore is { } away && play.HomeScore is { } home)
+                {
+                    @* Every other basketball play scores, so a tag on each would be noise: a make
+                       carries the score it left instead, away first as the title has it. *@
+                    <span class="gc__made" data-score="@away-@home">@AwayAbbrev @away–@home @HomeAbbrev</span>
+                }
+                else if (play.IsScoring)
                 {
                     <Tag State="DeskState.Positive">Score</Tag>
                 }
@@ -65,6 +351,15 @@
                 @if (play.Yardage is { } yards && !play.IsPenalty)
                 {
                     <span class="gc__yards @(yards > 0 ? "up" : yards < 0 ? "down" : null)">@Yards(yards)</span>
+                }
+                @if (ToldSwing(play) is { } swing && GamecastTelemetry.SwingText(swing, HomeAbbrev, AwayAbbrev) is { } told)
+                {
+                    var side = told[..told.LastIndexOf(' ')];
+                    var points = Math.Abs(GamecastTelemetry.SwingPoints(swing));
+                    <span class="gc__swing @(GamecastTelemetry.IsBig(swing) ? "gc__swing--big" : null)">
+                        <span aria-hidden="true">@told</span>
+                        <span class="sr-only">Win probability: @side up @points points</span>
+                    </span>
                 }
             </span>
         </li>

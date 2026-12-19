@@ -24,7 +24,7 @@ public record GamecastBackportOutcome(
 
 /// <summary>
 /// Fills the play store for games that finished before the gamecast feed existed
-/// (<see cref="IngestionJobs.EspnGamecastBackport"/>).
+/// (<see cref="JobKeys.EspnGamecastBackport"/>).
 ///
 /// <para>
 /// The feed writes a game's plays while it is being played, so every final from before it — a
@@ -62,17 +62,18 @@ public record GamecastBackportOutcome(
 /// </para>
 ///
 /// <para>
-/// <b>When.</b> Never while a game is in play in any configured league (<see cref="IngestionJobs.InPlay"/>):
-/// ESPN's patience is the live passes' first. One port for the whole run, so the adapter's
-/// <c>RequestDelay</c>, measured from its own last request, holds between games — the feed's
-/// lesson — and a scope per game for the writes, so one game's change tracker never carries into
+/// <b>When.</b> Never while a game is in play in any configured league (<see cref="Jobs.EspnLiveJob.InPlay"/>):
+/// ESPN's patience is the live passes' first. Its requests wait at the process's one
+/// <see cref="Adapters.EspnPacer"/> as every other ESPN request does, behind any watched game's,
+/// and a scope per game for the writes, so one game's change tracker never carries into
 /// the next. Singleton for the reason <see cref="HistoryBackfillService"/> is.
 /// </para>
 /// </summary>
 public class GamecastBackport(
     IServiceScopeFactory scopeFactory,
     IOptions<IngestionOptions> options,
-    ILogger<GamecastBackport> logger)
+    ILogger<GamecastBackport> logger,
+    TimeProvider clock)
 {
     /// <summary>
     /// Failed requests in a row before a run stops. ESPN refusing three games running is ESPN
@@ -171,7 +172,7 @@ public class GamecastBackport(
 
         var db = scope.ServiceProvider.GetRequiredService<XLinesDbContext>();
 
-        if (await IngestionJobs.InPlay(db, now, LiveSports).AnyAsync(ct))
+        if (await Jobs.EspnLiveJob.InPlay(db, now, LiveSports).AnyAsync(ct))
             return false;
 
         return (await EligibleAsync(db, source.Key, now, 1, ct)).Count > 0;
@@ -179,7 +180,7 @@ public class GamecastBackport(
 
     /// <summary>
     /// One batch: up to <see cref="GamecastOptions.BackportBatch"/> games read and written, recorded
-    /// as one run under <see cref="IngestionJobs.EspnGamecastBackport"/>. Nothing is asked, and no
+    /// as one run under <see cref="JobKeys.EspnGamecastBackport"/>. Nothing is asked, and no
     /// run written, while a game is in play or when nothing is owed.
     /// </summary>
     public async Task<GamecastBackportOutcome> RunAsync(DateTimeOffset now, CancellationToken ct)
@@ -198,7 +199,7 @@ public class GamecastBackport(
 
         var db = scope.ServiceProvider.GetRequiredService<XLinesDbContext>();
 
-        if (await IngestionJobs.InPlay(db, now, LiveSports).AnyAsync(ct))
+        if (await Jobs.EspnLiveJob.InPlay(db, now, LiveSports).AnyAsync(ct))
             return Nothing(0, "A game is in play; the backport waits for it to finish.");
 
         var picked = await EligibleAsync(db, source.Key, now, Gamecast.BackportBatch, ct);
@@ -211,8 +212,8 @@ public class GamecastBackport(
         var run = new IngestionRun
         {
             SourceId = sourceRow.Id,
-            JobKey = IngestionJobs.EspnGamecastBackport,
-            StartedAt = DateTimeOffset.UtcNow,
+            JobKey = JobKeys.EspnGamecastBackport,
+            StartedAt = clock.GetUtcNow(),
             Status = RunStatus.Running
         };
 
@@ -278,7 +279,7 @@ public class GamecastBackport(
         // A game with no play-by-play is history ESPN never kept, not a failure; a request that threw is.
         run.RequestsMade = requests;
         run.RowsIngested = rows;
-        run.FinishedAt = DateTimeOffset.UtcNow;
+        run.FinishedAt = clock.GetUtcNow();
         run.Status = failures == 0 ? (misses == 0 ? RunStatus.Success : RunStatus.Partial)
             : games > 0 ? RunStatus.Partial : RunStatus.Failed;
         run.Error = misses == 0 ? null
@@ -331,7 +332,7 @@ public class GamecastBackport(
         foreach (var drive in await db.GameDrives.Where(d => d.GameId == game.GameId && d.IsCurrent).ToListAsync(ct))
         {
             drive.IsCurrent = false;
-            drive.UpdatedAt = DateTimeOffset.UtcNow;
+            drive.UpdatedAt = clock.GetUtcNow();
         }
 
         var row = await db.Games.FirstAsync(g => g.Id == game.GameId, ct);

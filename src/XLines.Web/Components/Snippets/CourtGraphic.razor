@@ -1,0 +1,283 @@
+@using System.Globalization
+@using XLines.Data.Gamecast
+
+@*
+    The court, drawn as a court and seen from above (CourtGeometry): ninety-four feet between the
+    baselines in true proportion to the fifty between the sidelines, the half-court line and its
+    circle, at each end the lane, the free-throw circle (solid toward the court, dashed toward the
+    baseline), the restricted arc, the three-point line with its straight corners, the backboard
+    and the hoop. The away side shoots at the left basket and the home side at the right, the
+    field's own convention, each named in the strip behind its baseline as the field names a side
+    in its end zone; a lane whose club's colour the desk holds takes 20% of it, the field's end-zone
+    rule (GamecastTelemetry.ZoneStyle).
+
+    On it every field goal ESPN placed (CourtTelemetry.Shots), at its side's basket: a made shot a
+    filled dot, a miss a hollow ring, so shape and not colour says whether it went in; the side's
+    ink is the desk's chart-side pair, as the field's paths are, and the side is said twice more by
+    which basket the mark is at. A three needs no mark of its own: it is outside the line. Free
+    throws are not drawn — their place is always the line — but are counted under the court.
+
+    Two filters above it, both the Desk's segmented control: the period (the whole game, each
+    quarter, and "OT" once an overtime is played) and the outcome (all, made, missed). Under it, the
+    shot pointed at in a line (CourtTelemetry.ShotWords: when, who, what and how far, the score it
+    left, its swing when that is notable), else the latest; then each side's shooting over the
+    period shown — field goals and threes made of attempted, free throws — and a one-line key.
+
+    A shot's swing in the win probability is not written on the court (owner, 13 Dec), as it is not
+    on the field: "BOS +12" by a mark read as a score and named a side by no rule a reader could
+    see. The line under the court tells the swing of the shot it names. While the game is
+    on, the latest shot is ringed (still under reduced motion), and the line under the
+    court says it until another is pointed at.
+
+    The marks answer the pointer and the keyboard as the field's plays do. Under the pointer a mark
+    grows and the rest fade back, and its row in the play log lights (PlayPointer, shared with the
+    log): a row under the pointer there lights its mark here. Pressing a mark hands its Sequence to
+    OnPlay, and the window opens its period in the log and marks its row, which is brought into
+    view. For the keyboard the court is one Tab stop, a slider over the shots shown in play order:
+    Right and Up to the next, Left and Down to the one before, Home and End to the ends, Enter or
+    Space presses the shot it is on (fieldmap.js holds those keys from the page beneath). The court
+    redraws for the pointer only when the shot pointed at, or the one it had lit, is among its marks.
+    No edge and no card: the window's card holds it.
+
+    Live, each play is played out as it lands, as a broadcast's overhead camera would show it. A
+    shot flies (CourtFlight): the ball crosses the floor from where it was taken to its basket, its
+    shadow beneath it, larger and lifted toward the top of its arc and longer in the air for a three;
+    a make flashes the rim and its "+2" rises from the hoop, a miss kicks off the rim, a block is
+    stopped short and knocked aside, and its mark settles where it was taken. A free throw is shot
+    from its side's line. Any other play worth a word is called over the half it happened in
+    (CourtCall: "BOS steal", "Timeout"), and fades; only the latest play has one. Under the court a
+    side on a run of eight or more unanswered is named ("BOS 10–0 run", GameFlowModel.Moment), and a
+    lead change or a tie is marked as it happens. Each animated element — the flight, the call, the
+    turn, a settling mark's own circle — is keyed on its play and a count of takes, so it runs once
+    as it is created and never again on a redraw for the pointer, and a change of filter lets it go.
+    Only what the court shows is played out on it: with Q1 chosen during Q3, a Q3 shot neither flies
+    nor is called here (the window's head and log tell it). "Replay" plays the latest shown out
+    again. The flights are a drawing, not ESPN's tracking — a free throw's spot, a miss's kick and a
+    block's path are worked out here — and the key line under the court says so.
+
+    A final, or a quarter of a live game that is over, can be watched back: Play steps through the
+    shots shown in order (Autoplay, AutoplayRunner: the field's own stepper), each flying as it did,
+    the court filling as it goes, with the score it left in the count's place between Previous and
+    Next ("PHI 54–50 WSH · shot 3 of 12"); a step by hand or a change
+    of filter pauses or stops it, and its timer goes with the component. Under reduced motion nothing
+    travels or flashes: the mark is there at once and a call simply appears. The slider, its value
+    and the window's announcement are as they were; nothing here is a live region.
+
+    A quarter of a live game is over once a later period is held; with overtime, every overtime is
+    one position of the filter, so while a second overtime is played the first's shots (those
+    before the period under way, which come first in play order) are the ones watched back, and a
+    shot of the period under way waits as one still to come. A live shot that lands while shots are
+    watched back is told by the window's head and log and does not take the flight away; a change
+    to the shots being watched (a correction) stops it. A step that breaks ends the watch: Play is
+    offered again, and the failure is logged (GraphicScrubber).
+
+    The court has the field's cursor and the field's deck under it (GamecastDeck: the line in
+    words, Replay, and the transport, PlaySteps, with Play and Pause in it): Previous and Next walk
+    the shots shown, each flying as it is stepped to, and the two outer keys move the
+    period shown a quarter at a time, the whole game standing after the last. A shot stepped to, or
+    one the window chose (Chosen: a play pressed in the ticker or the log), is pinned: it is ringed,
+    the line under the court says it, and while the game is on nothing that lands is played out over
+    it; the window is told (OnCursor) and says "Reviewing" in the card's bar, as it does for the
+    field. Next past the newest shot of a live game, or a change of filter, lets it go (OnLive).
+
+    The latest shot's ring breathes twice and then rests (WCAG 2.2.2: nothing moves for more than
+    five seconds unasked); it is keyed on its shot and the take, so the next shot's ring breathes
+    again, and one round a shot still in the air waits for it to land. A court with no shot that
+    the filters keep is an image, not a slider, and no Tab stop.
+
+    The parts: the shot in the air is CourtShotFlight, and the words and keys under the court
+    GamecastDeck, the field's own, each with its sheet; the slider's attributes are SliderAria's,
+    and the slider, the pointer, pressing and watching back GraphicScrubber's, shared with the
+    field and the game flow. The
+    window stamps the lists it hands in with Version (GraphicScrubber, RenderGate): the court then
+    redraws for its window's render only when the stamp or one of its values moved.
+*@
+
+@inherits GraphicScrubber
+
+@{
+    var shown = _shown;
+    var interactive = shown.Count > 0;
+    var value = Value;
+    var pointed = Pointed.Sequence is { } p && _shownSet.Contains(p) ? p : (long?)null;
+    var latest = shown.Count > 0 ? shown[^1] : null;
+    var told = pointed ?? (Cursor is { } c && c < shown.Count ? shown[c].Sequence : latest?.Sequence);
+    // The newest play when the court does not place it: named as the card names it, the shot placed
+    // last said under it as the one before (GamecastNow).
+    var undrawn = UndrawnNewest(pointed);
+    var (words, before) = GamecastNow.Told(undrawn, EventWords, told, _now.NewestDrawn?.Sequence, Words);
+    Lit = pointed;
+    var awayTint = GamecastTelemetry.ZoneStyle(AwayColor);
+    var homeTint = GamecastTelemetry.ZoneStyle(HomeColor);
+    var left = CourtGeometry.Left;
+    var right = CourtGeometry.Right;
+    var flight = _flight;
+    var call = _call;
+    var moment = Moment();
+    var playable = Playable;
+}
+
+<div class="court">
+    @if (_all.Count == 0)
+    {
+        <EmptyState>@(Live ? "Shots appear on the court once the first is placed." : "No shot in this game has a place on the court.")</EmptyState>
+    }
+    else
+    {
+        <div class="court__filters">
+            <DeskSwitch TValue="int" Options="_periodOptions" Value="_period" ValueChanged="SetPeriod"
+                        Label="Period shown" Size="DeskKeySize.Small" />
+            <DeskSwitch TValue="ShotFilter" Options="OutcomeOptions" Value="_outcome" ValueChanged="SetOutcome"
+                        Label="Shots shown" Size="DeskKeySize.Small" />
+        </div>
+
+        <div class="court__stage">
+        <svg class="court__svg" viewBox="0 0 @N(CourtGeometry.Width) @N(CourtGeometry.Height)"
+             @ref="Slider"
+             @attributes="@SliderAria.For(interactive, AccessibleName(), tabStop: interactive, shown.Count, value, interactive ? ValueText(value) : null)"
+             @onkeydown="OnKeyDownAsync"
+             @onblur="OnBlur">
+            @* The floor, its two end strips, and each lane — a club's a little of its colour. *@
+            <rect class="court__floor" x="@N(CourtGeometry.X(0))" y="@N(CourtGeometry.Y(0))"
+                  width="@N(CourtGeometry.Length)" height="@N(CourtGeometry.Breadth)" />
+            <rect class="court__lane @(awayTint is not null ? "court__lane--club" : null)" style="@awayTint" data-side="away"
+                  x="@N(left.LaneX)" y="@N(left.LaneY)" width="@N(left.LaneWidth)" height="@N(left.LaneHeight)" />
+            <rect class="court__lane @(homeTint is not null ? "court__lane--club" : null)" style="@homeTint" data-side="home"
+                  x="@N(right.LaneX)" y="@N(right.LaneY)" width="@N(right.LaneWidth)" height="@N(right.LaneHeight)" />
+
+            @* The home club's crest at centre court, as a floor carries it: faint, under the lines and every shot. *@
+            @if (TeamLogos.Has(Sport, HomeAbbrev))
+            {
+                var crest = CourtGeometry.CentreRadius * 1.5;
+                <g class="court__crests" aria-hidden="true" data-crest="@HomeAbbrev">
+                    <image class="court__crest court__crest--dark" href="@TeamLogos.For(Sport, HomeAbbrev, onDark: true, 256)"
+                           x="@N(CourtGeometry.CentreCircle.X - crest / 2)" y="@N(CourtGeometry.CentreCircle.Y - crest / 2)" width="@N(crest)" height="@N(crest)" />
+                    <image class="court__crest court__crest--light" href="@TeamLogos.For(Sport, HomeAbbrev, onDark: false, 256)"
+                           x="@N(CourtGeometry.CentreCircle.X - crest / 2)" y="@N(CourtGeometry.CentreCircle.Y - crest / 2)" width="@N(crest)" height="@N(crest)" />
+                </g>
+            }
+
+            <g class="court__lines" aria-hidden="true">
+                <rect class="court__line" x="@N(CourtGeometry.X(0))" y="@N(CourtGeometry.Y(0))"
+                      width="@N(CourtGeometry.Length)" height="@N(CourtGeometry.Breadth)" />
+                <path class="court__line" d="@CourtGeometry.HalfCourtLine" />
+                <circle class="court__line" cx="@N(CourtGeometry.CentreCircle.X)" cy="@N(CourtGeometry.CentreCircle.Y)" r="@N(CourtGeometry.CentreCircle.R)" />
+                @foreach (var end in Ends)
+                {
+                    <rect class="court__line" x="@N(end.LaneX)" y="@N(end.LaneY)" width="@N(end.LaneWidth)" height="@N(end.LaneHeight)" />
+                    <path class="court__line" d="@end.CircleNear" />
+                    <path class="court__line court__line--dashed" d="@end.CircleFar" />
+                    <path class="court__line" d="@end.Restricted" />
+                    <path class="court__line court__line--three" d="@end.Three" />
+                    <path class="court__board" d="@end.Backboard" />
+                    <circle class="court__hoop" cx="@N(end.HoopX)" cy="@N(end.HoopY)" r="@N(CourtGeometry.HoopRadius)" />
+                }
+            </g>
+
+            @* Each side's name, set up the strip behind the baseline it shoots at. *@
+            <text class="court__name" transform="translate(@N(CourtGeometry.LeftMarkX) @N(CourtGeometry.Y(CourtGeometry.Middle))) rotate(-90)">@AwayAbbrev</text>
+            <text class="court__name" transform="translate(@N(CourtGeometry.RightMarkX) @N(CourtGeometry.Y(CourtGeometry.Middle))) rotate(90)">@HomeAbbrev</text>
+
+            @* The shots, in play order: a new one is appended as a new element. *@
+            <g class="court__shots @(pointed is not null ? "court__shots--pointing" : null)">
+                @for (var i = 0; i < shown.Count; i++)
+                {
+                    var shot = shown[i];
+                    var hands = Hands(shot.Sequence);
+                    var landing = _landing == shot.Sequence && flight is not null;
+                    <g class="court__shot court__shot--@(shot.Home ? "home" : "away") @(shot.Made ? "court__shot--made" : "court__shot--missed") @(pointed == shot.Sequence ? "court__shot--pointed" : null) @(Autoplay.Ahead(i) ? "court__shot--ahead" : null) @(landing ? "court__shot--landing" : null)"
+                       style="@(landing ? $"--land: {flight!.LandMs.ToString(CultureInfo.InvariantCulture)}ms" : null)"
+                       data-sequence="@shot.Sequence" data-made="@(shot.Made ? "true" : "false")"
+                       @key="shot.Sequence"
+                       @onmouseenter="hands.Enter"
+                       @onmouseleave="hands.Leave"
+                       @onclick="hands.Press">
+                        <circle class="court__hit" cx="@N(shot.X)" cy="@N(shot.Y)" r="@N(HitRadius)" @key="@("hit")" />
+                        @* A settling mark is keyed on the take, so each take is a new element and its animation runs once more; the group keeps its element and its handlers. *@
+                        <circle class="court__mark" cx="@N(shot.X)" cy="@N(shot.Y)" r="@N(MarkRadius)"
+                                data-take="@(landing ? Count(_take) : null)" @key="@(landing ? $"mark-{_take}" : "mark")" />
+                    </g>
+                }
+            </g>
+
+            @if (_pinned && Cursor is { } at && at < shown.Count)
+            {
+                @* The shot the cursor stands on: ringed, and still. *@
+                var on = shown[at];
+                <circle class="court__pin court__pin--@(on.Home ? "home" : "away")" data-sequence="@on.Sequence"
+                        cx="@N(on.X)" cy="@N(on.Y)" r="@N(PulseRadius)" />
+            }
+
+            @if (Live && latest is not null && !Autoplay.Active && !_pinned)
+            {
+                @* The latest shot, ringed while the game is on: it breathes twice once motion is allowed, and once its flight has landed.
+                   Keyed on the shot and the take, so a new shot's ring is a new element and breathes again. *@
+                var waiting = _landing == latest.Sequence && flight is not null;
+                <circle @key="@($"pulse-{latest.Sequence.ToString(CultureInfo.InvariantCulture)}-{Count(_take)}")"
+                        class="court__pulse court__pulse--@(latest.Home ? "home" : "away") @(waiting ? "court__pulse--waiting" : null)" data-sequence="@latest.Sequence"
+                        style="@(waiting ? $"--land: {flight!.LandMs.ToString(CultureInfo.InvariantCulture)}ms" : null)"
+                        cx="@N(latest.X)" cy="@N(latest.Y)" r="@N(PulseRadius)" />
+            }
+
+            @if (flight is not null)
+            {
+                @* The shot in the air: created once a take. *@
+                <CourtShotFlight @key="@($"flight-{flight.Sequence}-{_take}")" Flight="flight" />
+            }
+
+        </svg>
+
+        @if (call is not null)
+        {
+            @* The play called over the half it happened in; the window's live region already says it. *@
+            var (cx, cy) = call.Spot;
+            <span class="court__call @(call.Home is { } h ? $"court__call--{(h ? "home" : "away")}" : null)" aria-hidden="true"
+                  data-sequence="@call.Sequence" data-kind="@call.Kind"
+                  style="left: @Percent(cx, CourtGeometry.Width); top: @Percent(cy, CourtGeometry.Height); --delay: @(CallDelay.ToString(CultureInfo.InvariantCulture))ms"
+                  @key="@($"call-{call.Sequence}-{_take}")">@call.Text</span>
+        }
+
+        @if (moment is not null && (moment.NamedRun || _turn is not null))
+        {
+            <div class="court__moments">
+                @if (moment.NamedRun)
+                {
+                    <span class="court__run court__run--@(moment.RunSide > 0 ? "home" : "away")" data-from="@moment.RunFrom" @key="@($"run-{moment.RunFrom}")">@RunWords(moment)</span>
+                }
+                @if (_turn is { } turn)
+                {
+                    <span class="court__turn" data-sequence="@turn.Sequence" @key="@($"turn-{turn.Sequence}-{_take}")">@TurnWords(turn)</span>
+                }
+            </div>
+        }
+        </div>
+
+        @* The shot in words and the keys under it: the field's own deck, by the court's nouns. Always
+           there, so a period with no shot in it still has the way to the next. Replay is a live game's,
+           greyed while the court shown has nothing to play out; Play is offered only when the shots
+           shown can be watched back, and while they are, the score each left stands in the count's place. *@
+        <GamecastDeck Shown="true" Unit="shot" Group="quarter"
+                      Words="@(words ?? (interactive ? null : "No shots match what is shown."))" Before="@before"
+                      CanReplay="Live" ReplayDisabled="@(LatestTold() is null)" ReplayTitle="Play the latest play out again"
+                      OnReplay="ReplayLatest"
+                      Stepper="playable" Playing="Autoplay.Playing" OnToggle="TogglePlay"
+                      PlayTitle="Watch the shots shown again, one at a time" PauseTitle="Hold on this shot"
+                      Moves="@StepsNow()" OnGroupBy="StepPeriod"
+                      OnBack="@(() => StepShotAsync(-1))" OnNext="@(() => StepShotAsync(1))"
+                      Value="value" Steps="@(interactive && !Autoplay.Active ? shown.Count : 0)" Running="@ReplayLine()" />
+
+        <div class="court__foot">
+            <dl class="court__totals">
+                <div class="court__total">
+                    <dt>@AwayAbbrev</dt>
+                    <dd>@CourtTelemetry.TotalsLine(_totals.Away)</dd>
+                </div>
+                <div class="court__total">
+                    <dt>@HomeAbbrev</dt>
+                    <dd>@CourtTelemetry.TotalsLine(_totals.Home)</dd>
+                </div>
+            </dl>
+            <p class="court__key"><span class="court__keymark court__keymark--made" aria-hidden="true"></span>Made <span class="court__keymark court__keymark--missed" aria-hidden="true"></span>Missed@(Live || playable ? " · Flights are illustrative; free throws are drawn from the line" : null)</p>
+        </div>
+    }
+</div>

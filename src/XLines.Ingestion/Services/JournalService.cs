@@ -6,55 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace XLines.Ingestion.Services;
 
-/// <summary>A straight bet or a parlay leg as the form holds it.</summary>
-public sealed record EntryDraft(
-    int? GameId,
-    string Market,
-    string? FreeTextMarket,
-    string Outcome,
-    decimal? LineTaken,
-    decimal PriceTaken,
-    decimal Stake,
-    string Book,
-    string? Note,
-    bool ManualPrice = false);
-
-/// <summary>A parlay as the form holds it: the money on the parlay, the selections on the legs.</summary>
-public sealed record ParlayDraft(string Book, decimal Stake, decimal? PriceQuoted, string? Note, IReadOnlyList<EntryDraft> Legs);
-
-/// <summary>
-/// What the Journal's edit form changes on a logged parlay: its money, its book and note, and
-/// the price taken on a leg, by the leg's id. A leg left out keeps its price. The legs'
-/// selections are not here: a different side is a different bet, and is logged as one.
-/// </summary>
-public sealed record ParlayEdit(
-    string Book,
-    decimal Stake,
-    decimal? PriceQuoted,
-    string? Note,
-    IReadOnlyDictionary<int, decimal>? LegPrices = null);
-
-/// <summary>What the Journal is showing.</summary>
-public sealed record JournalFilter(
-    JournalStatus Status = JournalStatus.All,
-    string? SportKey = null,
-    string? Book = null,
-    DateTimeOffset? Since = null,
-    int Take = 100);
-
-public enum JournalStatus { All, Pending, Settled }
-
-/// <summary>What the Performance window is looking at.</summary>
-public sealed record PerformanceFilter(
-    string? SportKey = null,
-    int? SeasonYear = null,
-    string? Book = null,
-    string? Market = null,
-    DateTimeOffset? Since = null);
-
-/// <summary>Bets for the money, selections for the close.</summary>
-public sealed record PerformanceSet(IReadOnlyList<JournalEntry> Ledger, IReadOnlyList<JournalEntry> Selections);
-
 /// <summary>
 /// The journal's reads and writes: logging, editing and deleting entries and parlays, and the
 /// lists the form picks from.
@@ -67,7 +18,7 @@ public sealed record PerformanceSet(IReadOnlyList<JournalEntry> Ledger, IReadOnl
 /// A result the operator set by hand on a market nothing grades is theirs and is kept.
 /// </para>
 /// </summary>
-public class JournalService(XLinesDbContext db, SettlementService settlement)
+public class JournalService(XLinesDbContext db, SettlementService settlement, TimeProvider clock)
 {
     /// <summary>Books every desk knows, before any has been seen in the data.</summary>
     public static readonly IReadOnlyList<string> CommonBooks =
@@ -229,6 +180,10 @@ public class JournalService(XLinesDbContext db, SettlementService settlement)
             .OrderByDescending(e => e.PlacedAt)
             .ToListAsync(ct);
 
+    /// <summary>One straight bet by id, as it stands: the wager window's edit door reads it.</summary>
+    public Task<JournalEntry?> EntryAsync(int id, CancellationToken ct = default)
+        => db.JournalEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
+
     /// <summary>Logs a straight bet, or edits one when <paramref name="id"/> is given.</summary>
     public async Task<JournalEntry> SaveEntryAsync(EntryDraft draft, int? id = null, CancellationToken ct = default)
     {
@@ -243,7 +198,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement)
         }
         else
         {
-            entry = new JournalEntry { PlacedAt = DateTimeOffset.UtcNow, Result = EntryResult.Pending };
+            entry = new JournalEntry { PlacedAt = clock.GetUtcNow(), Result = EntryResult.Pending };
             db.JournalEntries.Add(entry);
         }
 
@@ -266,7 +221,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement)
         if (draft.Legs.Count < 2)
             throw new InvalidOperationException("A parlay has at least two legs.");
 
-        var placed = DateTimeOffset.UtcNow;
+        var placed = clock.GetUtcNow();
         var parlay = new Parlay
         {
             Book = Normalise(draft.Book),
@@ -299,7 +254,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement)
         if (drafts.Count == 0)
             return [];
 
-        var placed = DateTimeOffset.UtcNow;
+        var placed = clock.GetUtcNow();
         var entries = new List<JournalEntry>(drafts.Count);
 
         foreach (var draft in drafts)
@@ -429,7 +384,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement)
             // pending loses it, and settlement stamps its own.
             ParlayGrading.Apply(parlay,
                 parlay.Legs.All(Gradable) ? new ParlayOutcome(EntryResult.Pending, null) : CarriedByHand(parlay),
-                parlay.SettledAt);
+                parlay.SettledAt ?? clock.GetUtcNow());
 
             regrade = parlay.Result == EntryResult.Pending;
         }
@@ -454,7 +409,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement)
             EntryResult.Loss => 0m,
             EntryResult.Push or EntryResult.Void => parlay.Stake,
             _ => null
-        }));
+        }), clock.GetUtcNow());
 
         await db.SaveChangesAsync(ct);
     }
@@ -537,7 +492,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement)
 
     /// <summary>Games to log a bet against, found by team across the season (see <see cref="SearchService.GamesAsync"/>).</summary>
     public Task<IReadOnlyList<Game>> SearchGamesAsync(string text, int take = 20, bool fromToday = false, CancellationToken ct = default)
-        => new SearchService(db).GamesAsync(text, take, fromToday, ct);
+        => new SearchService(db, clock: clock).GamesAsync(text, take, fromToday, ct);
 
     /// <summary>
     /// Writes the draft onto the entry. Returns true when a field the grade depends on changed on
@@ -577,7 +532,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement)
 
         // Back to pending, close and all: the close was matched on the old book, market and
         // outcome, so it may belong to a different bet now.
-        PerformanceAnalytics.ApplyResult(entry, EntryResult.Pending);
+        PerformanceAnalytics.ApplyResult(entry, EntryResult.Pending, at: default); // pending stamps no moment
         entry.ClosingSnapshotId = null;
         entry.ClosingCapturedAt = null;
         entry.ClosingPrice = null;

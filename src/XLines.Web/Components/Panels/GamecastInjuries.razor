@@ -1,0 +1,91 @@
+@namespace XLines.Web.Components.Panels
+@using XLines.Web.Services
+@using Microsoft.Extensions.Logging
+@inject IGamecastData Data
+@inject ILogger<GamecastInjuries> Log
+
+@*
+    The Gamecast's Injuries reading: both clubs' injury reports, away then home, side by side where
+    the card is wide enough for two tables and one above the other where it is not. Each side is the
+    Team window's own list (InjuryList), read through the Team window's own reader.
+
+    It reads when it is drawn, and only then: the side card draws only the reading chosen, so a
+    Gamecast whose injuries are never chosen reads no report. Once read it does not read again for the
+    same two clubs — the report moves once a day, not once a play — and a play landing re-renders the
+    panel without redrawing these tables (ShouldRender).
+*@
+
+<div class="gc__injuries">
+    @if (_read is not { } read)
+    {
+        <DeskSkeleton Lines="3" />
+    }
+    else
+    {
+        <section class="gc__injuryside" aria-labelledby="@($"{_id}-away")">
+            <h4 class="gc__injuryclub" id="@($"{_id}-away")">@AwayName</h4>
+            <InjuryList Injuries="read.Away" Compact="true" Empty="Nobody on the report." />
+        </section>
+        <section class="gc__injuryside" aria-labelledby="@($"{_id}-home")">
+            <h4 class="gc__injuryclub" id="@($"{_id}-home")">@HomeName</h4>
+            <InjuryList Injuries="read.Home" Compact="true" Empty="Nobody on the report." />
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int AwayTeamId { get; set; }
+    [Parameter, EditorRequired] public int HomeTeamId { get; set; }
+    [Parameter] public string? AwayName { get; set; }
+    [Parameter] public string? HomeName { get; set; }
+
+    /// <summary>The reports once read, so the host's folded line can say how many each side has.</summary>
+    [Parameter] public EventCallback<GameInjuries> OnRead { get; set; }
+
+    private readonly string _id = "gci-" + Guid.NewGuid().ToString("N")[..8];
+    private (int Away, int Home)? _for;
+    private GameInjuries? _read;
+    private bool _changed = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var wanted = (AwayTeamId, HomeTeamId);
+        if (_for == wanted)
+            return;
+
+        _for = wanted;
+        _read = null;
+        _changed = true;
+
+        GameInjuries read;
+        try
+        {
+            read = await Data.InjuriesAsync(AwayTeamId, HomeTeamId);
+        }
+        catch (Exception ex)
+        {
+            // The report is an extra on a live window: a failed read says nothing rather than
+            // taking the window's load failure, and the next unfold asks again.
+            Log.LogWarning(ex, "The gamecast's injury report did not load");
+            read = GameInjuries.None;
+            _for = null;
+        }
+
+        if (wanted != (AwayTeamId, HomeTeamId))
+            return;
+
+        _read = read;
+        _changed = true;
+        await OnRead.InvokeAsync(read);
+    }
+
+    /// <summary>Drawn when the reports land or the clubs change, never because a play re-rendered the window.</summary>
+    protected override bool ShouldRender()
+    {
+        if (!_changed)
+            return false;
+
+        _changed = false;
+        return true;
+    }
+}

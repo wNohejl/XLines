@@ -6,7 +6,7 @@
 credit budget is the thing a second scheduler spends, and [ADR 0019](0019-one-vm-caddy-in-front-the-worker-schedules.md),
 whose rule that one process schedules is the rule this ADR carries to two machines.
 
-**Plan:** [Going public](../specs/2026-09-27-going-public-plan.md) §4 and §10b: the
+**Plan:** [Going public](../work/specs/2026-09-27-going-public-plan.md) §4 and §10b: the
 project stays local, and the work that matters is portability.
 
 ## Context
@@ -39,7 +39,7 @@ whoever can read the repository.
 **(b) One Postgres on the desktop, reached from the laptop over a private Tailscale tailnet.**
 The desktop's compose publishes Postgres on its tailnet address only (`compose/tailnet-db.yml`).
 The laptop's desk takes a connection string to that address and runs with the scheduler and the
-evaluator switched off (`scripts/connect-remote-db.ps1`). There is one dataset, live, and one
+evaluator switched off (`scripts/remote/connect-remote-db.ps1`). There is one dataset, live, and one
 scheduler. The rows never leave the developer's own two machines: they cross the network only
 inside WireGuard, between devices signed in to the developer's own tailnet. Tailscale's
 coordination server sees which devices exist and their keys, not the traffic. The laptop's desk
@@ -146,14 +146,14 @@ list for a machine whose overlays are not the ones `.env` implies.
 ## Amendment, 2026-11-15: the database is forwarded, not published
 
 Research against Tailscale's and Docker's own documentation (recorded in
-`docs/specs/2026-11-14-multi-device-access-research.md` §6) found the overlay's
+`docs/work/specs/2026-11-14-multi-device-access-research.md` §6) found the overlay's
 premise weak on the machine it was written for. Docker Desktop on Windows does not document
 binding a published port to a VPN adapter's address; the address does not exist until
 Tailscale connects, and Docker does not retry a bind that failed at boot; and the inbound
 connection needs a firewall rule on the Tailscale interface.
 
 So on the desktop Postgres stays where `compose/dev.yml` puts it, on `127.0.0.1:5433`, and
-`scripts/serve-tailnet.ps1 -Database` asks Tailscale Serve to forward TCP 5433 on the tailnet
+`scripts/remote/serve-tailnet.ps1 -Database` asks Tailscale Serve to forward TCP 5433 on the tailnet
 to it. Serve is tailnet-only, as it is for the desk (ADR 0022). `compose/tailnet-db.yml`
 remains for a Linux host.
 

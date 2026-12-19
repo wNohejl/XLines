@@ -84,10 +84,10 @@ public class ParlayGradingTests
             leg.ParlayGroupId = parlay.Id;
             parlay.Legs.Add(leg);
         }
-        ParlayGrading.Apply(parlay, ParlayGrading.Grade(parlay, parlay.Legs));
+        ParlayGrading.Apply(parlay, ParlayGrading.Grade(parlay, parlay.Legs), DateTimeOffset.UtcNow);
 
         var straight = new JournalEntry { Stake = 100m, PriceTaken = -110 };
-        PerformanceAnalytics.ApplyResult(straight, EntryResult.Loss);
+        PerformanceAnalytics.ApplyResult(straight, EntryResult.Loss, DateTimeOffset.UtcNow);
 
         var ledger = ParlayGrading.Ledger([straight, .. legs], [parlay]);
         var summary = PerformanceAnalytics.Summarise(ledger);

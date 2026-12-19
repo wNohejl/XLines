@@ -1,0 +1,151 @@
+/* The Gamecast's play log, folded by drive or quarter (GamecastPlayGroups.razor). The card is the
+   desk's group (.wgroup) and each fold one of its rows; a fold is the desk's DeskDisclosure, whose
+   <details> and <summary> are drawn by that component, so the rules that reach them go through
+   ::deep from the card. Every figure is tabular. */
+
+/* A period's heading in the drive log: a quiet line the drives of that period sit under. */
+.gc__period {
+    min-height: 0;
+    padding-top: var(--space-2);
+    padding-bottom: var(--space-2);
+    font-size: var(--text-footnote);
+    font-weight: var(--weight-semibold);
+    color: var(--text-secondary);
+}
+
+/* A fold is a row of the card: its line, and under it, open, its plays. The row's flex is the
+   disclosure's to undo — a <details> laid out in a row would put its plays beside its line. */
+.gc__drives ::deep details.gc__drive {
+    display: block;
+}
+
+/* The fold's line is the disclosure's summary: the triangle, the side and the result, and what the
+   drive came to at the trailing edge. The row's type is kept; the hover is the raised fill. */
+.gc__drives ::deep .gc__drive > summary.gc__toggle {
+    margin: 0 0 0 calc(-1 * var(--space-1));
+    padding: 0 var(--space-2) 0 var(--space-1);
+    font-size: inherit;
+}
+
+.gc__drives ::deep .gc__drive > summary.gc__toggle:hover {
+    background: var(--surface-3);
+}
+
+.gc__drives ::deep .gc__drive > summary.gc__toggle > .disclosure__label {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.gc__lead {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+/* With every play shown there is nothing to fold: the same line, as a heading. */
+.gc__drive {
+    justify-content: space-between;
+}
+
+.gc__toggle--still {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    min-height: var(--control-h);
+}
+
+/* The side with the ball, its crest before its abbreviation (TeamMark's own rules, from
+   xlines.css). Wide enough for the crest and three letters, so a drive by BUF and one by KC
+   start their results at one edge. */
+.gc__team {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: baseline;
+    min-width: calc(18px + var(--space-2) + 3ch);
+    white-space: nowrap;
+    font-weight: var(--weight-semibold);
+}
+
+/* A basketball period's name at the head of its row, where a drive's side sits. */
+.gc__periodname {
+    flex: 0 0 auto;
+    min-width: 11ch;
+    white-space: nowrap;
+    font-weight: var(--weight-semibold);
+}
+
+.gc__result {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.gc__drive--open .gc__result {
+    color: var(--text-primary);
+}
+
+/* What a drive came to, at the row's trailing edge: where it ran, its result, the score it left. */
+.gc__drive-trail {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.gc__tally {
+    white-space: nowrap;
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+}
+
+.gc__tally--quiet {
+    font-weight: var(--weight-regular);
+    color: var(--text-secondary);
+}
+
+/* A narrow window keeps the words: the field line goes first, then the score a drive that
+   did not score left unchanged. The group is the container (.wgroup). */
+@container (max-width: 620px) {
+    .gc__drive-trail ::deep .fieldspan {
+        display: none;
+    }
+}
+
+@container (max-width: 460px) {
+    .gc__tally--quiet {
+        display: none;
+    }
+}
+
+/* Every play shown: a fold's plays are a row of their own, read as its line's continuation — no
+   hairline between them, indented to the side's leading edge as a disclosure's content is (the
+   row's inset, the triangle's 12px box and its gap). A narrow card's rows give their inset back,
+   and the indent follows them. */
+.gc__plays {
+    display: block;
+    padding-top: 0;
+    padding-left: calc(var(--space-4) + 12px + var(--space-2));
+}
+
+@container (max-width: 480px) {
+    .gc__plays {
+        padding-left: calc(var(--space-3) + 12px + var(--space-2));
+    }
+}
+
+.gc__plays::before {
+    display: none;
+}
+
+/* Open in a fold, the disclosure's own content already indents them, inside the row's inset. */
+.gc__drives ::deep .disclosure__content > .gc__plays {
+    padding: 0;
+}

@@ -1,0 +1,77 @@
+@using XLines.Data.Gamecast
+
+@*
+    Over the live field: each side's timeouts left as three pips beside its abbreviation, away
+    on the left and home on the right as the field has them, and between them a "Red zone" tag
+    while the ball is inside the defence's twenty. A side with no reading draws nothing; with
+    neither side read and the ball outside the red zone the strip is left out. Only while the
+    field follows the drive in progress: over an earlier drive, these would describe a moment
+    the picture is not of. GamecastPanel draws it, and only then.
+
+    Over the live court the same strip, by basketball's reading: each side's team fouls in the
+    period being played and "Bonus" beside the side that shoots on the other's next foul, counted
+    from the plays (CourtTelemetry.Fouls); its timeouts too where the provider states them.
+*@
+@if (Header.AwayTimeouts is not null || Header.HomeTimeouts is not null || Header.IsRedZone == true || Fouls is not null)
+{
+    <div class="gc__fieldstatus">
+        @RenderSide("away", Header.Away.Abbrev, Header.AwayTimeouts, Fouls?.Away, Fouls?.AwayBonus == true)
+        @if (Header.IsRedZone == true)
+        {
+            <Tag State="DeskState.Warning" Class="gc__redzone">Red zone</Tag>
+        }
+        @RenderSide("home", Header.Home.Abbrev, Header.HomeTimeouts, Fouls?.Home, Fouls?.HomeBonus == true)
+    </div>
+}
+@code {
+    [Parameter, EditorRequired] public GamecastHeader Header { get; set; } = default!;
+
+    /// <summary>
+    /// Basketball's reading over the court, where football has the red zone: each side's team fouls
+    /// in the period being played and which side is in the bonus (CourtTelemetry.Fouls). Null draws none.
+    /// </summary>
+    [Parameter] public XLines.Web.Components.Snippets.TeamFouls? Fouls { get; set; }
+
+    /// <summary>The timeouts a side starts with: three a half in football; a pip each.</summary>
+    [Parameter] public int Timeouts { get; set; } = 3;
+
+    /// <summary>
+    /// One side: its abbreviation, a pip for each timeout (filled for one left), its team fouls,
+    /// and "Bonus" while it shoots on the other side's next foul; each named in words.
+    /// </summary>
+    private RenderFragment RenderSide(string side, string abbrev, int? left, int? fouls, bool bonus) => @<text>
+        @if (left is not null || fouls is not null)
+        {
+            var kept = left is { } n ? Math.Clamp(n, 0, Timeouts) : (int?)null;
+            <span class="gc__timeouts gc__timeouts--@side" data-side="@side" role="img" aria-label="@SideLabel(abbrev, kept, fouls, bonus)">
+                <span class="gc__timeouts-side" aria-hidden="true">@abbrev</span>
+                @if (kept is { } pips)
+                {
+                    <span class="gc__pips" aria-hidden="true">
+                        @for (var i = 0; i < Timeouts; i++)
+                        {
+                            <span class="gc__pip @(i < pips ? "gc__pip--left" : null)"></span>
+                        }
+                    </span>
+                }
+                @if (fouls is { } count)
+                {
+                    <span class="gc__fouls" aria-hidden="true" data-fouls="@count">Fouls @count</span>
+                }
+                @if (bonus)
+                {
+                    <Tag State="DeskState.Warning" Class="gc__bonus" aria-hidden="true">Bonus</Tag>
+                }
+            </span>
+        }
+    </text>;
+
+    /// <summary>"WSH, 2 timeouts left", "PHI, 4 team fouls this period, in the bonus".</summary>
+    private static string SideLabel(string abbrev, int? left, int? fouls, bool bonus)
+    {
+        var words = left is { } kept ? GamecastText.TimeoutsLabel(abbrev, kept) : abbrev;
+        if (fouls is { } count)
+            words += count == 1 ? ", 1 team foul this period" : $", {count} team fouls this period";
+        return bonus ? words + ", in the bonus" : words;
+    }
+}

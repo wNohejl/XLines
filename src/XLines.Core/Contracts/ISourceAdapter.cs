@@ -33,6 +33,17 @@ public record CanonicalTeamRef(string Name, string? SourceTeamId = null, string?
     /// abbreviation when none did. Never written over an existing team's (that is <see cref="Abbrev"/>).
     /// </summary>
     public string? DeskAbbrev { get; init; }
+
+    /// <summary>
+    /// The club's colour and second colour as the provider states them (ESPN's <c>color</c> and
+    /// <c>alternateColor</c>, six hex digits). Taken onto the team only when they read as such
+    /// (<c>Team.ValidColor</c>), and never written over a held colour as nothing: a source that
+    /// sends none — every one but ESPN's scoreboard — leaves the team's as it was.
+    /// </summary>
+    public string? Color { get; init; }
+
+    /// <inheritdoc cref="Color"/>
+    public string? AlternateColor { get; init; }
 }
 
 /// <summary>
@@ -105,6 +116,10 @@ public record CanonicalGame(
 /// <param name="AwayLinescore">The same, for the away side.</param>
 /// <param name="PossessionSourceTeamId">ESPN's own id for the team with the ball.</param>
 /// <param name="YardLine">ESPN's <c>situation.yardLine</c> as given; see <c>Game.YardLine</c> for its frame.</param>
+/// <param name="LastPlayAthletesJson">
+/// The players named on the last play, as <c>Game.LastPlayAthletes</c>' jsonb array; null when the
+/// scoreboard names none.
+/// </param>
 public record CanonicalLive(
     int? Period,
     string? DisplayClock,
@@ -122,7 +137,8 @@ public record CanonicalLive(
     int? HomeTimeouts = null,
     int? AwayTimeouts = null,
     string? LastPlay = null,
-    string? SituationJson = null);
+    string? SituationJson = null,
+    string? LastPlayAthletesJson = null);
 
 /// <summary>Canonical priced outcome as normalised at the adapter boundary.</summary>
 public record CanonicalOdds(

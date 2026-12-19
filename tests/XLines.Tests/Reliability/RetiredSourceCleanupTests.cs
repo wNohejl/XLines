@@ -1,3 +1,4 @@
+using XLines.Tests.Support;
 using XLines.Core.Entities;
 using XLines.Data;
 using Microsoft.EntityFrameworkCore;
@@ -16,11 +17,12 @@ namespace XLines.Tests.Reliability;
 /// existing database heals itself rather than waiting for someone to run a script.
 /// </para>
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class RetiredSourceCleanupTests(PostgresFixture fixture)
 {
     private DatabaseInitializer Create(XLinesDbContext db)
-        => new(db, NullLogger<DatabaseInitializer>.Instance);
+        => TestDatabases.Initializer(db);
 
     private static IngestionRun Run(int sourceId, DateTimeOffset at)
         => new()

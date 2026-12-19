@@ -1,0 +1,95 @@
+/* A football game's scores (GamecastScoring.razor), stamped as a play is: when, the side, the play,
+   the score it left. Its own names for its parts, so no rule here is also the play log's
+   (PlayLog.razor.css). Every figure is tabular. */
+.gc__score {
+    display: grid;
+    grid-template-columns: 7ch calc(18px + var(--space-2) + 4ch) minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+    align-items: baseline;
+}
+
+.gc__score-when {
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* The side that scored, its crest before its abbreviation (TeamMark's own rules, from xlines.css). */
+.gc__score-team {
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
+    font-weight: var(--weight-semibold);
+}
+
+.gc__score-tally {
+    white-space: nowrap;
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+}
+
+/* A narrow card keeps the play's words: the side, the play and the score it left stack in one
+   column beside the time, rather than the play wrapping a word a line between them. */
+@container (max-width: 460px) {
+    .gc__score {
+        grid-template-columns: 7ch minmax(0, 1fr);
+        row-gap: var(--space-1);
+    }
+
+    .gc__score > .gc__score-team,
+    .gc__score > .gc__scorebody,
+    .gc__score > .gc__score-tally {
+        grid-column: 2;
+    }
+}
+
+/* A score leads with its headline, as the play log's rows do (weight, not size, says which line
+   to read first); ESPN's sentence sits under it, and the drive's figures under that, quieter. */
+.gc__scorebody {
+    min-width: 0;
+}
+
+.gc__score-headline {
+    display: block;
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+    text-wrap: pretty;
+}
+
+.gc__score-text {
+    display: block;
+    text-wrap: pretty;
+}
+
+.gc__scoredrive {
+    display: block;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+/* A score whose drive is known is a button onto it: the browser's look undone, the row's type
+   and its inset hairline kept, the hover the raised fill and the focus the desk's inset ring, as
+   the drive chart's rows are. The drive on the field is its pressed state, said by aria-pressed;
+   the field and the chart already show which drive it is, so the row takes no fill of its own. */
+button.gc__score {
+    appearance: none;
+    width: 100%;
+    margin: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    letter-spacing: inherit;
+    color: var(--text-primary);
+    text-align: start;
+    cursor: pointer;
+}
+
+button.gc__score:hover {
+    background: var(--surface-3);
+}
+
+button.gc__score:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring-inset);
+}

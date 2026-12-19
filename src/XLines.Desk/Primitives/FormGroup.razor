@@ -1,4 +1,7 @@
 @namespace XLines.Desk.Primitives
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IServiceProvider Services
 
 @*
     A grouped form, drawn as a section card: the house shape for asking the operator for
@@ -9,7 +12,7 @@
     optional key, count or segmented filter (Keys). A full-width hairline divides the bar from
     the rows, and the rows inside are divided by inset hairlines; nothing inside draws another
     box. The sentence that explains the group is its footer, under the card — the HIG's grouped
-    list, drawn the way macOS draws a grouped form (apple-hig-components, forms.md).
+    list, drawn the way macOS draws a grouped form (apple-hig-web, house/forms.md).
 
     The name used to be a quiet grey line floating above the group, and on a window of several
     sections the sections ran together: a header attached to nothing, a gap, a box (user report,
@@ -28,34 +31,69 @@
 
     The label column is the group's to set: --form-label, as a CSS length, so every row in the
     group lines its controls up on the same edge.
+
+    Folding and enlarging (ADR 0032, addendum 2026-12-10). A card with a Key folds: its title is
+    the press of a disclosure triangle on the bar's leading edge, as the HIG's disclosure triangle
+    sits beside the label it discloses (DeskDisclosure draws the same triangle), and folded the
+    card is its bar alone — the title, and the one line the card offers for that state (Summary).
+    The heading holds the button, the accordion's shape: a screen reader walks the window's
+    headings and finds each one a press. Only the title is the press, never the whole bar, so the
+    bar's Keys keep their own presses. Folded rows are not drawn at all, so a heavy card costs
+    nothing folded, unless the card asks to keep them alive (KeepAlive). Option-click (Alt-click)
+    folds or unfolds every card in the window, as it does an outline on the Mac.
+
+    A card that can use the room (Enlargeable) carries a second quiet key at the bar's trailing
+    edge: pressed, the card is the window's only content, the width of its body and at least its
+    height, and the key turns into "All sections", which Escape also presses. One card per window
+    is enlarged; enlarging another swaps. It is a state of the window, not a new window and not the
+    browser's full screen. What the card holds hears it through the cascaded DeskSectionState, and
+    a stylesheet through data-enlarged.
+
+    A fold is remembered per kind of window and card key, in the desk's saved layout
+    (WindowManager.Sections, DeskSections), so a reload opens every window folded as it was left.
+    An enlargement is the window's own, for as long as it is open: a new window, or the desk after
+    a reload, opens with every card in place.
 *@
 
-<section class="wsection @SpanClass @Class"
-         aria-labelledby="@(Title is null ? null : _headId)"
+<section class="wsection @SpanClass @(Cards ? "wsection--cards" : null) @(_unfolding ? "wsection--unfolding" : null) @Class"
+         aria-labelledby="@(Title is null ? null : HeadId)"
          style="@Style"
-         @attributes="Rest">
-    <div class="wgroup @GroupClass" style="@(LabelWidth is null ? null : $"--form-label: {LabelWidth}")">
-        @if (Title is not null || Keys is not null)
-        {
-            <div class="wgroup__bar">
-                @if (Title is not null)
-                {
-                    <h3 class="wgroup__title" id="@_headId">@Title</h3>
-                }
-                @if (Keys is not null)
-                {
-                    <div class="wgroup__keys">@Keys</div>
-                }
-            </div>
-        }
-        @ChildContent
-    </div>
+         data-section-key="@Key"
+         data-collapsed="@Folded"
+         data-enlarged="@IsEnlarged"
+         hidden="@StandsAside"
+         @attributes="Attributes">
+    @if (Cards)
+    {
+        @Bar
+        <div class="wsection__cards @GroupClass" id="@BodyId">
+            @if (ShowsBody)
+            {
+                @Body
+            }
+        </div>
+    }
+    else
+    {
+        <div class="wgroup @GroupClass" id="@BodyId" style="@(LabelWidth is null ? null : $"--form-label: {LabelWidth}")">
+            @Bar
+            @if (ShowsBody)
+            {
+                @Body
+            }
+        </div>
+    }
 
     @Notice
 
-    @if (Footer is not null)
+    @if (!Folded)
     {
-        <p class="wgroup__foot">@Footer</p>
+        @if (Footer is not null)
+        {
+            <p class="wgroup__foot">@Footer</p>
+        }
+
+        @After
     }
 </section>
 
@@ -77,12 +115,20 @@
 
     /// <summary>
     /// A Note about the group's state — a cost worth knowing — under the card and before its footer:
-    /// a box of its own, so never inside the card.
+    /// a box of its own, so never inside the card. It stays when the card is folded: a warning about
+    /// the card is worth reading without unfolding it.
     /// </summary>
     [Parameter] public RenderFragment? Notice { get; set; }
 
     /// <summary>The sentence that explains the group, under the card: what it will do, what it returns.</summary>
     [Parameter] public RenderFragment? Footer { get; set; }
+
+    /// <summary>
+    /// What follows the footer under the card, for a card whose explanation is more than one
+    /// sentence: further footer paragraphs (<c>p.wgroup__foot</c>), what the last run did, or the
+    /// key row that acts on the card. Drawn only while the card is unfolded, as the footer is.
+    /// </summary>
+    [Parameter] public RenderFragment? After { get; set; }
 
     /// <summary>How much of a <c>.wflow</c> flow's row the card takes. One track unless it says otherwise.</summary>
     [Parameter] public DeskCardSpan Span { get; set; } = DeskCardSpan.Track;
@@ -93,15 +139,121 @@
     /// <summary>Extra classes on the section.</summary>
     [Parameter] public string? Class { get; set; }
 
-    /// <summary>Extra classes on the group itself, for a window's own rows.</summary>
+    /// <summary>Extra classes on the group itself (or on the cards' container, with <see cref="Cards"/>), for a window's own rows.</summary>
     [Parameter] public string? GroupClass { get; set; }
 
     [Parameter] public string? Style { get; set; }
 
+    /// <summary>
+    /// The card's name in its window, stable across releases ("lines", "box-score"): what its fold is
+    /// remembered by, per kind of window, and its enlargement by, in its window. A card with a key and a title folds unless
+    /// <see cref="Collapsible"/> says otherwise; a card without one keeps no state and does not fold.
+    /// Unique among the cards one window draws.
+    /// </summary>
+    [Parameter] public string? Key { get; set; }
+
+    /// <summary>
+    /// Whether the title folds the card. Unset, a card folds when it has a <see cref="Key"/> and a
+    /// <see cref="Title"/>: every keyed card on the desk folds the same way. False for a card that is
+    /// the window's whole purpose — a form being filled in — where folding it would hide the task.
+    /// </summary>
+    [Parameter] public bool? Collapsible { get; set; }
+
+    /// <summary>
+    /// Whether the card starts folded, before the operator has said otherwise: a card whose answer is
+    /// its <see cref="Summary"/> most of the time (a record, a count), opened when the detail is wanted.
+    /// </summary>
+    [Parameter] public bool StartsCollapsed { get; set; }
+
+    /// <summary>
+    /// One line beside the title while the card is folded — "12 plays · last: punt", "3 open" — so a
+    /// folded card still answers the question it is there for. Phrasing content only: it sits inside
+    /// the title's press.
+    /// </summary>
+    [Parameter] public RenderFragment? Summary { get; set; }
+
+    /// <summary>
+    /// Keep the rows drawn, hidden, while the card is folded, for a card whose content holds what a
+    /// redraw would lose — a half-typed field, a live subscription. Off, a folded card draws nothing
+    /// below its bar.
+    /// </summary>
+    [Parameter] public bool KeepAlive { get; set; }
+
+    /// <summary>
+    /// Whether the card offers to fill its window. Opt-in: for a card whose content can use the room —
+    /// a chart, a wide table, a long list — not for a card of form rows, which reads at a form's width
+    /// whatever the window. Needs a <see cref="Key"/>, a <see cref="Title"/> and a window, and is not
+    /// offered to a card inside another card.
+    /// </summary>
+    [Parameter] public bool Enlargeable { get; set; }
+
+    /// <summary>
+    /// The content draws its own cards (several, each a FormGroup or a card of its own), so this
+    /// section must not be a card around them — a card in a card is the one nesting the house rule
+    /// forbids. The section is then an unframed header over them: the same title in the same voice,
+    /// the same fold and enlarge keys, with no fill and no edge (as SnippetShell's Cards).
+    /// </summary>
+    [Parameter] public bool Cards { get; set; }
+
+    /// <summary>
+    /// The title's DOM id, for content that names a list or a region by the card's title
+    /// (<c>aria-labelledby</c>). Unset, the card makes one of its own.
+    /// </summary>
+    [Parameter] public string? TitleId { get; set; }
+
+    /// <summary>
+    /// The title's heading rank: 3, the rank of a section straight in a window, or 4 for a card inside
+    /// a section the window's outline already names. Anything else draws 3.
+    /// </summary>
+    [Parameter] public int HeadingLevel { get; set; } = 3;
+
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? Rest { get; set; }
 
-    private readonly string _headId = "fg-" + Guid.NewGuid().ToString("N")[..8];
+    /// <summary>The window this card is drawn in (AppWindow), which scopes its fold and enlargement.</summary>
+    [CascadingParameter(Name = "WindowId")]
+    public string? WindowId { get; set; }
+
+    /// <summary>The card this one sits inside, if any.</summary>
+    [CascadingParameter]
+    public DeskSectionState? Parent { get; set; }
+
+    private readonly string _ownId = "fg-" + Guid.NewGuid().ToString("N")[..8];
+
+    private WindowManager? _manager;
+    private string? _kind;
+    private (string Scope, string? Kind, string Key)? _registered;
+    private (bool Folds, bool StartsCollapsed, bool CanEnlarge)? _said;
+    private bool _localCollapsed;
+    private bool _seeded;
+    private bool _unfolding;
+    private bool _focusEnlargeKey;
+    private bool _disposed;
+    private ElementReference _enlargeKey;
+
+    private string HeadId => TitleId ?? _ownId;
+    private string BodyId => _ownId + "-body";
+    private int Depth => Parent is null ? 0 : Parent.Depth + 1;
+    private DeskSections? Sections => _manager?.Sections;
+
+    /// <summary>The card keeps its state in its window's store: it has a key, a window and a manager.</summary>
+    private bool Tracked => Key is not null && WindowId is not null && Sections is not null;
+
+    private bool Folds => Title is not null && (Collapsible ?? Key is not null);
+
+    private bool CanEnlarge => Enlargeable && Title is not null && Tracked && Depth == 0;
+
+    private bool IsEnlarged => CanEnlarge && Sections!.Enlarged(WindowId!, _kind) == Key;
+
+    /// <summary>Another card in this window is enlarged, so this one stands aside.</summary>
+    private bool StandsAside => Tracked && Depth == 0 && Sections!.Enlarged(WindowId!, _kind) is { } other && other != Key;
+
+    private bool Folded => Folds && !IsEnlarged
+        && (Tracked ? Sections!.IsCollapsed(WindowId!, _kind, Key!, StartsCollapsed) : _localCollapsed);
+
+    private bool ShowsBody => !Folded || KeepAlive;
+
+    private DeskSectionState State => new(Key, IsEnlarged, Depth);
 
     private string? SpanClass => Span switch
     {
@@ -109,4 +261,212 @@
         DeskCardSpan.Rest => "wsection--rest",
         _ => null
     };
+
+    /// <summary>The caller's attributes, and while the card is enlarged, Escape to put it back.</summary>
+    private IReadOnlyDictionary<string, object>? Attributes
+    {
+        get
+        {
+            if (!IsEnlarged)
+                return Rest;
+
+            var merged = Rest is null ? new Dictionary<string, object>() : new Dictionary<string, object>(Rest);
+            merged["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, OnKeyDown);
+            return merged;
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        _manager = Services.GetService<WindowManager>();
+
+        if (_manager is not null)
+            _manager.Sections.Changed += OnSectionsChanged;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!_seeded)
+        {
+            _localCollapsed = StartsCollapsed;
+            _seeded = true;
+        }
+
+        _kind = WindowId is null ? null : _manager?.Find(WindowId)?.Definition.Key;
+
+        (string Scope, string? Kind, string Key)? wanted = Tracked ? (WindowId!, _kind, Key!) : null;
+        var says = (Folds, StartsCollapsed, CanEnlarge);
+
+        // Told again whenever what the card says of itself moves, not only when its key does: a card
+        // whose Enlargeable follows its data (a list's card, enlargeable only while it has rows)
+        // would otherwise keep what it said on its first render.
+        if (wanted == _registered && says == _said)
+            return;
+
+        if (wanted != _registered)
+            Unregister();
+
+        if (wanted is { } next)
+        {
+            _registered = next;
+            _said = says;
+            Sections!.Register(next.Scope, next.Kind, next.Key, Folds, StartsCollapsed, CanEnlarge, owner: this);
+        }
+    }
+
+    private RenderFragment Body => __builder =>
+    {
+        <CascadingValue Value="@State">
+            @ChildContent
+        </CascadingValue>
+    };
+
+    private RenderFragment Bar => __builder =>
+    {
+        @if (Title is not null || Keys is not null)
+        {
+            <div class="wgroup__bar">
+                @if (Title is not null)
+                {
+                    @if (HeadingLevel == 4)
+                    {
+                        <h4 class="wgroup__title" id="@HeadId">@TitleInside</h4>
+                    }
+                    else
+                    {
+                        <h3 class="wgroup__title" id="@HeadId">@TitleInside</h3>
+                    }
+                }
+                @if (Keys is not null)
+                {
+                    <div class="wgroup__keys">@Keys</div>
+                }
+                @if (CanEnlarge)
+                {
+                    var enlarged = IsEnlarged;
+
+                    @* The same element in both states, so focus stays on it across the press. Enlarged
+                       it says where it goes in words — a symbol alone would not say "back" — and its
+                       name keeps the words it shows. *@
+                    <button type="button" class="wgroup__enlarge @(enlarged ? "wgroup__enlarge--back" : null)" @ref="_enlargeKey"
+                            title="@(enlarged ? "Back to all sections (Esc)" : $"Enlarge {Title}")"
+                            aria-label="@(enlarged ? "Back to all sections" : $"Enlarge {Title}")"
+                            aria-keyshortcuts="@(enlarged ? "Escape" : null)"
+                            @onclick="ToggleEnlarge">
+                        <Glyph Icon="@(enlarged ? DeskIcons.CloseFullscreen : DeskIcons.OpenInFull)" />
+                        @if (enlarged)
+                        {
+                            <span class="wgroup__enlarge-word">All sections</span>
+                        }
+                    </button>
+                }
+            </div>
+        }
+    };
+
+    /// <summary>
+    /// The title, as the disclosure's press when the card folds; as words when it does not, or while
+    /// it is enlarged, when it cannot.
+    /// </summary>
+    private RenderFragment TitleInside => __builder =>
+    {
+        @if (Folds && !IsEnlarged)
+        {
+            var folded = Folded;
+
+            <button type="button" class="wgroup__disclose"
+                    aria-expanded="@(folded ? "false" : "true")"
+                    aria-controls="@BodyId"
+                    @onclick="Toggle">
+                <span class="wgroup__mark" aria-hidden="true"><Glyph Icon="@DeskIcons.ArrowRight" /></span>
+                <span class="wgroup__name">@Title</span>
+                @if (folded && Summary is not null)
+                {
+                    <span class="wgroup__summary">@Summary</span>
+                }
+            </button>
+        }
+        else
+        {
+            @Title
+        }
+    };
+
+    private void Toggle(MouseEventArgs e)
+    {
+        var collapse = !Folded;
+        _unfolding = !collapse;
+
+        if (!Tracked)
+        {
+            _localCollapsed = collapse;
+            return;
+        }
+
+        if (e.AltKey)
+            Sections!.SetAllCollapsed(WindowId!, _kind, collapse);
+        else
+            Sections!.SetCollapsed(WindowId!, _kind, Key!, collapse, StartsCollapsed);
+    }
+
+    private void ToggleEnlarge()
+    {
+        if (!CanEnlarge)
+            return;
+
+        Sections!.SetEnlarged(WindowId!, _kind, IsEnlarged ? null : Key);
+        _focusEnlargeKey = true;
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && IsEnlarged)
+            ToggleEnlarge();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Into the enlarged card on the press, and back to the key that enlarged it on the way out —
+        // the key is both, so it is where focus goes either way, also after Escape from deep inside.
+        if (!_focusEnlargeKey)
+            return;
+
+        _focusEnlargeKey = false;
+
+        try
+        {
+            await _enlargeKey.FocusAsync();
+        }
+        catch (InvalidOperationException)
+        {
+            // Drawn without a key (no longer enlargeable): nothing to put focus on.
+        }
+    }
+
+    private void OnSectionsChanged(string scope)
+    {
+        if (_disposed || scope != WindowId)
+            return;
+
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void Unregister()
+    {
+        if (_registered is { } old)
+            Sections?.Unregister(old.Scope, old.Kind, old.Key, owner: this);
+
+        _registered = null;
+        _said = null;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+
+        if (_manager is not null)
+            _manager.Sections.Changed -= OnSectionsChanged;
+
+        Unregister();
+    }
 }

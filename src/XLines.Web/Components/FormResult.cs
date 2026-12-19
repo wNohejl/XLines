@@ -26,22 +26,28 @@ namespace XLines.Web.Components;
 /// </param>
 /// <param name="ScoreFor">Points scored, when the score means anything.</param>
 /// <param name="ScoreAgainst">Points conceded, on the same footing.</param>
+/// <param name="GameId">
+/// The game behind the result, so a tag can open it. Last and defaulted so a run built where no
+/// window is wanted need not know it; zero means "not known", and a run is only made clickable by
+/// its host handing it a callback.
+/// </param>
 public readonly record struct FormResult(
     DateTimeOffset StartsAt,
     string Opponent,
     bool Home,
     bool? Won,
     int? ScoreFor,
-    int? ScoreAgainst)
+    int? ScoreAgainst,
+    int GameId = 0)
 {
     /// <summary>Whether the score is worth printing. A scheduled game has no score, not 0-0.</summary>
     public bool HasScore => ScoreFor is not null && ScoreAgainst is not null;
 
     public static FormResult From(TeamGameLogRow r)
-        => new(r.StartsAt, r.Opponent, r.Home, r.Won, r.ScoreFor, r.ScoreAgainst);
+        => new(r.StartsAt, r.Opponent, r.Home, r.Won, r.ScoreFor, r.ScoreAgainst, r.GameId);
 
     public static FormResult From(TeamRecentGame r)
-        => new(r.StartsAt, r.Opponent, r.Home, r.Won, r.ScoreFor, r.ScoreAgainst);
+        => new(r.StartsAt, r.Opponent, r.Home, r.Won, r.ScoreFor, r.ScoreAgainst, r.GameId);
 
     public static IReadOnlyList<FormResult> From(IEnumerable<TeamGameLogRow> rows)
         => rows.Select(From).ToList();
