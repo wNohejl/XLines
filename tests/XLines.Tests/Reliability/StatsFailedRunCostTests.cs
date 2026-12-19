@@ -13,6 +13,7 @@ namespace XLines.Tests.Reliability;
 /// does: the budget guard, the month's count and pacing read the runs, and a failed run that
 /// recorded nothing left the month reading low until the next good call.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class StatsFailedRunCostTests(PostgresFixture fixture)
 {
@@ -36,9 +37,9 @@ public class StatsFailedRunCostTests(PostgresFixture fixture)
     }
 
     private static StatsIngestionService Service(XLinesDbContext db)
-        => new(db, new EntityResolver(db),
+        => new(db, new EntityResolver(db, TimeProvider.System),
             new CreditBudgetGuard(new BudgetCalculator(db), NullLogger<CreditBudgetGuard>.Instance),
-            NullLogger<StatsIngestionService>.Instance);
+            NullLogger<StatsIngestionService>.Instance, TimeProvider.System);
 
     /// <summary>
     /// Removes the stub source and its runs. A source whose only runs failed reads as stale, and the

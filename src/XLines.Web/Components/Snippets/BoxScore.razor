@@ -1,0 +1,101 @@
+@namespace XLines.Web.Components.Snippets
+@using XLines.Data.CrossReference
+
+@*
+    A game's box score: a bar that chooses the view and how many players it lists, then a card a
+    side (BoxScoreSide), away first. The host places it in its .gameroster__cols, whose two columns
+    hold the sides; the bar spans them.
+
+    Read the way Head to head is: the leaders open it, and the rest is one press further. Each side
+    shows its five leading players in the view, ranked by the view's headline number (passing yards,
+    points, innings), and "Show all" lists everyone — for both sides at once, so the two cards stay
+    the same reading. The view is the box score's own filter: an NFL game a group at a time as ESPN
+    prints it, an MLB game its batters or its pitchers (BoxScoreViews). A sport read whole (NBA) has
+    nothing to choose and draws no picker.
+
+    Both choices live here, not in the host, so the Game window and the Gamecast filter the same way,
+    and both outlive a refreshed box score (a live game is read every few seconds) for as long as the
+    view still exists.
+*@
+
+@if (Away.Count > 0 || Home.Count > 0)
+{
+    var views = BoxScoreViews.For(Sport, [.. Away, .. Home]);
+    var view = views.FirstOrDefault(v => v.Key == _viewKey) ?? views[0];
+    var awayCount = view.Lines(Away).Count;
+    var homeCount = view.Lines(Home).Count;
+    var more = Math.Max(awayCount, homeCount) > Leaders;
+
+    @if (views.Count > 1 || more)
+    {
+        <div class="boxscore__bar" role="toolbar" aria-label="Box score view">
+            @if (views.Count is > 1 and <= 5)
+            {
+                @* A gate for a few fixed views (MLB's two), as every short choice on the desk is. *@
+                <DeskSwitch TValue="string" Label="Box score view" Size="DeskKeySize.Small"
+                            Options="@views.Select(v => new DeskSwitchOption<string>(v.Key, v.Label, $"The {v.Label.ToLowerInvariant()} lines")).ToList()"
+                            Value="@view.Key" ValueChanged="Choose" />
+            }
+            else if (views.Count > 5)
+            {
+                @* A pop-up past the gate's five (an NFL game's ten groups), each with who is in it. *@
+                <DeskPopUp TValue="string" Label="Show" Class="boxscore__picker" ShowFigure="false"
+                           Options="@PickerOptions(views)" Value="@view.Key" ValueChanged="Choose" />
+            }
+
+            @if (more)
+            {
+                <DeskButton Size="DeskKeySize.Small" Class="boxscore__more"
+                            Icon="@(_all ? DeskIcons.ExpandLess : DeskIcons.ExpandMore)"
+                            Title="@(_all ? $"List each side's top {Leaders} only" : "List every player on both sides")"
+                            aria-expanded="@(_all ? "true" : "false")"
+                            OnClick="() => _all = !_all">
+                    @(_all ? $"Top {Leaders}" : $"Show all {awayCount + homeCount}")
+                </DeskButton>
+            }
+        </div>
+    }
+
+    <BoxScoreSide Side="Away" Team="@AwayName" Sport="@Sport" Abbrev="@AwayAbbrev" OnPlayer="OnPlayer"
+                  View="view" Limit="@(_all ? null : Leaders)" />
+    <BoxScoreSide Side="Home" Team="@HomeName" Sport="@Sport" Abbrev="@HomeAbbrev" OnPlayer="OnPlayer"
+                  View="view" Limit="@(_all ? null : Leaders)" />
+}
+
+@code {
+    /// <summary>The away side's lines.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<BoxScoreLine> Away { get; set; } = [];
+
+    /// <summary>The home side's lines.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<BoxScoreLine> Home { get; set; } = [];
+
+    [Parameter, EditorRequired] public string AwayName { get; set; } = "Away";
+
+    [Parameter, EditorRequired] public string HomeName { get; set; } = "Home";
+
+    /// <summary>The game's sport key: its views, and each side's crest.</summary>
+    [Parameter] public string? Sport { get; set; }
+
+    [Parameter] public string? AwayAbbrev { get; set; }
+
+    [Parameter] public string? HomeAbbrev { get; set; }
+
+    /// <summary>A player's name followed: their id and name, for the host to open the Player window.</summary>
+    [Parameter] public EventCallback<(int PlayerId, string Name)> OnPlayer { get; set; }
+
+    /// <summary>How many players a side lists before "Show all": the Head to head's five.</summary>
+    public const int Leaders = GameHeadToHead.Take;
+
+    private string? _viewKey;
+    private bool _all;
+
+    private void Choose(string key) => _viewKey = key;
+
+    /// <summary>Each view with how many players it holds, both sides together.</summary>
+    private List<DeskPopUpOption<string>> PickerOptions(IReadOnlyList<BoxScoreView> views)
+        => views.Select(v =>
+        {
+            var n = v.Lines(Away).Count + v.Lines(Home).Count;
+            return new DeskPopUpOption<string>(v.Key, v.Label) { Detail = n == 1 ? "1 player" : $"{n} players" };
+        }).ToList();
+}

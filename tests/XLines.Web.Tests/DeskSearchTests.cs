@@ -135,7 +135,7 @@ public class DeskSearchTests : DeskTestContext
 
     /// <summary>
     /// A toolbar's search shares the row with the keys: the field and the actions are siblings in
-    /// the one row, the search straight before them, not a full-width field on a row of its own
+    /// the one row, the search leading it, not a full-width field on a row of its own
     /// that pushes the window's content down.
     /// </summary>
     [Fact]
@@ -157,7 +157,9 @@ public class DeskSearchTests : DeskTestContext
         var search = row.Single(c => c.ClassList.Contains("search"));
         var actions = row.Single(c => c.ClassList.Contains("ptoolbar__actions"));
 
-        Assert.Same(actions, search.NextElementSibling);
+        // The search leads the row (the filters are built into it), and the keys are in the same row.
+        Assert.Same(search, row[0]);
+        Assert.Same(search.ParentElement, actions.ParentElement);
         // Named for what it searches, and the field can be emptied in one press.
         Assert.Equal("Search teams or matchups", search.QuerySelector("input")!.GetAttribute("aria-label"));
         Assert.Equal("Search teams", search.QuerySelector("input")!.GetAttribute("placeholder"));
@@ -186,7 +188,7 @@ public class DeskSearchTests : DeskTestContext
         Assert.Matches(@"\.ptoolbar > \.search ~ \.ptoolbar__actions \{\s*margin-left:\s*0", controls);
 
         // No window widens it again.
-        var app = DeskConventions.WithoutComments(Sheet("XLines.Web", "wwwroot", "css", "xlines.css"));
+        var app = DeskConventions.WithoutComments(Support.Sheets.App);
         Assert.DoesNotMatch(@"\.ptoolbar[^{},]*\.search\b", app);
     }
 

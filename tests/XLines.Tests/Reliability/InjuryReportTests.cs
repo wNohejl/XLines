@@ -12,6 +12,7 @@ namespace XLines.Tests.Reliability;
 /// where the id is not on file, never creating a player, and leaving alone a player the report
 /// no longer names. One run row for the pass.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class InjuryReportTests(PostgresFixture fixture)
 {
@@ -58,7 +59,7 @@ public class InjuryReportTests(PostgresFixture fixture)
         => new(id, name, "QB", "16", "Minnesota Vikings", status, note);
 
     private static InjuryReportService Service(XLinesDbContext db, StubReport source)
-        => new(db, [source], NullLogger<InjuryReportService>.Instance);
+        => new(db, [source], NullLogger<InjuryReportService>.Instance, TimeProvider.System);
 
     [Fact]
     public async Task The_report_is_written_onto_the_players_it_names()

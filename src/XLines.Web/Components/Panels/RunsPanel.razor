@@ -1,8 +1,8 @@
 @using XLines.Data
 @using XLines.Desk.Windowing
-@using Microsoft.EntityFrameworkCore
+@using XLines.Web.Services
 @inherits PanelBase
-@inject IDbContextFactory<XLinesDbContext> DbFactory
+@inject IRunsData Data
 
 @* The quiet columns here are .quiet, not .dim. .dim is --text-tertiary — the tier for an
    annotation nobody has to read — and it measures 2.70:1 on the panel, below WCAG AA. A job
@@ -10,6 +10,11 @@
    an aside: they sit a step under the row at --text-secondary (5.71:1), which passes. A failed
    run's error is .down, --state-negative-ink, which passes too. *@
 
+@* The log is the window's whole content, so the toolbar, the table and its footer stand at a
+   table's reading width, centred in a wider window (.wmeasure): maximised, a run's state and
+   start sat at one edge and its detail, the sentence the row exists to say, a screen away, with
+   Refresh as far again from the pickers it sits beside. *@
+<div class="wmeasure">
 <PanelToolbar>
     <ChildContent>
         <DeskSelect TValue="string" aria-label="Source"
@@ -30,11 +35,8 @@
             }
         </DeskSelect>
     </ChildContent>
-    <Actions>
-        <DeskButton Icon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">
-            Refresh
-        </DeskButton>
-    </Actions>
+    @* No Refresh key: the window watches the runs topic and re-reads on every run that lands, so
+       a key offering to reload repainted the same rows (History dropped its own for the same reason). *@
 </PanelToolbar>
 
 @* No section rule over the table: the window is called Runs and the table is all it holds, so a
@@ -56,72 +58,72 @@
        kept for a screen reader; a run that failed or half-failed keeps its tag. Two hundred
        green capsules was a wall of colour, and two hundred "Success" in grey was a wall of
        words: either way the failed row it was there to show was hard to find. *@
-    <PropertyColumn T="IngestionRun" TProperty="RunStatus" Property="r => r.Status" Title="State"
+    <DeskColumn T="IngestionRun" TProperty="RunStatus" Property="r => r.Status" Title="State"
                     HeaderClass="ops-col--fit" CellClass="ops-col--fit">
         <CellTemplate>
             @if (context.Item.Status == RunStatus.Success)
             {
-                <span class="ops-ok"><MudIcon Icon="@Icons.Material.Filled.Check" aria-hidden="true" /><span class="sr-only">Success</span></span>
+                <span class="ops-ok"><MudIcon Icon="@DeskIcons.Check" aria-hidden="true" /><span class="sr-only">Success</span></span>
             }
             else
             {
                 <Tag State="@StatusState(context.Item.Status)">@context.Item.Status</Tag>
             }
         </CellTemplate>
-    </PropertyColumn>
+    </DeskColumn>
 
     @* A source's runs are its own window, so the name is the way through to them. A name is
        one reading and does not break; in a narrow window the column gives way to the detail,
        which names the source itself on a row that has nothing else to say. *@
-    <PropertyColumn T="IngestionRun" TProperty="string" Property="r => r.Source!.Name" Title="Source"
+    <DeskColumn T="IngestionRun" TProperty="string" Property="r => r.Source!.Name" Title="Source"
                     HeaderClass="col--wide ops-col--fit" CellClass="col--wide ops-col--fit">
         <CellTemplate>
             <DeskLink Destination="source"
-                      Icon="@Icons.Material.Filled.MonitorHeart"
+                      Icon="@DeskIcons.MonitorHeart"
                       OnClick="() => Manager.OpenRuns(context.Item.SourceId, context.Item.Source?.Name)">
                 @context.Item.Source?.Name
             </DeskLink>
         </CellTemplate>
-    </PropertyColumn>
+    </DeskColumn>
 
-    <PropertyColumn T="IngestionRun" TProperty="string" Property="r => r.JobKey" Title="Job"
+    <DeskColumn T="IngestionRun" TProperty="string" Property="r => r.JobKey" Title="Job"
                     HeaderClass="col--wide ops-col--fit" CellClass="col--wide ops-col--fit">
         <CellTemplate><span class="mono quiet">@context.Item.JobKey</span></CellTemplate>
-    </PropertyColumn>
+    </DeskColumn>
 
     @* To the minute, on one line: the seconds broke the stamp over two lines in a window beside
        the Board, and how long a run took is the Took column's reading, not this one's. *@
-    <PropertyColumn T="IngestionRun" TProperty="DateTimeOffset" Property="r => r.StartedAt"
+    <DeskColumn T="IngestionRun" TProperty="DateTimeOffset" Property="r => r.StartedAt"
                     Title="@($"Started ({DisplayTime.Label})")" Align="Align.Right" InitialDirection="SortDirection.Descending"
                     HeaderClass="ops-col--fit" CellClass="ops-col--fit">
         <CellTemplate>
             <span class="quiet">@DisplayTime.Format(context.Item.StartedAt, "MMM d HH:mm")</span>
         </CellTemplate>
-    </PropertyColumn>
+    </DeskColumn>
 
     @* Sorts on the real duration so "slowest run" is one click, not a scan of formatted text. *@
-    <PropertyColumn T="IngestionRun" TProperty="double?"
+    <DeskColumn T="IngestionRun" TProperty="double?"
                     Property="r => r.FinishedAt == null ? null : (r.FinishedAt - r.StartedAt)!.Value.TotalMilliseconds"
                     Title="Took" Align="Align.Right" HeaderClass="col--wide ops-col--fit" CellClass="col--wide ops-col--fit">
         <CellTemplate>
-            <span class="quiet">@(context.Item.Duration is { } d ? $"{d.TotalMilliseconds:N0}ms" : "—")</span>
+            <span class="quiet">@(context.Item.Duration is { } d ? Took(d) : "—")</span>
         </CellTemplate>
-    </PropertyColumn>
+    </DeskColumn>
 
-    <PropertyColumn T="IngestionRun" TProperty="int" Property="r => r.RowsIngested" Title="Rows" Align="Align.Right" Format="N0"
+    <DeskColumn T="IngestionRun" TProperty="int" Property="r => r.RowsIngested" Title="Rows" Align="Align.Right" Format="N0"
                     HeaderClass="col--wider ops-col--fit" CellClass="col--wider ops-col--fit" />
 
-    <PropertyColumn T="IngestionRun" TProperty="int" Property="r => r.RequestsMade" Title="Requests" Align="Align.Right"
+    <DeskColumn T="IngestionRun" TProperty="int" Property="r => r.RequestsMade" Title="Requests" Align="Align.Right"
                     HeaderClass="col--wider ops-col--fit" CellClass="col--wider ops-col--fit">
         <CellTemplate><span class="quiet">@context.Item.RequestsMade.ToString("N0")</span></CellTemplate>
-    </PropertyColumn>
+    </DeskColumn>
 
-    <PropertyColumn T="IngestionRun" TProperty="int" Property="r => r.CreditsSpent" Title="Credits" Align="Align.Right"
+    <DeskColumn T="IngestionRun" TProperty="int" Property="r => r.CreditsSpent" Title="Credits" Align="Align.Right"
                     HeaderClass="col--wider ops-col--fit" CellClass="col--wider ops-col--fit">
         <CellTemplate>
             <span class="quiet">@(context.Item.CreditsSpent > 0 ? context.Item.CreditsSpent.ToString("N0") : "—")</span>
         </CellTemplate>
-    </PropertyColumn>
+    </DeskColumn>
 
     @* What the run did, in its own sentence ("UFC: 37 asked, 0 answered; 37 set aside until
        Nov 23."), then what went wrong, if anything did. A failed run's error is said in the
@@ -131,7 +133,7 @@
        clipping at a third of the window. A row with nothing to say names its source, but only
        while the Source column is folded away (xlines.css, .opsrun__source): the cell is never
        blank, and never repeats a column beside it. *@
-    <PropertyColumn T="IngestionRun" TProperty="string" Property="r => r.Detail ?? r.Error!" Title="Detail"
+    <DeskColumn T="IngestionRun" TProperty="string" Property="r => r.Detail ?? r.Error!" Title="Detail"
                     HeaderClass="ops-col--grow" CellClass="ops-col--grow">
         <CellTemplate>
             @if (context.Item.Detail is not { Length: > 0 } && context.Item.Error is not { Length: > 0 })
@@ -147,7 +149,7 @@
                 <span class="trunc @ErrorTone(context.Item.Status)" title="@context.Item.Error">@context.Item.Error</span>
             }
         </CellTemplate>
-    </PropertyColumn>
+    </DeskColumn>
 </DeskGrid>
 
 @if (Loaded)
@@ -162,6 +164,7 @@
     </p>
 }
 }
+</div>
 
 @code {
     protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Runs };
@@ -213,8 +216,40 @@
     private async Task OnSourceChanged(string value)
     {
         _sourceFilter = value ?? string.Empty;
+        Remember(int.TryParse(_sourceFilter, out var id) ? id : null);
         await LoadAsync();
     }
+
+    /// <summary>
+    /// Writes the source picked here into the window's own parameters, as the Odds window does.
+    /// The desk re-aims a singleton only when asked for something its parameters do not already
+    /// say: still holding the source it was opened on after All sources was picked, following that
+    /// source again from Ops matched, changed nothing, and the picker stayed on All sources.
+    /// </summary>
+    private void Remember(int? sourceId)
+    {
+        _aimedAt = sourceId;
+
+        if (WindowId is null || Manager.Find(WindowId) is not { } window)
+            return;
+
+        WindowManager.Aim(window.Parameters, sourceId is { } id
+            ? new Dictionary<string, object> { [nameof(SourceId)] = id }
+            : new Dictionary<string, object>());
+
+        // "Runs · ESPN" over every source's runs would name the wrong thing.
+        window.TitleOverride = sourceId is { } picked && _sources.FirstOrDefault(s => s.Id == picked) is { } source
+            ? $"Runs · {source.Name}"
+            : null;
+    }
+
+    /// <summary>How long a run took, read at a glance: "840ms", "12.4s", "3m 05s" — not "183,402ms".</summary>
+    private static string Took(TimeSpan d) => d.TotalSeconds switch
+    {
+        < 1 => $"{d.TotalMilliseconds:N0}ms",
+        < 60 => $"{d.TotalSeconds:0.0}s",
+        _ => $"{(int)d.TotalMinutes}m {d.Seconds:00}s"
+    };
 
     private async Task OnStatusChanged(string value)
     {
@@ -224,28 +259,43 @@
 
     private Task LoadAsync() => WithActivityAsync(ReadRunsAsync, RunsPulse, RunsStatus);
 
+    /// <summary>
+    /// The load in flight, cancelled by the next. A runs notice reloads this window, and a filter
+    /// changed meanwhile must not be painted over by the slower read of the one before it.
+    /// </summary>
+    private readonly LatestRead _reads = new();
+
+    protected override void OnDispose() => _reads.Cancel();
+
+    /// <summary>
+    /// Read into locals and handed over at once, and only by the latest load. The token is taken
+    /// here, inside the work, so Try again, which repeats it, starts a read of its own.
+    /// </summary>
     private async Task ReadRunsAsync()
     {
-        await using var db = await DbFactory.CreateDbContextAsync();
+        var ct = _reads.Next();
 
-        // Read with the first load that succeeds, so a window whose first read failed still
-        // gets its source picker once a filter or a retry gets through.
-        if (!_sourcesRead)
+        await LatestRead.HandOverAsync(ct, () => ReadAsync(ct), read =>
         {
-            _sources = await db.Sources.AsNoTracking().OrderBy(s => s.Name).ToListAsync();
-            _sourcesRead = true;
-        }
+            // With the first load that succeeds, so a window whose first read failed still
+            // gets its source picker once a filter or a retry gets through.
+            if (read.Sources is not null)
+            {
+                _sources = [.. read.Sources];
+                _sourcesRead = true;
+            }
 
-        var query = db.IngestionRuns.AsNoTracking().Include(r => r.Source).AsQueryable();
-
-        if (int.TryParse(_sourceFilter, out var sourceId))
-            query = query.Where(r => r.SourceId == sourceId);
-
-        if (Enum.TryParse<RunStatus>(_statusFilter, out var status))
-            query = query.Where(r => r.Status == status);
-
-        _runs = await query.OrderByDescending(r => r.StartedAt).Take(RunLimit).ToListAsync();
+            _runs = [.. read.Runs];
+        });
     }
+
+    private Task<RunsRead> ReadAsync(CancellationToken ct)
+        => Data.ReadAsync(
+            withSources: !_sourcesRead,
+            sourceId: int.TryParse(_sourceFilter, out var sourceId) ? sourceId : null,
+            status: Enum.TryParse<RunStatus>(_statusFilter, out var status) ? status : null,
+            limit: RunLimit,
+            ct);
 
     // Recent failures are what this window is for, so they drive its pulse.
     private int RecentFailures => _runs.Take(20).Count(r => r.Status == RunStatus.Failed);

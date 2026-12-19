@@ -13,6 +13,7 @@ namespace XLines.Tests.Reliability;
 /// seconds while a game is on and a write is what raises the desk's change notice, so a poll
 /// that saw nothing new must write nothing — and one that saw the clock move must write once.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class LiveGameStateIntegrationTests(PostgresFixture fixture)
 {
@@ -68,7 +69,7 @@ public class LiveGameStateIntegrationTests(PostgresFixture fixture)
         var sport = await SeedSportAsync(db);
         var startsAt = Hour(-1);
 
-        var game = await new EntityResolver(db).ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
+        var game = await new EntityResolver(db, TimeProvider.System).ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
 
         await using var read = fixture.CreateContext();
         var row = await read.Games.Include(g => g.AwayTeam).SingleAsync(g => g.Id == game.Id);
@@ -104,13 +105,13 @@ public class LiveGameStateIntegrationTests(PostgresFixture fixture)
         await using (var first = fixture.CreateContext())
         {
             sport = await SeedSportAsync(first);
-            await new EntityResolver(first).ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
+            await new EntityResolver(first, TimeProvider.System).ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
         }
 
         var counter = new RowCounter();
         await using var second = Context(counter);
 
-        await new EntityResolver(second).ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
+        await new EntityResolver(second, TimeProvider.System).ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
 
         // jsonb comes back from Postgres re-spaced and re-ordered, so a string comparison alone
         // would call the linescore changed on every poll.
@@ -127,18 +128,59 @@ public class LiveGameStateIntegrationTests(PostgresFixture fixture)
         await using (var first = fixture.CreateContext())
         {
             sport = await SeedSportAsync(first);
-            await new EntityResolver(first).ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
+            await new EntityResolver(first, TimeProvider.System).ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
         }
 
         var counter = new RowCounter();
         await using var second = Context(counter);
 
-        var game = await new EntityResolver(second).ResolveGameAsync(
+        var game = await new EntityResolver(second, TimeProvider.System).ResolveGameAsync(
             sport, "espn", LiveGame(sport.Key, startsAt, "7:51", 471), CancellationToken.None);
 
         Assert.Equal(1, counter.Rows);
         Assert.Equal("7:51", game.DisplayClock);
         Assert.Equal(471, game.ClockSeconds);
+    }
+
+    /// <summary>
+    /// The scoreboard usually hears of a play before the summary holds it: a pass that moved the last
+    /// play, the ball or the down asks the gamecast feed in this process for a read of the game, once
+    /// the row is saved. The clock alone is not a play, and a pass that moved nothing asks nothing.
+    /// </summary>
+    [Fact]
+    public async Task APlayOnTheScoreboardAsksTheGamecastFeedForAReadAndTheClockAloneDoesNot()
+    {
+        var startsAt = Hour(-1);
+        var lanes = new GamecastLanes();
+        lanes.FeedLeads(true);
+        Sport sport;
+        int gameId;
+
+        await using (var first = fixture.CreateContext())
+        {
+            sport = await SeedSportAsync(first);
+            gameId = (await new EntityResolver(first, TimeProvider.System, lanes)
+                .ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None)).Id;
+        }
+
+        lanes.TakeAsked();
+
+        async Task<IReadOnlyCollection<int>> PassAsync(CanonicalGame game)
+        {
+            await using var db = fixture.CreateContext();
+            await new EntityResolver(db, TimeProvider.System, lanes).ResolveGameAsync(sport, "espn", game, CancellationToken.None);
+            return lanes.TakeAsked().Keys.ToList();
+        }
+
+        Assert.Empty(await PassAsync(LiveGame(sport.Key, startsAt)));
+        Assert.Empty(await PassAsync(LiveGame(sport.Key, startsAt, "7:51", 471)));
+
+        var play = LiveGame(sport.Key, startsAt, "7:51", 471);
+        play = play with { Live = play.Live! with { LastPlay = "J.Herbert pass short left intended for L.McConkey INTERCEPTED by T.Kirk." } };
+        Assert.Equal([gameId], await PassAsync(play));
+
+        var turnover = play with { Live = play.Live! with { PossessionSourceTeamId = "14", DownDistanceText = "1st & 10 at LAR 40" } };
+        Assert.Equal([gameId], await PassAsync(turnover));
     }
 
     [Fact]
@@ -147,7 +189,7 @@ public class LiveGameStateIntegrationTests(PostgresFixture fixture)
         await using var db = fixture.CreateContext();
         var sport = await SeedSportAsync(db);
         var startsAt = Hour(-3);
-        var resolver = new EntityResolver(db);
+        var resolver = new EntityResolver(db, TimeProvider.System);
 
         await resolver.ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
 
@@ -174,13 +216,109 @@ public class LiveGameStateIntegrationTests(PostgresFixture fixture)
         Assert.Null(game.Situation);
     }
 
+    private const string TwoAthletes =
+        """[{"id":"4429201","shortName":"O.Hampton","fullName":"Omarion Hampton","jersey":"28","position":"RB","teamId":"24"},"""
+        + """{"id":"3916387","shortName":"N.Landman","fullName":"Nate Landman","jersey":"53","position":"LB","teamId":"14"}]""";
+
+    /// <summary>
+    /// The players on the last play land on the game as jsonb, a poll repeating them writes nothing
+    /// (compared as json, as the linescore is), a play naming nobody clears them, and so does the
+    /// final, with the rest of the situation.
+    /// </summary>
+    [Fact]
+    public async Task TheLastPlaysAthletesAreWrittenChangeOnlyAndClearWhenNoneOrNotInPlay()
+    {
+        var startsAt = Hour(-3);
+        Sport sport;
+        var named = LiveGame("", startsAt);
+
+        await using (var first = fixture.CreateContext())
+        {
+            sport = await SeedSportAsync(first);
+            var live = LiveGame(sport.Key, startsAt);
+            named = live with { Live = live.Live! with { LastPlayAthletesJson = TwoAthletes } };
+            var game = await new EntityResolver(first, TimeProvider.System).ResolveGameAsync(sport, "espn", named, CancellationToken.None);
+
+            var athletes = JsonNode.Parse(game.LastPlayAthletes!)!.AsArray();
+            Assert.Equal(["4429201", "3916387"], athletes.Select(a => (string)a!["id"]!));
+        }
+
+        var counter = new RowCounter();
+        await using (var again = Context(counter))
+        {
+            // Re-spaced: the same players in other whitespace are not a change.
+            var respaced = named with { Live = named.Live! with { LastPlayAthletesJson = JsonNode.Parse(TwoAthletes)!.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) } };
+            await new EntityResolver(again, TimeProvider.System).ResolveGameAsync(sport, "espn", respaced, CancellationToken.None);
+            Assert.Equal(0, counter.Rows);
+        }
+
+        await using (var none = fixture.CreateContext())
+        {
+            var game = await new EntityResolver(none, TimeProvider.System).ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
+            Assert.Null(game.LastPlayAthletes);
+        }
+
+        await using (var final = fixture.CreateContext())
+        {
+            var resolver = new EntityResolver(final, TimeProvider.System);
+            await resolver.ResolveGameAsync(sport, "espn", named, CancellationToken.None);
+
+            var over = named with { Status = "final" };
+            var game = await resolver.ResolveGameAsync(sport, "espn", over, CancellationToken.None);
+
+            Assert.Equal(GameStatus.Final, game.Status);
+            Assert.Null(game.LastPlayAthletes);
+        }
+    }
+
+    /// <summary>
+    /// A club's colours arrive with its scoreboard reference and are kept lower-cased; a later
+    /// reference with none — a book, The Odds API, a player upsert by name — leaves them; one
+    /// that is not six hex digits is ignored; a new valid one replaces the old.
+    /// </summary>
+    [Fact]
+    public async Task AClubsColoursAreKeptAndNeverClearedByASourceThatSendsNone()
+    {
+        await using var db = fixture.CreateContext();
+        var sport = await SeedSportAsync(db);
+
+        Team team;
+        await using (var first = fixture.CreateContext())
+            team = await new EntityResolver(first, TimeProvider.System).ResolveTeamAsync(sport, "espn",
+                new CanonicalTeamRef("Los Angeles Rams", "14", "LAR") { Color = "003594", AlternateColor = "FFD100" }, CancellationToken.None);
+
+        await using (var silent = fixture.CreateContext())
+            await new EntityResolver(silent, TimeProvider.System).ResolveTeamAsync(sport, "the-odds-api",
+                new CanonicalTeamRef("Los Angeles Rams"), CancellationToken.None);
+
+        await using (var junk = fixture.CreateContext())
+            await new EntityResolver(junk, TimeProvider.System).ResolveTeamAsync(sport, "espn",
+                new CanonicalTeamRef("Los Angeles Rams", "14", "LAR") { Color = "#003594", AlternateColor = "gold" }, CancellationToken.None);
+
+        await using (var read = fixture.CreateContext())
+        {
+            var row = await read.Teams.SingleAsync(t => t.Id == team.Id);
+            Assert.Equal(("003594", "ffd100"), (row.Color, row.AlternateColor));
+        }
+
+        await using (var next = fixture.CreateContext())
+            await new EntityResolver(next, TimeProvider.System).ResolveTeamAsync(sport, "espn",
+                new CanonicalTeamRef("Los Angeles Rams", "14", "LAR") { Color = "002244" }, CancellationToken.None);
+
+        await using (var read = fixture.CreateContext())
+        {
+            var row = await read.Teams.SingleAsync(t => t.Id == team.Id);
+            Assert.Equal(("002244", "ffd100"), (row.Color, row.AlternateColor));
+        }
+    }
+
     [Fact]
     public async Task AGameSeenWithoutLiveStateKeepsWhatItHad()
     {
         await using var db = fixture.CreateContext();
         var sport = await SeedSportAsync(db);
         var startsAt = Hour(-1);
-        var resolver = new EntityResolver(db);
+        var resolver = new EntityResolver(db, TimeProvider.System);
 
         await resolver.ResolveGameAsync(sport, "espn", LiveGame(sport.Key, startsAt), CancellationToken.None);
 
@@ -202,7 +340,7 @@ public class LiveGameStateIntegrationTests(PostgresFixture fixture)
         var canonical = LiveGame(sport.Key, startsAt);
         canonical = canonical with { Live = canonical.Live! with { PossessionSourceTeamId = "999" } };
 
-        var game = await new EntityResolver(db).ResolveGameAsync(sport, "espn", canonical, CancellationToken.None);
+        var game = await new EntityResolver(db, TimeProvider.System).ResolveGameAsync(sport, "espn", canonical, CancellationToken.None);
 
         Assert.Null(game.PossessionTeamId);
         Assert.Equal(2, await db.Teams.CountAsync(t => t.SportId == sport.Id));

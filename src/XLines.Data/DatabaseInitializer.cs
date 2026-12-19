@@ -20,8 +20,10 @@ public sealed record MigrationPlacementOptions(bool AllowRemoteMigration);
 /// </para>
 /// </summary>
 public class DatabaseInitializer(XLinesDbContext db, ILogger<DatabaseInitializer> logger,
-    MigrationPlacementOptions? placement = null)
+    MigrationPlacementOptions? placement = null, TimeProvider? clock = null)
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     public async Task InitialiseAsync(CancellationToken ct = default)
     {
         var connectionString = db.Database.GetConnectionString();
@@ -135,7 +137,7 @@ public class DatabaseInitializer(XLinesDbContext db, ILogger<DatabaseInitializer
     /// with the source, because they were never real. Fixtures the demo source invented before
     /// it was taught to quote the real schedule are <i>not</i> touched here — removing a game can
     /// take a journal entry with it, and deleting what someone recorded is a decision for them
-    /// rather than for a startup path. <c>scripts/sql/purge-demo-data.sql</c> does that part.
+    /// rather than for a startup path. <c>scripts/data/sql/purge-demo-data.sql</c> does that part.
     /// </para>
     ///
     /// <para>
@@ -189,9 +191,11 @@ public class DatabaseInitializer(XLinesDbContext db, ILogger<DatabaseInitializer
     /// </summary>
     public async Task EnsurePartitionsAsync(CancellationToken ct = default)
     {
+        var now = _clock.GetUtcNow();
+
         for (var offset = 0; offset <= 2; offset++)
         {
-            var target = DateTimeOffset.UtcNow.AddMonths(offset);
+            var target = now.AddMonths(offset);
             await db.Database.ExecuteSqlRawAsync(
                 "SELECT lineops_ensure_odds_partition({0})", [target], ct);
         }
@@ -260,6 +264,20 @@ public class DatabaseInitializer(XLinesDbContext db, ILogger<DatabaseInitializer
                 Kind = SourceKind.Stats,
                 BaseUrl = "https://api.the-odds-api.com/v4/",
                 MonthlyCreditBudget = 500,
+                Enabled = false
+            },
+            // The second price source (ADR 0033): its own key and its own allowance, counted in
+            // objects (one per event returned) and held here as its monthly "credits", a backstop
+            // to the rolling 30-day count its job prices by. Seeded off and left off: it runs only
+            // on request, so it is kept out of the freshness rules, KPIs and alerts a feed is
+            // measured by. Its runs are still recorded against it, as every run is.
+            new Source
+            {
+                Key = SourceAccounts.SportsGameOdds,
+                Name = "SportsGameOdds",
+                Kind = SourceKind.Odds,
+                BaseUrl = "https://api.sportsgameodds.com/v2/",
+                MonthlyCreditBudget = 2500,
                 Enabled = false
             },
             new Source

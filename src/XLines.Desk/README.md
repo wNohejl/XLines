@@ -359,8 +359,9 @@ palette and contrast test read the row. Literally:
    The last argument is its accent list, its own accent first, with no palettes — a list in
    `DeskFamilyAccents` (`Theming/DeskAccent.cs`), or `[new("blue", "Blue")]` inline for a family
    that offers only its own. A new heading is a constant in `DeskThemeGroups`.
-2. `Theming/DeskPalette.cs` — `KanagawaDark` and `KanagawaLight`, value for value from its blocks
-   (and `Overlay`, the scrim, which has no CSS token).
+2. `Theming/DeskPalettes.TerraToZenburn.cs` — `KanagawaDark` and `KanagawaLight`, value for value
+   from its blocks (and `Overlay`, the scrim, which has no CSS token). `DeskPalettes` is a partial
+   class across `DeskPalette.cs` and the `DeskPalettes.*.cs` files, in the order of `themes.css`.
 3. `wwwroot/css/themes.css` — `[data-theme="kanagawa-dark"]` and `[data-theme="kanagawa-light"]`,
    each redeclaring every colour token of the Standard dark block, in its order, and nothing else:
    `color-scheme`, `--surface-0` … `-3`, `--separator`, `-strong`, `--text-primary`, `-secondary`,
@@ -368,7 +369,10 @@ palette and contrast test read the row. Literally:
    `-negative-hover`, `-warning`, the four inks (`--state-*-ink`, `--accent-ink`), `--chart-neutral`,
    `-dim`, the four `--material-*` tiers, `--shadow-1` … `-sheet`, `-inset`, `--sheen`, `-soft`,
    `--knob` and `--key-press`; plus, beside the fill each thins, any wash or key alpha that departs
-   from the default. The washes, the key's line and sheen and the blur are derived (above).
+   from the default. The washes, the key's line and sheen and the blur are derived (above), and so
+   is a two-sided chart's pair, `--chart-side-home` (the ink) and `--chart-side-away` (the neutral),
+   which only a Graphite accent block re-points, 3:1 apart and 3:1 off the panel, with its row's
+   `AccentPalette.SideHome` (and `SideAway` where the neutral is too light) beside it.
    `--on-accent` is the family's own and need not be white: Ayu, Midnight and Synthwave dark, Paper
    and Terra carry dark or parchment labels.
 
@@ -507,6 +511,7 @@ system edge on controls and cards (the one place a control carries an edge at re
 | `DeskButton` | The key: the caller states how loud (`Emphasis`) and whether it destroys. Every weight wears the same finish — a top line and a sheen above the label (`--key-*`), an inner shade while held; Plain only while pointed at — so weight still carries the hierarchy. | `MudButton` |
 | `DeskChart` | A chart that names the kind of number it shows and headlines its takeaway. | `MudChart` |
 | `DeskCheckbox` | One setting that is on or off. | — |
+| `DeskChip` | A small capsule key beside what it acts on — a fold ("More · 5 items") or one filter. `Pressed`/`PressedChanged` are the caller's state; given `Controls` it is a disclosure (`aria-expanded`, `aria-controls`), otherwise a toggle (`aria-pressed`). A native button, so Tab, Enter and Space are the browser's; pressed is a deeper neutral fill and a semibold word, never a hue, and the accent is only its focus ring. | `MudChip` |
 | `DeskDialog` | A floating, non-modal panel for comparing things beside the desk. | — |
 | `DeskDisclosure` | Details hidden behind a label until they are wanted. | — |
 | `DeskErrorPage` | The page a host shows when a request failed: what happened, its reference, and the way back. | — |
@@ -580,6 +585,26 @@ parameters:
   tracks fit, the whole row below that; it must be the flow's second card).
 - `LabelWidth` — the group's label column (`--form-label`) as a CSS length; `Class`, `GroupClass`
   and `Style` for the section, the group and the section; other attributes land on the section.
+- `Key` — the card's stable name, what its fold is remembered by: per kind of window, in the
+  saved layout (`DeskLayout.Sections`, through `WindowManager.Sections`). Only a fold that differs
+  from the card's default is kept. An enlargement is the window's own, in memory: a new window
+  and a reloaded desk open with every card in place.
+- `Collapsible` — on by default for a card with a `Title` and a `Key`: the title becomes a
+  disclosure button (`button.wgroup__disclose`, `aria-expanded`, `aria-controls` naming the group)
+  with a turning chevron. Folded, the card is its bar and its `Summary` (one line after the title);
+  the rows, the footer and `After` are not rendered unless `KeepAlive`. `StartsCollapsed` sets the
+  default. Option-click folds or unfolds every card in the window. `false` for a form being filled.
+- `Enlargeable` — opt-in, for a top-level card in a window: a second quiet key fills the window's
+  content area with this card and sets the others aside; its "All sections" or Escape restores,
+  and focus stays on the key. One per window; enlarging another swaps. Content reads it from the
+  cascaded `DeskSectionState` (`Key`, `Enlarged`, `Depth`) or the section's `data-enlarged`.
+  It follows the parameter: a card that stops being enlargeable while enlarged, or leaves, puts
+  every card back. What else the window draws stands aside too, except what stays: anything marked
+  `data-section-stay` (`PanelTitle`, `PanelToolbar`, `PanelForm`, a block `Note` and `DeskDialog`
+  carry it; put it on a window's own head, such as a sticky header) and every live region (`role`
+  `status` or `alert`, `aria-live` — so `PanelLoadFailure` and its Retry stay).
+- `After` — what follows the footer; `Cards` — an unframed header over content that draws cards of
+  its own; `TitleId` and `HeadingLevel` (3, or 4 under a section's own heading).
 
 The bar's one full-width hairline is a divider inside the one card, not a second edge; nothing in
 the bar, a cell or a row draws a border or a shadow. Its fill is a `color-mix` of `--surface-2` and
@@ -601,12 +626,22 @@ the bar, a cell or a row draws a border or a shadow. Its fill is a `color-mix` o
   does, and its last row's hairline stands down for the card's edge (no second frame, no doubled
   bottom edge); the sentence and the confirm take the rows' inset. A window writes none of this
   in its own sheet.
+- **A table reads at a table's width.** A card whose body is a table of several columns takes
+  `Class="wsection--pair"`: two tracks once two fit (856px of flow), the whole row below that, so
+  in a flow of three a card or a second table takes the third track instead of a gutter opening
+  inside every row. A window whose whole content is a table or two (with their toolbar, title or
+  tabs) wraps it in `div.wmeasure`: `max-width: var(--measure-table)` (1280px), centred, or
+  `.wmeasure--narrow` (`--measure-table-narrow`, 800px) for a list of a few short columns — the
+  one cap allowed, because it caps rows, never a flow of cards. A `MetricRow` of one to six tiles
+  stops at that many `--metric-max` (240px) tiles, at the leading edge.
 - **Narrow is the card's.** The group is a container: form rows stack their labels under 400px of
   card, split cells under 720px, and the bar, rows and cells tighten their inset under 480px.
 - **Spelled by hand**, only where `FormGroup` cannot be used: `section.wsection` (with
   `aria-labelledby`) `> div.wgroup > div.wgroup__bar > h3.wgroup__title` (and `div.wgroup__keys`),
-  the rows, then `p.wgroup__foot` after the `.wgroup`. `.wgroup__head`, a quiet line above the
-  group, is the old spelling, kept for sections not yet moved; nothing new uses it.
+  the rows, then `p.wgroup__foot` after the `.wgroup`. A card spelled by hand does not fold or
+  enlarge, so it is the one card in its window that does not: prefer `FormGroup`'s `After`,
+  `TitleId`, `HeadingLevel` or `Cards`. `.wgroup__head`, a quiet line above the group, is the old
+  spelling; nothing new uses it.
 
 Toasts are raised through a service, `DeskToasts` (`Success`, `Info`, `Warn`, `Fail`, `Added`,
 `Removed`, `Show`; `Raise` returns the notice so its owner can take it down), and drawn by the
@@ -669,6 +704,7 @@ a fresh project that wires the Desk can open it from the strip or the palette.
 | --- | --- | --- |
 | Edges | A control or group has one edge. A form is not boxed around a bordered group, and a group carries its hairline where it is defined. A section card's name is in its header bar, whose full-width hairline divides it from the rows inside the one card; the footer is under the card. | `DeskCssConventionTests` (`A_form_is_not_boxed`, `A_group_carries_its_hairline_where_it_is_defined`) |
 | Sections are cards in a flow | A window's section is one card named in its bar, nothing inside it draws a box, and a window of several puts them in `.wflow`: more width is more columns, never wider cards. | `FormGroupTests` (`The_bar_is_divided_from_the_rows_by_one_full_width_hairline_and_draws_no_edge_of_its_own`, `Nothing_inside_a_card_draws_a_box`, `The_flow_adds_columns_rather_than_widening_cards_and_aligns_them_to_the_start`) |
+| A table reads at a table's width | A table card takes two tracks (`.wsection--pair`), a window of tables stands at the table measure (`.wmeasure`), a row of tiles stops at its tiles' width. | `TableMeasureCssTests` |
 | One Filled key | A context has at most one Filled key, last in its row; everything else is Tinted or Plain. A selected choice in the accent's wash (a column's showing tab, a checked toggle) is selection, not a Filled key. | `PanelToolbarTests.Keeps_every_key_in_one_actions_item_after_the_pickers` (the Filled key last); the count is held in review |
 | Sentence case | Titles, headers, keys and tags read in sentence case. | `PanelHeader` and `PanelSection` set the rule's type; no test reads copy yet |
 | Keys explain themselves | A key that waits says why in text on its row, not in a title a disabled key never shows, and the key is described by that text; secondary keys come first and the Filled key last, and a confirm asks Cancel first. | `KeyRowTests`, `KeyRowAdoptionTests` (in the host's tests), `InlineConfirmTests` |

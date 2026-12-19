@@ -2,6 +2,7 @@
 @using XLines.Core.Entities
 @using XLines.Data.CrossReference
 @using XLines.Web.Components.Snippets
+@inject TimeProvider Clock
 
 @*
     Where the market stands on one side of one game, read from what is stored.
@@ -56,12 +57,12 @@
         @* Every book on the side, by what it pays, against the fair price at its own number, and
            how long it has held it. Replaces the movement columns, which for a side nobody has
            moved were "unmoved" and "seen once" in every row. *@
-        @* Ranked on the whole market and capped at the top five, as every book table is (BookRanking),
-           the rest behind the key under it. *@
+        @* Ranked on the whole market, the main sportsbooks first, as every book table is (BookRanking),
+           the rest behind the More chip under it. *@
         var books = BookRanking.Order(Books(Rows, Side), b => b.Book, Side, Other);
         <div class="standing__books" id="@_booksId">
-        <DeskGrid T="BookStanding" Items="BookRanking.Visible(books, IsExpanded)" Resizable="false" EmptyText="No prices on this side.">
-            <PropertyColumn T="BookStanding" TProperty="string" Property="b => b.Book" Title="Book"
+        <DeskGrid T="BookStanding" Items="BookRanking.Visible(books, b => b.Book, IsExpanded)" Resizable="false" EmptyText="No prices on this side.">
+            <DeskColumn T="BookStanding" TProperty="string" Property="b => b.Book" Title="Book"
                             Sortable="false" HeaderClass="ops-col--grow" CellClass="ops-col--grow">
                 <CellTemplate>
                     @BookNames.Display(context.Item.Book)@(" ")
@@ -70,14 +71,14 @@
                         <Tag State="DeskState.Positive">Best</Tag>
                     }
                 </CellTemplate>
-            </PropertyColumn>
+            </DeskColumn>
 
-            <TemplateColumn T="BookStanding" Title="Now" Align="Align.Right" Sortable="false"
+            <DeskTemplateColumn T="BookStanding" Title="Now" Align="Align.Right" Sortable="false"
                             HeaderClass="ops-col--fit" CellClass="ops-col--fit">
                 <CellTemplate><span class="movement__quote">@OddsPanel.Quote(context.Item.Now)</span></CellTemplate>
-            </TemplateColumn>
+            </DeskTemplateColumn>
 
-            <TemplateColumn T="BookStanding" Title="Against fair" Align="Align.Right" Sortable="false"
+            <DeskTemplateColumn T="BookStanding" Title="Against fair" Align="Align.Right" Sortable="false"
                             HeaderClass="ops-col--fit" CellClass="ops-col--fit">
                 <CellTemplate>
                     @if (context.Item.Ev is { } ev)
@@ -89,18 +90,19 @@
                         <span class="dim">no fair price at this number</span>
                     }
                 </CellTemplate>
-            </TemplateColumn>
+            </DeskTemplateColumn>
 
-            <TemplateColumn T="BookStanding" Title="Held for" Align="Align.Right" Sortable="false"
+            <DeskTemplateColumn T="BookStanding" Title="Held for" Align="Align.Right" Sortable="false"
                             HeaderClass="ops-col--fit" CellClass="ops-col--fit">
                 <CellTemplate>
                     <DeskTooltip Text="@($"This number since {DisplayTime.Stamp(context.Item.Since)}")">
                         <span class="dim num" tabindex="0">@Held(context.Item.Since)</span>
                     </DeskTooltip>
                 </CellTemplate>
-            </TemplateColumn>
+            </DeskTemplateColumn>
         </DeskGrid>
-        <MoreBooks Total="books.Count" Expanded="IsExpanded" ExpandedChanged="SetExpandedAsync" Controls="@_booksId" />
+        <MoreBooks Books="books.Select(b => b.Book)" First="Side" Second="Other" Expanded="IsExpanded" ExpandedChanged="SetExpandedAsync" Controls="@_booksId"
+                   Polled="Polled" />
         </div>
     }
 
@@ -128,7 +130,7 @@
     {
         <div class="standing__keys">
             <DeskButton Size="DeskKeySize.Small" Emphasis="DeskEmphasis.Tinted"
-                        Icon="@Icons.Material.Filled.CloudDownload" OnClick="OnPull">
+                        Icon="@DeskIcons.CloudDownload" OnClick="OnPull">
                 @pull
             </DeskButton>
         </div>
@@ -166,10 +168,13 @@
 
     [Parameter] public EventCallback OnPull { get; set; }
 
+    /// <summary>The books the desk polls (<c>PolledBooks</c>), for the priced-of-polled count under the books; null or empty: unknown.</summary>
+    [Parameter] public IReadOnlyCollection<string>? Polled { get; set; }
+
     /// <summary>The clock ages are read against; the wall clock unless a test sets one.</summary>
     [Parameter] public DateTimeOffset? Now { get; set; }
 
-    private DateTimeOffset At => Now ?? DateTimeOffset.UtcNow;
+    private DateTimeOffset At => Now ?? Clock.GetUtcNow();
 
     /// <summary>
     /// Whether every book shows. Bound by Line movement, which keeps it per market for as long as

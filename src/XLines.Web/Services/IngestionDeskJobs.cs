@@ -1,6 +1,6 @@
-using System.Globalization;
 using XLines.Desk;
 using XLines.Ingestion.Services;
+using XLines.Web.Components;
 
 namespace XLines.Web.Services;
 
@@ -70,7 +70,7 @@ public sealed class IngestionDeskJobs(IngestionJobs jobs) : IDeskJobs
 
     /// <summary>A day's progress as the phrase the busy key shows: "NFL Sep 8 · 3 of 4".</summary>
     public static string Phrase(RangePullProgress p)
-        => $"{p.Sport.ToUpperInvariant()} {p.Day.ToString("MMM d", CultureInfo.InvariantCulture)} · {p.Done + 1} of {p.Of}";
+        => $"{p.Sport.ToUpperInvariant()} {DisplayTime.Day(p.Day)} · {p.Done + 1} of {p.Of}";
 
     private sealed class Phrases(IProgress<string> key) : IProgress<RangePullProgress>
     {
@@ -95,7 +95,7 @@ public sealed class IngestionDeskJobs(IngestionJobs jobs) : IDeskJobs
         => job.Metered && (job.NeedsKey || job.EstimatedCredits <= 0)
             ? NeedsKey
             : job.EstimatedCredits > 0
-            ? $"{job.EstimatedCredits} {(job.EstimatedCredits == 1 ? "credit" : "credits")}"
+            ? $"{job.EstimatedCredits} {(job.EstimatedCredits == 1 ? job.CostUnit : job.CostUnit + "s")}"
               + (job.CreditsLeft is { } left ? $" · {left:N0} left" : "")
             : job.EstimatedRequests == 0 ? "free" : $"free · ~{job.EstimatedRequests} req";
 

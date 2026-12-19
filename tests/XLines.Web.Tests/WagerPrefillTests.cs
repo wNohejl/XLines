@@ -47,6 +47,34 @@ public class WagerPrefillTests : WagerTestContext
         Assert.False(parameters.ContainsKey("PriceAmerican"));
     }
 
+    /// <summary>
+    /// An edit is of the bet as it was taken: the price comes along typed even where it was a
+    /// fetched one, because today's best price at the book is not the number in the journal.
+    /// </summary>
+    [Fact]
+    public void An_edit_carries_the_entry_id_and_its_price_even_for_a_fetched_price()
+    {
+        var entry = new JournalEntry
+        {
+            Id = 42,
+            GameId = BoardRows.GameId,
+            Market = Markets.Spread,
+            Outcome = BoardRows.Home,
+            LineTaken = -2.5m,
+            Book = "fanduel",
+            PriceTaken = -112,
+            Stake = 40m,
+            ManualPrice = false
+        };
+
+        var parameters = WagerPrefill.ForEdit(entry);
+
+        Assert.Equal(42, parameters["EntryId"]);
+        Assert.Equal("-112", parameters["PriceAmerican"]);
+        Assert.Equal("fanduel", parameters["Book"]);
+        Assert.Equal("40", parameters["Stake"]);
+    }
+
     [Fact]
     public void A_typed_or_free_text_entry_carries_its_price_and_description()
     {
@@ -116,7 +144,7 @@ public class WagerPrefillTests : WagerTestContext
 
         var cut = RenderComponent<BoardWager>(parameters.Select(p => ComponentParameter.CreateParameter(p.Key, p.Value)).ToArray());
 
-        Assert.Contains($"You are logging {110m:C0}", cut.Find(".wreview").TextContent);
+        Assert.Contains($"You are logging {OddsText.Dollars(110m)}", cut.Find(".wreview").TextContent);
         Assert.Contains("-2.5", Step(cut, "Bet").QuerySelector(".wstep__summary")!.TextContent);
     }
 
@@ -134,7 +162,7 @@ public class WagerPrefillTests : WagerTestContext
             ComponentParameter.CreateParameter("Line", -2.5d),
             ComponentParameter.CreateParameter("Stake", 110d));
 
-        Assert.Contains($"You are logging {110m:C0}", cut.Find(".wreview").TextContent);
+        Assert.Contains($"You are logging {OddsText.Dollars(110m)}", cut.Find(".wreview").TextContent);
         Assert.Contains("-2.5", Step(cut, "Bet").QuerySelector(".wstep__summary")!.TextContent);
     }
 
@@ -150,7 +178,7 @@ public class WagerPrefillTests : WagerTestContext
             .Add(x => x.Note, "fade"));
 
         Assert.Equal("FanDuel", cut.Find(".wager-offer__book").TextContent.Trim());
-        Assert.Contains($"You are logging {40m:C0}", cut.Find(".wreview").TextContent);
+        Assert.Contains($"You are logging {OddsText.Dollars(40m)}", cut.Find(".wreview").TextContent);
         Assert.False(cut.Find("button.desk-btn--filled").HasAttribute("disabled"));
         Assert.Equal("fade", cut.Find("input[aria-label='Note']").GetAttribute("value"));
     }
@@ -172,7 +200,7 @@ public class WagerPrefillTests : WagerTestContext
 
         Change(cut, "Bet");
         Assert.Equal("-120", cut.Find("input[placeholder='-110']").GetAttribute("value"));
-        Assert.Equal("caesars", cut.Find("input[placeholder='draftkings']").GetAttribute("value"));
+        Assert.Equal("caesars", cut.Find("input[placeholder='DraftKings']").GetAttribute("value"));
     }
 
     [Fact]
@@ -186,19 +214,19 @@ public class WagerPrefillTests : WagerTestContext
 
         Assert.Equal("Steelers to win the AFC North", cut.Find("input[aria-label='The bet']").GetAttribute("value"));
         Assert.Equal("250", cut.Find("input[placeholder='-110']").GetAttribute("value"));
-        Assert.Contains($"You are logging {25m:C0}", cut.Find(".wreview").TextContent);
+        Assert.Contains($"You are logging {OddsText.Dollars(25m)}", cut.Find(".wreview").TextContent);
     }
 
     [Fact]
-    public void Duplicate_in_the_wager_window_opens_a_second_window_on_the_same_bet()
+    public async Task Duplicate_in_the_wager_window_opens_a_second_window_on_the_same_bet()
     {
         var cut = RenderComponent<BoardWager>(p => p
             .Add(x => x.GameId, BoardRows.GameId)
             .Add(x => x.Market, Markets.Moneyline)
             .Add(x => x.Outcome, BoardRows.Home));
 
-        cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith(50m.ToString("C0"), StringComparison.Ordinal)).Click();
-        cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Duplicate", StringComparison.Ordinal)).Click();
+        await cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith(OddsText.Dollars(50m), StringComparison.Ordinal)).ClickAsync(new());
+        await cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Duplicate", StringComparison.Ordinal)).ClickAsync(new());
 
         var window = Assert.Single(Manager.Windows);
         Assert.Equal(WindowCatalog.Wager, window.Definition.Key);

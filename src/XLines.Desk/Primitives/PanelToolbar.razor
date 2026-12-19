@@ -45,7 +45,21 @@
 @* No role="toolbar": the ARIA pattern promises one tab stop with arrow keys between the
    controls, and these are ordinary controls with ordinary tab stops. A role that
    announces behaviour the row does not have is worse than none. *@
-<div @ref="_root" class="@Classes" style="@Styles" data-narrow="@(Narrow ? "true" : null)" data-spent="@(Spent ? "true" : null)" @attributes="Rest">
+<div @ref="_root" class="@Classes" style="@Styles" data-narrow="@(Narrow ? "true" : null)" data-spent="@(Spent ? "true" : null)" data-section-stay @attributes="Rest">
+    @* A row with a search leads with it, and the Filters key is built into its trailing end (owner,
+       13 Dec): one control that finds, typed or picked, with the filters dropping down from it.
+       The search used to trail, by the keys, and the filters that narrow the same list stood at
+       the other end of the row. A row with no search keeps its key where the filters it holds
+       were: straight after the ones still on the row. *@
+    @if (Search is not null)
+    {
+        @if (!Folded(Stage.Search))
+        {
+            @Search
+        }
+        @FoldKey
+    }
+
     @ChildContent
 
     @if (!Folded(Stage.Overflow))
@@ -53,57 +67,9 @@
         @Overflow
     }
 
-    @* More sits where the filters it holds were: straight after the ones still on the row.
-       It used to sit just before the actions, so in a window beside two others the filters
-       stayed at the leading edge and their overflow went to the far side, next to Log entry,
-       a long way from what it belonged with. *@
-    @if (Narrow)
+    @if (Search is null)
     {
-        <DeskPopover Open="_moreOpen" OpenChanged="SetMoreOpen" Align="DeskPopoverAlign.Start" Class="ptoolbar__more-key">
-            <Anchor>
-                @* At the last fold the key gives up its own word too: the row that has folded
-                   everything it can is the row with the least room, and the ellipsis with a
-                   title and an accessible name says the same thing in a third of the width. *@
-                <DeskButton Emphasis="DeskEmphasis.Plain"
-                            Size="DeskKeySize.Small"
-                            Icon="@Icons.Material.Filled.MoreHoriz"
-                            OnClick="ToggleMore"
-                            Title="@(FullyFolded ? "More" : null)"
-                            aria-label="@(FullyFolded ? "More" : null)"
-                            aria-expanded="@(_moreOpen ? "true" : "false")"
-                            data-popover-return="true">
-                    @if (!FullyFolded)
-                    {
-                        <text>More</text>
-                        <Glyph Icon="@Icons.Material.Filled.ExpandMore" />
-                    }
-                </DeskButton>
-            </Anchor>
-            <ChildContent>
-                @* A group of form rows, not a menu: Tab walks the controls, and Escape — which
-                   a menu would have handled — is handled here, so the popover still closes and
-                   gives focus back to More. Folded keys lead it, as the commands; then the
-                   search; then the pickers. *@
-                <div @ref="_more" class="ptoolbar__more" role="group" aria-label="More" @onkeydown="OnMoreKey">
-                    @if (Folded(Stage.Actions))
-                    {
-                        <div class="ptoolbar__more-actions">@SecondaryActions</div>
-                    }
-                    @if (Folded(Stage.Search))
-                    {
-                        @Search
-                    }
-                    @if (Folded(Stage.Overflow))
-                    {
-                        @Overflow
-                    }
-                </div>
-            </ChildContent>
-        </DeskPopover>
-    }
-    @if (!Folded(Stage.Search))
-    {
-        @Search
+        @FoldKey
     }
 
     @if (Message is { Length: > 0 })
@@ -125,6 +91,64 @@
 </div>
 
 @code {
+    private RenderFragment FoldKey => __builder =>
+    {
+    @if (Narrow)
+    {
+        <DeskPopover Open="_moreOpen" OpenChanged="SetMoreOpen" Align="DeskPopoverAlign.Start" Class="@(Joined ? "ptoolbar__more-key ptoolbar__more-key--joined" : "ptoolbar__more-key")">
+            <Anchor>
+                @* At the last fold the key gives up its own word too: the row that has folded
+                   everything it can is the row with the least room, and the ellipsis with a
+                   title and an accessible name says the same thing in a third of the width. *@
+                @* Named for what it holds (owner, 13 Dec): the pickers a row folds are its filters,
+                   and a key called "More" with three dots read as the place for the rest, not as
+                   the control that decides which rows the window shows. So it says Filters, with
+                   the filter glyph leading and the chevron of a key that opens something, on the
+                   accent's wash, where a control worth finding sits. A row that folds only keys
+                   has no filters behind it and keeps "More ···". *@
+                @* Inside a search (Joined) it is the field's own trailing glyph, as the clear key is:
+                   no word, no fill, named by its title. A button laid over the field's end read as
+                   a second control stuck to the first (owner, 13 Dec). *@
+                <DeskButton Emphasis="@(HoldsFilters && !Joined ? DeskEmphasis.Tinted : DeskEmphasis.Plain)"
+                            Size="DeskKeySize.Small"
+                            Icon="@(HoldsFilters ? DeskIcons.FilterAlt : FullyFolded ? DeskIcons.MoreHoriz : null)"
+                            OnClick="ToggleMore"
+                            Title="@(Wordless ? MoreWord : null)"
+                            aria-label="@(Wordless ? MoreWord : null)"
+                            aria-haspopup="true"
+                            aria-expanded="@(_moreOpen ? "true" : "false")"
+                            data-popover-return="true">
+                    @if (!Wordless)
+                    {
+                        <text>@MoreWord</text>
+                        <Glyph Icon="@(HoldsFilters ? DeskIcons.ExpandMore : DeskIcons.MoreHoriz)" />
+                    }
+                </DeskButton>
+            </Anchor>
+            <ChildContent>
+                @* A group of form rows, not a menu: Tab walks the controls, and Escape — which
+                   a menu would have handled — is handled here, so the popover still closes and
+                   gives focus back to More. Folded keys lead it, as the commands; then the
+                   search; then the pickers. *@
+                <div @ref="_more" class="ptoolbar__more" role="group" aria-label="@MoreWord" @onkeydown="OnMoreKey">
+                    @if (Folded(Stage.Actions))
+                    {
+                        <div class="ptoolbar__more-actions">@SecondaryActions</div>
+                    }
+                    @if (Folded(Stage.Search))
+                    {
+                        @Search
+                    }
+                    @if (Folded(Stage.Overflow))
+                    {
+                        @Overflow
+                    }
+                </div>
+            </ChildContent>
+        </DeskPopover>
+    }
+    };
+
     /// <summary>The pickers that always stay on the row.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
@@ -155,6 +179,13 @@
     /// </summary>
     [Parameter] public RenderFragment? SecondaryActions { get; set; }
 
+    /// <summary>
+    /// Keeps the Overflow pickers behind the Filters key at every width, as a panel whose row is
+    /// for finding and acting rather than for scoping chooses to: the row keeps its search, the
+    /// pickers in ChildContent and its keys, and the narrower cuts drop down from the search.
+    /// </summary>
+    [Parameter] public bool FoldFilters { get; set; }
+
     /// <summary>Draws the row folded whatever its width. For tests, which have no layout to measure.</summary>
     [Parameter] public bool ForceNarrow { get; set; }
 
@@ -181,6 +212,7 @@
     // are in More. Steps is how many there are, which is how far it can fold at all.
     private int _fold;
     private int _observedSteps;
+    private int _observedMin;
     private bool _moreOpen;
     private bool _moreFocused;
 
@@ -204,13 +236,30 @@
     {
         var at = Stages().ToList().IndexOf(stage);
 
-        return at >= 0 && (at < _fold || (ForceNarrow && at == 0));
+        return at >= 0 && (at < FoldLevel || (ForceNarrow && at == 0));
     }
 
     private bool Narrow => Stages().Any(Folded);
 
+    /// <summary>The row folds pickers, so the key that holds them is its filters; with keys alone it is More.</summary>
+    private bool HoldsFilters => Overflow is not null;
+
+    private string MoreWord => HoldsFilters ? "Filters" : "More";
+
+    /// <summary>The key sits inside the search field that leads the row, as its trailing glyph.</summary>
+    private bool Joined => Search is not null && HoldsFilters && !Folded(Stage.Search);
+
+    /// <summary>The key shows its glyph alone and is named by its title.</summary>
+    private bool Wordless => FullyFolded || Joined;
+
     /// <summary>Every stage this row has is in More; the key itself is the next thing to shrink.</summary>
-    private bool FullyFolded => Steps > 0 && _fold >= Steps && !ForceNarrow;
+    private bool FullyFolded => Steps > 0 && FoldLevel >= Steps && !ForceNarrow;
+
+    /// <summary>How far the row is folded: as measured, but never short of the pickers when the owner keeps them folded.</summary>
+    private int FoldLevel => Math.Max(_fold, MinFold);
+
+    /// <summary>The fold the row is drawn at whatever its width: the pickers, when the owner keeps them folded.</summary>
+    private int MinFold => FoldFilters && Overflow is not null ? 1 : 0;
 
     /// <summary>
     /// Nothing is left to fold: every stage is in More, or the row has none. The message is then
@@ -232,14 +281,15 @@
     {
         // A row that cannot fold has nothing to watch; one that has gained or lost its
         // Overflow or Search tells the observer how far it may now go.
-        if (!ForceNarrow && Steps != _observedSteps)
+        if (!ForceNarrow && (Steps != _observedSteps || MinFold != _observedMin))
         {
             _observedSteps = Steps;
+            _observedMin = MinFold;
             _module ??= await JS.InvokeAsync<IJSObjectReference>("import", DeskAssets.Module("toolbar.js"));
             _self ??= DotNetObjectReference.Create(this);
 
             if (_module is not null)
-                await _module.InvokeVoidAsync("observe", _root, _self, Steps);
+                await _module.InvokeVoidAsync("observe", _root, _self, Steps, MinFold);
         }
 
         // Focus goes into the panel on open, onto its first control, as it does into a menu.

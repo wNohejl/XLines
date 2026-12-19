@@ -1,0 +1,134 @@
+@using System.Globalization
+
+@*
+    A play played out on the field (FieldGraphic's flight and call, inside its svg): the ball flying
+    the play — one leg along the throw (or the whole play), a second along the run after a catch,
+    each a football carried along its path by CSS offset-path — and then the play called on the turf
+    once the ball lands, settling and fading. FieldGraphic keys this on the flight (its play and its
+    run count), so each flight is a new set of elements whose animations run once, and a redraw for
+    the pointer or the feed hands it the same values and leaves it be. The times are the field's
+    svg's (--fly, --throw, --after-catch); the legs' own are set here.
+
+    A ball in the air leaves the ground (Lift, GamecastTelemetry.LiftOf): its shadow keeps to the
+    path while the ball rises off it and comes back down, larger at the top of its arc, a kick
+    turning end over end and a pass pointed the way it was thrown, its laces coming round as it
+    spirals. The ball is a football's shape; in the broadcast view it is in its leather. A carry stays down, turned the way it travels, as it always was. And a
+    play that ends in a hit (Impact: a sack, a stop on fourth down, the ball knocked loose) flashes
+    a ring at its spot as the ball lands.
+*@
+
+@if (Path is not null && Throw + AfterCatch > 0)
+{
+    <g @key="@($"flight:{FlyKey}")" class="fieldgraphic__flights" aria-hidden="true" data-sequence="@Sequence" data-flight="@FlyKey">
+        @if (Lift > 0)
+        {
+            <g class="fieldgraphic__flight fieldgraphic__flight--air" style="@LegStyle(Path, 0, Throw); --lift: @N(Lift)" data-lift="@N(Lift)">
+                <ellipse class="fieldgraphic__shadow" cx="0" cy="0" rx="1.3" ry="0.6" />
+                <g class="fieldgraphic__lift">
+                    <g class="@(Tumbles ? "fieldgraphic__tumble" : "fieldgraphic__spiral")" style="@(Tumbles ? null : $"--heading: {N(Heading)}deg")">
+                        <path class="fieldgraphic__football @(Tumbles ? "fieldgraphic__football--tumble" : null)" d="@Ball" />
+                        <path class="fieldgraphic__laces" d="@Laces" />
+                    </g>
+                </g>
+            </g>
+        }
+        else
+        {
+            <g class="fieldgraphic__flight" style="@LegStyle(Path, 0, Throw)">
+                <path class="fieldgraphic__football" d="@Ball" />
+                <path class="fieldgraphic__laces" d="@Laces" />
+            </g>
+        }
+        @if (AfterPath is not null && AfterCatch > 0)
+        {
+            <g class="fieldgraphic__flight" style="@LegStyle(AfterPath, Throw, AfterCatch)">
+                <path class="fieldgraphic__football" d="@Ball" />
+                <path class="fieldgraphic__laces" d="@Laces" />
+            </g>
+        }
+    </g>
+}
+
+@if (Impact)
+{
+    <g @key="@($"impact:{FlyKey}")" class="fieldgraphic__impacts" aria-hidden="true">
+        <circle class="fieldgraphic__impact" cx="@N(ImpactX)" cy="@N(ImpactY)" r="2.4" />
+    </g>
+}
+
+@if (CallText is not null)
+{
+    <g @key="@($"call:{FlyKey}")" class="fieldgraphic__calls" aria-hidden="true">
+        <g class="fieldgraphic__call @CallTone(Tone)" data-kind="@Kind">
+            <text x="@N(CallX)" y="@N(CallY)">@CallText</text>
+        </g>
+    </g>
+}
+
+@code {
+    /// <summary>The flight's key: the play's sequence and the field's run count.</summary>
+    [Parameter, EditorRequired] public string FlyKey { get; set; } = string.Empty;
+
+    /// <summary>The play flying.</summary>
+    [Parameter] public long Sequence { get; set; }
+
+    /// <summary>The first leg's path (the throw, or the whole play); null flies nothing.</summary>
+    [Parameter] public string? Path { get; set; }
+
+    /// <summary>The run after a catch's path; null when there is none.</summary>
+    [Parameter] public string? AfterPath { get; set; }
+
+    /// <summary>The first leg's seconds (<see cref="PlayFlight.Throw"/>).</summary>
+    [Parameter] public double Throw { get; set; }
+
+    /// <summary>The run after the catch's seconds (<see cref="PlayFlight.AfterCatch"/>).</summary>
+    [Parameter] public double AfterCatch { get; set; }
+
+    /// <summary>How high the ball rises on its first leg, in the viewBox's units (<see cref="GamecastTelemetry.LiftOf"/>); nought keeps it on the ground.</summary>
+    [Parameter] public double Lift { get; set; }
+
+    /// <summary>Whether the ball in the air turns end over end: a kick.</summary>
+    [Parameter] public bool Tumbles { get; set; }
+
+    /// <summary>Whether the play ends in a hit, flashed at <see cref="ImpactX"/>, <see cref="ImpactY"/> as the ball lands (<see cref="GamecastTelemetry.HitsHard"/>).</summary>
+    [Parameter] public bool Impact { get; set; }
+
+    [Parameter] public double ImpactX { get; set; }
+
+    [Parameter] public double ImpactY { get; set; }
+
+    /// <summary>The call's words; null calls nothing.</summary>
+    [Parameter] public string? CallText { get; set; }
+
+    /// <summary>What the call is (<see cref="PlayCall.Kind"/>).</summary>
+    [Parameter] public PlayCallKind Kind { get; set; }
+
+    /// <summary>The weight the call is set in (<see cref="PlayCall.Tone"/>).</summary>
+    [Parameter] public PlayCallTone Tone { get; set; }
+
+    /// <summary>Where the call is centred (<see cref="GamecastTelemetry.CallSpot"/>).</summary>
+    [Parameter] public double CallX { get; set; }
+
+    /// <inheritdoc cref="CallX"/>
+    [Parameter] public double CallY { get; set; }
+
+    /// <summary>The way a ball in the air points, in degrees: along the throw (<see cref="GamecastTelemetry.HeadingOf"/>).</summary>
+    [Parameter] public double Heading { get; set; }
+
+    // The ball: a football's two arcs meeting at its points, and the laces along its top.
+    private const string Ball = "M-1.7 0Q0 -1.25 1.7 0Q0 1.25 -1.7 0Z";
+    private const string Laces = "M-0.55 0H0.55";
+
+    /// <summary>One leg of the ball's flight: the path it is carried along, when it sets off and how long it takes.</summary>
+    private static string LegStyle(string path, double delay, double seconds)
+        => $"offset-path: path('{path}'); --leg-delay: {GamecastTelemetry.Seconds(delay)}; --leg: {GamecastTelemetry.Seconds(seconds)}";
+
+    private static string CallTone(PlayCallTone tone) => tone switch
+    {
+        PlayCallTone.Score => "fieldgraphic__call--score",
+        PlayCallTone.Turnover => "fieldgraphic__call--turnover",
+        _ => "fieldgraphic__call--plain",
+    };
+
+    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

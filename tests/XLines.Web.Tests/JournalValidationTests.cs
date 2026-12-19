@@ -83,41 +83,4 @@ public class JournalValidationTests
     [Fact]
     public void A_moneyline_needs_no_line()
         => Assert.Null(JournalPanel.LineError(Markets.Moneyline, null));
-
-    private static readonly EntryDraft Opened =
-        new(7, Markets.Spread, null, "Yankees", -1.5m, -110, 100m, "fanduel", null);
-
-    [Fact]
-    public void An_entry_as_it_was_opened_is_not_dirty()
-        => Assert.False(JournalPanel.EntryIsDirty(Opened with { }, Opened));
-
-    /// <summary>
-    /// A note box cleared back to nothing hands the form an empty string where the entry held
-    /// null; that is the same note, and asking to discard it would be crying wolf.
-    /// </summary>
-    [Fact]
-    public void An_emptied_note_is_the_same_as_no_note()
-        => Assert.False(JournalPanel.EntryIsDirty(Opened with { Note = "" }, Opened));
-
-    /// <summary>ManualPrice follows the price and the line; it is not a change of its own.</summary>
-    [Fact]
-    public void The_manual_flag_alone_is_not_a_change()
-        => Assert.False(JournalPanel.EntryIsDirty(Opened with { ManualPrice = true }, Opened));
-
-    [Theory]
-    [MemberData(nameof(Edits))]
-    public void Any_edited_field_makes_the_entry_dirty(EntryDraft edited)
-        => Assert.True(JournalPanel.EntryIsDirty(edited, Opened));
-
-    public static TheoryData<EntryDraft> Edits() =>
-    [
-        Opened with { GameId = 8 },
-        Opened with { Market = Markets.Moneyline },
-        Opened with { Outcome = "Red Sox" },
-        Opened with { LineTaken = -2.5m },
-        Opened with { PriceTaken = -105 },
-        Opened with { Stake = 50m },
-        Opened with { Book = "draftkings" },
-        Opened with { Note = "Closing-line chase" }
-    ];
 }

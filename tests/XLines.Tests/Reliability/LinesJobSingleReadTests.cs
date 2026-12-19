@@ -19,20 +19,12 @@ namespace XLines.Tests.Reliability;
 /// key, no key at all, and a spent month. A Board row press reads the single entry, so it must say
 /// exactly what the pull menu says, price, refusal and question included.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class LinesJobSingleReadTests(PostgresFixture fixture)
 {
-    private async Task<string> FreshDatabaseAsync()
-    {
-        var connection = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
-        {
-            Database = "linesjob_" + Guid.NewGuid().ToString("N")[..12]
-        }.ConnectionString;
-
-        await using var db = Context(connection);
-        await new DatabaseInitializer(db, NullLogger<DatabaseInitializer>.Instance).InitialiseAsync();
-        return connection;
-    }
+    private Task<string> FreshDatabaseAsync()
+        => TestDatabases.FreshAsync(fixture.ConnectionString, "linesjob");
 
     private static XLinesDbContext Context(string connection)
         => new(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(connection).Options);
@@ -53,12 +45,12 @@ public class LinesJobSingleReadTests(PostgresFixture fixture)
             ["Ingestion:TheOddsApi:ApiKey"] = configKey ?? ""
         };
 
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var configuration = new ConfigurationBuilder().AddSeasonStarts().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddDbContext<XLinesDbContext>(o => o.UseNpgsql(connection));
         services.AddScoped<BudgetCalculator>();
-        services.AddScoped(sp => new DatabaseInitializer(sp.GetRequiredService<XLinesDbContext>(), NullLogger<DatabaseInitializer>.Instance));
+        services.AddScoped(sp => TestDatabases.Initializer(sp.GetRequiredService<XLinesDbContext>()));
         services.AddXLinesIngestion(configuration);
         services.AddRuntimeOddsKey();
 
@@ -212,12 +204,12 @@ public class LinesJobSingleReadTests(PostgresFixture fixture)
             ["Ingestion:TheOddsApi:ApiKey"] = "test-key"
         };
 
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var configuration = new ConfigurationBuilder().AddSeasonStarts().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddDbContext<XLinesDbContext>(o => o.UseNpgsql(connection));
         services.AddScoped<BudgetCalculator>();
-        services.AddScoped(sp => new DatabaseInitializer(sp.GetRequiredService<XLinesDbContext>(), NullLogger<DatabaseInitializer>.Instance));
+        services.AddScoped(sp => TestDatabases.Initializer(sp.GetRequiredService<XLinesDbContext>()));
         services.AddXLinesIngestion(configuration);
         services.AddRuntimeOddsKey();
         services.AddHttpClient<TheOddsApiAdapter>().ConfigurePrimaryHttpMessageHandler(() => wire);

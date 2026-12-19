@@ -3,10 +3,9 @@
 @using XLines.Data
 @using XLines.Data.CrossReference
 @using XLines.Web.Components.Panels
-@using Microsoft.EntityFrameworkCore
-@inject IDbContextFactory<XLinesDbContext> DbFactory
+@using XLines.Web.Services
+@inject IMarketMovementData Data
 @inject ILogger<MarketMovement> Logger
-@inject XLines.Core.Contracts.IDataTier Tier
 @implements IDisposable
 
 @*
@@ -63,12 +62,25 @@
                 </tr>
             </thead>
             <tbody>
-                @* Ranked on the whole market and capped, as every book table is (BookRanking): the
-                   same five books lead here as in More bets and Line movement. *@
-                @foreach (var row in BookRanking.Visible(BookRanking.Order(_rows, r => r.Book, First, Second), IsExpanded, MaxBooks))
+                @* Ranked on the whole market and folded, as every book table is (BookRanking): the
+                   main sportsbooks lead here as in More bets and Line movement, the rest behind More. *@
+                @foreach (var row in BookRanking.Visible(BookRanking.Order(_rows, r => r.Book, First, Second), r => r.Book, IsExpanded))
                 {
                     <tr>
-                        <td class="trunc">@BookNames.Display(row.Book)</td>
+                        <td class="trunc">
+                            @* A book is a door where the host offers one: the wager window on this side,
+                               at this book's price. *@
+                            @if (OnBook.HasDelegate && _side is { } side)
+                            {
+                                <DeskLink Destination="wager" Icon="@DeskIcons.Bolt"
+                                          Tooltip="@($"Place a wager on {SideName(side)} at {BookNames.Display(row.Book)}")"
+                                          OnClick="() => OnBook.InvokeAsync((side, row.Book))">@BookNames.Display(row.Book)</DeskLink>
+                            }
+                            else
+                            {
+                                @BookNames.Display(row.Book)
+                            }
+                        </td>
                         <td>
                             <DeskSparkline Values="row.Trend" Positions="row.Positions" Step="true" Width="64" Height="16"
                                            Label="@OddsPanel.TrendLabel(row)" />
@@ -89,7 +101,8 @@
             </tbody>
         </table>
 
-        <MoreBooks Total="_rows.Count" Top="MaxBooks" Expanded="IsExpanded" ExpandedChanged="SetExpandedAsync" Controls="@Id" />
+        <MoreBooks Books="_rows.Select(r => r.Book)" First="First" Second="Second" Expanded="IsExpanded" ExpandedChanged="SetExpandedAsync" Controls="@Id"
+                   Polled="Polled" />
 
         <p class="gamemove__foot">
             <span>@OddsPanel.SpanText(_rows)</span>
@@ -97,7 +110,7 @@
             {
                 @* The window is for the moves over time and the side's standing; every book is the
                    key above, so this no longer says "All 10 books…". *@
-                <DeskButton Size="DeskKeySize.Small" Icon="@Icons.Material.Filled.ShowChart"
+                <DeskButton Size="DeskKeySize.Small" Icon="@DeskIcons.ShowChart"
                             OnClick="() => OnOpenWindow.InvokeAsync()">
                     Line movement…
                 </DeskButton>
@@ -148,8 +161,12 @@
     /// <summary>Opens the Line movement window on this game, for every book or the market's detail.</summary>
     [Parameter] public EventCallback OnOpenWindow { get; set; }
 
-    /// <summary>How many books the row shows before "View more" (BookRanking.Top, as every book table).</summary>
-    public const int MaxBooks = BookRanking.Top;
+    /// <summary>A book pressed on the side shown: (outcome, book). Unset, books are plain text.</summary>
+    [Parameter] public EventCallback<(string Outcome, string Book)> OnBook { get; set; }
+
+    /// <summary>The books the desk polls (<c>PolledBooks</c>), for the tables' priced-of-polled count; null or empty: unknown.</summary>
+    [Parameter] public IReadOnlyCollection<string>? Polled { get; set; }
+
 
     /// <summary>
     /// Whether every book shows. Optional: a host that binds it (with ExpandedChanged) keeps the
@@ -207,18 +224,9 @@
         // cannot land after the newer one.
         var (gameId, market) = (GameId, Market);
 
-        return _read.RunAsync(async ct =>
+        return _read.RunAsync(ct => Data.SnapshotsAsync(gameId, market, ct), snapshots =>
         {
-            await using var db = await DbFactory.CreateDbContextAsync(ct);
-
-            // Scans keep to the tier (ADR 0024): an evaluation feed's moves are the operator's.
-            return await db.OddsSnapshots.FromVisible(await db.VisibleSourceIdsAsync(Tier, ct)).AsNoTracking()
-                .Where(s => s.GameId == gameId && s.Market == market)
-                .OrderBy(s => s.CapturedAt)
-                .ToListAsync(ct);
-        }, snapshots =>
-        {
-            _snapshots = snapshots;
+            _snapshots = [.. snapshots];
             Focus(keepSide: true);
         }, "The moves did not load.", Logger, logged: "The market's moves did not load", showLoading: _rows.Count == 0);
     }
@@ -253,21 +261,21 @@
 
     /// <summary>
     /// Every book's number on both sides, a row per book: the desk's one book table
-    /// (BookComparison), ranked and capped at the top five as More bets and Line movement are.
+    /// (BookComparison), ranked and folded behind More as More bets and Line movement are.
     /// It was a table of its own here, headed "Close", that wrote a total's number without its
     /// o/u, named no edge and ordered by name.
     /// </summary>
     private RenderFragment RenderEveryBook() => @<text>
         @if (First is null && Second is null)
         {
-            <p class="gamemove__foot"><span>No book priced this market.</span></p>
+            <p class="gamemove__foot"><span>@(BookCoverage.Of([], Polled) is { } none ? $"None of the {none.Polled} polled books priced this market." : "No book priced this market.")</span></p>
         }
         else
         {
             <BookComparison Market="@Market" First="First" Second="Second"
                             FirstSide="@FirstSide" SecondSide="@SecondSide"
                             Sport="@Sport" FirstAbbrev="@FirstAbbrev" SecondAbbrev="@SecondAbbrev"
-                            Top="MaxBooks" Controls="@Id"
+                            Controls="@Id" Polled="Polled"
                             Expanded="IsExpanded" ExpandedChanged="SetExpandedAsync" />
             <p class="gamemove__foot">
                 <span>
@@ -282,14 +290,15 @@
         }
     </text>;
 
-    /// <summary>The two sides' rungs joined by book, in book-name order.</summary>
+    /// <summary>The two sides' rungs joined by book: the main sportsbooks first in their fixed order, then the rest by name.</summary>
     public static IReadOnlyList<(string Book, BookPrice? First, BookPrice? Second)> EveryBook(BestOffer? first, BestOffer? second)
     {
         var a = (first?.Rungs ?? []).GroupBy(r => r.Book).ToDictionary(g => g.Key, g => g.First());
         var b = (second?.Rungs ?? []).GroupBy(r => r.Book).ToDictionary(g => g.Key, g => g.First());
 
         return a.Keys.Union(b.Keys)
-            .OrderBy(k => BookNames.Display(k), StringComparer.OrdinalIgnoreCase)
+            .OrderBy(k => BookNames.MainRank(k) ?? int.MaxValue)
+            .ThenBy(k => BookNames.Display(k), StringComparer.OrdinalIgnoreCase)
             .Select(k => (k, a.GetValueOrDefault(k), b.GetValueOrDefault(k)))
             .ToList();
     }

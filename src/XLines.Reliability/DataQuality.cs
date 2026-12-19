@@ -51,18 +51,21 @@ public record SeasonCoverage(
 /// backfill's to fill, and a standing alert about last season would be furniture.
 /// </para>
 /// </summary>
-public class DataQuality(XLinesDbContext db)
+public class DataQuality(XLinesDbContext db, TimeProvider? clock = null)
 {
     /// <summary>
     /// The gamecast feed's live box-score job, <c>IngestionJobs.EspnGamecastLive</c>, named here
     /// because this layer does not reference ingestion; a test pins the two together.
     /// </summary>
     public const string LiveBoxJobKey = "espn:gamecast:live";
+
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     /// <summary>Games that started long enough ago to be over and are neither final nor postponed.</summary>
     public Task<IReadOnlyList<DataQualityCount>> UnfinishedAsync(
         TimeSpan stuckAfter, TimeSpan lookback, CancellationToken ct = default)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _clock.GetUtcNow();
 
         return CountAsync(InWindow(now - lookback, now - stuckAfter)
             .Where(g => g.Status != GameStatus.Final && g.Status != GameStatus.Postponed), ct);
@@ -76,10 +79,14 @@ public class DataQuality(XLinesDbContext db)
     public Task<IReadOnlyList<DataQualityCount>> FinalsWithoutStatsAsync(
         TimeSpan grace, TimeSpan lookback, CancellationToken ct = default)
     {
-        var now = DateTimeOffset.UtcNow;
-        var finalStats = FinalStats;
+        var now = _clock.GetUtcNow();
+        var (from, to) = (now - lookback, now - grace);
 
-        return CountAsync(InWindow(now - lookback, now - grace)
+        // The lines held to the games' own window: the same answer, a line sharing its game's
+        // start, without anti-joining against every line the record holds.
+        var finalStats = FinalStats.Where(s => s.Game!.StartsAt >= from && s.Game.StartsAt <= to);
+
+        return CountAsync(InWindow(from, to)
             .Where(g => g.Status == GameStatus.Final
                         && !finalStats.Any(s => s.GameId == g.Id)), ct);
     }
@@ -96,7 +103,7 @@ public class DataQuality(XLinesDbContext db)
     public Task<IReadOnlyList<DataQualityCount>> FinalsWithoutCloseAsync(
         TimeSpan grace, TimeSpan lookback, CancellationToken ct = default)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _clock.GetUtcNow();
 
         return CountAsync(InWindow(now - lookback, now - grace)
             .Where(g => g.Status == GameStatus.Final

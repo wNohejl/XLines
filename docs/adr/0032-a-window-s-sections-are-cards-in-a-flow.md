@@ -2,7 +2,7 @@
 
 **Status:** Accepted, 2026-11-22. Built in the Desk (`FormGroup`, `DeskCardSpan`, `.wflow`,
 `.wgroup__split`, `DeskThemePicker`'s `Group`) and the Window manager; the hand-spelled sections
-in `XLines.Web` are still to move to it.
+in `XLines.Web` moved to it on 2026-12-10 (addendum below), all but the Gamecast's.
 
 **Amends:** [ADR 0016](0016-apple-feel-design-system.md) and the October 2026 house rule it grew
 (a group is a fill with one hairline edge), which now says where a group's name goes;
@@ -13,7 +13,7 @@ whose theme picker drew its families under plain headings; and the Window manage
 
 ## Context
 
-The owner's mock-up of the Window manager (`docs/evidence/styling_improvements_2.pdf`, pages 1 to 3, with
+The owner's mock-up of the Window manager (`docs/work/evidence/styling_improvements_2.pdf`, pages 1 to 3, with
 a note on pages 4 and 5 not to stretch the boxes) named three faults, and each was a rule of the
 system working as written:
 
@@ -22,7 +22,7 @@ system working as written:
    dozen sections that read as header, gap, box, header, gap, box: each name was nearer the box before
    it than the one it named, and nothing said where one section ended.
 2. **The width was wasted.** The manager stopped at 680px, a form's reading width
-   (`apple-hig-components`, `forms.md` rule 8), so at 1600px the right half of the window stood
+   (`apple-hig-web`, `house/forms.md` rule 8), so at 1600px the right half of the window stood
    empty and the sections stacked a long way down. The rule was right about a line of controls and
    wrong about the window: it capped the window when it should have capped each group.
 3. **Controls floated ungrouped.** Mode, accent and twenty-three theme tiles sat in one long
@@ -122,7 +122,83 @@ Windows, Tab groups, Primary window, Resolution and Workspaces.
   re-targets its padding at `.wgroup__bar`.
 - Tests that read `.wgroup + .wgroup__foot` still hold: the footer is the card's next sibling
   unless a `Notice` is given.
-- The design rules live in the skills: what to draw in `apple-hig-components` (`forms.md`, "The
-  grouped form" and "Sections in a window"; `type-color-layout.md`, "Layout"; the audit), how the
-  Desk draws it in `apple-mudblazor` (`references/components.md`, "Section cards and the flow"),
-  and the parameters in the Desk's README.
+- The design rules live in the `apple-hig-web` skill: what to draw in `references/house/`
+  (`forms.md`, "The grouped form" and "Sections in a window"; `type-color-layout.md`, "Layout";
+  the audit), how the Desk draws it in `references/desk/components.md` ("Section cards and the
+  flow"), and the parameters in the Desk's README. (Until 2026-11-24 these were two skills,
+  `apple-hig-components` and `apple-mudblazor`.)
+
+## Addendum, 2026-12-10 — Every card folds and enlarges the same way
+
+The Gamecast asked for its stats, drives, plays, bets and injuries to fold away and to fill the
+window one at a time. Built there alone it would have been the one window whose cards did that,
+and the others' cards — hand-spelled ones among them — would have stayed as they were. So both
+belong to the card, and every window has them.
+
+- **A keyed card folds.** `FormGroup` takes `Key`, a name stable across renders and releases
+  ("lines", "box-score"). With a `Title` and a `Key` the card is `Collapsible` by default (`false`
+  turns it off; a form being filled in should not fold). The title becomes the disclosure: a real
+  `button.wgroup__disclose` inside the `h3`, with `aria-expanded`, `aria-controls` naming the
+  card's `.wgroup`, and a chevron that turns, so the heading stays the section's name and the
+  press is the whole title, never the whole bar — the bar's `Keys` keep their own presses.
+  Folded, the card is its bar and, if given, its `Summary`: one line after the title ("12 plays ·
+  last: punt"). The rows, the footer and `After` are not rendered while folded, so a folded card
+  costs nothing; `KeepAlive` keeps them drawn and hidden for content whose state must survive.
+  `StartsCollapsed` is a card's default when nothing has been chosen. Option-click on any
+  disclosure folds or unfolds every card in the window: ADR 0020's window bar has no overflow menu
+  to hold "Collapse all", and adding one for this would be a new place in every window.
+- **An enlargeable card fills the window.** `Enlargeable` (opt-in: tables, charts, long lists,
+  never a form) adds a second quiet key at the bar's trailing end. Pressed, that card alone fills
+  the window's content area — the row's full width and at least the body's height — and every
+  other card is set aside (`hidden` on the server, a `:has()` rule for anything else in the body);
+  the key becomes "All sections", and it or Escape puts them back. What is not a card but must
+  stay is never set aside: anything marked `data-section-stay` — `PanelTitle`, `PanelToolbar`,
+  `PanelForm`, a block `Note` and `DeskDialog` carry it, and a window marks its own head with it, as
+  the Gamecast does its sticky score — and every live region (`role` `status` or `alert`,
+  `aria-live`), so `PanelLoadFailure` and its Retry stay. A window that set its title, its live
+  announcements, a failure or the form an Edit inside the card opened aside with the rest read as a
+  window that had stopped (review, 2026-12-11). Focus follows the key, which is
+  the same element in both states. One card per window is enlarged; enlarging another swaps. Only
+  a top-level card offers it: a card inside a card is never set aside or enlarged. Content learns
+  through a cascaded `DeskSectionState` (`Key`, `Enlarged`, `Depth`) and the section's
+  `data-enlarged` attribute, so a chart can take the height it is now given.
+- **Folds remembered per kind of window; an enlargement per window.** The choices live in the
+  Window manager (`WindowManager.Sections`, a `DeskSections`) per window. Folds are seeded from what
+  was last chosen for that kind of window and travel in the saved layout as `DeskLayout.Sections`
+  (kind → folded keys). Only a fold that differs from a card's default is kept, the field is left
+  out when there is none, and a layout from before reads as every card at its default. An
+  enlargement is the window's own, in memory, and goes when the window closes: remembered for the
+  kind, it opened the next Game window showing Lines alone, and after a reload a window that looked
+  half drawn (2026-12-11). It is never written, and a layout from before that carries one is read
+  and ignored. The store holds what each card says of itself now — a card registers again whenever
+  its parameters move — so a card that stops being enlargeable while enlarged (Ops' alerts, the
+  last one cleared), or leaves the page, puts every card back.
+- **Motion.** The chevron turns in `--dur-fast`; rows fade in when a card unfolds; an enlarged
+  card settles in `--dur-base` on `--ease-enter`. Under reduced motion none of it moves.
+- **What else `FormGroup` took to leave none spelled by hand.** `After` (what follows the footer:
+  a second paragraph, a report, a row of keys), `TitleId` (for content named by the heading),
+  `HeadingLevel` (4 for a group under a section's own heading) and `Cards` (an unframed header
+  over content that draws cards of its own, as `SnippetShell` does). With these Ops' stats source,
+  scanning, feeds and drill, History's run, the slip's wagers and the tale of the tape's groups
+  are `FormGroup`s, and `CardsSpelledByHand` is empty. The Gamecast's window and play groups move
+  in their own change.
+- **Still not cards** (layout wrappers, not sections): the Game window's matchup card and a
+  fight's roster tabs, the Team window's fighter wrapper, the slip's `.wsections` column, and the
+  wizard steps' untitled groups inside `DeskStep`, which already folds.
+
+`.wgroup__head` (above) is now used by nothing in `XLines.Web`.
+
+## Addendum, 2026-12-13 — The flow packs its cards
+
+A grid's row is as tall as its tallest card, so `align-items: start` kept a short card from
+stretching but not the hole under it: in the Game window a tall matchup card beside a short score
+by period left the difference empty, and the next row started below the matchup, so five cards
+filled half a screen (user screenshot). The flow now packs: `js/desk-flow.js`, loaded once by
+`DeskScripts` and delegated on the document like the glide, marks each `.wflow` `data-packed`
+and sets every card's `grid-row-end` to the span its height needs; `.wflow[data-packed]` has 2px
+rows, no row gap, and the gap carried as each card's bottom margin. A card sits straight under the
+one above it in its track. Tracks, spans (`--span`, `--rest`, `--pair`, enlarged) and the Game
+window's dense placement are unchanged; a ResizeObserver re-measures a card that folds, unfolds or
+grows, and a width change re-measures them all. Without the script the flow is the plain grid.
+The Game window draws Team data before Head to head, so in two tracks team data stands under the
+score and head to head under the matchup.

@@ -1,0 +1,92 @@
+@namespace XLines.Web.Components.Panels
+@using XLines.Web.Windowing
+@inject WindowManager Manager
+
+@*
+    "Your bets on this game": the operator's journal on one game, where the game is being looked at
+    — the Game window's card and the Gamecast's, one card in both so it reads, folds and is
+    remembered alike (key "bets", ADR 0032 addendum 2026-12-10). Its name in the bar, the Journal
+    link trailing it, a row per bet (GameBetRows). Up to two bets show as rows; from three they fold
+    behind one row that says what is riding, so a busy game's bets do not push what follows below
+    the fold. While the game is on, each open bet says where it stands against the score now
+    (BetStanding), and the folded card's line says it for the first.
+
+    The journal is the operator's own (ADR 0018): the host draws this card only for an operator's
+    desk, and hands it the bets it read for one. A visitor's window never draws it.
+*@
+
+@if (Bets.Count > 0 || ShowEmpty)
+{
+    <FormGroup Title="Your bets on this game" Key="bets" Class="@($"gamebets {Class}".TrimEnd())">
+        <Summary>@SummaryOf(Bets, Live)</Summary>
+        <Keys>
+            <DeskLink Destination="journal" OnClick="() => Manager.OpenJournal()">Journal</DeskLink>
+        </Keys>
+        <ChildContent>
+            @if (Bets.Count == 0)
+            {
+                <div class="wgroup__row gamebets__row gamebets__none">
+                    <span class="dim">No bets on this game.</span>
+                </div>
+            }
+            else if (Bets.Count >= FoldAt)
+            {
+                <div class="wgroup__row gamebets__fold">
+                    <DeskDisclosure Label="@SummaryOf(Bets, Live)" @bind-Open="_open">
+                        <GameBetRows Bets="Bets" Live="Live" />
+                    </DeskDisclosure>
+                </div>
+            }
+            else
+            {
+                <GameBetRows Bets="Bets" Live="Live" />
+            }
+        </ChildContent>
+    </FormGroup>
+}
+
+@code {
+    /// <summary>The operator's bets on the game, as the host read them.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<JournalEntry> Bets { get; set; } = [];
+
+    /// <summary>The game while it is on, so an open bet says where it stands; null otherwise.</summary>
+    [Parameter] public Game? Live { get; set; }
+
+    /// <summary>
+    /// Draw the card with no bets in it, saying so: the Gamecast's, which an operator follows while
+    /// deciding whether to bet. The Game window leaves an empty card out.
+    /// </summary>
+    [Parameter] public bool ShowEmpty { get; set; }
+
+    /// <summary>Extra classes on the section, for the host's flow.</summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>From this many bets the rows fold behind one line; two rows fold to nothing smaller.</summary>
+    public const int FoldAt = 3;
+
+    private bool _open;
+
+    /// <summary>
+    /// The folded card's one line. While the game is on and an open bet can be read against the
+    /// score, how many are open and where the first stands — "2 open · MIN -6.5 covering"; otherwise
+    /// what is open and riding, then what has settled (<see cref="GamePanel.BetsSummary"/>); none,
+    /// "None".
+    /// </summary>
+    public static string SummaryOf(IReadOnlyList<JournalEntry> bets, Game? live)
+    {
+        if (bets.Count == 0)
+            return "None";
+
+        if (live is not null)
+        {
+            var open = bets.Where(b => b.Result == EntryResult.Pending).ToList();
+            foreach (var bet in open)
+            {
+                if (BetStanding.Of(bet, live) is { } standing)
+                    return $"{open.Count} open · {BetStanding.Selection(bet, live)} {standing.Words}";
+            }
+        }
+
+        return GamePanel.BetsSummary(bets);
+    }
+}

@@ -21,13 +21,14 @@ public class KpiMetricsPublisher(
     IServiceScopeFactory scopeFactory,
     KpiSnapshotCache cache,
     IOptions<ObservabilityOptions> options,
-    ILogger<KpiMetricsPublisher> logger) : BackgroundService
+    ILogger<KpiMetricsPublisher> logger,
+    TimeProvider clock) : BackgroundService
 {
     private readonly ObservabilityOptions _options = options.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(_options.MetricsSampleInterval);
+        using var timer = new PeriodicTimer(_options.MetricsSampleInterval, clock);
 
         // Sample once immediately, so a scrape arriving in the first interval gets real numbers
         // rather than the zeroes of an empty snapshot, which read as a healthy idle platform.
@@ -96,7 +97,7 @@ public class KpiMetricsPublisher(
             .Select(a => a.Severity).ToListAsync(ct);
 
         return new KpiSnapshot(
-            TakenAt: DateTimeOffset.UtcNow,
+            TakenAt: clock.GetUtcNow(),
             Sources: gauges,
             OpenAlerts: openAlerts.Count,
             OpenCriticalAlerts: openAlerts.Count(s => s == AlertSeverity.Critical),

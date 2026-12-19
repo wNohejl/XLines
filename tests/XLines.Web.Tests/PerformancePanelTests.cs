@@ -4,6 +4,7 @@ using Bunit;
 using XLines.Core.Analytics;
 using XLines.Core.Entities;
 using XLines.Ingestion.Services;
+using XLines.Web.Components;
 using XLines.Web.Components.Panels;
 using XLines.Web.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,8 +20,7 @@ namespace XLines.Web.Tests;
 /// </summary>
 public class PerformancePanelTests : DeskTestContext
 {
-    private static string Source() => File.ReadAllText(Path.Combine(
-        Repo.Root(), "src", "XLines.Web", "Components", "Panels", "PerformancePanel.razor"));
+    private static string Source() => PanelSource.Of("PerformancePanel");
 
     /// <summary>A loss is "−$20", never "($20)", whatever the machine's regional format says.</summary>
     [Fact]
@@ -31,13 +31,14 @@ public class PerformancePanelTests : DeskTestContext
 
         try
         {
-            Assert.Equal("+$1,240", PerformancePanel.Signed(1240m));
-            Assert.Equal("−$20", PerformancePanel.Signed(-20m));
-            Assert.Equal("$0", PerformancePanel.Signed(0m));
-            Assert.Equal("$0", PerformancePanel.Signed(-0.2m));
+            // The window's money is the desk's (OddsText), whole dollars in its summaries.
+            Assert.Equal("+$1,240", OddsText.Signed(1240m));
+            Assert.Equal("−$20", OddsText.Signed(-20m));
+            Assert.Equal("$0", OddsText.Signed(0m));
+            Assert.Equal("$0", OddsText.Signed(-0.2m));
 
-            Assert.Equal("$12,500", PerformancePanel.Money(12500m));
-            Assert.Equal("−$20", PerformancePanel.Money(-20m));
+            Assert.Equal("$12,500", OddsText.Dollars(12500m));
+            Assert.Equal("−$20", OddsText.Dollars(-20m));
 
             Assert.Equal("+12.3%", PerformancePanel.Percent(0.123m));
             Assert.Equal("−4.0%", PerformancePanel.Percent(-0.04m));
@@ -64,7 +65,7 @@ public class PerformancePanelTests : DeskTestContext
         var source = Source();
 
         Assert.Contains("e => BookNames.Display(e.Book)", source);
-        Assert.Contains("@BookNames.Display(book)", source);
+        Assert.Contains("<XLines.Web.Components.Snippets.BookOptions Books=\"_books\" />", source);
         Assert.DoesNotContain("BookName(", source);
     }
 
@@ -80,7 +81,7 @@ public class PerformancePanelTests : DeskTestContext
         Assert.DoesNotContain("Title=\"Key\"", source);
         Assert.Contains("@Breakdown(_byMarket, \"Market\")", source);
         Assert.Contains("@Breakdown(_bySport, \"Sport\")", source);
-        Assert.Contains("@Breakdown(_byBook, \"Book\")", source);
+        Assert.Contains("@Breakdown(_byBook, \"Book\", netFirst: false)", source);
         Assert.Contains("Property=\"r => r.Label\" Title=\"@by\"", source);
         Assert.Contains("Class=\"perf-table\"", source);
 
@@ -98,7 +99,7 @@ public class PerformancePanelTests : DeskTestContext
         Assert.Contains("Class=\"perf-chart\"", source);
         Assert.Contains("Takeaway=\"@_takeaway\"", source);
 
-        var css = File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "wwwroot", "css", "xlines.css"));
+        var css = Support.Sheets.App;
         Assert.Contains(".perf-chart .mud-chart svg.mud-chart-line { display: block; width: 100%; height: auto; margin: 0; }", css);
         Assert.Contains(".perf-chart .mud-chart text { font-size: var(--text-footnote); fill: var(--text-secondary); }", css);
     }
@@ -159,10 +160,10 @@ public class PerformancePanelTests : DeskTestContext
     {
         var css = File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "Components", "Panels", "PerformancePanel.razor.css"));
 
-        var app = File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "wwwroot", "css", "xlines.css"));
+        var app = Support.Sheets.App;
         Assert.Contains(".perf { container: perf / inline-size; }", app);
         // A table in a card is the Desk's rule, once (desk.css), not a copy in this window's sheet.
-        var desk = File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Desk", "wwwroot", "css", "desk.css"));
+        var desk = Support.Sheets.Desk("desk.css");
         Assert.Contains(".wgroup .deskgrid .mud-table-body .mud-table-row:last-child > .mud-table-cell { border-bottom: 0; }", desk);
         Assert.DoesNotContain("mud-table-row:last-child", css);
     }
@@ -251,7 +252,7 @@ public class PerformancePanelTests : DeskTestContext
     /// A journal held in memory that counts what Performance asks of it. Built on no database:
     /// the two reads the window makes are the ones overridden here, and anything else throws.
     /// </summary>
-    private sealed class CountedJournal() : JournalService(null!, null!)
+    private sealed class CountedJournal() : JournalService(null!, null!, TimeProvider.System)
     {
         public List<PerformanceFilter> Reads { get; } = [];
 
@@ -327,5 +328,33 @@ public class PerformancePanelTests : DeskTestContext
         var sports = panel.FindAll("[role=radiogroup][aria-label=Sport] [role=radio]")
             .Select(b => b.TextContent.Trim()).ToList();
         Assert.Equal(["All", "MLB", "NFL"], sports);
+    }
+
+    /// <summary>
+    /// The Book picker and the By book card lead with the main sportsbooks in their fixed order,
+    /// the rest alphabetically after (ADR 0033, addendum 2026-11-27): the picker under two headings,
+    /// the card in that order until a heading sorts it, rather than by Net.
+    /// </summary>
+    [Fact]
+    public void The_book_picker_and_by_book_lead_with_the_main_sportsbooks()
+    {
+        var journal = new CountedJournal();
+        foreach (var book in new[] { "pinnacle", "williamhill_us", "bovada", "fanduel", "ballybet", "draftkings" })
+            journal.Entries.Add(Won("nfl", book));
+        Services.AddSingleton<JournalService>(journal);
+
+        var panel = RenderComponent<PerformancePanel>();
+        panel.WaitForAssertion(() => Assert.Contains("6 bets", panel.Markup));
+
+        var picker = panel.Find("select[aria-label=Book]");
+        var groups = picker.QuerySelectorAll("optgroup");
+        Assert.Equal(["Main sportsbooks", "More sportsbooks"], groups.Select(g => g.GetAttribute("label")));
+        Assert.Equal(["DraftKings", "FanDuel", "Bally Bet", "Caesars"],
+            groups[0].QuerySelectorAll("option").Select(o => o.TextContent.Trim()));
+        Assert.Equal(["Bovada", "Pinnacle"], groups[1].QuerySelectorAll("option").Select(o => o.TextContent.Trim()));
+
+        var byBook = Card(panel, "By book").QuerySelectorAll(".mud-table-body .mud-table-row")
+            .Select(r => r.QuerySelector(".mud-table-cell")!.TextContent.Trim());
+        Assert.Equal(["DraftKings", "FanDuel", "Bally Bet", "Caesars", "Bovada", "Pinnacle"], byBook);
     }
 }

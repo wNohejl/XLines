@@ -101,11 +101,13 @@ public record BudgetUsage(
 /// Nothing is stored — consumption is derived from <c>ingestion_run</c>, the same single source
 /// of truth the rest of the KPIs come from.
 /// </summary>
-public class BudgetCalculator(XLinesDbContext db)
+public class BudgetCalculator(XLinesDbContext db, TimeProvider? clock = null)
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     public async Task<BudgetUsage> GetUsageAsync(Source source, CancellationToken ct = default)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _clock.GetUtcNow();
 
         return new BudgetUsage(
             RequestsLastHour: await RunSpend.RequestsSinceAsync(db, source.Id, now.AddHours(-1), ct),

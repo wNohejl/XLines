@@ -1,0 +1,37 @@
+@using System.Globalization
+
+@*
+    A shot in the air (CourtGraphic's flight, inside its svg): the ball over its shadow from where it
+    was taken to the hoop, then the rim's flash and the points, or the kick off the rim, or the block
+    (CourtFlight). CourtGraphic keys this on the shot and its take, so each take is a new element and
+    its animations run once; the figures are the flight's own custom properties (CourtFlight.Style).
+*@
+
+<g class="court__flight court__flight--@(Flight.Home ? "home" : "away") court__flight--@Outcome"
+   style="@Flight.Style()" data-sequence="@Flight.Sequence" aria-hidden="true">
+    <g class="court__track">
+        <ellipse class="court__shadow" cx="@N(Flight.HoopX)" cy="@N(Flight.HoopY)" rx="@N(BallRadius)" ry="@N(BallRadius * 0.6)" />
+        <g class="court__loft">
+            <circle class="court__ball" cx="@N(Flight.HoopX)" cy="@N(Flight.HoopY)" r="@N(BallRadius)" />
+        </g>
+    </g>
+    @if (Flight.Made)
+    {
+        <g class="court__made">
+            <circle class="court__flash" cx="@N(Flight.HoopX)" cy="@N(Flight.HoopY)" r="@N(CourtGeometry.HoopRadius * 1.4)" />
+            <text class="court__points" x="@N(Flight.HoopX + (Flight.Home ? -3.2 : 3.2))" y="@N(Flight.HoopY - 2.4)">+@Flight.Points</text>
+        </g>
+    }
+</g>
+
+@code {
+    /// <summary>The shot flying.</summary>
+    [Parameter, EditorRequired] public CourtFlight Flight { get; set; } = default!;
+
+    /// <summary>The ball in the air: a regulation ball is under a foot across, drawn a little larger to be followed.</summary>
+    public const double BallRadius = 0.9;
+
+    private string Outcome => Flight.Blocked ? "blocked" : Flight.Made ? "made" : "missed";
+
+    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

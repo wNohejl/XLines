@@ -15,6 +15,7 @@ namespace XLines.Tests.Reliability;
 /// deletion beats an older edit and loses to a newer one; and importing the same file twice
 /// changes nothing the second time. Also the audit and tombstones every journal write leaves.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class JournalTransferTests(PostgresFixture fixture)
 {
@@ -41,7 +42,7 @@ public class JournalTransferTests(PostgresFixture fixture)
         => new(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(cs).Options);
 
     private static JournalService Journal(XLinesDbContext db)
-        => new(db, new SettlementService(db, NullLogger<SettlementService>.Instance));
+        => new(db, new SettlementService(db, NullLogger<SettlementService>.Instance, TimeProvider.System), TimeProvider.System);
 
     /// <summary>
     /// The NFL, its two sides and the one game, with <paramref name="fillers"/> other games added
@@ -400,7 +401,7 @@ public class JournalTransferTests(PostgresFixture fixture)
 
         await journal.SaveEntryAsync(Bet(gameId, "a note"), entry.Id);
         // Settlement grades it (the game is final): a write too, through the same interceptor.
-        await new SettlementService(db, NullLogger<SettlementService>.Instance).SettleAsync();
+        await new SettlementService(db, NullLogger<SettlementService>.Instance, TimeProvider.System).SettleAsync();
         await journal.DeleteEntryAsync(entry.Id);
 
         var audit = await db.JournalAudit.AsNoTracking().Where(a => a.EntrySyncId == entry.SyncId).OrderBy(a => a.Id).ToListAsync();
@@ -453,6 +454,35 @@ public class JournalTransferTests(PostgresFixture fixture)
             Directory.CreateDirectory(open);
             Git(open, "init", "-q");
             Assert.NotNull(RepositoryGuard.Refusal(Path.Combine(open, "journal.json")));
+        }
+        finally
+        {
+            foreach (var file in Directory.EnumerateFiles(outer, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(outer, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_worktree_in_an_ignored_folder_is_no_shelter()
+    {
+        // An agent's worktree sits under a folder the repository ignores, and still commits to
+        // that repository: a journal written into it is one `git add` from published.
+        var outer = Path.Combine(Path.GetTempPath(), "xlines-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outer);
+
+        try
+        {
+            Git(outer, "init", "-q");
+            File.WriteAllText(Path.Combine(outer, ".gitignore"), "trees/\npersonal/\n");
+            Git(outer, "add", ".gitignore");
+            Git(outer, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "ignore");
+            Git(outer, "worktree", "add", "-q", "--detach", Path.Combine("trees", "one"));
+
+            var tree = Path.Combine(outer, "trees", "one");
+
+            Assert.NotNull(RepositoryGuard.Refusal(Path.Combine(tree, "journal.json")));
+            Assert.Null(RepositoryGuard.Refusal(Path.Combine(tree, "personal", "journal.json")));
         }
         finally
         {

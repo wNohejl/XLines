@@ -1,0 +1,10 @@
+/* The transport under a graphic (PlaySteps.razor). The keys give way before they overflow: what
+   stands between Previous and Next narrows first. */
+.playsteps {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}

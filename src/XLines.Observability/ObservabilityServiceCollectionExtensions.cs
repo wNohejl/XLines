@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using XLines.Core.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -28,15 +29,19 @@ public static class ObservabilityServiceCollectionExtensions
         var options = configuration.GetSection(ObservabilityOptions.SectionName)
             .Get<ObservabilityOptions>() ?? new ObservabilityOptions();
 
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<KpiSnapshotCache>();
 
-        // The gauges read the cache, so they are meaningless without the thing that fills it.
-        // Both are registered together rather than separately for that reason.
-        services.AddSingleton(sp => new XLinesGauges(sp.GetRequiredService<KpiSnapshotCache>()));
-        services.AddHostedService<KpiMetricsPublisher>();
+        services.AddSingleton(sp => new XLinesGauges(
+            sp.GetRequiredService<KpiSnapshotCache>(), sp.GetRequiredService<TimeProvider>()));
 
+        // Nothing exports the gauges with Observability off, so nothing samples for them either:
+        // the publisher is about nine queries a source every thirty seconds, read by no one. The
+        // cache stays registered and reads as never sampled (snapshot age -1).
         if (!options.Enabled)
             return services;
+
+        services.AddHostedService<KpiMetricsPublisher>();
 
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource
@@ -94,9 +99,10 @@ public static class ObservabilityServiceCollectionExtensions
 /// </summary>
 public sealed class XLinesGauges
 {
-    public XLinesGauges(KpiSnapshotCache cache)
+    public XLinesGauges(KpiSnapshotCache cache, TimeProvider? clock = null)
     {
         var meter = XLinesTelemetry.Meter;
+        var time = clock ?? TimeProvider.System;
 
         meter.CreateObservableGauge(
             "xlines.source.freshness_minutes",
@@ -154,7 +160,7 @@ public sealed class XLinesGauges
             "xlines.kpi.snapshot_age_seconds",
             () => cache.Current.TakenAt == DateTimeOffset.MinValue
                 ? -1
-                : (DateTimeOffset.UtcNow - cache.Current.TakenAt).TotalSeconds,
+                : (time.GetUtcNow() - cache.Current.TakenAt).TotalSeconds,
             unit: "s",
             description: "Age of the KPI sample the gauges are reporting; -1 before the first sample.");
     }

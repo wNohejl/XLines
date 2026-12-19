@@ -9,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace XLines.Web.Tests;
 
 /// <summary>
-/// The Board's toolbar: its three keys — Refresh, Pull data, and Date range with its popover —
-/// and its value filter.
+/// The Board's toolbar: its two keys — Pull data, and Date range with its popover — and its
+/// value filter. Refresh is on the window's bar, as it is on every window's.
 ///
 /// The value filter is an on/off, so it is a checkbox — not a key that swaps
 /// between Plain and Tinted to say which state it is in. It reads and writes nothing, so a
@@ -75,15 +75,18 @@ public class BoardToolbarTests : DeskTestContext
     }
 
     [Fact]
-    public void The_board_s_keys_are_refresh_pull_data_and_date_range_in_that_order()
+    public void The_board_s_keys_are_pull_data_and_date_range_in_that_order_and_refresh_is_the_window_s()
     {
         var actions = Slot(BoardSource(), "Actions");
 
-        var refresh = actions.IndexOf("Title=\"Refresh\"", StringComparison.Ordinal);
         var pull = actions.IndexOf("<DeskJobMenu", StringComparison.Ordinal);
         var range = actions.IndexOf("<RangePullKey", StringComparison.Ordinal);
 
-        Assert.True(refresh >= 0 && pull > refresh && range > pull, $"Refresh {refresh}, Pull data {pull}, Date range {range}");
+        Assert.True(pull >= 0 && range > pull, $"Pull data {pull}, Date range {range}");
+
+        // The window's bar carries Refresh, as every window's does; a second in the toolbar
+        // would be the same key twice.
+        Assert.DoesNotContain("Title=\"Refresh\"", actions);
         Assert.Contains("Label=\"Pull data\"", actions);
 
         // The key spends, so only an operator's toolbar draws it, as the panel's other operator controls check.
@@ -131,7 +134,7 @@ public class BoardToolbarTests : DeskTestContext
         var cut = Key();
         var key = DateRange(cut);
 
-        Assert.Equal("Date range", key.TextContent.Trim());
+        Assert.Equal("Date range…", key.TextContent.Trim());
         Assert.Contains("desk-btn--tinted", key.ClassList);
         Assert.Equal("true", key.GetAttribute("data-popover-return"));
         Assert.Equal("false", key.GetAttribute("aria-expanded"));
@@ -176,7 +179,7 @@ public class BoardToolbarTests : DeskTestContext
         _running!.SetResult(new RangePullSummary("nfl", new DateOnly(2026, 10, 31), new DateOnly(2026, 11, 6),
             7, 4, true, 4, 0, 16, 16, 700, 64, 24, 0, null));
 
-        cut.WaitForAssertion(() => Assert.Equal("Date range", DateRange(cut).TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.Equal("Date range…", DateRange(cut).TextContent.Trim()));
         Assert.Null(DateRange(cut).GetAttribute("aria-busy"));
         Assert.NotNull(toasts.Last);
     }
@@ -209,19 +212,22 @@ public class BoardToolbarTests : DeskTestContext
     [Fact]
     public void Board_filters_live_in_overflow()
     {
-        // At a narrow width the scope pickers and the value filter fold into More; the search
-        // and the keys stay on the row until the row is narrower still.
+        // The Journal's row: the league stays on it, and the narrower cuts and the value filter
+        // wait behind the Filters key at every width; the search and the keys stay on the row.
         var source = BoardSource();
         var overflow = Slot(source, "Overflow");
 
-        Assert.Contains("_sportOptions", overflow);
+        Assert.Contains("<PanelToolbar FoldFilters=\"true\">", source);
+        Assert.Contains("<SportPicker Sports=\"_sportOptions\"", Slot(source, "ChildContent"));
+        Assert.DoesNotContain("<SportPicker", overflow);
         Assert.Contains("Options=\"Horizons\"", overflow);
         Assert.Contains("Options=\"_phaseOptions\"", overflow);
         Assert.Contains("<BoardValueFilter", overflow);
         Assert.DoesNotContain("<DeskSearch", overflow);
         Assert.DoesNotContain("DeskJobMenu", overflow);
 
-        // Each folded control carries the label it shows as a row of the More panel.
-        Assert.Contains("class=\"ptoolbar__label\" aria-hidden=\"true\">Sport<", overflow);
+        // Each folded control carries the label it shows as a row of the More panel: the sport
+        // picker its own (SportPickerTests), the rest beside them here.
+        Assert.Contains("class=\"ptoolbar__label\" aria-hidden=\"true\">Horizon<", overflow);
     }
 }

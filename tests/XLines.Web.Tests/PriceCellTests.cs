@@ -192,6 +192,35 @@ public class PriceCellTests : DeskTestContext
     }
 
     /// <summary>
+    /// A narrow Board drops the rail and the edge under it (xlines.css), so the tooltip says the
+    /// edge too: nothing a wide Board shows about shopping is lost to a narrow one.
+    /// </summary>
+    [Fact]
+    public void The_tooltip_carries_the_edge_the_narrow_board_drops_from_the_cell()
+    {
+        var cut = RenderComponent<PriceCell>(p => p.Add(x => x.Offer,
+            Offer(edgePoints: 1.4, rungs:
+            [
+                Rung("draftkings", -115, 0.535),
+                Rung("fanduel", -105, 0.512)
+            ])));
+
+        var tip = cut.FindComponent<DeskTooltip>().Instance;
+        Assert.Equal("+1.4 pts vs worst", tip.Caption);
+        Assert.Contains("+1.4 pts vs worst", tip.Text);
+    }
+
+    /// <summary>A close is not a shopping opportunity: its tooltip says when it was taken, not what shopping was worth.</summary>
+    [Fact]
+    public void A_closing_tooltip_does_not_carry_the_edge()
+    {
+        var tip = Closing().FindComponent<DeskTooltip>().Instance;
+
+        Assert.DoesNotContain("vs worst", tip.Caption);
+        Assert.DoesNotContain("books agree", tip.Caption);
+    }
+
+    /// <summary>
     /// A differing line outranks the price gap — books quoting -110 on totals of 7, 8 and 9
     /// have a price spread of zero and the largest real difference on the board.
     /// </summary>
@@ -391,9 +420,9 @@ public class PriceCellTests : DeskTestContext
     // ---- The structured tooltip -----------------------------------------------------------
     //
     // Ten books written as one string ran as a single line ~1100px wide across the window. The
-    // tooltip is a title, a caption and a table now: one book a row, by name, five at most, best
-    // first (the cell's own book, then by value against fair, so nothing left out beats a row
-    // that shows), and a last line saying where the rest are.
+    // tooltip is a title, a caption and a table now: one book a row, by name, five at most: the
+    // cell's own book (it holds the price shown), then the main sportsbooks in their fixed order,
+    // and a last line counting the rest and saying where they are.
 
     private static BookPrice Scored(string book, int american, double implied, double ev, double? hold = null)
         => Rung(book, american, implied) with { Ev = ev, Hold = hold };
@@ -415,7 +444,8 @@ public class PriceCellTests : DeskTestContext
     private IRenderedComponent<PriceCell> Closing(string book = "betrivers", int american = 185)
         => RenderComponent<PriceCell>(p => p
             .Add(x => x.Offer, Offer(book: book, american: american, isClosing: true, rungs: TenBooks)
-                with { Fair = new FairPrice(0.346, 189, FairValue.SharpBook, 1) })
+                with
+            { Fair = new FairPrice(0.346, 189, FairValue.SharpBook, 1) })
             .Add(x => x.StartsAt, Captured.AddHours(3.6)));
 
     /// <summary>The fair line is spelt as every book table spells it: "Fair +189 (Pinnacle, no-vig)".</summary>
@@ -430,15 +460,16 @@ public class PriceCellTests : DeskTestContext
     }
 
     [Fact]
-    public void The_books_are_rows_by_name_best_first_and_five_at_most()
+    public void The_books_are_rows_by_name_the_cells_own_then_the_main_sportsbooks()
     {
         var tip = Closing().FindComponent<DeskTooltip>().Instance;
 
-        // The cell's own book, then by value: +176, +175, +174 show; +173 and below are counted.
-        Assert.Equal(["BetRivers", "Pinnacle", "FanDuel", "Bovada", "DraftKings"], tip.Rows!.Select(r => r.Label));
+        // The cell's own book, then the main sportsbooks priced here in their fixed order (Bally Bet and
+        // Caesars have no price); the six others, Pinnacle among them, are counted.
+        Assert.Equal(["BetRivers", "DraftKings", "FanDuel", "BetMGM"], tip.Rows!.Select(r => r.Label));
         Assert.Equal("+185", tip.Rows![0].Value);
         Assert.Equal("−1.2% EV", tip.Rows![0].Qualifier);
-        Assert.Equal("+5 more in More bets", tip.Footnote);
+        Assert.Equal("+6 more in Every book", tip.Footnote);
     }
 
     [Fact]
@@ -446,7 +477,7 @@ public class PriceCellTests : DeskTestContext
     {
         var tip = Closing(book: "lowvig", american: 170).FindComponent<DeskTooltip>().Instance;
 
-        Assert.Equal(5, tip.Rows!.Count);
+        Assert.Equal(["LowVig.ag", "DraftKings", "FanDuel", "BetMGM"], tip.Rows!.Select(r => r.Label));
         Assert.Equal("LowVig.ag", tip.Rows![0].Label);
         Assert.True(tip.Rows![0].Emphasis);
         Assert.Single(tip.Rows!, r => r.Emphasis);
@@ -460,7 +491,7 @@ public class PriceCellTests : DeskTestContext
 
         Assert.Equal("Closing price", lines[0]);
         Assert.Contains("BetRivers (best) +185, −1.2% EV", lines);
-        Assert.Equal("+5 more in More bets", lines[^1]);
+        Assert.Equal("+6 more in Every book", lines[^1]);
         Assert.DoesNotContain("BR ", text);
     }
 
@@ -475,7 +506,7 @@ public class PriceCellTests : DeskTestContext
 
         Assert.StartsWith("Best price\n", title);
         Assert.Contains("\nBetRivers (best) +185, −1.2% EV\n", title);
-        Assert.EndsWith("+5 more in More bets\nClick to log this price.", title);
+        Assert.EndsWith("+6 more in Every book\nClick to log this price.", title);
     }
 
     /// <summary>

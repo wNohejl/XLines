@@ -139,7 +139,8 @@ else
                     <span class="price__line">@FormatLine(line, Offer.Outcome)</span>
                 }
                 <span class="price__odds">@FormatPrice(Offer.PriceAmerican)</span>
-                <span class="price__book">@Monogram(Offer.Book)</span>
+                @* The monogram is a mark, not a word: a screen reader is given the book's name instead of "DK". *@
+                <span class="price__book" aria-hidden="true">@Monogram(Offer.Book)</span><span class="sr-only">@BookNames.Display(Offer.Book)</span>
             </span>
 
             @if (Offer.Rungs.Count > 1)
@@ -180,7 +181,7 @@ else
                not revealed on hover, because it is a fact about this price now. *@
             @if (Banked && !closing)
             {
-                <span class="price__slip"><Glyph Icon="@Icons.Material.Filled.Check" />on slip</span>
+                <span class="price__slip"><Glyph Icon="@DeskIcons.Check" />on slip</span>
             }
     </text>;
 
@@ -203,9 +204,9 @@ else
         => $"Fair {FormatPrice(fair.PriceAmerican)} ({Checks.Basis(fair)}, no-vig)";
 
     /// <summary>
-    /// How many books the tooltip names: the tables' own <c>BookRanking.Top</c>. A tooltip is
-    /// read at a glance and cannot be scrolled or clicked into, so past five the rest are counted
-    /// and pointed at More bets, which lists them all.
+    /// How many books the tooltip names at most: the cell's own and the main sportsbooks
+    /// (<c>BookRanking.Top</c>). A tooltip is read at a glance and cannot be scrolled or clicked
+    /// into, so every other book is counted and pointed at Every book, which lists them all.
     /// </summary>
     public const int TipBooks = XLines.Web.Components.Snippets.BookRanking.Top;
 
@@ -229,6 +230,12 @@ else
             var lines = new List<string>();
             if (Offer.IsClosing)
                 lines.Add(PriceProvenance.Caption(Offer.CapturedAt, StartsAt));
+            // What shopping is worth ("+1.9 pts vs worst"): the cell's own note under its rail,
+            // which a narrow Board drops with the rail (xlines.css), so the tooltip says it too
+            // and nothing worth acting on is lost to a narrow one. A live price's only: at the
+            // close there is nothing left to shop, and the title already says it is a close.
+            if (!Offer.IsClosing && Offer.Rungs.Count > 1)
+                lines.Add(EdgeLabel);
             if (Offer.Fair is { } fair)
                 lines.Add(FairLabel(fair));
 
@@ -237,25 +244,21 @@ else
     }
 
     /// <summary>
-    /// Every book on this side, best first: the cell's own book — the one holding the price —
-    /// then the rest by value against fair, highest first (a book without one after those with),
-    /// the name last. Not the two-sided tables' order (<c>BookRanking</c>: best on either side,
-    /// then lowest hold): that put +170 above +172 here, and with five rows and a count for the
-    /// rest, the reader has to be able to trust that nothing left out beats what is shown. Value
-    /// rather than the bare price, because on a spread or a total books quote different numbers.
+    /// The books the tooltip names, as every list of books leads (ADR 0033, addendum 2026-11-27):
+    /// the cell's own book first — it holds the price the cell shows, so nothing left out beats
+    /// it — then the main sportsbooks priced on this side, in their fixed order
+    /// (<see cref="BookNames.Main"/>), and nothing else; at most <see cref="TipBooks"/> rows. The
+    /// rest are counted in the footnote and listed in Every book.
     /// </summary>
-    private IReadOnlyList<BookPrice> Ranked
+    private IReadOnlyList<BookPrice> Shown
         => Offer is null ? []
             : Offer.Rungs
+                .Where(r => string.Equals(r.Book, Offer.Book, StringComparison.OrdinalIgnoreCase) || BookNames.IsMain(r.Book))
+                .DistinctBy(r => r.Book, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(r => string.Equals(r.Book, Offer.Book, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-                .ThenBy(r => r.Ev is null ? 1 : 0)
-                .ThenByDescending(r => r.Ev ?? 0)
-                .ThenByDescending(r => r.PriceAmerican)
-                .ThenBy(r => BookNames.Display(r.Book), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => BookNames.MainRank(r.Book) ?? int.MaxValue)
+                .Take(TipBooks)
                 .ToList();
-
-    /// <summary>The books the tooltip names: the first <see cref="TipBooks"/> of <see cref="Ranked"/>.</summary>
-    private IReadOnlyList<BookPrice> Shown => Ranked.Take(TipBooks).ToList();
 
     private int Unshown => Offer is null ? 0 : Math.Max(0, Offer.Rungs.Count - Shown.Count);
 
@@ -269,8 +272,34 @@ else
                     Emphasis: Offer.Rungs.Count > 1 && r.Book == Offer.Book))
                 .ToList();
 
-    /// <summary>Where the books left out are — a tooltip cannot be clicked into, More bets lists them.</summary>
-    private string? TipFootnote => Unshown > 0 ? $"+{Unshown} more in More bets" : null;
+    /// <summary>
+    /// The books the desk polls (<c>PolledBooks</c>), so the tooltip accounts for the polled books
+    /// with no price on this side. Null or empty: unknown, and the tooltip reads as before.
+    /// </summary>
+    [Parameter] public IReadOnlyCollection<string>? Polled { get; set; }
+
+    /// <summary>
+    /// Where the books left out are — a tooltip cannot be clicked into, Every book lists them — and
+    /// how many polled books have no price here: "+3 more in Every book · 2 of 10 polled books not
+    /// priced". Either part alone where the other has nothing to say; nothing when every polled
+    /// book is priced and shown.
+    /// </summary>
+    private string? TipFootnote
+    {
+        get
+        {
+            var parts = new List<string>();
+
+            if (Unshown > 0)
+                parts.Add($"+{Unshown} more in Every book");
+
+            if (Offer is not null
+                && XLines.Web.Components.Snippets.BookCoverage.Of(Offer.Rungs.Select(r => r.Book), Polled) is { Complete: false } coverage)
+                parts.Add(coverage.UnpricedText);
+
+            return parts.Count == 0 ? null : string.Join(" · ", parts);
+        }
+    }
 
     /// <summary>
     /// What shopping is worth here, said plainly. A differing line is reported as such rather

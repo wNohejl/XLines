@@ -43,6 +43,7 @@ public class LinePollPlanner(
     XLinesDbContext db,
     IOptions<IngestionOptions> options,
     ILogger<LinePollPlanner> logger,
+    TimeProvider clock,
     SourceRegistry? registry = null)
 {
     private readonly IngestionOptions _options = options.Value;
@@ -100,7 +101,7 @@ public class LinePollPlanner(
             return null;
 
         var settings = _options.LinePolling;
-        var now = DateTimeOffset.UtcNow;
+        var now = clock.GetUtcNow();
 
         var nextStarts = await NextStartsAsync(now, ct);
         var watchable = Priced.Where(nextStarts.ContainsKey).ToArray();
@@ -164,7 +165,13 @@ public class LinePollPlanner(
         // or compressed by its own next start.
         var budgeted = Clamp(interval, settings);
 
-        var leagues = watchable
+        // No scan left above the reserve (LinePacing.Budget holds the reserve back): no league is
+        // watched, so the scheduler spends nothing unattended — neither paced nor closing scans —
+        // rather than scanning at the maximum interval into what is kept for pulls on request.
+        // The plan is still priced, so Ops can say what a press would cost.
+        var exhausted = scansLeft == 0;
+
+        var leagues = (exhausted ? Array.Empty<string>() : watchable)
             .Select(sport =>
             {
                 var start = nextStarts[sport];
@@ -234,7 +241,7 @@ public class LinePollPlanner(
     public async Task<Dictionary<string, DateTimeOffset>> LastScansAsync(CancellationToken ct = default)
     {
         var leagues = Priced;
-        var keys = leagues.Select(s => IngestionJobs.OddsLinesPrefix + s).Append(IngestionJobs.OddsLines).ToList();
+        var keys = leagues.Select(s => JobKeys.OddsLinesPrefix + s).Append(JobKeys.OddsLines).ToList();
 
         var latest = await db.IngestionRuns
             .Where(r => keys.Contains(r.JobKey))
@@ -329,7 +336,7 @@ public class LinePollPlanner(
     /// </summary>
     public async Task<int> ClosingScansTakenAsync(string sport, DateOnly leagueDay, CancellationToken ct = default)
     {
-        var jobKey = IngestionJobs.OddsLinesPrefix + sport;
+        var jobKey = JobKeys.OddsLinesPrefix + sport;
 
         var bySource = await db.IngestionRuns
             .Where(r => r.JobKey == jobKey && r.ClosingScanDay == leagueDay)
@@ -403,7 +410,7 @@ public class LinePollPlanner(
     /// here — ESPN on, or no key — so a desk on ESPN plans exactly as it did.
     /// </summary>
     public Task<ScoresPlan?> ScoresPlanAsync(CancellationToken ct = default)
-        => ScoresPlanAsync(DateTimeOffset.UtcNow, ct);
+        => ScoresPlanAsync(clock.GetUtcNow(), ct);
 
     /// <summary>The scores plan as of <paramref name="now"/>, so a lines plan that sets it aside reads one instant.</summary>
     public async Task<ScoresPlan?> ScoresPlanAsync(DateTimeOffset now, CancellationToken ct = default)
@@ -444,7 +451,7 @@ public class LinePollPlanner(
     /// to ask of every game in the database, so a league nobody prices kept the scans going.
     /// </summary>
     public async Task<bool> HasWatchableGamesAsync(CancellationToken ct = default)
-        => (await NextStartsAsync(DateTimeOffset.UtcNow, ct)).Count > 0;
+        => (await NextStartsAsync(clock.GetUtcNow(), ct)).Count > 0;
 }
 
 /// <summary>The chosen cadence, and enough context to explain it on screen.</summary>

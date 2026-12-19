@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace XLines.Tests.Reliability;
 
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class ReliabilityIntegrationTests(PostgresFixture fixture)
 {
@@ -56,7 +57,7 @@ public class ReliabilityIntegrationTests(PostgresFixture fixture)
 
     private static AlertEngine CreateEngine(XLinesDbContext db, ReliabilityOptions? options = null)
         => new(db, new KpiCalculator(db), new BudgetCalculator(db),
-            new OptionsWrapper<ReliabilityOptions>(options ?? Options), NullLogger<AlertEngine>.Instance);
+            new OptionsWrapper<ReliabilityOptions>(options ?? Options), NullLogger<AlertEngine>.Instance, TimeProvider.System);
 
     [Fact]
     public async Task FreshnessIsMeasuredFromTheLastSuccessfulRun()
@@ -183,7 +184,7 @@ public class ReliabilityIntegrationTests(PostgresFixture fixture)
         db.IngestionRuns.AddRange(orphan, current);
         await db.SaveChangesAsync();
 
-        await OrphanRuns.ReapAsync(db, TimeSpan.FromHours(2));
+        await OrphanRuns.ReapAsync(db, TimeSpan.FromHours(2), DateTimeOffset.UtcNow);
 
         var runs = await db.IngestionRuns.AsNoTracking()
             .Where(r => r.SourceId == source.Id).ToDictionaryAsync(r => r.Id);

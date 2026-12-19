@@ -16,9 +16,12 @@ namespace XLines.Data.CrossReference;
 /// not come back through the search.
 /// </para>
 /// </summary>
-public class SearchService(XLinesDbContext db, IDataTier? tier = null)
+public class SearchService(XLinesDbContext db, IDataTier? tier = null, TimeProvider? clock = null)
 {
     private IDataTier Tier { get; } = tier ?? FullDataTier.Instance;
+
+    /// <summary>The one clock this reader reads; the system's unless a host or test passes another.</summary>
+    private TimeProvider Clock { get; } = clock ?? TimeProvider.System;
 
     public async Task<IReadOnlyList<Team>> TeamsAsync(string text, int take = 6, CancellationToken ct = default)
     {
@@ -38,7 +41,9 @@ public class SearchService(XLinesDbContext db, IDataTier? tier = null)
     {
         var query = db.Players.AsNoTracking()
             .Include(p => p.Team).Include(p => p.Sport)
-            .Where(p => p.Sport!.Enabled);
+            .Where(p => p.Sport!.Enabled)
+            // A club is not a person: the old "Team" pseudo-player is not a result.
+            .Where(p => p.FullName.ToLower() != PlayerNames.Placeholder);
 
         foreach (var pattern in Patterns(text))
             query = query.Where(p => EF.Functions.ILike(p.FullName, pattern, Escape)
@@ -70,7 +75,7 @@ public class SearchService(XLinesDbContext db, IDataTier? tier = null)
         if (patterns.Count == 0)
             return [];
 
-        var now = DateTimeOffset.UtcNow;
+        var now = Clock.GetUtcNow();
         var query = db.Games.AsNoTracking()
             .Include(g => g.HomeTeam).Include(g => g.AwayTeam).Include(g => g.Sport)
             .Where(g => g.Sport!.Enabled
@@ -90,9 +95,13 @@ public class SearchService(XLinesDbContext db, IDataTier? tier = null)
         // memory rather than asked of the database as an interval expression.
         var found = await query.OrderByDescending(g => g.StartsAt).Take(200).ToListAsync(ct);
 
+        // ESPN's state of play and MLB's probables are columns, blanked for a visitor (ADR 0024).
+        foreach (var g in found)
+            g.ForTier(Tier);
+
         if (fromToday)
         {
-            var today = LeagueClock.StartOf(LeagueClock.Today());
+            var today = LeagueClock.StartOf(LeagueClock.Today(Clock));
 
             return found.Where(g => g.StartsAt >= today).OrderBy(g => g.StartsAt)
                 .Concat(found.Where(g => g.StartsAt < today))

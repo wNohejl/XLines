@@ -1,0 +1,175 @@
+@using System.Globalization
+
+@*
+    Under a Gamecast graphic, written once for the field and the court: one line saying the play
+    pointed at, else the latest the graphic tells (the field's GamecastTelemetry.PlayWords, the
+    court's CourtTelemetry.ShotWords), cut to fit so the card keeps its height; under it, when the
+    game's newest play is one the graphic does not draw (a timeout, a substitution), the play it
+    does draw, said as the one before, so the graphic and its words agree. Then the keys: under a
+    live graphic, Replay, the latest play played out again (the court's is there through the whole
+    live game and greyed while it has nothing to play out); and the transport (PlaySteps) — Previous
+    and Next, the count between them ("Play n of m", "Shot n of m"), which a window walking the game
+    draws on the field as the play-call wheel (PlayWheel), the group keys where the window walks
+    the game, and Play and Pause where the graphic can play itself back. While the court watches
+    its shots back, the score each left and where it is ("PHI 54–50 WSH · shot 3 of 12") stands in
+    the count's place. Last, on the field, the drive's plays as a scrubber.
+
+    The nouns are the graphic's own (Unit, Group): a play in a drive on the field, a shot in a
+    quarter on the court. The count is a polite status only while the graphic is not playing
+    itself, so a step by hand (Previous or Next, which hold the focus, not the graphic whose slider
+    value says it) is announced and a graphic playing back does not speak every two seconds over
+    the window's own announcer. The graphic owns what the keys do and what the words say; this
+    draws them. What is the field's alone (its situation and crest) stays under the field.
+*@
+
+@if (Shown)
+{
+    <div class="gamecastdeck__now @(Segments is { Count: > 1 } ? "gamecastdeck__now--scrub" : null)">
+        @if (WordsLabel is not null)
+        {
+            @* What the line is: under a live field with nothing pointed at, the last play, which the
+               title's "Next:" follows on from. Apart from the words, which stay the play's own. *@
+            <span class="gamecastdeck__wordslabel">@WordsLabel</span>
+        }
+        <p class="gamecastdeck__words">@Words</p>
+        @if (!string.IsNullOrWhiteSpace(Before))
+        {
+            @* The newest play is one the graphic does not draw (a timeout): the play it does draw, said
+               as the one before, so the graphic and its words agree. *@
+            <p class="gamecastdeck__before"><span class="gamecastdeck__wordslabel">Before that</span> @Before</p>
+        }
+        @if (CanReplay)
+        {
+            @* The latest play, played out again. *@
+            <DeskButton Icon="@DeskIcons.Replay" Size="DeskKeySize.Small" Class="gamecastdeck__replay" Disabled="ReplayDisabled"
+                        Title="@ReplayTitle" aria-label="@ReplayTitle" OnClick="OnReplay">Replay</DeskButton>
+        }
+        @if (Stepper || Moves is not null)
+        {
+            var moves = Moves;
+            <PlaySteps Class="gamecastdeck__steps" RunClass="gamecastdeck__autoplay" Unit="@Unit" Group="@Group"
+                       Moves="moves" OnGroupBy="OnGroupBy"
+                       CanBack="@(Value > 0)" CanNext="@(Value < Steps - 1)" OnBack="OnBack" OnNext="OnNext"
+                       Stepper="Stepper" Playing="Playing" OnToggle="OnToggle" PlayTitle="@PlayTitle" PauseTitle="@PauseTitle">
+                @if (!string.IsNullOrWhiteSpace(Running))
+                {
+                    @* Watching back: the score the step left and where it is, in the count's place. *@
+                    <span class="gamecastdeck__running">@Running</span>
+                }
+                else if (Steps > 0)
+                {
+                    @* Beside the wheel the count is the wheel's words for the accessibility tree; the
+                       wheel says where the cursor is to the eye. *@
+                    var wheel = Segments is { Count: > 1 };
+                    <span class="gamecastdeck__count @(wheel ? "sr-only" : null)" role="@(Playing ? null : "status")" aria-live="@(Playing ? null : "polite")">@Noun @Count(Value + 1) of @Count(Steps)</span>
+                    @if (wheel)
+                    {
+                        <PlayWheel Segments="Segments" Value="Value" OnSeek="OnSeek" OnBack="OnBack" OnNext="OnNext" />
+                    }
+                }
+            </PlaySteps>
+        }
+        @if (Segments is { Count: > 1 } segments)
+        {
+            @* The drive at a glance, a play a segment, in order: its kind in the segment's ink and
+               in its name, the cursor's play lit. Pressing one moves the cursor to it. No Tab stop:
+               Previous and Next are the keyboard's way along. *@
+            <div class="gamecastdeck__scrub" role="group" aria-label="@($"The {Group}'s {Unit}s")">
+                @for (var i = 0; i < segments.Count; i++)
+                {
+                    var segment = segments[i];
+                    var at = i == Value;
+                    var name = $"{Noun} {Count(i + 1)}: {segment.Words}";
+                    <button type="button" @key="segment.Sequence"
+                            class="gamecastdeck__seg gamecastdeck__seg--@segment.Kind @(at ? "gamecastdeck__seg--at" : null) @(i > Value ? "gamecastdeck__seg--ahead" : null)"
+                            title="@name" aria-label="@name" aria-current="@(at ? "true" : null)"
+                            tabindex="-1"
+                            data-seg="@segment.Sequence"
+                            @onclick="@(() => OnSeek.InvokeAsync(segment.Sequence))"></button>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Whether the graphic has plays to say and step: the line and its keys are drawn.</summary>
+    [Parameter] public bool Shown { get; set; }
+
+    /// <summary>What Previous and Next move by, singular and lower case: "play", "shot". The count says it capitalised.</summary>
+    [Parameter] public string Unit { get; set; } = "play";
+
+    /// <summary>What the transport's outer keys move by: "drive", "quarter".</summary>
+    [Parameter] public string Group { get; set; } = "drive";
+
+    /// <summary>The play in words: the one pointed at, else the latest told.</summary>
+    [Parameter] public string? Words { get; set; }
+
+    /// <summary>What <see cref="Words"/> is, said before it: "Last play" for a live field's latest; null says nothing.</summary>
+    [Parameter] public string? WordsLabel { get; set; }
+
+    /// <summary>The play the graphic drew, when <see cref="Words"/> names a newer one it does not draw; null for none.</summary>
+    [Parameter] public string? Before { get; set; }
+
+    /// <summary>Whether Replay is offered: a play to play out again, the last or the one selected.</summary>
+    [Parameter] public bool CanReplay { get; set; }
+
+    /// <summary>Whether Replay, offered, has nothing to play out just now: drawn greyed rather than taken away.</summary>
+    [Parameter] public bool ReplayDisabled { get; set; }
+
+    /// <summary>What the Replay key plays, for its tooltip and its accessible name: the key itself always reads "Replay".</summary>
+    [Parameter] public string ReplayTitle { get; set; } = "Replay the last play";
+
+    /// <summary>Whether the graphic can play itself back (Play and Pause).</summary>
+    [Parameter] public bool Stepper { get; set; }
+
+    /// <summary>Whether the graphic is playing back by itself.</summary>
+    [Parameter] public bool Playing { get; set; }
+
+    /// <summary>Play's tooltip and accessible name; null for PlaySteps' own, "Play the drive".</summary>
+    [Parameter] public string? PlayTitle { get; set; }
+
+    /// <summary>Pause's tooltip and accessible name; null for PlaySteps' own, "Pause the drive".</summary>
+    [Parameter] public string? PauseTitle { get; set; }
+
+    /// <summary>
+    /// While the graphic watches back, what it is on in words ("PHI 54–50 WSH · shot 3 of 12"),
+    /// drawn in the count's place; null draws the count.
+    /// </summary>
+    [Parameter] public string? Running { get; set; }
+
+    /// <summary>The play the stepper is on, an index.</summary>
+    [Parameter] public int Value { get; set; }
+
+    /// <summary>How many plays the stepper moves over; none draws no count.</summary>
+    [Parameter] public int Steps { get; set; }
+
+    [Parameter] public EventCallback OnReplay { get; set; }
+
+    [Parameter] public EventCallback OnToggle { get; set; }
+
+    [Parameter] public EventCallback OnBack { get; set; }
+
+    [Parameter] public EventCallback OnNext { get; set; }
+
+    /// <summary>
+    /// Which of Previous, Next and the two group keys have somewhere to go, from a window that
+    /// walks the whole game; null where the graphic stands alone, and Previous and Next then stop
+    /// at the ends of what it draws and no group keys are offered.
+    /// </summary>
+    [Parameter] public FieldSteps? Moves { get; set; }
+
+    /// <summary>The group before (-1) or after (+1) the one shown.</summary>
+    [Parameter] public EventCallback<int> OnGroupBy { get; set; }
+
+    /// <summary>The drive's plays for the scrubber, in order; null or one play draws none.</summary>
+    [Parameter] public IReadOnlyList<FieldSegment>? Segments { get; set; }
+
+    /// <summary>A scrubber segment pressed, with its play's sequence.</summary>
+    [Parameter] public EventCallback<long> OnSeek { get; set; }
+
+    /// <summary>The unit as the count opens with it: "Play", "Shot".</summary>
+    private string Noun => Unit.Length == 0 ? Unit : char.ToUpperInvariant(Unit[0]) + Unit[1..];
+
+    private static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
+}

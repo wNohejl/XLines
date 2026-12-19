@@ -47,6 +47,13 @@ public class IngestionOptions
     public SourceOptions OddsApiIo { get; set; } = new();
     public SourceOptions TheOddsApi { get; set; } = new();
     public SourceOptions BallDontLie { get; set; } = new();
+
+    /// <summary>
+    /// The second, separate price source for books The Odds API's free plan does not carry —
+    /// Caesars (ADR 0033). Its key is its switch; on request only.
+    /// </summary>
+    public SportsGameOddsOptions SportsGameOdds { get; set; } = new();
+
     /// <summary>
     /// The stats source, off until the operator opts in (<see cref="EspnOptIn"/>): its terms
     /// prohibit automated access, so turning it on is a person's decision, never a default.
@@ -100,6 +107,14 @@ public class IngestionOptions
 /// <c>Cache-Control: max-age=4</c> and no <c>ETag</c> or <c>Last-Modified</c>, so there is nothing
 /// to revalidate against: every read is the whole document. The ceiling is the only lever.
 /// </para>
+///
+/// <para>
+/// One exception to the fifteen seconds: a game a window has open is read every
+/// <see cref="WatchedPoll"/>, for at most <see cref="MaxWatchedFast"/> games at once, so the
+/// window shows a play ahead of the broadcast. That is the only pace that changes; it adds
+/// <see cref="Poll"/> ÷ <see cref="WatchedPoll"/> − 1 summaries a poll for each of those games —
+/// two each every fifteen seconds at the defaults, four in all — and only while someone is looking.
+/// </para>
 /// </summary>
 public class GamecastOptions
 {
@@ -128,8 +143,91 @@ public class GamecastOptions
     public TimeSpan BoxPoll { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
+    /// How long one gamecast request may take before it is given up on. Asked once, never retried
+    /// inside the poll: the next poll, <see cref="Poll"/> away, is the retry, and a game that keeps
+    /// failing is backed off. Zero or less reads as the default.
+    /// </summary>
+    public TimeSpan ReadTimeout { get; set; } = TimeSpan.FromSeconds(8);
+
+    /// <summary>
+    /// Gap between reads of a live game no window is watching. A watched game is read every
+    /// <see cref="Poll"/> whatever this says; nobody is looking at this one, so it can wait a
+    /// poll and leave ESPN's patience to the game someone has open. Never less than
+    /// <see cref="Poll"/>; zero or less reads as the default.
+    /// </summary>
+    public TimeSpan UnwatchedPoll { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Gap between reads of a game no window is watching while its header says it is at a break —
+    /// halftime, the end of a quarter — when nothing is played and the document barely moves.
+    /// Never less than <see cref="Poll"/>; zero or less reads as the default.
+    /// </summary>
+    public TimeSpan BreakPoll { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Gap between reads of a game a Gamecast window has open, while it is being played: the
+    /// watched fast lane. Five seconds by default, because the window exists to show a play before
+    /// the broadcast does — cable runs seven to ten seconds behind the stadium, streams twenty and
+    /// more — and at <see cref="Poll"/>'s fifteen a play waited seven and a half on average for the
+    /// read alone. ESPN serves the summary with <c>max-age=4</c>, so five is the fastest that reads
+    /// a fresh document each time; faster reads the same one twice. Never less than three seconds
+    /// (refused below that, and read as three by the feed) and never more than <see cref="Poll"/>,
+    /// at which it switches itself off. Only <see cref="MaxWatchedFast"/> games ride it; at a
+    /// break, while its reads fail, or once it leaves play a watched game drops back to
+    /// <see cref="Poll"/>. Every other game keeps the cadences above exactly. Zero or less is refused
+    /// at start, as every cadence here is (<see cref="IngestionOptionsValidator"/>); turn the lane
+    /// off with <see cref="MaxWatchedFast"/> instead.
+    /// </summary>
+    public TimeSpan WatchedPoll { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The least <see cref="WatchedPoll"/> configuration may ask for.</summary>
+    public static readonly TimeSpan MinWatchedPoll = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// The most watched games read every <see cref="WatchedPoll"/> at once, earliest start first;
+    /// any more watched are read every <see cref="Poll"/>, first in it, as before. Two by default:
+    /// a desk with six Gamecast windows open would otherwise ask for six summaries every five
+    /// seconds, which is the request profile that gets an address blocked (spec 2026-10-24 §7).
+    /// Zero switches the watched fast lane off.
+    /// </summary>
+    public int MaxWatchedFast { get; set; } = 2;
+
+    /// <summary>
+    /// Whether a watched game being played is also read from ESPN's core API: its <c>situation</c>,
+    /// one small document that names the last play, and that one play when it is new to the store.
+    /// Measured 2026-12-10, the core API names a play a median of 16 seconds (NFL) to 24 (NBA)
+    /// before the summary lists it, so the window has the play that much sooner; the summary still
+    /// writes every field of it when it lands (<c>GamecastWriter.WriteNewPlaysAsync</c>). Watched
+    /// games only, through the pacer as any read; nothing is asked for a game nobody watches. The
+    /// kill switch: false asks the core API for nothing but the probabilities, as before.
+    /// </summary>
+    public bool CoreLead { get; set; } = true;
+
+    /// <summary>
+    /// The host a game's summary is read from. ESPN serves the same document from
+    /// <c>site.web.api.espn.com</c> (checked 2026-12-10 for both leagues: drives, plays,
+    /// winprobability, boxscore and header the same shape) a few seconds sooner than from
+    /// <c>site.api.espn.com</c>, where every other request goes; a read that fails on this host is
+    /// asked once more there. Empty reads from <c>site.api.espn.com</c> alone. Only an
+    /// <c>espn.com</c> host is accepted (<see cref="IngestionOptionsValidator"/>).
+    /// </summary>
+    public string SummaryHost { get; set; } = DefaultSummaryHost;
+
+    /// <summary>The faster of ESPN's two summary hosts (<see cref="SummaryHost"/>).</summary>
+    public const string DefaultSummaryHost = "site.web.api.espn.com";
+
+    /// <summary>Whether <paramref name="host"/> may stand as <see cref="SummaryHost"/>: empty, or a bare host name under <c>espn.com</c>.</summary>
+    public static bool IsSummaryHost(string? host)
+        => string.IsNullOrEmpty(host)
+           || (Uri.CheckHostName(host) == UriHostNameType.Dns
+               && (host.Equals("espn.com", StringComparison.OrdinalIgnoreCase)
+                   || host.EndsWith(".espn.com", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
     /// The fast lane: the most games read every poll. Games a window is watching come first
     /// (<c>GamecastLanes</c>), then the healthy before the ones in trouble, earliest start first.
+    /// A watched game is never left out by this ceiling: every one is read every poll, and only
+    /// the slots they leave go to the rest.
     /// </summary>
     public int MaxFollowedGames { get; set; } = 4;
 
@@ -148,10 +246,14 @@ public class GamecastOptions
     /// </summary>
     public string[] Sports { get; set; } = [];
 
-    /// <summary>The leagues to follow, falling back to football — the one ESPN narrates in drives.</summary>
+    /// <summary>
+    /// The leagues to follow, falling back to the two ESPN narrates play by play: football in drives,
+    /// basketball as one run of plays with each shot's place on the court. Baseball's summary is
+    /// at-bats and UFC has none, so neither is a default.
+    /// </summary>
     public string[] EffectiveSports => Sports.Length > 0 ? Sports : DefaultSports;
 
-    public static readonly string[] DefaultSports = ["nfl"];
+    public static readonly string[] DefaultSports = ["nfl", "nba"];
 
     /// <summary>
     /// Finished games one backport run fills (<c>GamecastBackport</c>), newest first: two requests
@@ -479,141 +581,4 @@ public class BackfillOptions
     /// interrupted backfill — never re-fetches a day that already succeeded.
     /// </summary>
     public bool RetryFailedDays { get; set; }
-}
-
-public class SourceOptions
-{
-    public bool Enabled { get; set; }
-    public string? ApiKey { get; set; }
-
-    /// <summary>
-    /// How this client identifies itself to the provider.
-    ///
-    /// <para>
-    /// <see cref="HttpClient"/> sends no <c>User-Agent</c> at all by default, and on 2 August
-    /// 2026 ESPN began refusing exactly that with <c>403</c>. Every run failed for three weeks
-    /// against an endpoint that had not otherwise changed. This is here so the next policy
-    /// change is a configuration edit rather than a rebuild.
-    /// </para>
-    ///
-    /// <para>
-    /// It must name a <i>real</i> HTTP client. Probing ESPN showed an absent header, a bespoke
-    /// token such as <c>XLines/1.0</c>, and a full Chrome string are all refused alike, while
-    /// the product tokens of ordinary clients — <c>curl</c>, <c>python-requests</c>,
-    /// <c>Go-http-client</c>, <c>.NET</c> — are served. So a made-up name looks like a fix and
-    /// restores nothing, and impersonating a browser is both a lie and, as it happens, blocked.
-    /// </para>
-    ///
-    /// <para>
-    /// Empty by default and read through <see cref="EffectiveUserAgent"/>, so the fallback lives
-    /// in code with the reasoning rather than in a default that configuration has to fight.
-    /// </para>
-    /// </summary>
-    public string? UserAgent { get; set; }
-
-    /// <summary>
-    /// The identification to send, falling back to the client we actually are.
-    ///
-    /// Honest rather than clever: we are a .NET HTTP client, ESPN serves .NET HTTP clients, and
-    /// the truthful answer is also the working one.
-    /// </summary>
-    public string EffectiveUserAgent
-        => string.IsNullOrWhiteSpace(UserAgent) ? DefaultUserAgent : UserAgent!;
-
-    /// <summary>The product token for the runtime actually executing, e.g. <c>.NET/10.0</c>.</summary>
-    public static string DefaultUserAgent => ".NET/" + Environment.Version.ToString(2);
-
-    /// <summary>
-    /// Books to request.
-    ///
-    /// <para>
-    /// Variety is the point of paying attention to more than one: a single book's number is a
-    /// price, several books' numbers are a market, and the gap between them is where a line
-    /// being off shows up. Requesting more books does not cost more requests on odds-api.io —
-    /// the whole slate is one <c>/odds/multi</c> call whatever the list — so the ceiling here
-    /// is the provider's free tier rather than our budget.
-    /// </para>
-    ///
-    /// <para>
-    /// Free tiers do cap this, and a book the tier does not include is quietly absent from the
-    /// response rather than an error, so an over-long list degrades instead of failing.
-    /// </para>
-    ///
-    /// <para>
-    /// Empty by default and read through <see cref="EffectiveBookmakers"/>, because the binder
-    /// appends to a non-empty default instead of replacing it — so a config asking for only
-    /// BetMGM would quietly get DraftKings and FanDuel as well.
-    /// </para>
-    /// </summary>
-    public string[] Bookmakers { get; set; } = [];
-
-    /// <summary>The books to request, falling back to two recreational ones.</summary>
-    public string[] EffectiveBookmakers
-        => Bookmakers.Length > 0 ? Bookmakers : DefaultBookmakers;
-
-    public static readonly string[] DefaultBookmakers = ["draftkings", "fanduel"];
-
-    /// <summary>
-    /// Markets to request, by <see cref="Core.Entities.Markets"/> key.
-    ///
-    /// <para>
-    /// This is a cost control, not a preference. A credit-billed provider charges
-    /// <c>markets x regions</c> per call, so asking for totals as well as moneyline and spread is
-    /// a standing 50% surcharge on every scan for the rest of the month. Narrowing the list is
-    /// the single most effective way to make a small allowance last.
-    /// </para>
-    ///
-    /// <para>
-    /// Empty by default and read through <see cref="EffectiveMarkets"/>, for the binder-append
-    /// reason described on <see cref="IngestionOptions.Sports"/>.
-    /// </para>
-    /// </summary>
-    public string[] Markets { get; set; } = [];
-
-    /// <summary>
-    /// Markets per sport, overriding <see cref="Markets"/> for the sports named — e.g.
-    /// <c>{ "mlb": ["moneyline", "total"], "nfl": ["moneyline", "spread", "total"] }</c>. A
-    /// credit-billed provider charges each market on every call, so this is where the price of a
-    /// scan is decided sport by sport. Ops shows what the list costs before anything is spent.
-    /// </summary>
-    public Dictionary<string, string[]> MarketsBySport { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>The markets to request for one sport: its own list if it has one, else the common one.</summary>
-    public string[] MarketsFor(string sportKey)
-        => MarketsBySport.TryGetValue(sportKey, out var own) && own.Length > 0
-            ? own.Select(NormaliseMarket).OfType<string>().Distinct().ToArray()
-            : EffectiveMarkets;
-
-    /// <summary>The markets to request, falling back to every market the platform models.</summary>
-    public string[] EffectiveMarkets
-        => Markets.Length > 0
-            ? Markets.Select(NormaliseMarket).OfType<string>().Distinct().ToArray()
-            : Core.Entities.Markets.V1.ToArray();
-
-    /// <summary>
-    /// Accepts what someone editing a config file would actually write.
-    ///
-    /// The canonical moneyline key is <c>h2h</c> — the provider's own term — which is not the
-    /// word anyone reaches for. Left strict, "moneyline" would bind cleanly, reach the adapter
-    /// unrecognised, and be sent verbatim: a request that still bills a credit and comes back
-    /// with nothing in it. An unknown market is dropped instead, so a typo costs the market
-    /// rather than the money.
-    /// </summary>
-    private static string? NormaliseMarket(string market) => market.Trim().ToLowerInvariant() switch
-    {
-        "h2h" or "moneyline" or "ml" or "money-line" => Core.Entities.Markets.Moneyline,
-        "spread" or "spreads" or "handicap" or "line" => Core.Entities.Markets.Spread,
-        "total" or "totals" or "overunder" or "over-under" or "ou" => Core.Entities.Markets.Total,
-        _ => null
-    };
-
-    /// <summary>
-    /// Pause between individual HTTP calls this adapter makes.
-    ///
-    /// Metered providers do not need this — their ceiling is published and the budget guard
-    /// enforces it. An unmetered one does: a single day's box scores is one request per
-    /// finished game, which for a full MLB slate is fifteen calls fired back to back. That is
-    /// fine once a day and rude several hundred times over during a backfill.
-    /// </summary>
-    public TimeSpan RequestDelay { get; set; } = TimeSpan.Zero;
 }

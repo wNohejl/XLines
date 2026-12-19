@@ -218,21 +218,5 @@ public class OddsMathTests
         Assert.Equal(317.5892m, OddsMath.CombinedAmerican([104.35m, 104.35m]));
     }
 
-    [Fact]
-    public void Money_ShowsCentsOnlyWhenTheAmountHasThem()
-    {
-        var before = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
-        try
-        {
-            Assert.Equal("$520", OddsMath.Money(520m));
-            Assert.Equal("$521.75", OddsMath.Money(521.75m));
-            Assert.Equal("$1,021.75", OddsMath.Money(1021.75m));
-            Assert.Equal("$190.91", OddsMath.Money(190.909090m));
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = before;
-        }
-    }
+    // Money's format moved to the desk's one formatter, OddsText.Money (XLines.Web.Tests/OddsTextTests).
 }

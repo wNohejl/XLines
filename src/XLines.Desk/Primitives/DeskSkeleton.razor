@@ -20,21 +20,27 @@
     travels *through* a flat surface rather than sitting on it as a highlight. Under
     <c>prefers-reduced-motion</c> the shimmer is dropped entirely and the block stays; the
     state survives, only the travel goes.
+
+    It is not silent. A screen reader cannot see a shape, so the placeholder is a busy status
+    (role="status", aria-busy="true") whose one word is its Label — "Loading" — in visually
+    hidden text, and the shapes themselves are hidden from it. Several skeletons standing in for
+    one piece of content (a grid's row of three) say it once: the first keeps the label and the
+    rest pass an empty one, which makes them hidden outright, as every skeleton was before.
 *@
 
-<div class="@Classes" style="@Styles" aria-hidden="true" @attributes="Rest">
-    @if (Shape == DeskSkeletonShape.Line)
-    {
-        @for (var i = 0; i < Math.Max(1, Lines); i++)
-        {
-            <span class="skel__line" style="@LineWidth(i)"></span>
-        }
-    }
-    else
-    {
-        <span class="skel__block"></span>
-    }
-</div>
+@if (Announced)
+{
+    <div class="@Classes" style="@Styles" role="status" aria-busy="true" @attributes="Rest">
+        @Shapes
+        <span class="sr-only">@Label</span>
+    </div>
+}
+else
+{
+    <div class="@Classes" style="@Styles" aria-hidden="true" @attributes="Rest">
+        @Shapes
+    </div>
+}
 
 @code {
     /// <summary>Text run or solid element. Pick the one the real content is.</summary>
@@ -55,6 +61,13 @@
     /// <summary>Any CSS length. Only meaningful for a block; a line's height is its type's.</summary>
     [Parameter] public string? Height { get; set; }
 
+    /// <summary>
+    /// What a screen reader hears while the placeholder stands: the busy status's one word,
+    /// "Loading" by default. Empty or null hides the placeholder from it outright — for the second
+    /// and later of several standing in for the same content, so it is said once.
+    /// </summary>
+    [Parameter] public string? Label { get; set; } = "Loading";
+
     /// <summary>Extra classes, appended last so a one-off can still win.</summary>
     [Parameter] public string? Class { get; set; }
 
@@ -68,6 +81,23 @@
     /// </summary>
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? Extra { get; set; }
+
+    private bool Announced => !string.IsNullOrWhiteSpace(Label);
+
+    /// <summary>The shapes, hidden from a screen reader: the status's label says what they mean.</summary>
+    private RenderFragment Shapes => @<text>
+        @if (Shape == DeskSkeletonShape.Line)
+        {
+            @for (var i = 0; i < Math.Max(1, Lines); i++)
+            {
+                <span class="skel__line" style="@LineWidth(i)" aria-hidden="true"></span>
+            }
+        }
+        else
+        {
+            <span class="skel__block" aria-hidden="true"></span>
+        }
+    </text>;
 
     private IReadOnlyDictionary<string, object>? Rest =>
         Extra?.Where(kv => !kv.Key.Equals("style", StringComparison.OrdinalIgnoreCase)

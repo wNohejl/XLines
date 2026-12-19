@@ -31,12 +31,6 @@ public readonly record struct ClvResult(
     /// </summary>
     public bool SameNumber => PointsGained is null or 0m;
 
-    /// <summary>Probability implied by the price taken.</summary>
-    public double TakenProbability => OddsMath.ImpliedProbability(PriceTaken);
-
-    /// <summary>Probability implied by the closing price.</summary>
-    public double ClosingProbability => OddsMath.ImpliedProbability(ClosingPrice);
-
     /// <summary>
     /// Percentage edge over the close: how much more a unit stake returns at the taken
     /// price than at the close. Positive means the price moved in your favour. Only a
@@ -235,10 +229,11 @@ public static class PerformanceAnalytics
     /// Grading itself (did the pick cover?) lives in the settlement service; this
     /// applies the result consistently.
     /// </summary>
-    public static void ApplyResult(JournalEntry entry, EntryResult result, DateTimeOffset? at = null)
+    /// <param name="at">When it settled, on the caller's clock; not read for a pending result.</param>
+    public static void ApplyResult(JournalEntry entry, EntryResult result, DateTimeOffset at)
     {
         entry.Result = result;
-        entry.SettledAt = result == EntryResult.Pending ? null : at ?? DateTimeOffset.UtcNow;
+        entry.SettledAt = result == EntryResult.Pending ? null : at;
         entry.Payout = result switch
         {
             EntryResult.Win => Math.Round(OddsMath.PayoutOnWin(entry.PriceTaken, entry.Stake), 2, MidpointRounding.AwayFromZero),

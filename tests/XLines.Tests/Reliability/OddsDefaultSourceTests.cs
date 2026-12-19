@@ -31,6 +31,7 @@ namespace XLines.Tests.Reliability;
 /// spent" is proven.
 /// </para>
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class OddsDefaultSourceTests(PostgresFixture fixture)
 {
@@ -69,17 +70,8 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
         : "[]";
 
     /// <summary>A database of this test's own, migrated and seeded as a host's startup does it.</summary>
-    private async Task<string> FreshDatabaseAsync()
-    {
-        var connection = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
-        {
-            Database = "oddsdefault_" + Guid.NewGuid().ToString("N")[..12]
-        }.ConnectionString;
-
-        await using var db = Context(connection);
-        await new DatabaseInitializer(db, NullLogger<DatabaseInitializer>.Instance).InitialiseAsync();
-        return connection;
-    }
+    private Task<string> FreshDatabaseAsync()
+        => TestDatabases.FreshAsync(fixture.ConnectionString, "oddsdefault");
 
     private static XLinesDbContext Context(string connection)
         => new(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(connection).Options);
@@ -103,12 +95,12 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
             ["Ingestion:TheOddsApi:ApiKey"] = configKey ?? ""
         };
 
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var configuration = new ConfigurationBuilder().AddSeasonStarts().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddDbContext<XLinesDbContext>(o => o.UseNpgsql(connection));
         services.AddScoped<BudgetCalculator>();
-        services.AddScoped(sp => new DatabaseInitializer(sp.GetRequiredService<XLinesDbContext>(), NullLogger<DatabaseInitializer>.Instance));
+        services.AddScoped(sp => TestDatabases.Initializer(sp.GetRequiredService<XLinesDbContext>()));
         services.AddXLinesIngestion(configuration);
         if (desk)
             services.AddRuntimeOddsKey();
@@ -221,7 +213,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
         await db.SaveChangesAsync();
 
         // Settled once, as the owner's journal is: the graded entry and its CLV are on record.
-        await new SettlementService(db, NullLogger<SettlementService>.Instance).SettleAsync();
+        await new SettlementService(db, NullLogger<SettlementService>.Instance, TimeProvider.System).SettleAsync();
         return (final, tonight);
     }
 
@@ -237,7 +229,9 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
         {
             snapshot[table] = await db.Database
                 // The table names are this test's own constants, not input.
+#pragma warning disable EF1003
                 .SqlQueryRaw<string>("SELECT row_to_json(t)::text AS \"Value\" FROM \"" + table + "\" t ORDER BY 1")
+#pragma warning restore EF1003
                 .ToListAsync();
         }
 
@@ -253,7 +247,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
     private static Task TickAsync(IServiceProvider host)
     {
         var scheduler = new IngestionScheduler(host.GetRequiredService<IServiceScopeFactory>(),
-            host.GetRequiredService<Microsoft.Extensions.Options.IOptions<IngestionOptions>>(), NullLogger<IngestionScheduler>.Instance);
+            host.GetRequiredService<Microsoft.Extensions.Options.IOptions<IngestionOptions>>(), NullLogger<IngestionScheduler>.Instance, TimeProvider.System);
 
         return (Task)typeof(IngestionScheduler).GetMethod("TickAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(scheduler, [CancellationToken.None])!;

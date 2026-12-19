@@ -1,0 +1,262 @@
+/* The stage the field sits in (FieldStage.razor). From above it is nothing: the field's own box. */
+
+/* From above the stage is nothing: the field's own box. */
+.fieldgraphic__stage {
+    position: relative;
+    border-radius: var(--radius-sm);
+}
+
+/* The key to the other view, in the stage's far corner, quiet until it is wanted. */
+.fieldgraphic__stage ::deep .fieldgraphic__view {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+    z-index: 2;
+    opacity: 0.72;
+}
+
+.fieldgraphic__stage ::deep .fieldgraphic__view:hover,
+.fieldgraphic__stage ::deep .fieldgraphic__view:focus-visible {
+    opacity: 1;
+}
+
+/* The broadcast view (FieldGraphic's Broadcast, drawn by FieldStage): the same marks, seen as a game is. Here, and only
+   here, the field is turf. FieldGraphic's sheet's reason against it — a green field blurs the one green
+   that means something, a scoring play — is answered by how dark this green is: under the lights
+   at night, a fill the positive state still stands 5:1 off, where a daylight green would swallow
+   it. The stage carries the dark desk's tokens whatever the desk's theme (data-theme on the
+   element), because the turf under every ink is dark in all of them, and then re-points the few
+   the field is drawn in: its fill and the end zones' (--surface-1, --surface-3, so every halo and
+   hollow core that is "the field's own fill" follows without a rule of its own) and its lines,
+   which are white paint here. Four literals, the turf's two greens and the night behind the
+   stands; everything else is still a token. The club's colour is raised from a tint to paint
+   (--zone-share) and its name set larger, as an end zone's is.
+
+   The camera is a transform on the field: tilted back about its near sideline inside the stage's
+   perspective, brought close (--cam-zoom) and slid so the camera's focus is centred (--cam-pan,
+   a share of the field's width), both GamecastTelemetry.Camera's. A new spot is a new transform,
+   so the field slides under the camera — for as long as the ball flies (--fly, set on the svg
+   while a play is flying), else briefly. The perspective is a share of the card's width (the
+   group is the container), so a narrow card is the same picture, smaller. */
+.fieldgraphic__stage--broadcast {
+    overflow: hidden;
+    perspective: 65cqw;
+    perspective-origin: 50% 0%;
+    /* Behind the far sideline: the stands at night, a grain of lights in them, and the glow of
+       the floodlights at either end. */
+    background:
+        radial-gradient(ellipse 30% 55% at 12% 0%, rgb(255 255 255 / 0.16), transparent 70%),
+        radial-gradient(ellipse 30% 55% at 88% 0%, rgb(255 255 255 / 0.16), transparent 70%),
+        radial-gradient(rgb(255 255 255 / 0.1) 0.6px, transparent 1px) 0 0 / 6px 5px,
+        linear-gradient(to bottom, #070b09 0%, #0d1a13 34%, #0b2214 100%);
+
+    --surface-1: #1c4a2a;
+    --surface-3: #173f24;
+    --separator: rgb(255 255 255 / 0.34);
+    --separator-strong: rgb(255 255 255 / 0.62);
+    --turf-paint: 1;
+    --zone-share: 74%;
+    --zone-name: 6.4px;
+    --zone-name-spacing: 1.2px;
+    --zone-halo: rgb(0 0 0 / 0.4);
+    /* The posts' yellow, their mark on the ground faint under them, and the ball in its leather
+       with white laces: three more literals, each a thing's own colour on a field. */
+    --post-ink: #f2c230;
+    --post-ground: 0.4;
+    --ball-ink: #8c4a26;
+    --ball-lace: #f4efe6;
+}
+
+.fieldgraphic__stage--broadcast ::deep .fieldgraphic__svg {
+    border-radius: 0;
+    background: none;
+    transform-origin: 50% 100%;
+    transform: rotateX(56deg) scale(var(--cam-zoom, 1)) translateX(var(--cam-pan, 0%));
+    transition: transform var(--fly, var(--dur-slow)) var(--ease-standard);
+}
+
+/* The midfield crest on the turf: the dark ground's drawing, whatever the desk's theme. */
+.fieldgraphic__stage.fieldgraphic__stage--broadcast ::deep .fieldgraphic__crest--dark {
+    display: inline;
+}
+
+.fieldgraphic__stage.fieldgraphic__stage--broadcast ::deep .fieldgraphic__crest--light {
+    display: none;
+}
+
+/* The goal posts, standing. Their layer lies exactly over the field and takes the field's own
+   transform and its timing (change one, change the other), keeping its children in three
+   dimensions; each post is a drawing whose foot is on the end line at the middle of the field,
+   stood up off the turf (rotateX) and turned across the field (rotateZ), a little short of square
+   so the sideline camera never sees it edge on. Its size is the posts' own to the field's scale:
+   18 ft 6 in across, the crossbar ten feet up, the uprights to forty-five. Over the field, under
+   the moment and the view's key, and never under the pointer. */
+.fieldgraphic__uprights {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transform-style: preserve-3d;
+    transform-origin: 50% 100%;
+    transform: rotateX(56deg) scale(var(--cam-zoom, 1)) translateX(var(--cam-pan, 0%));
+    transition: transform var(--fly, var(--dur-slow)) var(--ease-standard);
+}
+
+.fieldgraphic__upright {
+    position: absolute;
+    top: 50%;
+    width: 5.14%;
+    height: 31.25%;
+    translate: -50% -100%;
+    transform-origin: 50% 100%;
+}
+
+.fieldgraphic__upright--away {
+    left: 0.58%;
+    transform: rotateZ(68deg) rotateX(-90deg);
+}
+
+.fieldgraphic__upright--home {
+    left: 99.42%;
+    transform: rotateZ(112deg) rotateX(-90deg);
+}
+
+.fieldgraphic__upright svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.fieldgraphic__upright path {
+    fill: none;
+    stroke: var(--post-ink);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.fieldgraphic__upright-fork {
+    stroke-width: 3;
+}
+
+.fieldgraphic__upright-stem {
+    stroke-width: 4.5;
+}
+
+/* A field goal that is good: the posts it went through brighten twice as the ball lands. */
+.fieldgraphic__upright--good {
+    animation: fieldgraphic-upright-good var(--dur-breathe) var(--ease-standard) var(--fly, 0s) 2;
+}
+
+@keyframes fieldgraphic-upright-good {
+    0%,
+    100% {
+        filter: none;
+    }
+
+    50% {
+        filter: brightness(1.5) drop-shadow(0 0 6px var(--post-ink));
+    }
+}
+
+.fieldgraphic__stage ::deep .fieldmoment {
+    z-index: 1;
+}
+
+/* The lights: the corners and the far side fall away, so the eye stays on the ball. Over the
+   field and never under the pointer. */
+.fieldgraphic__stage--broadcast::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+        radial-gradient(ellipse 80% 95% at 50% 75%, transparent 55%, rgb(0 0 0 / 0.45) 100%);
+}
+
+/* The keyboard's ring goes round the stage: round the field it would be tilted with it. */
+.fieldgraphic__stage--broadcast ::deep .fieldgraphic__svg:focus-visible {
+    box-shadow: none;
+}
+
+.fieldgraphic__stage--broadcast:has(.fieldgraphic__svg:focus-visible) {
+    box-shadow: var(--focus-ring);
+}
+
+/* The call is the moment's, over the field (FieldMoment): on the turf its words would be tilted. */
+.fieldgraphic__stage--broadcast ::deep .fieldgraphic__calls {
+    display: none;
+}
+
+/* A long play: the camera pulls back as the ball goes and comes in again as it lands. Two names
+   for one shape (FieldGraphic's PullClass says why). */
+.fieldgraphic__stage--pull-a ::deep .fieldgraphic__svg,
+.fieldgraphic__stage--pull-a .fieldgraphic__uprights {
+    animation: fieldgraphic-pull-a calc(var(--fly, 1s) + var(--dur-slow)) var(--ease-standard) both;
+}
+
+.fieldgraphic__stage--pull-b ::deep .fieldgraphic__svg,
+.fieldgraphic__stage--pull-b .fieldgraphic__uprights {
+    animation: fieldgraphic-pull-b calc(var(--fly, 1s) + var(--dur-slow)) var(--ease-standard) both;
+}
+
+@keyframes fieldgraphic-pull-a {
+    0%,
+    100% {
+        scale: 1;
+    }
+
+    45% {
+        scale: 0.86;
+    }
+}
+
+@keyframes fieldgraphic-pull-b {
+    0%,
+    100% {
+        scale: 1;
+    }
+
+    45% {
+        scale: 0.86;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    /* The field lies flat and still, as it is from above, in its paint; the call is on the turf
+       again, since the moment over the field is not drawn (FieldMoment.razor.css). */
+    .fieldgraphic__stage--broadcast {
+        perspective: none;
+    }
+
+    .fieldgraphic__stage--broadcast ::deep .fieldgraphic__svg {
+        transform: none;
+        transition: none;
+    }
+
+    .fieldgraphic__stage--pull-a ::deep .fieldgraphic__svg,
+    .fieldgraphic__stage--pull-b ::deep .fieldgraphic__svg,
+    .fieldgraphic__stage--pull-a .fieldgraphic__uprights,
+    .fieldgraphic__stage--pull-b .fieldgraphic__uprights,
+    .fieldgraphic__upright--good {
+        animation: none;
+    }
+
+    /* The field lies flat, so nothing stands on it: the posts are the turf's marks, at full ink. */
+    .fieldgraphic__uprights {
+        display: none;
+        transition: none;
+    }
+
+    .fieldgraphic__stage--broadcast {
+        --post-ground: 1;
+    }
+
+    .fieldgraphic__stage--broadcast::after {
+        display: none;
+    }
+
+    .fieldgraphic__stage--broadcast ::deep .fieldgraphic__calls {
+        display: inline;
+    }
+}

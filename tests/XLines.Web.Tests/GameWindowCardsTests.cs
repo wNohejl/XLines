@@ -23,7 +23,7 @@ public class GameWindowCardsTests : DeskTestContext
     private IRenderedComponent<GamePanel> Render()
     {
         var cut = RenderComponent<GamePanel>(p => p.Add(g => g.GameId, BoardRows.GameId));
-        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".ptitle")));
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".ptitle")), Settle);
         return cut;
     }
 
@@ -110,13 +110,18 @@ public class GameWindowCardsTests : DeskTestContext
         Assert.Empty(cut.FindAll(".gamescore"));
     }
 
+    /// <summary>
+    /// Head to head folds as every card does — its title is the disclosure in the card's bar — and
+    /// starts folded, the record being the answer most of the time.
+    /// </summary>
     [Fact]
-    public void Head_to_head_is_a_card_whose_first_row_is_its_disclosure()
+    public void Head_to_head_is_a_card_that_starts_folded_with_its_title_as_the_disclosure()
     {
         var cut = Render();
 
-        var toggle = cut.Find(".gamewin > section.gameh2h > .wgroup > .wgroup__row.gameh2h__head > button.gameh2h__toggle");
+        var toggle = cut.Find(".gamewin > section.gameh2h > .wgroup > .wgroup__bar > h3.wgroup__title > button.wgroup__disclose");
         Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+        Assert.Empty(cut.FindAll(".gameh2h__region"));
     }
 
     [Fact]
@@ -186,7 +191,7 @@ public class GameWindowCardsTests : DeskTestContext
         Assert.NotEmpty(nums);
         Assert.All(nums, n => Assert.Null(n.QuerySelector(".gamelines__side")));
 
-        var css = File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "wwwroot", "css", "xlines.css"));
+        var css = Support.Sheets.App;
         Assert.Matches(@"\.gamelines__num \{[^}]*white-space: nowrap", css);
         Assert.Matches(@"@container wflow \(min-width: 856px\) \{\s*\.gamewin > \.gamewin__pair \{ grid-column: span 2; \}", css);
     }
@@ -233,7 +238,7 @@ public class GameWindowCardsTests : DeskTestContext
     }
 
     [Fact]
-    public void The_players_are_a_centred_block_with_a_column_per_side()
+    public void The_players_are_a_capped_block_with_a_column_per_side()
     {
         _data.Detail = GameWindowDetail.Empty with
         {
@@ -243,10 +248,12 @@ public class GameWindowCardsTests : DeskTestContext
         var cut = Render();
 
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".gameroster")));
-        var block = cut.Find(".gamewin > .wsection--span.gameroster > section.psection.gameroster__block");
-        Assert.Equal("Players", block.QuerySelector(".psection__head .panel-h")!.TextContent.Trim());
+        // A header over the sides' own cards, not a card around them (FormGroup Cards), spanning the row.
+        var block = cut.Find(".gamewin > section.wsection.wsection--span.wsection--cards.gameroster.gameroster__block");
+        Assert.Equal("Players", block.QuerySelector(":scope > .wgroup__bar .wgroup__title")!.TextContent.Trim());
+        Assert.Empty(block.QuerySelectorAll(":scope > .wgroup"));
 
-        var sides = block.QuerySelectorAll(".gameroster__cols > .gameroster__side");
+        var sides = block.QuerySelectorAll(".wsection__cards > .gameroster__cols > .gameroster__side");
         Assert.Equal(2, sides.Length);
         Assert.Contains("Josh Allen", sides[0].TextContent);
         Assert.Contains("Patrick Mahomes", sides[1].TextContent);
@@ -255,14 +262,68 @@ public class GameWindowCardsTests : DeskTestContext
         // No tabs: a game has one wide reading, and the overview holds the rest.
         Assert.Empty(cut.FindAll("[role=tab]"));
 
-        var css = File.ReadAllText(Path.Combine(Repo.Root(), "src", "XLines.Web", "wwwroot", "css", "xlines.css"));
-        Assert.Matches(@"\.gameroster__block \{[^}]*max-width: 1100px;[^}]*margin-inline: auto;", css);
+        var css = Support.Sheets.App;
+        // At the flow's leading edge, as the cards above it are, not centred away from them.
+        Assert.Matches(@"\.gameroster__block \{[^}]*max-width: 1100px;[^}]*margin-inline: 0;", css);
         Assert.Matches(@"@container wflow \(min-width: 1320px\) \{[^}]*\}\s*\.gameroster__cols \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}", css);
     }
 
-    /// <summary>View more is the window's to keep: a market closed and opened again shows every book still.</summary>
+    /// <summary>
+    /// Every stat card names its club with its crest, the home column's as well as the away's: a
+    /// Game window once showed "[crest] Denver Broncos · Passing" over a gap before "Pittsburgh
+    /// Steelers · Passing". Each card's header carries a crest for its own club, at the card size.
+    /// </summary>
     [Fact]
-    public void An_opened_market_keeps_view_more_across_closing_and_reopening()
+    public void Both_columns_stat_cards_draw_their_own_club_s_crest()
+    {
+        var game = BoardRows.Game();
+        _data.Detail = GameWindowDetail.Empty with
+        {
+            Matchup = new MatchupForm(game,
+                [Player(2, "Patrick Mahomes", true), Player(3, "Travis Kelce", true)],
+                [Player(1, "Josh Allen", false)], 2)
+        };
+
+        var cut = Render();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".gameroster__side")));
+        foreach (var (side, club) in new[] { ("away", "buf"), ("home", "kc") })
+        {
+            var heads = cut.FindAll($".gameroster__side[data-side={side}] > .psection > .psection__head .panel-h");
+            Assert.NotEmpty(heads);
+            Assert.All(heads, head =>
+            {
+                var mark = head.QuerySelector("span.teammark.teammark--crest.teammark--lg");
+                Assert.NotNull(mark);
+                Assert.Contains($"/nfl/500-dark/{club}.png", mark!.QuerySelector("img.teammark__img--dark")!.GetAttribute("src"));
+            });
+        }
+    }
+
+    /// <summary>A club with no crest still draws its mark in a stat card: the colour disc, not a gap.</summary>
+    [Fact]
+    public void A_stat_card_for_a_club_with_no_crest_draws_its_disc()
+    {
+        var game = BoardRows.Game();
+        game.Sport = new Sport { Key = "mlb", Name = "MLB" };
+        game.HomeTeam = new Team { Name = "Arizona Diamondbacks", Abbrev = "AZ" };
+        _data.Row = BoardRows.Row() with { Game = game };
+        _data.Detail = GameWindowDetail.Empty with
+        {
+            Matchup = new MatchupForm(game, [Player(2, "Ketel Marte", true)], [Player(1, "Josh Allen", false)], 2)
+        };
+
+        var cut = Render();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".gameroster__side[data-side=home] .panel-h")));
+        var head = cut.Find(".gameroster__side[data-side=home] > .psection > .psection__head .panel-h");
+        Assert.NotNull(head.QuerySelector("span.teammark.teammark--disc.teammark--lg"));
+        Assert.Empty(head.QuerySelectorAll("img"));
+    }
+
+    /// <summary>The More chip is the window's to keep: a market closed and opened again shows every book still.</summary>
+    [Fact]
+    public async Task An_opened_market_keeps_view_more_across_closing_and_reopening()
     {
         Services.AddSingleton<Microsoft.EntityFrameworkCore.IDbContextFactory<XLines.Data.XLinesDbContext>>(new JournalParlayTests.NoDatabase());
         string[] ten = ["betmgm", "bovada", "caesars", "draftkings", "espnbet", "fanduel", "fanatics", "hardrock", "pinnacle", "wynnbet"];
@@ -274,18 +335,27 @@ public class GameWindowCardsTests : DeskTestContext
 
         var cut = Render();
         int Books() => cut.FindAll(".gamelines__detail .mud-table-body .mud-table-row").Count;
-        void Toggle() => cut.FindAll("button.gamelines__toggle").First(b => b.TextContent.Contains("Moneyline")).Click();
 
-        Toggle();
-        cut.WaitForAssertion(() => Assert.Equal(5, Books()));
-        cut.Find(".gamelines__detail .bookmore button").Click();
-        cut.WaitForAssertion(() => Assert.Equal(10, Books()));
+        // Each press is awaited to the end of its handler and the render it causes, and each state
+        // waited for before the next press. Click() only starts the dispatch: on a busy renderer
+        // the press is queued behind other work, so the markup read straight after it was the
+        // window before the press, and the next press found a handler that render replaced.
+        Task Toggle() => cut.FindAll("button.gamelines__toggle").First(b => b.TextContent.Contains("Moneyline")).ClickAsync(new());
 
-        Toggle();
-        Assert.Equal(0, Books());
-        Toggle();
-        cut.WaitForAssertion(() => Assert.Equal(10, Books()));
+        await Toggle();
+        // DraftKings, FanDuel, BetMGM and Caesars: the main sportsbooks; the other six behind More.
+        cut.WaitForAssertion(() => Assert.Equal(4, Books()), Settle);
+        await cut.Find(".gamelines__detail .bookmore .desk-chip").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Equal(10, Books()), Settle);
+
+        await Toggle();
+        cut.WaitForAssertion(() => Assert.Equal(0, Books()), Settle);
+        await Toggle();
+        cut.WaitForAssertion(() => Assert.Equal(10, Books()), Settle);
     }
+
+    /// <summary>An upper bound on a wait for a drawn state under a loaded run, not a pause: a passing wait returns at once.</summary>
+    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(10);
     private static PlayerForm Player(int id, string name, bool home)
         => new(id, name, "QB", home, 3, DateTimeOffset.UtcNow.AddDays(-7), new Dictionary<string, double>(), new Dictionary<string, int>(), new Dictionary<string, bool>());
 }

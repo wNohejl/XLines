@@ -22,6 +22,7 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
     public DbSet<GamePlay> GamePlays => Set<GamePlay>();
     public DbSet<GameDrive> GameDrives => Set<GameDrive>();
     public DbSet<GamecastBackportMiss> GamecastBackportMisses => Set<GamecastBackportMiss>();
+    public DbSet<Gamecast.GamecastInterest> GamecastInterests => Set<Gamecast.GamecastInterest>();
     public DbSet<GameContext> GameContexts => Set<GameContext>();
     public DbSet<GameOfficial> GameOfficials => Set<GameOfficial>();
 
@@ -82,6 +83,8 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.HasIndex(x => new { x.SportId, x.Name }).IsUnique();
             e.Property(x => x.Name).HasMaxLength(128).IsRequired();
             e.Property(x => x.Abbrev).HasMaxLength(16);
+            e.Property(x => x.Color).HasMaxLength(Team.ColorLength);
+            e.Property(x => x.AlternateColor).HasMaxLength(Team.ColorLength);
             e.Property(x => x.ExternalIds).HasColumnType("jsonb")
                 .HasConversion(dictConverter, dictComparer);
             e.HasOne(x => x.Sport).WithMany(s => s.Teams).HasForeignKey(x => x.SportId);
@@ -138,6 +141,7 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.Property(x => x.PossessionText).HasMaxLength(Game.PossessionTextLength);
             e.Property(x => x.Linescore).HasColumnType("jsonb");
             e.Property(x => x.Situation).HasColumnType("jsonb");
+            e.Property(x => x.LastPlayAthletes).HasColumnType("jsonb");
             e.HasOne<Team>().WithMany().HasForeignKey(x => x.PossessionTeamId)
                 .OnDelete(DeleteBehavior.SetNull);
 
@@ -274,6 +278,8 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.Property(x => x.Clock).HasMaxLength(16);
             e.Property(x => x.TypeId).HasMaxLength(16);
             e.Property(x => x.Type).HasMaxLength(64);
+            e.Property(x => x.SourceAthleteId).HasMaxLength(GamePlay.AthleteIdLength);
+            e.Property(x => x.AssistAthleteId).HasMaxLength(GamePlay.AthleteIdLength);
             e.Property(x => x.StartSituation).HasColumnType("jsonb");
             e.Property(x => x.EndSituation).HasColumnType("jsonb");
 
@@ -287,6 +293,10 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
                 .IsUnique()
                 .HasDatabaseName("ux_game_play");
             e.HasIndex(x => new { x.GameId, x.Sequence }).HasDatabaseName("ix_game_play_game_sequence");
+
+            // What every open Gamecast reads on a plays:{id} notice: this game's rows stamped since
+            // its watermark (GamecastService.ChangesSinceAsync) — corrections in old drives included.
+            e.HasIndex(x => new { x.GameId, x.UpdatedAt }).HasDatabaseName("ix_game_play_game_updated");
 
             e.HasOne(x => x.Game).WithMany().HasForeignKey(x => x.GameId)
                 .OnDelete(DeleteBehavior.Cascade);
@@ -306,6 +316,7 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.HasIndex(x => new { x.GameId, x.SourceId, x.SourceDriveId })
                 .IsUnique()
                 .HasDatabaseName("ux_game_drive");
+            e.HasIndex(x => new { x.GameId, x.UpdatedAt }).HasDatabaseName("ix_game_drive_game_updated");
 
             e.HasOne(x => x.Game).WithMany().HasForeignKey(x => x.GameId)
                 .OnDelete(DeleteBehavior.Cascade);
@@ -324,6 +335,18 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.HasOne(x => x.Game).WithMany().HasForeignKey(x => x.GameId)
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Source).WithMany().HasForeignKey(x => x.SourceId);
+        });
+
+        // A window's interest in a game, one lease per game and host (spec 2026-12-09 §2.1). The
+        // feed asks "is this game leased?" of each game in play, which the key answers; the sweep
+        // of run-out leases reads a table of a few rows. Deleting the game takes its leases.
+        b.Entity<Gamecast.GamecastInterest>(e =>
+        {
+            e.HasKey(x => new { x.GameId, x.Holder });
+            e.Property(x => x.Holder).HasMaxLength(Gamecast.GamecastInterest.HolderLength);
+
+            e.HasOne(x => x.Game).WithMany().HasForeignKey(x => x.GameId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // A game's circumstances as one provider states them: one row per game and source, so two
@@ -469,6 +492,8 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.JobKey).HasMaxLength(64);
             e.HasIndex(x => new { x.SourceId, x.StartedAt });
+            // The board's last-pull lookup and the poll planner ask by job key alone.
+            e.HasIndex(x => new { x.JobKey, x.StartedAt });
             e.Ignore(x => x.Duration);
         });
 

@@ -44,7 +44,7 @@ writes: `dotnet new install ./XLines.Desk.Templates.0.3.0.nupkg`.
 - `nuget.config` — the Desk's packages from GitHub Packages, everything else from nuget.org.
 - `.editorconfig`, `.gitattributes`, `.gitignore`.
 - `.claude/launch.json` — the `http` profile as a preview server, and
-  `.claude/skills/apple-hig-components` and `apple-mudblazor`, the component rules and the
+  `.claude/skills/apple-hig-web`, the component rules, the HIG patterns and the
   token seam every window here is drawn to.
 
 ## Tests

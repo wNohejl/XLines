@@ -19,6 +19,7 @@ namespace XLines.Tests.Reliability;
 /// source supplied, and says so in the words the desk already uses for a game with nothing yet.
 /// </para>
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class DataTierRemainingReaderTests(PostgresFixture fixture)
 {
@@ -144,17 +145,23 @@ public class DataTierRemainingReaderTests(PostgresFixture fixture)
         var operatorCast = new GamecastService(contexts, Operator);
         var visitorCast = new GamecastService(contexts, Guest);
 
-        Assert.Equal(2, (await operatorCast.PlaysAsync(s.Game.Id)).Count);
-        Assert.Single(await operatorCast.PlaysSinceAsync(s.Game.Id, 1001));
-        Assert.Single(await operatorCast.ScoringPlaysAsync(s.Game.Id));
-        Assert.Equal(2, Assert.Single(await operatorCast.DrivesAsync(s.Game.Id)).PlayCount);
-        Assert.Equal(2, (await operatorCast.ProbabilitySeriesAsync(s.Game.Id)).Count);
+        // The window's own reads, whole and since a watermark, keep to the same sources; and the
+        // tier key a shared snapshot is filed under differs, so one is never served the other's.
+        var operatorRows = await operatorCast.SnapshotAsync(s.Game.Id);
+        Assert.Equal((2, 1), (operatorRows.Plays.Count, operatorRows.Drives.Count));
+        Assert.Equal(2, (await operatorCast.ChangesSinceAsync(s.Game.Id, null)).Plays.Count);
 
-        Assert.Empty(await visitorCast.PlaysAsync(s.Game.Id));
-        Assert.Empty(await visitorCast.PlaysSinceAsync(s.Game.Id, 0));
-        Assert.Empty(await visitorCast.ScoringPlaysAsync(s.Game.Id));
-        Assert.Empty(await visitorCast.DrivesAsync(s.Game.Id));
-        Assert.Empty(await visitorCast.ProbabilitySeriesAsync(s.Game.Id));
+        var visitorRows = await visitorCast.SnapshotAsync(s.Game.Id);
+        Assert.Empty(visitorRows.Plays);
+        Assert.Empty(visitorRows.Drives);
+        Assert.Null(visitorRows.Watermark);
+        var visitorChanges = await visitorCast.ChangesSinceAsync(s.Game.Id, null);
+        Assert.Empty(visitorChanges.Plays);
+        Assert.Empty(visitorChanges.Drives);
+
+        Assert.NotEqual(
+            GamecastService.TierKey(await operatorCast.VisibleSourcesAsync()),
+            GamecastService.TierKey(await visitorCast.VisibleSourcesAsync()));
     }
 
     private static GamePlay Play(Scaffold s, long sequence, bool scoring) => new()
@@ -203,7 +210,10 @@ public class DataTierRemainingReaderTests(PostgresFixture fixture)
         }
     }
 
-    /// <summary>The gamecast's header is the board's game, so it is blanked with it.</summary>
+    /// <summary>
+    /// The gamecast's header is the board's game, so it is blanked with it: no state of play, no
+    /// players named on the last play, and no club colours, which are ESPN's too.
+    /// </summary>
     [Fact]
     public async Task The_gamecast_header_carries_no_state_of_play_for_a_visitor()
     {
@@ -211,11 +221,19 @@ public class DataTierRemainingReaderTests(PostgresFixture fixture)
         var s = await SeedAsync(db);
         var contexts = new Contexts(fixture);
 
+        (s.Home.Color, s.Home.AlternateColor) = ("003594", "ffd100");
+        (s.Away.Color, s.Away.AlternateColor) = ("0080c6", "ffc20e");
+        s.Game.LastPlayAthletes = """[{"id":"4429201","shortName":"O.Hampton","jersey":"28","position":"RB"}]""";
+        await db.SaveChangesAsync();
+
         var operatorHeader = (await new GamecastService(contexts, Operator).HeaderAsync(s.Game.Id))!;
         Assert.Equal("A pass incomplete short left", operatorHeader.LastPlay);
         Assert.Equal([10, 0], operatorHeader.HomeLinescore);
         Assert.NotNull(operatorHeader.Diamond);
         Assert.Equal(2, operatorHeader.Down);
+        Assert.Equal(("003594", "ffd100"), (operatorHeader.Home.Color, operatorHeader.Home.AlternateColor));
+        Assert.Equal("0080c6", operatorHeader.Away.Color);
+        Assert.Equal("O.Hampton", Assert.Single(operatorHeader.LastPlayAthletes!).ShortName);
 
         var visitorHeader = (await new GamecastService(contexts, Guest).HeaderAsync(s.Game.Id))!;
         Assert.Null(visitorHeader.LastPlay);
@@ -228,6 +246,9 @@ public class DataTierRemainingReaderTests(PostgresFixture fixture)
         Assert.Empty(visitorHeader.HomeLinescore);
         Assert.Empty(visitorHeader.AwayLinescore);
         Assert.Equal(10, visitorHeader.HomeScore);
+        Assert.Equal(((string?)null, (string?)null), (visitorHeader.Home.Color, visitorHeader.Home.AlternateColor));
+        Assert.Equal(((string?)null, (string?)null), (visitorHeader.Away.Color, visitorHeader.Away.AlternateColor));
+        Assert.Empty(visitorHeader.LastPlayAthletes!);
     }
 
     /// <summary>The helper changes nothing for a reader who may see everything.</summary>

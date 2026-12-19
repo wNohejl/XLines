@@ -4,11 +4,14 @@ using XLines.Core.Contracts;
 using XLines.Ingestion.Adapters;
 using XLines.Ingestion.Configuration;
 using XLines.Ingestion.Services;
+using XLines.Ingestion.Services.Jobs;
 using XLines.Reliability;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Polly;
 
 namespace XLines.Ingestion;
 
@@ -27,12 +30,23 @@ public static class IngestionServiceCollectionExtensions
     {
         services.Configure<IngestionOptions>(configuration.GetSection(IngestionOptions.SectionName));
 
+        // One clock for every ingestion service and job, so a test can pin the instant a rule is decided at.
+        services.TryAddSingleton(TimeProvider.System);
+
         // Every list-shaped option defaults to empty and resolves its fallback in code, because
         // the configuration binder *appends* to a non-empty default rather than replacing it —
         // so a default of ["draftkings", "fanduel"] cannot be narrowed to ["betmgm"] from
         // config, it becomes all three. That is the real fix; this pass only removes duplicates
         // someone typed by hand, which the binder would otherwise send straight to the wire.
         services.PostConfigure<IngestionOptions>(Normalise);
+
+        // What the services take for granted about the section (IngestionOptionsValidator): a zero
+        // cadence, a pacing floor above its ceiling, a reserve beyond its allowance or a league the
+        // backfill would walk with no season start is refused by name rather than worked around — at host start, not at the first pull that reads
+        // them. Both shipped appsettings.json pass it (IngestionOptionsValidatorTests).
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<IngestionOptions>, IngestionOptionsValidator>());
+        services.AddOptions<IngestionOptions>().ValidateOnStart();
 
         // The reliability layer cannot see the ingestion options, and should not be configured
         // twice by hand to agree with them: when odds are pulled only on request, an odds feed
@@ -58,7 +72,7 @@ public static class IngestionServiceCollectionExtensions
 
         // Singleton: it creates a scope per job, so it has no scoped state and both the
         // scheduler and the desk's pull menu can hold it directly.
-        services.AddSingleton<IngestionJobs>();
+        services.AddIngestionJobs();
         services.AddScoped<SourceRegistry>();
         // Singleton: it creates a scope per day rather than holding one, so it has no scoped
         // state of its own and the History panel can inject it directly.
@@ -68,6 +82,11 @@ public static class IngestionServiceCollectionExtensions
         // scheduler because the Pull menu and the Worker's --job run it on demand on any host.
         services.AddSingleton<GamecastBackport>();
         services.AddSingleton<GamecastLanes>(); // windows' interest and the feed's lanes; resolvable where the feed does not run
+
+        // Hosted, and on every host: it carries the windows' interest to a feed in another process
+        // through the GamecastInterests table, and writes nothing where the feed here leads.
+        services.AddSingleton<GamecastLeases>();
+        services.AddHostedService(sp => sp.GetRequiredService<GamecastLeases>());
 
         // Singleton: a scope per day, and the one gate that keeps a host to one range at a time,
         // whichever of the desk's sheet and the Worker's --job espn:range asked.
@@ -104,12 +123,19 @@ public static class IngestionServiceCollectionExtensions
             AddProviderClient<EspnStatsAdapter>(services, EspnBaseUrl,
                 (sp, client) => ApplyUserAgent(client, options.Espn, EspnStatsAdapter.SourceKey, sp));
 
-            // One adapter behind every ESPN port, each resolved at the configured pace: the delay is
-            // ESPN's patience, not the port's, so no port may reach it faster than the others.
+            // One gate for the process (EspnPacer), at the configured pace: the delay is ESPN's
+            // patience, not a port's or a scope's, so the feed, the scheduler's passes, a backfill
+            // and a box write running together still reach ESPN no faster than it says. A watched
+            // game's read goes first at it.
+            services.AddSingleton(new EspnPacer(options.Espn.RequestDelay));
+
+            // One adapter behind every ESPN port; the typed client hands it the pacer.
+            // The summary's host is the gamecast's setting, handed in here as the pacer is.
+            var summaryHost = options.Gamecast.SummaryHost is { Length: > 0 } host ? host : null;
             EspnStatsAdapter Paced(IServiceProvider sp)
             {
                 var adapter = sp.GetRequiredService<EspnStatsAdapter>();
-                adapter.RequestDelay = options.Espn.RequestDelay;
+                adapter.SummaryHost = summaryHost;
                 return adapter;
             }
 
@@ -140,7 +166,7 @@ public static class IngestionServiceCollectionExtensions
 
         if (options.OddsApiIo.Enabled && !string.IsNullOrWhiteSpace(options.OddsApiIo.ApiKey))
         {
-            AddProviderClient<OddsApiIoAdapter>(services, "https://api.odds-api.io/v3/");
+            AddProviderClient<OddsApiIoAdapter>(services, "https://api.odds-api.io/v3/", metered: true);
 
             services.AddScoped<IOddsSource>(sp => sp.GetRequiredService<OddsApiIoAdapter>());
         }
@@ -153,6 +179,15 @@ public static class IngestionServiceCollectionExtensions
         // so nothing it would write or spend can reach a desk that runs on ESPN.
         if (!options.Espn.Enabled && options.TheOddsApi.Enabled && !string.IsNullOrWhiteSpace(options.TheOddsApi.ApiKey))
             AddTheOddsApiSchedule(services);
+
+        // The second price source (ADR 0033), only where its own key is held: the key is the
+        // switch. Registered as itself, never as an IOddsSource, so no lines pull, scheduled scan
+        // or pacing sum that spends The Odds API's credits can reach it; its job asks for it by name.
+        if (options.SportsGameOdds.HasKey)
+        {
+            AddProviderClient<SportsGameOddsAdapter>(services, SportsGameOddsAdapter.BaseUrl, metered: true);
+            services.AddScoped<SportsGameOddsBudget>();
+        }
 
         return services;
     }
@@ -192,13 +227,33 @@ public static class IngestionServiceCollectionExtensions
     /// <summary>
     /// Registers a provider's typed client the one way every provider is registered: its base
     /// address, a 30-second timeout, the shared <see cref="ProviderHandler"/>, and the standard
-    /// resilience handler — retry with jittered backoff, a circuit breaker that trips on sustained
-    /// failure, and per-attempt timeouts. A tripped breaker is what the reliability layer surfaces
-    /// as a degraded source. One method, so five registrations cannot drift apart.
+    /// resilience handler — retry with jittered backoff, a circuit breaker that opens on sustained
+    /// failure, and per-attempt timeouts. One method, so five registrations cannot drift apart.
+    ///
+    /// <para>
+    /// An open breaker fails a request at once rather than asking the provider; the job that made
+    /// it fails its run, and failed runs are what the reliability layer reads (<c>KpiCalculator</c>,
+    /// <c>AlertEngine</c>). The layer does not watch the breaker itself.
+    /// </para>
+    ///
+    /// <para>
+    /// The one exception to the retry is a request flagged <see cref="GamecastRequest.NoRetry"/>,
+    /// which only the gamecast feed's reads carry: their next poll is their retry. Every other
+    /// request, on every provider that is not metered, is retried exactly as the standard handler would.
+    /// </para>
     /// </summary>
     /// <param name="extra">Anything one provider needs beyond that, such as ESPN's User-Agent.</param>
+    /// <param name="metered">
+    /// The provider bills each call (credits, requests or objects against a quota). Such a client
+    /// keeps the timeouts and the circuit breaker but is never retried automatically: a call that
+    /// failed or timed out may still have been billed, and the cost is read from the final
+    /// response's headers only (The Odds API's <c>x-requests-last</c>), so a retry could be billed
+    /// twice and recorded once. A metered call that fails is the run's failure, stated; the
+    /// operator or the next paced scan decides whether to spend again.
+    /// </param>
     private static IHttpClientBuilder AddProviderClient<T>(
-        IServiceCollection services, string baseUrl, Action<IServiceProvider, HttpClient>? extra = null)
+        IServiceCollection services, string baseUrl, Action<IServiceProvider, HttpClient>? extra = null,
+        bool metered = false)
         where T : class
     {
         var builder = services.AddHttpClient<T>((sp, client) =>
@@ -209,13 +264,37 @@ public static class IngestionServiceCollectionExtensions
             })
             .ConfigurePrimaryHttpMessageHandler(ProviderHandler);
 
-        builder.AddStandardResilienceHandler();
+        builder.AddStandardResilienceHandler(o =>
+        {
+            if (metered)
+            {
+                NoRetry(o);
+                return;
+            }
+
+            var standard = o.Retry.ShouldHandle;
+
+            o.Retry.ShouldHandle = args =>
+                args.Context.GetRequestMessage() is { } request
+                && request.Options.TryGetValue(GamecastRequest.NoRetry, out var noRetry) && noRetry
+                    ? ValueTask.FromResult(false)
+                    : standard(args);
+        });
+
         return builder;
     }
 
+    /// <summary>
+    /// The standard handler with its retry handling nothing, so nothing is re-sent. Retry's
+    /// <c>MaxRetryAttempts</c> is validated to be at least one, so the retry is switched off by
+    /// its predicate rather than by its count; the total and attempt timeouts and the breaker stay.
+    /// </summary>
+    internal static void NoRetry(Microsoft.Extensions.Http.Resilience.HttpStandardResilienceOptions options)
+        => options.Retry.ShouldHandle = static _ => ValueTask.FromResult(false);
+
     private static void AddTheOddsApi(IServiceCollection services)
     {
-        AddProviderClient<TheOddsApiAdapter>(services, TheOddsApiBaseUrl);
+        AddProviderClient<TheOddsApiAdapter>(services, TheOddsApiBaseUrl, metered: true);
 
         services.AddScoped<IOddsSource>(sp => sp.GetRequiredService<TheOddsApiAdapter>());
     }
@@ -223,7 +302,7 @@ public static class IngestionServiceCollectionExtensions
     /// <summary>The fixtures-and-scores adapter, as the stats port and the score port, on the odds key's client settings.</summary>
     private static void AddTheOddsApiSchedule(IServiceCollection services)
     {
-        AddProviderClient<TheOddsApiScheduleAdapter>(services, TheOddsApiBaseUrl);
+        AddProviderClient<TheOddsApiScheduleAdapter>(services, TheOddsApiBaseUrl, metered: true);
 
         services.AddScoped<IStatsSource>(sp => sp.GetRequiredService<TheOddsApiScheduleAdapter>());
         services.AddScoped<IScoreSource>(sp => sp.GetRequiredService<TheOddsApiScheduleAdapter>());
@@ -295,9 +374,16 @@ public static class IngestionServiceCollectionExtensions
     /// (<c>Ingestion:HostScheduler</c>), never both. Two feeds would write every play twice over
     /// and spend ESPN's patience doubly, as two schedulers would spend the odds credits.
     /// </para>
+    ///
+    /// <para>
+    /// Configuration says which hosts may schedule; the database says which one does. Both take
+    /// <see cref="SchedulerLeadership"/>, and each polls only while it holds its role's advisory
+    /// lock, so a second host registered by mistake stands by instead of spending twice.
+    /// </para>
     /// </summary>
     public static IServiceCollection AddXLinesIngestionScheduler(this IServiceCollection services)
     {
+        services.TryAddSingleton<SchedulerLeadership>();
         services.AddHostedService<IngestionScheduler>();
         services.AddHostedService<GamecastFeed>();
         return services;
@@ -320,8 +406,56 @@ public static class IngestionServiceCollectionExtensions
         options.Backfill.Sources = Unique(options.Backfill.Sources);
         options.Gamecast.Sports = Unique(options.Gamecast.Sports);
 
-        foreach (var source in new[] { options.OddsApiIo, options.TheOddsApi, options.BallDontLie, options.Espn })
+        foreach (var source in new[] { options.OddsApiIo, options.TheOddsApi, options.BallDontLie, options.Espn, options.SportsGameOdds })
             source.Bookmakers = Unique(source.Bookmakers);
+    }
+
+    /// <summary>
+    /// The job catalogue (<see cref="IngestionJobs"/>) and its handlers, one per job or family of
+    /// keys. Singletons: each creates a scope per run, and the slate's sync times and the results
+    /// sweep's back-off are state that must outlive a press. Registered as handlers in the order the
+    /// pull menu lists them, which is the order <see cref="IngestionJobs.DescribeAsync"/> reads them.
+    /// </summary>
+    internal static IServiceCollection AddIngestionJobs(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddSingleton<EspnSlateJob>();
+        services.AddSingleton<EspnLiveJob>();
+        services.AddSingleton<EspnResultsJob>();
+        services.AddSingleton<EspnClosingLinesJob>();
+        services.AddSingleton<EspnGamecastBackportJob>();
+        services.AddSingleton<EspnFightersJob>();
+        services.AddSingleton<OddsFixturesJob>();
+        services.AddSingleton<OddsScoresJob>();
+        services.AddSingleton<OddsLinesJob>();
+        services.AddSingleton<SgoLinesJob>();
+        services.AddSingleton<SettleJob>();
+        services.AddSingleton<CommandLineJobs>();
+
+        // Menu order: ESPN's pulls or the default source's (never both), the lines, the second
+        // source's lines, housekeeping; the command-line jobs list nothing.
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<EspnSlateJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<EspnLiveJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<EspnResultsJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<EspnClosingLinesJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<EspnGamecastBackportJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<EspnFightersJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<OddsFixturesJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<OddsScoresJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<OddsLinesJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<SgoLinesJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<SettleJob>());
+        services.AddSingleton<IIngestionJob>(sp => sp.GetRequiredService<CommandLineJobs>());
+
+        services.AddSingleton(sp => new IngestionJobs(
+            sp.GetServices<IIngestionJob>(),
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<IOptions<IngestionOptions>>(),
+            sp.GetRequiredService<ILogger<IngestionJobs>>(),
+            sp.GetRequiredService<TimeProvider>()));
+
+        return services;
     }
 
     /// <summary>Resolves the effective ingestion options without needing a scope.</summary>

@@ -1,6 +1,7 @@
 using XLines.Core.Contracts;
 using XLines.Core.Entities;
 using XLines.Data;
+using XLines.Ingestion;
 using XLines.Ingestion.Adapters;
 using XLines.Ingestion.Configuration;
 using XLines.Ingestion.Services;
@@ -17,6 +18,7 @@ namespace XLines.Tests.Reliability;
 /// no plays yet, newest first, a batch a run, through <see cref="GamecastWriter"/>. A fake port
 /// states each game, so a test can say exactly what ESPN would.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
 public class GamecastBackportTests(PostgresFixture fixture)
 {
@@ -166,6 +168,7 @@ public class GamecastBackportTests(PostgresFixture fixture)
     private ServiceProvider Services(FakeGamecasts source, List<int>? perScope = null)
     {
         var services = new ServiceCollection();
+        services.AddSingleton(TimeProvider.System);
         services.AddDbContext<XLinesDbContext>(o => o.UseNpgsql(fixture.ConnectionString));
         services.AddLogging();
         services.AddScoped<GamecastWriter>();
@@ -201,7 +204,7 @@ public class GamecastBackportTests(PostgresFixture fixture)
         options.Backfill.Seasons[s.Other.Key] = SeasonStart;
 
         return new(Services(source, perScope).GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(options), NullLogger<GamecastBackport>.Instance);
+            Options.Create(options), NullLogger<GamecastBackport>.Instance, TimeProvider.System);
     }
 
     private async Task<int> PlaysAsync(int gameId)
@@ -240,6 +243,78 @@ public class GamecastBackportTests(PostgresFixture fixture)
         var picked = await Backport(s, source).EligibleAsync(Now, 10, CancellationToken.None);
 
         Assert.Equal([newer.Id, older.Id], picked.Select(g => g.GameId));
+    }
+
+    /// <summary>
+    /// On the default gamecast leagues the NBA is backported as the NFL is: a final with no plays is
+    /// owed, from the NBA's own season start (2026-10-20) and not a day before it — a preseason game
+    /// is history the desk does not keep — and a league the gamecast does not follow is never owed.
+    /// </summary>
+    [Fact]
+    public async Task An_nba_final_with_no_plays_is_owed_from_the_nba_season_start_and_not_before()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+
+        Sport nba;
+        await using (var db = fixture.CreateContext())
+        {
+            nba = await db.Sports.FirstOrDefaultAsync(x => x.Key == "nba")
+                  ?? db.Sports.Add(new Sport { Key = "nba", Name = "NBA" }).Entity;
+            await db.SaveChangesAsync();
+        }
+
+        var opening = new DateOnly(2026, 10, 20);
+        var regular = await GameAsync(s, "nba-regular", new DateTimeOffset(2026, 11, 15, 0, 30, 0, TimeSpan.Zero), sport: nba);
+        await GameAsync(s, "nba-preseason", new DateTimeOffset(2026, 10, 15, 23, 0, 0, TimeSpan.Zero), sport: nba);
+        await GameAsync(s, "other-league", new DateTimeOffset(2026, 11, 14, 0, 30, 0, TimeSpan.Zero));
+
+        // The gamecast's own default leagues, each with the season start the shipped configuration names.
+        var options = new IngestionOptions { Sports = ["nba", "nfl"], Gamecast = new GamecastOptions() };
+        options.Backfill.Seasons["nba"] = opening;
+        options.Backfill.Seasons["nfl"] = new DateOnly(2025, 9, 4);
+        options.Backfill.Seasons[s.Sport.Key] = SeasonStart;
+
+        var backport = new GamecastBackport(Services(source).GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(options), NullLogger<GamecastBackport>.Instance, TimeProvider.System);
+
+        var picked = await backport.EligibleAsync(Now, 10, CancellationToken.None);
+
+        var owed = Assert.Single(picked);
+        Assert.Equal((regular.Id, "nba", "nba-regular"), (owed.GameId, owed.Sport, owed.EventId));
+    }
+
+    /// <summary>
+    /// A summary with plays and no drives — basketball's — is a game backported, not a miss: its
+    /// plays are written under no drive, with their shots, and no drive is invented for them.
+    /// </summary>
+    [Fact]
+    public async Task A_final_whose_summary_has_plays_and_no_drives_is_written_under_no_drive()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-court", Now.AddDays(-2));
+
+        source.Games["e-court"] = () => new CanonicalGamecast("e-court", "final", [],
+        [
+            Play("e-court", 1, 0) with { SourceDriveId = null, IsShot = true, CoordX = 11, CoordY = 14, ScoreValue = 2, PointsAttempted = 2, SourceAthleteId = "9100021" },
+            Play("e-court", 2, 0) with { SourceDriveId = null, IsShot = true, ScoreValue = 0, PointsAttempted = 1 }
+        ], HomeLinescore: [28, 31, 25, 30], AwayLinescore: [30, 22, 27, 24], StatusDetail: "Final");
+
+        var outcome = await Backport(s, source).RunAsync(Now, CancellationToken.None);
+
+        Assert.Equal((1, 0), (outcome.Games, outcome.Misses));
+
+        await using var db = fixture.CreateContext();
+        var plays = await db.GamePlays.Where(p => p.GameId == game.Id).OrderBy(p => p.Sequence).ToListAsync();
+
+        Assert.Equal(2, plays.Count);
+        Assert.All(plays, p => Assert.Null(p.DriveSeq));
+        Assert.False(await db.GameDrives.AnyAsync(d => d.GameId == game.Id));
+        Assert.Equal((11, 14, 2, "9100021"), (plays[0].CoordX, plays[0].CoordY, plays[0].ScoreValue, plays[0].SourceAthleteId));
+        var stored = await db.Games.SingleAsync(g => g.Id == game.Id);
+        Assert.Equal([28, 31, 25, 30], Periods(stored.Linescore!, "home"));
+        Assert.False(await db.GamecastBackportMisses.AnyAsync(m => m.GameId == game.Id));
     }
 
     [Fact]
@@ -539,6 +614,7 @@ public class GamecastBackportTests(PostgresFixture fixture)
         options.Backfill.Seasons[s.Sport.Key] = SeasonStart;
 
         var services = new ServiceCollection();
+        services.AddSingleton(TimeProvider.System);
         services.AddDbContext<XLinesDbContext>(o => o.UseNpgsql(fixture.ConnectionString));
         services.AddLogging();
         services.AddScoped<GamecastWriter>();
@@ -546,7 +622,7 @@ public class GamecastBackportTests(PostgresFixture fixture)
         services.AddSingleton<IGamecastSource>(source);
         services.AddSingleton<IOptions<IngestionOptions>>(Options.Create(options));
         services.AddSingleton<GamecastBackport>();
-        services.AddSingleton<IngestionJobs>();
+        services.AddIngestionJobs();
         var jobs = services.BuildServiceProvider().GetRequiredService<IngestionJobs>();
 
         var entry = (await jobs.DescribeAsync()).Single(j => j.Key == IngestionJobs.EspnGamecastBackport);

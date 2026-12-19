@@ -1,6 +1,7 @@
 @using XLines.Web.Services
 @implements IDisposable
 @inject IWagerData Data
+@inject TimeProvider Clock
 
 @*
     Finds the game a bet was on: a search field that heads a list. Type "steelers", or
@@ -26,7 +27,7 @@
         @* The chosen game is the header, on the body as the Board door sets it — not a box: the
            game is the link that changes it, as a folded step's choice is. *@
         <div class="game-search__chosen">
-            <DeskLink Class="game-search__match" Destination="change" Icon="@Icons.Material.Filled.Search"
+            <DeskLink Class="game-search__match" Destination="change" Icon="@DeskIcons.Search"
                       Tooltip="Find a different game" OnClick="StartSearch">
                 @Marked(chosen)
             </DeskLink>
@@ -36,7 +37,7 @@
     else if (_noGame && !_searching)
     {
         <div class="game-search__chosen">
-            <DeskLink Class="game-search__match" Destination="search" Icon="@Icons.Material.Filled.Search"
+            <DeskLink Class="game-search__match" Destination="search" Icon="@DeskIcons.Search"
                       Tooltip="Find a game instead" OnClick="StartSearch">
                 No game
             </DeskLink>
@@ -159,8 +160,8 @@
     }
 
     /// <summary>Today's or later: the search's first half. Today's finished games count, as the day's slate.</summary>
-    private static bool IsAhead(Game game)
-        => game.StartsAt >= XLines.Core.Analytics.LeagueClock.StartOf(XLines.Core.Analytics.LeagueClock.Today());
+    private bool IsAhead(Game game)
+        => game.StartsAt >= XLines.Core.Analytics.LeagueClock.StartOf(XLines.Core.Analytics.LeagueClock.Today(Clock));
 
     private static string Matchup(Game game)
         => $"{game.AwayTeam?.Name ?? "Away"} at {game.HomeTeam?.Name ?? "Home"}";

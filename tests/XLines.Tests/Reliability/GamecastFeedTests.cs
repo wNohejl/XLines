@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using XLines.Core.Contracts;
 using XLines.Core.Entities;
 using XLines.Data;
@@ -18,8 +19,9 @@ namespace XLines.Tests.Reliability;
 /// writes the box score once and lets the game go. A fake port states each game, so a test can
 /// say exactly what ESPN would.
 /// </summary>
+[Trait("Category", "Integration")]
 [Collection(PostgresCollection.Name)]
-public class GamecastFeedTests(PostgresFixture fixture)
+public partial class GamecastFeedTests(PostgresFixture fixture)
 {
     /// <summary>States each game by its event id, and counts what was asked of it.</summary>
     private sealed class FakeGamecasts(string key) : IGamecastSource
@@ -30,24 +32,63 @@ public class GamecastFeedTests(PostgresFixture fixture)
         public Dictionary<string, Func<StatsFetchResult>> BoxScores { get; } = [];
         public HashSet<string> Failing { get; } = [];
 
-        public Dictionary<string, int> GamecastCalls { get; } = [];
-        public Dictionary<string, int> ProbabilityCalls { get; } = [];
-        public Dictionary<string, int> BoxScoreCalls { get; } = [];
+        // Concurrent: the loop tests count on the feed's thread and read on the test's.
+        public ConcurrentDictionary<string, int> GamecastCalls { get; } = [];
+        public ConcurrentDictionary<string, int> ProbabilityCalls { get; } = [];
+        public ConcurrentDictionary<string, int> BoxScoreCalls { get; } = [];
+
+        /// <summary>Games whose probability asks throw, as the core API down would.</summary>
+        public HashSet<string> FailingProbabilities { get; } = [];
+
+        /// <summary>Games whose probability asks succeed with no rows, as the core API between updates can.</summary>
+        public HashSet<string> EmptyProbabilities { get; } = [];
 
         /// <summary>The box score each live summary carries; none stated is an empty box.</summary>
         public Dictionary<string, Func<StatsFetchResult>> LiveBoxes { get; } = [];
 
         /// <summary>Summaries read with their box score parsed too — the same one request.</summary>
-        public Dictionary<string, int> LiveBoxReads { get; } = [];
+        public ConcurrentDictionary<string, int> LiveBoxReads { get; } = [];
 
-        public Task<CanonicalGamecast?> FetchGamecastAsync(string sportKey, string sourceGameId, CancellationToken ct)
+        /// <summary>Every summary asked, in order, and whether it was asked as a watched game's.</summary>
+        public List<(string Id, bool? Watched)> Reads { get; } = [];
+
+        /// <summary>When each summary was asked, on the real clock: how the steady-cadence test reads the loop.</summary>
+        public List<TimeSpan> ReadTimes { get; } = [];
+
+        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+
+        /// <summary>When set, every summary waits for it before it comes back: how a test sees which reads were asked together.</summary>
+        public Task? Hold { get; set; }
+
+        /// <summary>How long a summary takes to come back.</summary>
+        public TimeSpan ReadDelay { get; set; }
+
+        /// <summary>The spread-cover number every probability ask states for a game's first play.</summary>
+        public decimal Spread { get; set; } = 0.48m;
+
+        /// <summary>When set, each probability ask is noted here, beside the writes (<see cref="Writes.Log"/>).</summary>
+        public List<string>? Log { get; set; }
+
+        public async Task<CanonicalGamecast?> FetchGamecastAsync(string sportKey, string sourceGameId, CancellationToken ct)
         {
             Count(GamecastCalls, sourceGameId);
+
+            lock (Reads)
+            {
+                Reads.Add((sourceGameId, GamecastRequest.Current?.Watched));
+                ReadTimes.Add(_clock.Elapsed);
+            }
+
+            if (ReadDelay > TimeSpan.Zero)
+                await Task.Delay(ReadDelay, ct);
+
+            if (Hold is { } hold)
+                await hold.WaitAsync(ct);
 
             if (Failing.Contains(sourceGameId))
                 throw new HttpRequestException("ESPN said no.");
 
-            return Task.FromResult(Games.TryGetValue(sourceGameId, out var game) ? game() : null);
+            return Games.TryGetValue(sourceGameId, out var game) ? game() : null;
         }
 
         public async Task<GamecastRead?> FetchGamecastWithBoxAsync(string sportKey, string sourceGameId, CancellationToken ct)
@@ -65,10 +106,17 @@ public class GamecastFeedTests(PostgresFixture fixture)
             string sportKey, string sourceGameId, CancellationToken ct)
         {
             Count(ProbabilityCalls, sourceGameId);
+            Log?.Add("probabilities");
+
+            if (FailingProbabilities.Contains(sourceGameId))
+                throw new HttpRequestException("The core API said no.");
+
+            if (EmptyProbabilities.Contains(sourceGameId))
+                return Task.FromResult<IReadOnlyDictionary<string, CanonicalPlayProbability>>(new Dictionary<string, CanonicalPlayProbability>());
 
             IReadOnlyDictionary<string, CanonicalPlayProbability> rows = new Dictionary<string, CanonicalPlayProbability>
             {
-                [$"{sourceGameId}-1"] = new($"{sourceGameId}-1", 0.55m, 0.48m, 0.51m)
+                [$"{sourceGameId}-1"] = new($"{sourceGameId}-1", 0.55m, Spread, 0.51m)
             };
 
             return Task.FromResult(rows);
@@ -81,8 +129,55 @@ public class GamecastFeedTests(PostgresFixture fixture)
             return Task.FromResult(BoxScores[sourceGameId]());
         }
 
-        private static void Count(Dictionary<string, int> calls, string id)
-            => calls[id] = calls.GetValueOrDefault(id) + 1;
+        /// <summary>The core API's situation for each game: the play id its <c>lastPlay</c> names. A game not listed has none.</summary>
+        public ConcurrentDictionary<string, string?> Situations { get; } = [];
+
+        /// <summary>The core API's plays, by play id.</summary>
+        public ConcurrentDictionary<string, CanonicalPlay> CorePlays { get; } = [];
+
+        /// <summary>Games whose core requests throw, as the core API down would.</summary>
+        public HashSet<string> FailingCore { get; } = [];
+
+        public ConcurrentDictionary<string, int> SituationCalls { get; } = [];
+        public ConcurrentDictionary<string, int> PlayCalls { get; } = [];
+
+        /// <summary>Every core request, in order, and whether it was asked as a watched game's.</summary>
+        public ConcurrentQueue<(string Request, bool? Watched)> CoreReads { get; } = [];
+
+        public Task<CoreSituation?> FetchSituationAsync(string sportKey, string sourceGameId, CancellationToken ct)
+        {
+            Count(SituationCalls, sourceGameId);
+            CoreReads.Enqueue(($"situation {sourceGameId}", GamecastRequest.Current?.Watched));
+
+            if (FailingCore.Contains(sourceGameId))
+                throw new HttpRequestException("The core API said no.");
+
+            return Task.FromResult(Situations.TryGetValue(sourceGameId, out var last) ? new CoreSituation(last) : null);
+        }
+
+        public Task<CanonicalPlay?> FetchPlayAsync(string sportKey, string sourceGameId, string playId, CancellationToken ct)
+        {
+            Count(PlayCalls, sourceGameId);
+            CoreReads.Enqueue(($"play {playId}", GamecastRequest.Current?.Watched));
+
+            if (FailingCore.Contains(sourceGameId))
+                throw new HttpRequestException("The core API said no.");
+
+            return Task.FromResult(CorePlays.TryGetValue(playId, out var play) ? play : null);
+        }
+
+        private static void Count(ConcurrentDictionary<string, int> calls, string id)
+            => calls.AddOrUpdate(id, 1, (_, n) => n + 1);
+    }
+
+    /// <summary>
+    /// The feed's clock, held at <see cref="Now"/>: a test states each poll's time, and no real
+    /// time a slow query takes folds into it (the feed's <c>ReadBeganAt</c>). The loop's tests
+    /// run on the real clock instead, since a timer must tick.
+    /// </summary>
+    private sealed class PinnedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     private sealed record Scaffold(Sport Sport, string SourceKey, Team Home, Team Away);
@@ -183,16 +278,49 @@ public class GamecastFeedTests(PostgresFixture fixture)
         }
     }
 
-    private ServiceProvider Services(FakeGamecasts source, List<(int Instance, string Request)>? perScope = null)
+    /// <summary>Counts the writer's calls, and fails the next one when asked to.</summary>
+    private sealed class Writes
+    {
+        public int Calls;
+        public bool FailNext;
+
+        /// <summary>When set, each write is noted here, beside the probability asks.</summary>
+        public List<string>? Log;
+    }
+
+    /// <summary>The writer as the host registers it, counted: how a test sees a write the feed skipped.</summary>
+    private sealed class CountingWriter(XLinesDbContext db, Writes writes) : GamecastWriter(db, TimeProvider.System)
+    {
+        public override Task<GamecastWriteResult> WriteAsync(int gameId, string sourceKey, CanonicalGamecast gamecast, CancellationToken ct)
+        {
+            Interlocked.Increment(ref writes.Calls);
+            writes.Log?.Add("write");
+
+            if (writes.FailNext)
+            {
+                writes.FailNext = false;
+                throw new InvalidOperationException("The database went away.");
+            }
+
+            return base.WriteAsync(gameId, sourceKey, gamecast, ct);
+        }
+    }
+
+    private ServiceProvider Services(
+        FakeGamecasts source, List<(int Instance, string Request)>? perScope = null, Writes? writes = null)
     {
         var services = new ServiceCollection();
+        services.AddSingleton(TimeProvider.System);
         services.AddDbContext<XLinesDbContext>(o => o.UseNpgsql(fixture.ConnectionString));
         services.AddLogging();
         services.AddScoped<EntityResolver>();
         services.AddScoped(sp => new BudgetCalculator(sp.GetRequiredService<XLinesDbContext>()));
         services.AddScoped<CreditBudgetGuard>();
         services.AddScoped<StatsIngestionService>();
-        services.AddScoped<GamecastWriter>();
+        if (writes is null)
+            services.AddScoped<GamecastWriter>();
+        else
+            services.AddScoped<GamecastWriter>(sp => new CountingWriter(sp.GetRequiredService<XLinesDbContext>(), writes));
 
         if (perScope is null)
         {
@@ -210,15 +338,34 @@ public class GamecastFeedTests(PostgresFixture fixture)
     private GamecastFeed Feed(
         Scaffold s, FakeGamecasts source, int maxFollowed = 4,
         Action<GamecastOptions>? configure = null, List<(int Instance, string Request)>? perScope = null,
-        GamecastLanes? lanes = null)
+        GamecastLanes? lanes = null, bool adaptive = false, Writes? writes = null, TimeProvider? time = null,
+        SchedulerLeadership? leadership = null)
     {
         var gamecast = new GamecastOptions { Sports = [s.Sport.Key], MaxFollowedGames = maxFollowed };
         configure?.Invoke(gamecast);
 
-        return new(Services(source, perScope).GetRequiredService<IServiceScopeFactory>(),
+        // Most tests here are about what one read does, and read an unwatched game every poll as
+        // the feed did before its cadence adapted; the adaptive cadence has tests of its own.
+        if (!adaptive)
+        {
+            gamecast.UnwatchedPoll = gamecast.Poll;
+            gamecast.BreakPoll = gamecast.Poll;
+        }
+
+        return new(Services(source, perScope, writes).GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new IngestionOptions { Gamecast = gamecast }),
             lanes ?? new GamecastLanes(),
-            NullLogger<GamecastFeed>.Instance);
+            NullLogger<GamecastFeed>.Instance, time ?? new PinnedClock(Now), leadership);
+    }
+
+    /// <summary>One host's claim on the feed, against the test database.</summary>
+    private SchedulerLeadership Leadership()
+    {
+        var services = new ServiceCollection();
+        services.AddDbContext<XLinesDbContext>(o => o.UseNpgsql(fixture.ConnectionString));
+
+        return new SchedulerLeadership(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System, NullLogger<SchedulerLeadership>.Instance);
     }
 
     /// <summary>The fast lane alone, as the feed read before it had a slow one.</summary>
@@ -314,6 +461,92 @@ public class GamecastFeedTests(PostgresFixture fixture)
         var first = await db.GamePlays.SingleAsync(p => p.GameId == game.Id && p.Sequence == 1);
         Assert.Equal(0.48m, first.SpreadCoverPctHome);
         Assert.Equal(0.51m, first.TotalOverPct);
+    }
+
+    [Fact]
+    public async Task A_restarted_feed_whose_first_probability_ask_fails_keeps_the_stored_numbers_and_asks_again_a_poll_on()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-r", Now.AddHours(-1), GameStatus.Live);
+        source.Games["e-r"] = () => Live("e-r");
+
+        // The feed before the restart: the numbers are stored with the plays.
+        await Feed(s, source).PollAsync(Now, CancellationToken.None);
+        Assert.Equal(0.48m, await SpreadAsync(game.Id));
+
+        // After it, the core API is down. A third play arrives, so the write is not skipped.
+        source.FailingProbabilities.Add("e-r");
+        source.Games["e-r"] = () => Live("e-r", plays: 3);
+
+        var restarted = Feed(s, source);
+        await restarted.PollAsync(Now.AddSeconds(15), CancellationToken.None);
+
+        Assert.Equal(3, await PlaysAsync(game.Id));
+        Assert.Equal(0.48m, await SpreadAsync(game.Id));
+
+        await using (var db = fixture.CreateContext())
+        {
+            var first = await db.GamePlays.SingleAsync(p => p.GameId == game.Id && p.Sequence == 1);
+            Assert.Equal(0.51m, first.TotalOverPct);
+        }
+
+        // Asked again a poll on, not a ProbabilityPoll on; when it answers, its numbers land.
+        Assert.Equal(2, source.ProbabilityCalls["e-r"]);
+        source.FailingProbabilities.Clear();
+        source.Spread = 0.61m;
+
+        await restarted.PollAsync(Now.AddSeconds(30), CancellationToken.None);
+        Assert.Equal(3, source.ProbabilityCalls["e-r"]);
+        Assert.Equal(0.61m, await SpreadAsync(game.Id));
+
+        // Held now: back to the probability cadence.
+        await restarted.PollAsync(Now.AddSeconds(45), CancellationToken.None);
+        Assert.Equal(3, source.ProbabilityCalls["e-r"]);
+    }
+
+    [Fact]
+    public async Task A_lease_written_by_another_host_puts_the_game_in_the_watched_fast_lane()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 2);
+
+        // The window is on a web host that does not run the feed: its lease is a row, not the
+        // lanes of this process. The later game, so the lease is what moves it first.
+        await using (var db = fixture.CreateContext())
+        {
+            db.GamecastInterests.Add(new XLines.Data.Gamecast.GamecastInterest
+            {
+                GameId = games[1].Id, Holder = "desk-elsewhere", Until = Now + GamecastLanes.Lease
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var lanes = new GamecastLanes();
+        var feed = Feed(s, source, lanes: lanes);
+        await feed.PollAsync(Now, CancellationToken.None);
+
+        // Read first, and asked as a watched read; then riding the fast beat between polls.
+        Assert.Equal((games[1].ExternalIds[s.SourceKey], (bool?)true), source.Reads[0]);
+        Assert.True(lanes.Snapshot!.RidesWatchedFast(games[1].Id));
+
+        source.Reads.Clear();
+        await feed.WatchedPollAsync(Now.AddSeconds(5), CancellationToken.None);
+        Assert.Equal([games[1].ExternalIds[s.SourceKey]], source.Reads.Select(r => r.Id));
+
+        // Run out: the next poll reads it as nobody's, and the sweep takes the row away.
+        await feed.PollAsync(Now + GamecastLanes.Lease + TimeSpan.FromSeconds(1), CancellationToken.None);
+        Assert.False(lanes.Snapshot!.RidesWatchedFast(games[1].Id));
+
+        await using (var db = fixture.CreateContext())
+            Assert.False(await db.GamecastInterests.AnyAsync(i => i.GameId == games[1].Id));
+    }
+
+    private async Task<decimal?> SpreadAsync(int gameId)
+    {
+        await using var db = fixture.CreateContext();
+        return (await db.GamePlays.SingleAsync(p => p.GameId == gameId && p.Sequence == 1)).SpreadCoverPctHome;
     }
 
     [Fact]
@@ -624,7 +857,7 @@ public class GamecastFeedTests(PostgresFixture fixture)
         await GameAsync(s, "e-poll", DateTimeOffset.UtcNow.AddHours(-1), GameStatus.Live);
         source.Games["e-poll"] = () => Live("e-poll");
 
-        var feed = Feed(s, source, configure: o => o.Poll = TimeSpan.FromSeconds(seconds));
+        var feed = Feed(s, source, configure: o => o.Poll = TimeSpan.FromSeconds(seconds), time: TimeProvider.System);
         await feed.StartAsync(CancellationToken.None);
 
         try
@@ -1085,5 +1318,720 @@ public class GamecastFeedTests(PostgresFixture fixture)
         Assert.Equal(at, snapshot.LastReadAt[games[1].Id]);
         Assert.True(snapshot.LastReadAt[games[2].Id] <= at);
         Assert.Equal(GamecastLane.Slow, lanes.LaneOf(games[2].Id));
+    }
+
+    /// <summary>A live game at a break: ESPN's header says "Halftime" or "End of 1st" there.</summary>
+    private static CanonicalGamecast AtBreak(string eventId, string detail = "Halftime")
+        => Live(eventId) with { StatusDetail = detail };
+
+    [Fact]
+    public async Task A_watched_game_is_read_first_in_the_poll_and_asked_as_watched()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 3);
+
+        // The latest start, so start order alone would read it last.
+        var lanes = new GamecastLanes();
+        lanes.Watch(games[2].Id, Now);
+
+        await Feed(s, source, lanes: lanes).PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal([("e-3", (bool?)true), ("e-1", false), ("e-2", false)], source.Reads);
+    }
+
+    [Fact]
+    public async Task A_watched_game_leaving_play_is_still_read_before_the_unwatched()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 3);
+        source.BoxScores["e-3"] = () => NoBoxScore;
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(games[2].Id, Now);
+        var feed = Feed(s, source, lanes: lanes);
+        await feed.PollAsync(Now, CancellationToken.None);
+
+        // The scoreboard pass marked it final; its summary, cached apart, still says live.
+        await MarkAsync(games[2], GameStatus.Final);
+        source.Reads.Clear();
+        await feed.PollAsync(Now.AddSeconds(15), CancellationToken.None);
+
+        Assert.Equal(("e-3", (bool?)true), source.Reads[0]);
+    }
+
+    [Fact]
+    public async Task Every_watched_game_is_read_every_poll_however_many_the_ceiling_allows()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 4);
+
+        var lanes = new GamecastLanes();
+        foreach (var g in games.Skip(1))
+            lanes.Watch(g.Id, Now);
+
+        var feed = Feed(s, source, maxFollowed: 2, configure: NoSlowLane, lanes: lanes);
+
+        for (var p = 0; p < 3; p++)
+            await feed.PollAsync(Now.AddSeconds(15 * p), CancellationToken.None);
+
+        Assert.All(new[] { "e-2", "e-3", "e-4" }, id => Assert.Equal(3, source.GamecastCalls[id]));
+        Assert.All(games.Skip(1), g => Assert.Equal(GamecastLane.Fast, lanes.LaneOf(g.Id)));
+    }
+
+    [Fact]
+    public async Task A_watched_game_whose_reads_keep_failing_is_never_backed_off()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-404", Now.AddHours(-1), GameStatus.Live);
+        source.Failing.Add("e-404");
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(game.Id, Now);
+        var feed = Feed(s, source, lanes: lanes);
+
+        var polls = GamecastFeed.FailuresBeforeBackOff + 3;
+
+        for (var p = 0; p < polls; p++)
+        {
+            // The window renews its lease as it does while open.
+            lanes.Renew(game.Id, Now.AddSeconds(15 * p));
+            await feed.PollAsync(Now.AddSeconds(15 * p), CancellationToken.None);
+        }
+
+        // Someone has it open: every poll is its retry.
+        Assert.Equal(polls, source.GamecastCalls["e-404"]);
+        Assert.Equal(GamecastLane.Fast, lanes.LaneOf(game.Id));
+    }
+
+    [Fact]
+    public async Task A_watched_game_at_a_break_is_read_every_poll()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-half", Now.AddHours(-1), GameStatus.Live);
+        source.Games["e-half"] = () => AtBreak("e-half");
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(game.Id, Now);
+        var feed = Feed(s, source, lanes: lanes, adaptive: true);
+
+        for (var p = 0; p < 5; p++)
+            await feed.PollAsync(Now.AddSeconds(15 * p), CancellationToken.None);
+
+        Assert.Equal(5, source.GamecastCalls["e-half"]);
+    }
+
+    [Theory]
+    [InlineData("Halftime")]
+    [InlineData("End of 3rd")]
+    public async Task An_unwatched_game_at_a_break_is_read_once_a_minute(string detail)
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        await GameAsync(s, "e-break", Now.AddHours(-1), GameStatus.Live);
+        source.Games["e-break"] = () => AtBreak("e-break", detail);
+
+        var feed = Feed(s, source, adaptive: true);
+
+        // Polls at 0, 15 … 60 seconds: read at 0 and at 60.
+        for (var p = 0; p <= 4; p++)
+            await feed.PollAsync(Now.AddSeconds(15 * p), CancellationToken.None);
+
+        Assert.Equal(2, source.GamecastCalls["e-break"]);
+    }
+
+    [Fact]
+    public async Task An_unwatched_live_game_is_read_every_thirty_seconds_and_held_between()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-open", Now.AddHours(-1), GameStatus.Live);
+        source.Games["e-open"] = () => Live("e-open");
+
+        var lanes = new GamecastLanes();
+        var feed = Feed(s, source, lanes: lanes, adaptive: true);
+
+        for (var p = 0; p <= 4; p++)
+            await feed.PollAsync(Now.AddSeconds(15 * p), CancellationToken.None);
+
+        // Read at 0, 30 and 60; between, still followed and still in its lane.
+        Assert.Equal(3, source.GamecastCalls["e-open"]);
+        Assert.Contains(game.Id, feed.Following);
+        Assert.Equal(GamecastLane.Fast, lanes.LaneOf(game.Id));
+        Assert.Equal(Now.AddSeconds(60), lanes.Snapshot!.LastReadAt[game.Id]);
+    }
+
+    [Fact]
+    public async Task A_game_a_window_opens_is_read_on_the_next_poll_whatever_its_cadence()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-open", Now.AddHours(-1), GameStatus.Live);
+        source.Games["e-open"] = () => AtBreak("e-open");
+
+        var lanes = new GamecastLanes();
+        var feed = Feed(s, source, lanes: lanes, adaptive: true);
+        await feed.PollAsync(Now, CancellationToken.None);
+
+        lanes.Watch(game.Id, Now.AddSeconds(10));
+        await feed.PollAsync(Now.AddSeconds(15), CancellationToken.None);
+
+        Assert.Equal(2, source.GamecastCalls["e-open"]);
+    }
+
+    [Fact]
+    public async Task A_summary_unchanged_since_the_last_write_is_not_written_again()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-same", Now.AddHours(-1), GameStatus.Live);
+
+        var plays = 2;
+        source.Games["e-same"] = () => Live("e-same", plays);
+
+        var writes = new Writes();
+        var feed = Feed(s, source, writes: writes);
+
+        await feed.PollAsync(Now, CancellationToken.None);
+        await feed.PollAsync(Now.AddSeconds(15), CancellationToken.None);
+        await feed.PollAsync(Now.AddSeconds(30), CancellationToken.None);
+        await feed.PollAsync(Now.AddSeconds(45), CancellationToken.None);
+
+        // The first read is written with its probabilities, asked first for a game just followed.
+        // Then nothing has moved.
+        Assert.Equal(4, source.GamecastCalls["e-same"]);
+        Assert.Equal(1, writes.Calls);
+
+        // A play in, and the write goes ahead; the probabilities asked after it moved nothing.
+        plays = 3;
+        await feed.PollAsync(Now.AddSeconds(60), CancellationToken.None);
+
+        Assert.Equal(2, writes.Calls);
+        Assert.Equal(3, await PlaysAsync(game.Id));
+    }
+
+    [Fact]
+    public async Task A_write_that_failed_is_written_again_though_the_summary_has_not_changed()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-retry", Now.AddHours(-1), GameStatus.Live);
+        source.Games["e-retry"] = () => Live("e-retry");
+
+        var writes = new Writes { FailNext = true };
+        var feed = Feed(s, source, writes: writes);
+
+        await feed.PollAsync(Now, CancellationToken.None);
+        Assert.Equal(0, await PlaysAsync(game.Id));
+
+        await feed.PollAsync(Now.AddSeconds(15), CancellationToken.None);
+        await feed.PollAsync(Now.AddSeconds(30), CancellationToken.None);
+        await feed.PollAsync(Now.AddSeconds(45), CancellationToken.None);
+
+        // Written again at 15 though the summary had not changed; at 30 and 45 nothing moved.
+        Assert.Equal(2, writes.Calls);
+        Assert.Equal(2, await PlaysAsync(game.Id));
+    }
+
+    [Fact]
+    public async Task A_new_feed_writes_the_first_summary_it_reads_whatever_an_earlier_one_held()
+    {
+        // The fingerprint is memory only: a restart writes once and compares in the store.
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        await GameAsync(s, "e-restart", Now.AddHours(-1), GameStatus.Live);
+        source.Games["e-restart"] = () => Live("e-restart");
+
+        var writes = new Writes();
+        await Feed(s, source, writes: writes).PollAsync(Now, CancellationToken.None);
+        await Feed(s, source, writes: writes).PollAsync(Now.AddSeconds(15), CancellationToken.None);
+
+        Assert.Equal(2, writes.Calls);
+    }
+
+    // ---- The watched fast lane -----------------------------------------------------------------
+
+    private async Task<decimal?> SpreadOfFirstPlayAsync(int gameId)
+    {
+        await using var db = fixture.CreateContext();
+        return (await db.GamePlays.SingleAsync(p => p.GameId == gameId && p.Sequence == 1)).SpreadCoverPctHome;
+    }
+
+    [Fact]
+    public async Task The_first_read_after_a_restart_does_not_empty_the_stored_probabilities()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-again", Now.AddHours(-1), GameStatus.Live);
+        source.Games["e-again"] = () => Live("e-again");
+
+        var log = new List<string>();
+        source.Log = log;
+        var writes = new Writes { Log = log };
+
+        await Feed(s, source, writes: writes).PollAsync(Now, CancellationToken.None);
+        Assert.Equal(0.48m, await SpreadOfFirstPlayAsync(game.Id));
+
+        // A new feed — a restart, or the game taken up again — holds no probabilities: it asks for
+        // them before its first write, which would otherwise lay empty numbers over the stored ones.
+        log.Clear();
+        await Feed(s, source, writes: writes).PollAsync(Now.AddSeconds(15), CancellationToken.None);
+
+        Assert.Equal(["probabilities", "write"], log);
+        Assert.Equal(0.48m, await SpreadOfFirstPlayAsync(game.Id));
+    }
+
+    [Fact]
+    public async Task A_probability_ask_answered_with_no_rows_keeps_the_held_and_the_stored_numbers()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-empty", Now.AddHours(-1), GameStatus.Live);
+
+        var plays = 2;
+        source.Games["e-empty"] = () => Live("e-empty", plays);
+
+        var feed = Feed(s, source);
+        await feed.PollAsync(Now, CancellationToken.None);
+        Assert.Equal(0.48m, await SpreadOfFirstPlayAsync(game.Id));
+
+        // The ask falls due and answers with nothing: the rows held stay, and the writes after it
+        // lay them on still.
+        source.EmptyProbabilities.Add("e-empty");
+        plays = 3;
+        await feed.PollAsync(Now.AddSeconds(60), CancellationToken.None);
+        plays = 4;
+        await feed.PollAsync(Now.AddSeconds(75), CancellationToken.None);
+
+        Assert.Equal(2, source.ProbabilityCalls["e-empty"]);
+        Assert.Equal(4, await PlaysAsync(game.Id));
+        Assert.Equal(0.48m, await SpreadOfFirstPlayAsync(game.Id));
+
+        // A restarted feed whose first ask answers with nothing holds nothing: the stored numbers
+        // are read in before its write, and it asks again a poll on rather than a ProbabilityPoll on.
+        plays = 5;
+        var restarted = Feed(s, source);
+        await restarted.PollAsync(Now.AddSeconds(90), CancellationToken.None);
+
+        Assert.Equal(5, await PlaysAsync(game.Id));
+        Assert.Equal(0.48m, await SpreadOfFirstPlayAsync(game.Id));
+
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(0.51m, (await db.GamePlays.SingleAsync(p => p.GameId == game.Id && p.Sequence == 1)).TotalOverPct);
+
+        await restarted.PollAsync(Now.AddSeconds(105), CancellationToken.None);
+        Assert.Equal(4, source.ProbabilityCalls["e-empty"]);
+    }
+
+    [Fact]
+    public async Task A_later_probability_ask_goes_after_the_write_and_what_it_brings_is_written_in_the_same_read()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-later", Now.AddHours(-1), GameStatus.Live);
+
+        var plays = 2;
+        source.Games["e-later"] = () => Live("e-later", plays);
+
+        var log = new List<string>();
+        source.Log = log;
+        var feed = Feed(s, source, writes: new Writes { Log = log });
+
+        await feed.PollAsync(Now, CancellationToken.None);
+        Assert.Equal(["probabilities", "write"], log);
+
+        // A play in as the probabilities fall due: the play is written first, not held for a
+        // second request; the fresh numbers then moved a play, so they are written in this read
+        // too rather than waiting for one that may never come (a game's last read before it ends).
+        log.Clear();
+        plays = 3;
+        source.Spread = 0.61m;
+        await feed.PollAsync(Now.AddSeconds(60), CancellationToken.None);
+
+        Assert.Equal(["write", "probabilities", "write"], log);
+        Assert.Equal(3, await PlaysAsync(game.Id));
+        Assert.Equal(0.61m, await SpreadOfFirstPlayAsync(game.Id));
+
+        // Numbers that moved nothing cost no second write.
+        log.Clear();
+        plays = 4;
+        await feed.PollAsync(Now.AddSeconds(120), CancellationToken.None);
+
+        Assert.Equal(["write", "probabilities"], log);
+    }
+
+    [Fact]
+    public async Task A_watched_game_being_played_is_read_on_the_beats_between_polls_and_nothing_else_is()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 3);
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(games[1].Id, Now);
+        var feed = Feed(s, source, lanes: lanes, adaptive: true);
+
+        await feed.PollAsync(Now, CancellationToken.None);
+        source.Reads.Clear();
+
+        // The beats at 5 and 10 seconds: the watched game alone, asked as watched.
+        await feed.WatchedPollAsync(Now.AddSeconds(5), CancellationToken.None);
+        await feed.WatchedPollAsync(Now.AddSeconds(10), CancellationToken.None);
+
+        Assert.Equal([("e-2", (bool?)true), ("e-2", true)], source.Reads);
+        Assert.True(lanes.Snapshot!.RidesWatchedFast(games[1].Id));
+        Assert.Equal(TimeSpan.FromSeconds(5), lanes.Snapshot.WatchedPoll);
+        Assert.Equal(Now.AddSeconds(10), lanes.Snapshot.LastReadAt[games[1].Id]);
+    }
+
+    [Fact]
+    public async Task The_beat_after_the_last_riding_game_is_let_go_says_so_and_an_idle_beat_reports_nothing()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 1);
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(games[0].Id, Now);
+        var feed = Feed(s, source, lanes: lanes);
+
+        await feed.PollAsync(Now, CancellationToken.None);
+        await feed.WatchedPollAsync(Now.AddSeconds(5), CancellationToken.None);
+        Assert.True(lanes.Snapshot!.RidesWatchedFast(games[0].Id));
+
+        // The window closes between beats: the next beat reads nothing and says nothing rides,
+        // without waiting for the poll.
+        lanes.Unwatch(games[0].Id);
+        source.Reads.Clear();
+        await feed.WatchedPollAsync(Now.AddSeconds(10), CancellationToken.None);
+
+        Assert.Empty(source.Reads);
+        var cleared = lanes.Snapshot!;
+        Assert.False(cleared.RidesWatchedFast(games[0].Id));
+        Assert.Empty(cleared.WatchedFast!);
+        Assert.Equal(TimeSpan.FromSeconds(5), cleared.WatchedPoll);
+
+        // Already cleared: an idle beat leaves the snapshot as it was.
+        await feed.WatchedPollAsync(Now.AddSeconds(15), CancellationToken.None);
+        Assert.Same(cleared, lanes.Snapshot);
+    }
+
+    [Fact]
+    public async Task A_beat_straight_after_an_overrunning_poll_does_not_read_the_watched_game_again()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 1);
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(games[0].Id, Now);
+        var feed = Feed(s, source, lanes: lanes);
+
+        // The poll at 15 ran long, and the beat at 20 fires straight after it, at 16: the game
+        // was read a moment ago and waits for the beat after.
+        await feed.PollAsync(Now.AddSeconds(15), CancellationToken.None);
+        source.Reads.Clear();
+
+        await feed.WatchedPollAsync(Now.AddSeconds(16), CancellationToken.None);
+        Assert.Empty(source.Reads);
+
+        await feed.WatchedPollAsync(Now.AddSeconds(20), CancellationToken.None);
+        Assert.Equal([("e-1", (bool?)true)], source.Reads);
+    }
+
+    [Fact]
+    public async Task No_more_than_MaxWatchedFast_watched_games_ride_the_fast_lane_earliest_first()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 4);
+
+        var lanes = new GamecastLanes();
+        foreach (var g in games)
+            lanes.Watch(g.Id, Now);
+
+        var feed = Feed(s, source, lanes: lanes, configure: o => o.MaxWatchedFast = 2);
+        await feed.PollAsync(Now, CancellationToken.None);
+        source.Reads.Clear();
+
+        await feed.WatchedPollAsync(Now.AddSeconds(5), CancellationToken.None);
+
+        Assert.Equal(["e-1", "e-2"], source.Reads.Select(r => r.Id));
+        Assert.Equal([games[0].Id, games[1].Id], lanes.Snapshot!.WatchedFast!.Order());
+
+        // The two left over are still read every poll, first in it.
+        source.Reads.Clear();
+        await feed.PollAsync(Now.AddSeconds(15), CancellationToken.None);
+        Assert.Equal(["e-1", "e-2", "e-3", "e-4"], source.Reads.Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task A_watched_game_at_a_break_drops_back_to_the_poll()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-half", Now.AddHours(-1), GameStatus.Live);
+        source.Games["e-half"] = () => AtBreak("e-half");
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(game.Id, Now);
+        var feed = Feed(s, source, lanes: lanes, adaptive: true);
+
+        await feed.PollAsync(Now, CancellationToken.None);
+        await feed.WatchedPollAsync(Now.AddSeconds(5), CancellationToken.None);
+
+        Assert.Equal(1, source.GamecastCalls["e-half"]);
+        Assert.False(lanes.Snapshot!.RidesWatchedFast(game.Id));
+
+        // Play resumes: the next poll reads it live, and the beats after it take it up again.
+        source.Games["e-half"] = () => Live("e-half");
+        await feed.PollAsync(Now.AddSeconds(15), CancellationToken.None);
+        await feed.WatchedPollAsync(Now.AddSeconds(20), CancellationToken.None);
+
+        Assert.Equal(3, source.GamecastCalls["e-half"]);
+    }
+
+    [Fact]
+    public async Task A_watched_game_whose_read_failed_is_asked_at_the_polls_pace_not_the_beats()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var game = await GameAsync(s, "e-flaky", Now.AddHours(-1), GameStatus.Live);
+        source.Games["e-flaky"] = () => Live("e-flaky");
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(game.Id, Now);
+        var feed = Feed(s, source, lanes: lanes);
+
+        await feed.PollAsync(Now, CancellationToken.None);
+        source.Failing.Add("e-flaky");
+        await feed.WatchedPollAsync(Now.AddSeconds(5), CancellationToken.None);
+
+        // Failed once on a beat: the beat after asks nothing; the poll is its retry.
+        await feed.WatchedPollAsync(Now.AddSeconds(10), CancellationToken.None);
+        Assert.Equal(2, source.GamecastCalls["e-flaky"]);
+
+        source.Failing.Clear();
+        await feed.PollAsync(Now.AddSeconds(15), CancellationToken.None);
+        await feed.WatchedPollAsync(Now.AddSeconds(20), CancellationToken.None);
+        Assert.Equal(4, source.GamecastCalls["e-flaky"]);
+    }
+
+    [Fact]
+    public async Task An_unwatched_game_and_a_lane_switched_off_read_nothing_on_the_beats()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 2);
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(games[0].Id, Now);
+        var feed = Feed(s, source, lanes: lanes, configure: o => o.MaxWatchedFast = 0);
+
+        await feed.PollAsync(Now, CancellationToken.None);
+        source.Reads.Clear();
+        await feed.WatchedPollAsync(Now.AddSeconds(5), CancellationToken.None);
+
+        Assert.Empty(source.Reads);
+        Assert.Null(lanes.Snapshot!.WatchedPoll);
+        Assert.False(lanes.Snapshot.RidesWatchedFast(games[0].Id));
+    }
+
+    [Fact]
+    public async Task A_watched_poll_no_faster_than_the_poll_switches_the_lane_off()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 1);
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(games[0].Id, Now);
+        var feed = Feed(s, source, lanes: lanes, configure: o => o.WatchedPoll = o.Poll);
+
+        await feed.PollAsync(Now, CancellationToken.None);
+        source.Reads.Clear();
+        await feed.WatchedPollAsync(Now.AddSeconds(5), CancellationToken.None);
+
+        Assert.Empty(source.Reads);
+        Assert.Null(lanes.Snapshot!.WatchedPoll);
+    }
+
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(0, 5)]
+    [InlineData(-4, 5)]
+    public async Task A_watched_poll_that_slips_past_the_validator_reads_as_three_under_three_and_as_the_default_at_zero_or_less(int configured, int expected)
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var games = await SlateAsync(s, source, 1);
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(games[0].Id, Now);
+        var feed = Feed(s, source, lanes: lanes, configure: o => o.WatchedPoll = TimeSpan.FromSeconds(configured));
+        await feed.PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(TimeSpan.FromSeconds(expected), lanes.Snapshot!.WatchedPoll);
+    }
+
+    [Theory]
+    [InlineData(15, 15, 30)]     // on time: the next poll a poll on
+    [InlineData(14.9, 15, 30)]   // half a beat early counts as on time
+    [InlineData(31, 15, 45)]     // an overrun past a poll skips it rather than making it up
+    [InlineData(45, 15, 60)]
+    public void The_next_poll_keeps_the_beat_and_skips_what_an_overrun_passed(double nowSeconds, double dueSeconds, double expected)
+    {
+        var next = GamecastFeed.NextPollAfter(Now.AddSeconds(dueSeconds), Now.AddSeconds(nowSeconds), TimeSpan.FromSeconds(15));
+
+        Assert.Equal(Now.AddSeconds(expected), next);
+    }
+
+    [Fact]
+    public async Task The_loop_reads_a_watched_game_on_the_fast_beat_and_the_rest_on_the_poll()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        var watched = await GameAsync(s, "e-fast", DateTimeOffset.UtcNow.AddHours(-1), GameStatus.Live);
+        await GameAsync(s, "e-slow", DateTimeOffset.UtcNow.AddHours(-1).AddMinutes(1), GameStatus.Live);
+        source.Games["e-fast"] = () => Live("e-fast");
+        source.Games["e-slow"] = () => Live("e-slow");
+
+        var lanes = new GamecastLanes();
+        lanes.Watch(watched.Id, DateTimeOffset.UtcNow.AddMinutes(10));
+
+        // Real seconds are slow for a test: the feed's floor of three is lowered, so the beat is
+        // 300 ms and the poll three of them.
+        var feed = Feed(s, source, lanes: lanes, configure: o =>
+        {
+            o.Poll = TimeSpan.FromMilliseconds(900);
+            o.WatchedPoll = TimeSpan.FromMilliseconds(300);
+        }, time: TimeProvider.System);
+
+        feed.WatchedFloor = TimeSpan.FromMilliseconds(300);
+
+        // One poll first, so the model is warm and the loop's first poll does not overrun its beats.
+        await feed.PollAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+        lock (source.Reads) source.GamecastCalls.Clear();
+
+        await feed.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(20);
+
+            while (source.GamecastCalls.GetValueOrDefault("e-fast") < 6 && DateTime.UtcNow < deadline)
+                await Task.Delay(20);
+        }
+        finally
+        {
+            await feed.StopAsync(CancellationToken.None);
+        }
+
+        // Polls at 0 and 900 ms read both; the beats at 300, 600, 1200 and 1500 the watched one
+        // alone. Every beat a poll would read the unwatched game as often as the watched one.
+        Assert.True(source.GamecastCalls["e-fast"] >= 6, $"watched read {source.GamecastCalls["e-fast"]} times");
+        Assert.True(source.GamecastCalls["e-slow"] <= 3, $"unwatched read {source.GamecastCalls["e-slow"]} times");
+    }
+
+    [Fact]
+    public async Task The_poll_keeps_its_cadence_however_long_the_reads_take()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey) { ReadDelay = TimeSpan.FromMilliseconds(250) };
+        await GameAsync(s, "e-steady", DateTimeOffset.UtcNow.AddHours(-1), GameStatus.Live);
+        source.Games["e-steady"] = () => Live("e-steady");
+
+        var poll = TimeSpan.FromMilliseconds(500);
+        var feed = Feed(s, source, configure: o => o.Poll = poll, time: TimeProvider.System);
+        await feed.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(20);
+
+            while (source.ReadTimes.Count < 5 && DateTime.UtcNow < deadline)
+                await Task.Delay(25);
+
+            Assert.True(source.ReadTimes.Count >= 5, $"only {source.ReadTimes.Count} reads");
+        }
+        finally
+        {
+            await feed.StopAsync(CancellationToken.None);
+        }
+
+        // Past the first poll, which warms the model and may overrun: a read starts every Poll,
+        // not every Poll plus the read. Poll plus the read would be 750 ms or more.
+        var times = source.ReadTimes;
+        var span = (times[4] - times[2]) / 2;
+
+        Assert.InRange(span.TotalMilliseconds, 400, 650);
+    }
+
+    [Fact]
+    public async Task A_feed_on_a_host_that_does_not_lead_reads_nothing_and_reports_no_lanes()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        await GameAsync(s, "e-standby", DateTimeOffset.UtcNow.AddHours(-1), GameStatus.Live);
+        source.Games["e-standby"] = () => Live("e-standby");
+
+        // Another host's feed leads.
+        await using var leader = Leadership();
+        Assert.True(await leader.LeadsAsync(LeaderRole.GamecastFeed, CancellationToken.None));
+
+        await using var standing = Leadership();
+        var lanes = new GamecastLanes();
+        var feed = Feed(s, source, lanes: lanes, configure: o => o.Poll = TimeSpan.FromMilliseconds(200),
+            time: TimeProvider.System, leadership: standing);
+
+        await feed.StartAsync(CancellationToken.None);
+
+        try
+        {
+            await Task.Delay(1000);
+        }
+        finally
+        {
+            await feed.StopAsync(CancellationToken.None);
+        }
+
+        Assert.Empty(source.Reads);
+        Assert.False(lanes.FeedHere);
+        Assert.Null(lanes.Snapshot);
+    }
+
+    [Fact]
+    public async Task A_feed_that_leads_reads_and_says_so_to_the_lanes()
+    {
+        var s = await SeedAsync();
+        var source = new FakeGamecasts(s.SourceKey);
+        await GameAsync(s, "e-leader", DateTimeOffset.UtcNow.AddHours(-1), GameStatus.Live);
+        source.Games["e-leader"] = () => Live("e-leader");
+
+        await using var leadership = Leadership();
+        var lanes = new GamecastLanes();
+        var feed = Feed(s, source, lanes: lanes, configure: o => o.Poll = TimeSpan.FromMilliseconds(200),
+            time: TimeProvider.System, leadership: leadership);
+
+        await feed.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(20);
+
+            while (!source.GamecastCalls.ContainsKey("e-leader") && DateTime.UtcNow < deadline)
+                await Task.Delay(25);
+        }
+        finally
+        {
+            await feed.StopAsync(CancellationToken.None);
+        }
+
+        Assert.True(source.GamecastCalls.ContainsKey("e-leader"));
+        Assert.True(lanes.FeedHere);
     }
 }

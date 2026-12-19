@@ -102,7 +102,21 @@ public class PanelToolbarTests : DeskTestContext
         "<div class=\"ptoolbar__item\"><span class=\"ptoolbar__label\">Book</span><select class=\"folded\"></select></div>";
 
     private static AngleSharp.Dom.IElement? MoreKey(IRenderedComponent<PanelToolbar> cut)
-        => cut.FindAll("button").FirstOrDefault(b => b.TextContent.Trim() == "More" || b.GetAttribute("aria-label") == "More");
+        => cut.FindAll("button").FirstOrDefault(b => b.TextContent.Trim() is "More" or "Filters" || b.GetAttribute("aria-label") is "More" or "Filters");
+
+    [Fact]
+    public void FoldFilters_keeps_the_overflow_behind_the_filters_key_at_any_width()
+    {
+        var cut = RenderComponent<PanelToolbar>(p => p
+            .AddChildContent(Kept)
+            .Add(x => x.Overflow, Folded)
+            .Add(x => x.Actions, "<button>Sync</button>")
+            .Add(x => x.FoldFilters, true));
+
+        Assert.Empty(cut.FindAll(".folded"));
+        Assert.Single(cut.FindAll(".ptoolbar > .kept"));
+        Assert.NotNull(MoreKey(cut));
+    }
 
     [Fact]
     public void Overflow_items_move_into_the_more_menu()
@@ -210,13 +224,23 @@ public class PanelToolbarTests : DeskTestContext
             .Add(x => x.Overflow, Folded)
             .Add(x => x.Search, "<div class=\"search\"></div>"));
 
-        // Wide: content, overflow, search — the search last in the content group, nearest the keys.
+        // Wide: the search leads the row, then the content and the overflow still on it.
         var wide = cut.Find(".ptoolbar").Children;
-        Assert.Contains("search", wide[^1].ClassList);
-        Assert.Contains("ptoolbar__item", wide[^2].ClassList);
+        Assert.Contains("search", wide[0].ClassList);
+        Assert.Contains("ptoolbar__item", wide[^1].ClassList);
 
+        // First fold: the Filters key is built into the search, straight after it and joined to it.
         cut.InvokeAsync(() => cut.Instance.Fold(1));
         Assert.Single(cut.FindAll(".ptoolbar > .search"));
+        var folded = cut.Find(".ptoolbar").Children;
+        Assert.Contains("search", folded[0].ClassList);
+        Assert.Contains("ptoolbar__more-key--joined", folded[1].ClassList);
+
+        // Built into the field: its glyph alone, named by its title, as the field's clear key is.
+        var joined = MoreKey(cut)!;
+        Assert.Equal(string.Empty, joined.TextContent.Trim());
+        Assert.Equal("Filters", joined.GetAttribute("aria-label"));
+        Assert.Single(joined.QuerySelectorAll("svg"));
 
         cut.InvokeAsync(() => cut.Instance.Fold(2));
         Assert.Empty(cut.FindAll(".ptoolbar > .search"));
@@ -243,7 +267,7 @@ public class PanelToolbarTests : DeskTestContext
         // First fold: only the pickers go, and the More key still says its word.
         cut.InvokeAsync(() => cut.Instance.Fold(1));
         Assert.Equal(3, cut.FindAll(".ptoolbar__actions > button").Count);
-        Assert.Equal("More", MoreKey(cut)!.TextContent.Trim());
+        Assert.Equal("Filters", MoreKey(cut)!.TextContent.Trim());
         Assert.Null(MoreKey(cut)!.GetAttribute("aria-label"));
 
         // Second: the side keys follow, and the primary stays on the row, last.
@@ -251,11 +275,11 @@ public class PanelToolbarTests : DeskTestContext
         Assert.Equal(new[] { "Log entry" }, cut.FindAll(".ptoolbar__actions > button").Select(b => b.TextContent));
         Assert.Contains("ptoolbar__actions", cut.Find(".ptoolbar").Children[^1].ClassList);
 
-        // Fully folded, the key itself is the last thing to give: the ellipsis alone, still named.
+        // Fully folded, the key itself is the last thing to give: its glyph alone, still named.
         var key = MoreKey(cut)!;
         Assert.Equal(string.Empty, key.TextContent.Trim());
-        Assert.Equal("More", key.GetAttribute("aria-label"));
-        Assert.Equal("More", key.GetAttribute("title"));
+        Assert.Equal("Filters", key.GetAttribute("aria-label"));
+        Assert.Equal("Filters", key.GetAttribute("title"));
 
         MoreKey(cut)!.Click();
 
@@ -306,5 +330,44 @@ public class PanelToolbarTests : DeskTestContext
         Assert.Matches(@"width === 0\) return;", js);
         Assert.Contains("state.resize.observe(state.row);", js);
         Assert.Contains("new ResizeObserver(() => schedule(state))", js);
+    }
+
+    [Fact]
+    public void A_row_that_folds_its_pickers_calls_the_key_Filters()
+    {
+        var cut = RenderComponent<PanelToolbar>(p => p
+            .AddChildContent(Kept)
+            .Add(x => x.Overflow, Folded)
+            .Add(x => x.ForceNarrow, true));
+
+        // Named for what it holds: the filter glyph, the word, and the chevron of a key that opens
+        // something, on the accent's wash. The panel it opens carries the same name.
+        var key = MoreKey(cut)!;
+
+        Assert.Equal("Filters", key.TextContent.Trim());
+        Assert.Equal(2, key.QuerySelectorAll("svg").Length);
+        Assert.True(key.InnerHtml.IndexOf("<svg", StringComparison.Ordinal) < key.InnerHtml.IndexOf("Filters", StringComparison.Ordinal));
+
+        key.Click();
+        Assert.Equal("Filters", cut.Find(".ptoolbar__more").GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public void A_row_that_folds_only_keys_says_More_and_then_the_dots()
+    {
+        var cut = RenderComponent<PanelToolbar>(p => p
+            .AddChildContent(Kept)
+            .Add(x => x.SecondaryActions, "<button class=\"side\">Build parlay</button>")
+            .Add(x => x.Actions, "<button class=\"primary\">Log entry</button>")
+            .Add(x => x.ForceNarrow, true));
+
+        // No filters behind it: "More ···", the word and then the one glyph, as a row's
+        // "Actions ···" reads.
+        var key = MoreKey(cut)!;
+        var word = key.InnerHtml.IndexOf("More", StringComparison.Ordinal);
+        var glyph = key.InnerHtml.IndexOf("<svg", StringComparison.Ordinal);
+
+        Assert.True(word >= 0 && glyph > word, key.InnerHtml);
+        Assert.Single(key.QuerySelectorAll("svg"));
     }
 }
