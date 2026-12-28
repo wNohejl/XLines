@@ -170,7 +170,7 @@ ADR of its own amending 0019 — about a week, and it should follow 1.0 rather t
 Each ends with something that can be pointed at.
 
 **Phase A — Close 1.0 where it is.**
-- The remaining styling work: `docs/work/evidence/styling_improvements.pdf` is a set of outside proposals, and
+- The remaining styling work: a set of outside proposals (the owner's export, kept out of this repository), and
   [the 1.0 styling triage](../work/specs/2026-11-22-xlines-1-0-styling.md) says which of
   them the desk already does, which close 1.0, and which contradict an accepted decision. Its
   five build items are done and measured in a browser

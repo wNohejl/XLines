@@ -107,7 +107,7 @@ honest target, not a model that replaces it.
 | Pitching lines | IP, ER, H, BB, K, HR, PC (25,303) | |
 | Closes | DraftKings reference on 2,466 games; a multi-book market on ~107; Pinnacle on 70 | DraftKings 214, ESPN BET 177; Pinnacle on 42 |
 | Probable starters | 30 games (the spine annotates today and tomorrow only) | `Starters.LastQuarterback` infers the QB |
-| Journal | 11 entries, 10 settled, none with a fair close | |
+| Journal | a handful of entries, none with a fair close | |
 
 What follows from it:
 
