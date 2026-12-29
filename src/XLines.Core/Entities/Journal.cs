@@ -234,6 +234,15 @@ public class AppSetting
     public const string LinePollingScheduled = "Scheduled";
     public const string LinePollingManual = "Manual";
 
+    /// <summary>
+    /// Whose database this is (ADR 0035): the id and name from the owner file, written by the first
+    /// signed journal export or import. A journal file stamped with another id is refused. Neither
+    /// travels as a setting (<c>JournalFile.OwnerSettings</c>), and the signing key is never stored.
+    /// </summary>
+    public const string OwnerId = "owner.id";
+
+    public const string OwnerName = "owner.name";
+
     public string Key { get; set; } = string.Empty;
     public string Value { get; set; } = string.Empty;
 

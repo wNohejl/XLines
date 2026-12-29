@@ -29,7 +29,7 @@ in its header. By subject:
 | Sources, budget and jobs | 0005, 0009, 0011, 0012, 0014, 0017, 0021, 0026, 0033 |
 | Reliability and telemetry | 0015 |
 | The desk and its design system | 0004, 0007, 0008, 0013, 0016, 0020, 0027, 0028, 0029, 0030, 0032 |
-| Security, access and who may see what | 0006, 0018, 0024 |
+| Security, access and who may see what | 0006, 0018, 0024, 0035 |
 | Hosting and other devices | 0019, 0022, 0023, 0025 |
 | The product: name, repository, release | 0031 |
 
@@ -58,4 +58,6 @@ built, changed or dropped; the ADR for that feature is the place to start.
 - The journal, parlays, operator settings and the database snapshot: the owner's private
   repository, cloned at `data/personal` ([ADR 0025](adr/0025-the-journal-merges-and-says-what-changed.md),
   `CLAUDE.md`).
+- The owner file those are signed with, `data/personal/owner.json`
+  ([ADR 0035](adr/0035-one-database-one-owner-and-a-signature-on-what-leaves-it.md)).
 - Any provider's data. This repository carries none.

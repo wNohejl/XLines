@@ -492,6 +492,155 @@ public class JournalTransferTests(PostgresFixture fixture)
         }
     }
 
+    // ---- Owner (ADR 0035) ----------------------------------------------------------------------
+
+    private static JournalOwner NewOwner(string name) => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = name,
+        CreatedAtUtc = DateTime.UtcNow,
+        Key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))
+    };
+
+    /// <summary>A folder outside every repository, as the private clone is to this one.</summary>
+    private static string NewFolder()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "xlines-owner-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static async Task<string?> SettingAsync(string cs, string key)
+    {
+        await using var db = Open(cs);
+        return (await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == key))?.Value;
+    }
+
+    [Fact]
+    public async Task A_signed_export_is_verified_on_import_and_stamps_both_databases_without_travelling_as_a_setting()
+    {
+        var desktop = await NewDatabaseAsync();
+        var laptop = await NewDatabaseAsync();
+        await SeedGameAsync(laptop, fillers: 2);
+        var game = await SeedGameAsync(desktop, fillers: 0);
+        await using (var db = Open(desktop))
+            await Journal(db).SaveEntryAsync(Bet(game));
+
+        var owner = NewOwner("Sam");
+        var dir = NewFolder();
+        try
+        {
+            var path = Path.Combine(dir, "journal.json");
+            await using (var db = Open(desktop))
+                Assert.Contains("Signed by Sam", await new JournalTransfer(db).ExportAsync(path, owner));
+
+            // CRLF, as git may check the file out in the private clone: the signature still holds.
+            var text = (await File.ReadAllTextAsync(path)).ReplaceLineEndings("\r\n");
+            await File.WriteAllTextAsync(path, text);
+
+            var file = JournalFile.Parse(text);
+            Assert.Equal(owner.Stamp, file.Owner);
+            Assert.StartsWith(JournalOwner.Algorithm + ":", file.Signature);
+            Assert.DoesNotContain(owner.Key, text);
+            Assert.DoesNotContain(file.Settings, s => JournalFile.OwnerSettings.Contains(s.Key));
+
+            JournalImportPlan dry, plan;
+            await using (var db = Open(laptop))
+                dry = await new JournalTransfer(db).ImportAsync(path, dryRun: true, owner, allowUnsigned: false);
+            Assert.Null(await SettingAsync(laptop, AppSetting.OwnerId));
+            Assert.Contains(dry.Owner, l => l.Contains("would be stamped"));
+
+            await using (var db = Open(laptop))
+                plan = await new JournalTransfer(db).ImportAsync(path, dryRun: false, owner, allowUnsigned: false);
+
+            Assert.Equal(1, plan.Entries.New);
+            Assert.Contains(plan.Owner, l => l.Contains("signature verified"));
+            Assert.Equal(owner.Id.ToString(), await SettingAsync(desktop, AppSetting.OwnerId));
+            Assert.Equal(owner.Id.ToString(), await SettingAsync(laptop, AppSetting.OwnerId));
+            Assert.Equal("Sam", await SettingAsync(laptop, AppSetting.OwnerName));
+
+            // The owner file beside the journal is found without being named.
+            await File.WriteAllTextAsync(Path.Combine(dir, JournalOwner.FileName), System.Text.Json.JsonSerializer.Serialize(owner, JournalFile.Json));
+            await using (var db = Open(laptop))
+            {
+                var again = await new JournalTransfer(db).ImportAsync(path, dryRun: false);
+                Assert.Equal(1, again.Entries.Unchanged);
+                Assert.Contains(again.Owner, l => l.Contains("signature verified"));
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_file_changed_after_signing_another_owners_file_and_an_unsigned_one_are_refused_and_merge_nothing()
+    {
+        var desktop = await NewDatabaseAsync();
+        var laptop = await NewDatabaseAsync();
+        var game = await SeedGameAsync(desktop, fillers: 0);
+        await SeedGameAsync(laptop, fillers: 1);
+        await using (var db = Open(desktop))
+            await Journal(db).SaveEntryAsync(Bet(game));
+
+        var owner = NewOwner("Sam");
+        var other = NewOwner("Alex");
+        var dir = NewFolder();
+        try
+        {
+            var path = Path.Combine(dir, "journal.json");
+            await using (var db = Open(desktop))
+                await new JournalTransfer(db).ExportAsync(path, owner);
+            var signed = await File.ReadAllTextAsync(path);
+
+            async Task<InvalidOperationException> RefusedAsync(JournalOwner with, bool allowUnsigned = false)
+            {
+                await using var db = Open(laptop);
+                return await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => new JournalTransfer(db).ImportAsync(path, dryRun: false, with, allowUnsigned));
+            }
+
+            // A stake edited in the file after it was signed.
+            await File.WriteAllTextAsync(path, signed.Replace("\"stake\": 75", "\"stake\": 7500"));
+            Assert.Contains("signature is not", (await RefusedAsync(owner)).Message);
+
+            // Someone else's desk, holding their own owner file.
+            await File.WriteAllTextAsync(path, signed);
+            Assert.Contains("Sam", (await RefusedAsync(other)).Message);
+
+            // The same id with another key: a stamp alone does not make the file the owner's.
+            Assert.Contains("signature is not", (await RefusedAsync(owner with { Key = other.Key })).Message);
+
+            // An unsigned file, as an older build wrote it: refused unless asked for.
+            var unsigned = JournalFile.Parse(signed) with { Owner = null, Signature = null };
+            await File.WriteAllTextAsync(path, unsigned.Serialize());
+            Assert.Contains("not signed", (await RefusedAsync(owner)).Message);
+
+            await using (var db = Open(laptop))
+            {
+                Assert.Empty(await db.JournalEntries.ToListAsync());
+                Assert.Empty(await db.AppSettings.Where(s => s.Key == AppSetting.OwnerId).ToListAsync());
+
+                var plan = await new JournalTransfer(db).ImportAsync(path, dryRun: false, owner, allowUnsigned: true);
+                Assert.Equal(1, plan.Entries.New);
+            }
+
+            // The laptop is Sam's now: Alex's owner file can neither export from it nor merge into it.
+            await using (var db = Open(laptop))
+            {
+                var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => new JournalTransfer(db).ExportAsync(Path.Combine(dir, "theirs.json"), other));
+                Assert.Contains("one database holds one person's journal", ex.Message);
+                Assert.False(File.Exists(Path.Combine(dir, "theirs.json")));
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private static void Git(string directory, params string[] args)
     {
         var start = new System.Diagnostics.ProcessStartInfo("git")

@@ -127,6 +127,16 @@ docker compose run --rm --no-deps -v "${PWD}\data\personal:/journal:ro" worker `
   --job journal:import --in /journal/journal.json --dry-run true
 ```
 
+**Owner and signature (ADR 0035).** `data/personal/owner.json` holds the owner's id, name and
+signing key; the first publish creates it (`-Owner <name>` names it) and `-Commit` publishes it
+to the private repository only. The journal file and the snapshot's manifest are stamped with
+the owner and signed (HMAC-SHA256; the manifest also carries the dump's SHA-256), the database
+is stamped in `AppSettings` (`owner.id`, `owner.name`, never the key), and both restore scripts
+refuse another owner's file or one changed after signing, before anything is touched. A file
+from before signing is taken once with `-AllowUnsigned` (`--allow-unsigned true` on the job).
+The Worker reads `--owner <file>`, or the `owner.json` beside the journal file. Never copy
+`owner.json` out of `data/personal`, and never print its key.
+
 If a script "cannot be loaded because running scripts is disabled", run it with the policy
 bypassed for that process only; do not change the machine's execution policy:
 `powershell -ExecutionPolicy Bypass -File .\scripts\data\restore-data.ps1 -Force`.

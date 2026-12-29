@@ -38,6 +38,13 @@
     odds attach to them (see ADR 0024 on why that is still a gap). The manifest says
     "tier": "displayable". Not combined with -IncludePersonal.
 
+.PARAMETER Owner
+    The name to put in data/personal/owner.json when this run creates it (ADR 0035); your private
+    clone's git user.name otherwise. The file holds your id and signing key: the manifest is
+    stamped with the id and name and signed with the key, with the dump's SHA-256 beside them, and
+    restore-data.ps1 refuses a snapshot that is someone else's or was changed since. A
+    -DisplayableOnly snapshot is for others to read, so it carries the hash and no owner.
+
 .PARAMETER OutDir
     Where the dump and its manifest are written. data/personal/snapshots by default; -Commit
     only publishes from there.
@@ -55,6 +62,7 @@ param(
     [switch]$Commit,
     [switch]$IncludePersonal,
     [switch]$DisplayableOnly,
+    [string]$Owner,
     [string]$OutDir
 )
 
@@ -83,6 +91,10 @@ if ($Commit) {
         throw "data/personal is not a git clone of its own, so -Commit has nowhere private to publish. Clone the private journal repository there (CLAUDE.md, `"The journal`"): git clone https://github.com/wNohejl/lineops-journal.git data/personal. Or write the dump elsewhere with -OutDir and no -Commit."
     }
 }
+
+# Whose snapshot this is (ADR 0035). Made on the first run, before the dump, so a refusal costs
+# nothing. A displayable snapshot is meant for other people and names nobody.
+$signer = if ($DisplayableOnly) { $null } else { Get-Owner -Root $root -Create -Name $Owner }
 
 New-Item -ItemType Directory -Force $dir | Out-Null
 $dir = (Resolve-Path $dir).Path
@@ -273,7 +285,21 @@ mv /snapshots/lineops.dump.partial /snapshots/lineops.dump
 }
 
 if (-not $counts) { throw "manifest query returned nothing" }
-[System.IO.File]::WriteAllText($manifest, $counts.Trim() + "`n")
+
+# The archive's hash, and for the owner's snapshot the stamp and signature over it (ADR 0035),
+# added to the manifest the query wrote. The key never leaves owner.json.
+$sha = Get-Sha256 $dump
+$extra = "`"sha256`" : `"$sha`""
+if ($signer) {
+    $stamp = [ordered]@{ id = $signer.Id; name = $signer.Name } | ConvertTo-Json -Compress
+    $signature = Get-OwnerSignature -Owner $signer -Text (Get-SnapshotSigningText $signer.Id $sha)
+    $extra = "`"owner`" : $stamp, $extra, `"signature`" : `"$signature`""
+}
+$counts = $counts.Trim()
+if (-not $counts.EndsWith('}')) { throw "manifest query did not return a JSON object" }
+$counts = $counts.Substring(0, $counts.Length - 1).TrimEnd() + ", $extra}"
+$null = $counts | ConvertFrom-Json
+[System.IO.File]::WriteAllText($manifest, $counts + "`n")
 
 $size = "{0:N1} MB" -f ((Get-Item $dump).Length / 1MB)
 Write-Host "Snapshot written: $dump ($size)"
@@ -288,7 +314,8 @@ Add-DataTransfer -Container $Container -Password $pgPassword -User $User -Databa
 # by name relative to it: the dump and its manifest, nothing else that clone holds. Never in
 # this public repository.
 if ($Commit) {
-    $paths = @('snapshots/lineops.dump', 'snapshots/lineops.dump.json')
+    # The owner file goes with the first signed snapshot, so the other machine can check it.
+    $paths = @('snapshots/lineops.dump', 'snapshots/lineops.dump.json') + @(if ($signer) { 'owner.json' })
     $date = Get-Date -Format "yyyy-MM-dd"
     $what = if ($DisplayableOnly) { "data: displayable snapshot $date" } else { "data: snapshot $date" }
     Invoke-Native { git -C $private add -- @paths }

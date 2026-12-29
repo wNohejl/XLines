@@ -21,6 +21,10 @@
     A dump somewhere other than data/personal/snapshots/lineops.dump. Its manifest, if any, is
     read from beside it (<file>.json).
 
+.PARAMETER AllowUnsigned
+    Take a snapshot whose manifest carries no signature, on a machine that has an owner file
+    (ADR 0035): one published before signing. Publish again from the other machine to sign it.
+
 .EXAMPLE
     git -C data/personal pull
     .\scripts\data\restore-data.ps1            # first time on a laptop
@@ -34,7 +38,8 @@ param(
     [string]$Database = "lineops",
     [string]$User = "lineops",
     [string]$InFile,
-    [switch]$Force
+    [switch]$Force,
+    [switch]$AllowUnsigned
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,6 +64,42 @@ The owner: clone the private journal repository at data/personal and pull it, or
 "@
 }
 $dump = (Resolve-Path $dump).Path
+
+# Whose snapshot it is, and whether it is the one that was published (ADR 0035). Asked before
+# Postgres is touched: a restore drops the schema, so a wrong or damaged dump is refused first.
+$manifestFile = "$dump.json"
+$manifestText = if (Test-Path -LiteralPath $manifestFile) { Get-Content -LiteralPath $manifestFile -Raw } else { $null }
+$manifestData = if ($manifestText) { $manifestText | ConvertFrom-Json } else { $null }
+$me = Get-Owner -Root $root
+$theirs = if ($manifestData -and $manifestData.owner) { $manifestData.owner } else { $null }
+$theirSignature = if ($manifestData -and $manifestData.signature) { "$($manifestData.signature)" } else { $null }
+$sha = $null
+
+if ($manifestData -and $manifestData.sha256) {
+    $sha = Get-Sha256 $dump
+    if ($sha -ne "$($manifestData.sha256)") { throw "The dump is not the one its manifest describes (SHA-256 $sha, manifest $($manifestData.sha256)): it was changed or cut short after it was published. Nothing was restored." }
+}
+
+if ($me -and $theirs -and "$($theirs.id)" -ne $me.Id) {
+    throw "This snapshot is $($theirs.name)'s ($($theirs.id)), and this desk is $($me.Name)'s ($($me.Id)). Nothing was restored."
+}
+
+if ($theirSignature) {
+    if (-not $sha -or -not $theirs) { throw "The manifest is signed but names no owner or hash to check the signature against. Nothing was restored." }
+    if ($me) {
+        if ((Get-OwnerSignature -Owner $me -Text (Get-SnapshotSigningText $me.Id $sha)) -cne $theirSignature) {
+            throw "The snapshot's signature is not $($me.Name)'s: the manifest was changed after it was signed, or signed with another key. Nothing was restored."
+        }
+        Write-Host "Snapshot signed by $($me.Name) ($($me.Id)); signature verified."
+    }
+    else { Write-Host "Snapshot signed by $($theirs.name) ($($theirs.id)); not checked, there is no data/personal/owner.json here." }
+}
+elseif ($me -and -not ($manifestData -and "$($manifestData.tier)" -eq 'displayable')) {
+    if (-not $AllowUnsigned) {
+        throw "This snapshot is not signed, and this desk has an owner file. One published before signing is taken with -AllowUnsigned; run publish-data.ps1 on the machine that has the data to sign it. Nothing was restored."
+    }
+    Write-Host "Unsigned snapshot, taken because -AllowUnsigned was given."
+}
 # The container enforces SCRAM for local connections too (docker-compose.yml's
 # POSTGRES_INITDB_ARGS), so psql and pg_restore need the password. It comes from .env, the
 # same place compose reads it, and reaches the tools through PGPASSWORD.
@@ -105,8 +146,6 @@ pg_restore -U $User -d $Database --no-owner --no-privileges /snapshots/$(Split-P
     # machine had in "DataTransfers" with it, and a row written first would be gone too. A
     # snapshot from before migration JournalSync has no such table; the log is then skipped
     # quietly, and the desk's next start migrates it in.
-    $manifestFile = "$dump.json"
-    $manifestText = if (Test-Path $manifestFile) { Get-Content $manifestFile -Raw } else { $null }
     Add-DataTransfer -Container $Container -Password $pgPassword -User $User -Database $Database `
         -Kind SnapshotRestored -File (Split-Path $dump -Leaf) -Manifest $manifestText
 

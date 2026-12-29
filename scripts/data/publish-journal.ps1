@@ -28,6 +28,13 @@
     one is exported over it. An export that differs from the last commit only in its export time
     and machine commits nothing, and the committed file is put back.
 
+.PARAMETER Owner
+    The name to put in data/personal/owner.json when this run creates it (ADR 0035); your private
+    clone's git user.name otherwise. The file holds your id and signing key. Every export is
+    stamped with the id and name and signed with the key, this database is stamped as yours, and
+    restore-journal.ps1 refuses a file that is someone else's or was changed since. -Commit
+    publishes owner.json beside the journal, to the private repository only.
+
 .PARAMETER Docker
     Run the job in the worker image even where the host could run it. Chosen without asking
     when Smart App Control is on.
@@ -54,6 +61,7 @@ param(
     [switch]$Commit,
     [switch]$Docker,
     [switch]$Build,
+    [string]$Owner,
     [string]$OutFile,
     [string]$ConnectionString
 )
@@ -109,6 +117,9 @@ if (-not $OutFile) {
     if (-not $ignored) { throw "data/personal/ is not ignored by git. Add it to .gitignore before writing a journal there." }
 }
 
+# Whose journal this is (ADR 0035): made on the first run, in data/personal whatever -OutFile says.
+$signer = Get-Owner -Root $root -Create -Name $Owner
+
 if (-not $ConnectionString) {
     # Running, not only present: a stopped container is still inspectable.
     $running = Invoke-Native { docker inspect -f '{{.State.Running}}' $Container 2>$null }
@@ -133,7 +144,10 @@ if ($inImage) {
             $runArgs = @('run', '--rm', '--no-deps', '-T', '-v', "$((Resolve-Path -LiteralPath $staging).Path):/out")
             # On Linux the file would land owned by the image's user; write it as the caller.
             if ($IsLinux) { $runArgs += @('--user', "$(id -u):$(id -g)") }
-            $runArgs += @('worker', '--job', 'journal:export', '--out', '/out/journal.json', '--Logging:LogLevel:Default=Warning')
+            # The owner file rides in the staging folder, which is deleted below: the image sees
+            # nothing of data/personal.
+            Copy-Item -LiteralPath $signer.File -Destination (Join-Path $staging 'owner.json')
+            $runArgs += @('worker', '--job', 'journal:export', '--out', '/out/journal.json', '--owner', '/out/owner.json', '--Logging:LogLevel:Default=Warning')
             Invoke-Native { docker compose @composeArgs @runArgs | Out-Host }
             $exit = $LASTEXITCODE
             $written = Join-Path $staging 'journal.json'
@@ -151,7 +165,7 @@ if ($inImage) {
     finally { Pop-Location }
 }
 else {
-    $exit = Invoke-JournalJob -Root $root -Arguments @('--job', 'journal:export', '--out', $OutFile) -ConnectionString $ConnectionString
+    $exit = Invoke-JournalJob -Root $root -Arguments @('--job', 'journal:export', '--out', $OutFile, '--owner', $signer.File) -ConnectionString $ConnectionString
     if ($exit -ne 0) { throw "journal:export failed (exit $exit); nothing was replaced." }
 }
 
@@ -159,6 +173,10 @@ else {
 function Get-Count($List) { if ($null -eq $List) { 0 } else { @($List).Count } }
 $journal = Get-Content -LiteralPath $OutFile -Raw | ConvertFrom-Json
 $entries = Get-Count $journal.entries
+# A worker image built before signing ignores --owner and writes the file bare.
+if (-not $journal.signature -or "$($journal.owner.id)" -ne $signer.Id) {
+    throw "The export at $OutFile is not signed by $($signer.Name): the worker that wrote it is older than signing (ADR 0035). Rebuild it (-Docker -Build) and publish again."
+}
 Write-Host "Exported $entries entries, $(Get-Count $journal.parlays) parlays, $(Get-Count $journal.tombstones) deletions to $OutFile."
 
 if (-not $Commit) {
@@ -166,8 +184,8 @@ if (-not $Commit) {
     return
 }
 
-# Every export stamps its own time and machine, so the file always differs from the last commit.
-# git compares it without those two lines (diff -I, git 2.30+): when nothing else moved, the
+# Every export stamps its own time and machine, and its signature covers both, so the file always
+# differs from the last commit. git compares it without those three lines (diff -I, git 2.30+): when nothing else moved, the
 # committed file is put back and nothing is committed, so the private repository's history holds
 # journal changes only. A file HEAD has never held counts as changed.
 Invoke-Native { git -C $private cat-file -e HEAD:journal.json 2>$null }
@@ -176,22 +194,30 @@ $unchanged = $false
 if ($tracked) {
     # No double quotes in the pattern: Windows PowerShell 5.1 strips them from a native argument,
     # and the pattern then matches nothing. Each . stands for the quote around the key.
-    Invoke-Native { git -C $private diff --quiet -I '^[[:space:]]*.(exportedAtUtc|machine).[[:space:]]*:' HEAD -- journal.json }
+    Invoke-Native { git -C $private diff --quiet -I '^[[:space:]]*.(exportedAtUtc|machine|signature).[[:space:]]*:' HEAD -- journal.json }
     if ($LASTEXITCODE -gt 1) { throw "git diff failed in data/personal (exit $LASTEXITCODE); git 2.30 or later is needed. Nothing was committed." }
     $unchanged = $LASTEXITCODE -eq 0
 }
 
 # Committed and pushed inside the private clone only, every git call pinned to it with -C, and by
 # name: journal.json, nothing else that clone holds. Never in this public repository.
+# owner.json goes with it the first time, so the other machine can check the signature.
+$ownerNew = [bool](Invoke-Native { git -C $private status --porcelain -- owner.json })
 if ($unchanged) {
     Invoke-Native { git -C $private checkout --quiet HEAD -- journal.json }
     Write-Host "No journal changes since the last published export; nothing to commit."
+    if ($ownerNew) {
+        Invoke-Native { git -C $private add -- owner.json }
+        Invoke-Native { git -C $private commit --quiet -m "owner: the file exports are signed with" -- owner.json }
+        if ($LASTEXITCODE -ne 0) { throw "git commit failed in data/personal (exit $LASTEXITCODE)" }
+    }
 }
 else {
-    Invoke-Native { git -C $private add -- journal.json }
+    $paths = @('journal.json') + @(if ($ownerNew) { 'owner.json' })
+    Invoke-Native { git -C $private add -- @paths }
     if ($LASTEXITCODE -ne 0) { throw "git add failed in data/personal (exit $LASTEXITCODE)" }
     $message = "journal: export $(Get-Date -Format 'yyyy-MM-dd'), $entries entries"
-    Invoke-Native { git -C $private commit --quiet -m $message -- journal.json }
+    Invoke-Native { git -C $private commit --quiet -m $message -- @paths }
     if ($LASTEXITCODE -ne 0) { throw "git commit failed in data/personal (exit $LASTEXITCODE)" }
     Write-Host "Committed in data/personal: $message"
 }

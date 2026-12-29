@@ -56,6 +56,12 @@ var journalOut = builder.Configuration["out"];
 var journalIn = builder.Configuration["in"];
 var dryRun = builder.Configuration.GetValue<bool>("dry-run");
 
+// `--owner <file>` names the owner file a journal is signed with and checked against (ADR 0035);
+// without it the owner.json beside the journal file is used, and with neither the journal travels
+// unsigned. `--allow-unsigned true` lets an import take a file written before signing.
+var journalOwner = builder.Configuration["owner"];
+var allowUnsigned = builder.Configuration.GetValue<bool>("allow-unsigned");
+
 if (job == JournalTransfer.ExportJob
     && (journalOut is not { Length: > 0 } || RepositoryGuard.Refusal(journalOut) is not null))
 {
@@ -157,13 +163,15 @@ try
 
         try
         {
+            var owner = journalOwner is { Length: > 0 } ? XLines.Core.Sync.JournalOwner.Load(journalOwner) : null;
+
             if (job == JournalTransfer.ExportJob)
             {
-                Console.WriteLine($"{job}: succeeded. {await transfer.ExportAsync(journalOut!, ct)}");
+                Console.WriteLine($"{job}: succeeded. {await transfer.ExportAsync(journalOut!, owner, ct)}");
                 return 0;
             }
 
-            var plan = await transfer.ImportAsync(journalIn!, dryRun, ct);
+            var plan = await transfer.ImportAsync(journalIn!, dryRun, owner, allowUnsigned, ct);
             Console.WriteLine($"{job}{(dryRun ? " (dry run, nothing written)" : "")}: succeeded. {Path.GetFullPath(journalIn!)}");
             foreach (var line in plan.Lines())
                 Console.WriteLine($"  {line}");
