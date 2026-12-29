@@ -23,7 +23,8 @@
 
 .PARAMETER AllowUnsigned
     Take a snapshot whose manifest carries no signature, on a machine that has an owner file
-    (ADR 0035): one published before signing. Publish again from the other machine to sign it.
+    (ADR 0035): one published before signing, or a -DisplayableOnly one, which names no owner.
+    Publish again from the other machine to sign it.
 
 .EXAMPLE
     git -C data/personal pull
@@ -94,9 +95,11 @@ if ($theirSignature) {
     }
     else { Write-Host "Snapshot signed by $($theirs.name) ($($theirs.id)); not checked, there is no data/personal/owner.json here." }
 }
-elseif ($me -and -not ($manifestData -and "$($manifestData.tier)" -eq 'displayable')) {
+elseif ($me) {
+    # Whatever the manifest says of itself: an unsigned one could claim any tier, so a displayable
+    # snapshot, which is never signed, is taken here only when asked for by name.
     if (-not $AllowUnsigned) {
-        throw "This snapshot is not signed, and this desk has an owner file. One published before signing is taken with -AllowUnsigned; run publish-data.ps1 on the machine that has the data to sign it. Nothing was restored."
+        throw "This snapshot is not signed, and this desk has an owner file. One published before signing, or a -DisplayableOnly one, is taken with -AllowUnsigned; run publish-data.ps1 on the machine that has the data to sign it. Nothing was restored."
     }
     Write-Host "Unsigned snapshot, taken because -AllowUnsigned was given."
 }
@@ -141,6 +144,16 @@ try {
 pg_restore -U $User -d $Database --no-owner --no-privileges /snapshots/$(Split-Path $dump -Leaf)
 "@
     if ($exit -ne 0) { throw "pg_restore failed (exit $exit)" }
+
+    # The restore made every table the superuser's; the containers connect as xlines_app
+    # (deploy/db-role.sh), so they are handed back. A .env from before that role has no password for
+    # it, and the next `docker compose up` does this once setup.ps1 has added one.
+    $appPassword = Get-EnvValue $root 'APP_DB_PASSWORD'
+    if ($appPassword) {
+        $roleScript = [IO.File]::ReadAllText((Join-Path (Join-Path $root 'deploy') 'db-role.sh'))
+        Invoke-Native { $roleScript | docker exec -i -e $pgEnv -e "PGUSER=$User" -e "PGDATABASE=$Database" -e "APP_DB_PASSWORD=$appPassword" $Container sh -c "tr -d '\r' | sh" }
+        if ($LASTEXITCODE -ne 0) { throw "The data is restored, but the desk's database role was not given its tables (exit $LASTEXITCODE). Run: $(Format-ComposeCommand $root 'up db-role')" }
+    }
 
     # Logged after the restore, never before: the restore dropped the schema and every row this
     # machine had in "DataTransfers" with it, and a row written first would be gone too. A

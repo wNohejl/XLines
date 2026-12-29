@@ -458,7 +458,7 @@ cd C:\Deploy\XLines
 dotnet dev-certs https --trust
 ```
 
-If doing it by hand instead: `cp .env.example .env`, fill in `POSTGRES_PASSWORD` and `CERT_PASSWORD`, then
+If doing it by hand instead: `cp .env.example .env`, fill in `POSTGRES_PASSWORD`, `APP_DB_PASSWORD` and `CERT_PASSWORD`, then
 `dotnet dev-certs https -ep "$env:USERPROFILE\.aspnet\https\LineOps.Web.pfx" -p <CERT_PASSWORD>`.
 The PFX password must match `CERT_PASSWORD` exactly, and the file must be `.pfx` — a `.crt`/`.key` pair fails with *"server mode SSL must use a certificate with the associated private key."*
 

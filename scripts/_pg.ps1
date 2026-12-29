@@ -69,6 +69,15 @@ function Get-PgPassword([string]$Root) {
     $Matches[1].Trim()
 }
 
+# One value from .env, or $null: for a setting a script can do without.
+function Get-EnvValue([string]$Root, [string]$Name) {
+    $envFile = Join-Path $Root '.env'
+    if (-not (Test-Path $envFile)) { return $null }
+    $match = [regex]::Match([string](Get-Content $envFile -Raw), "(?m)^$Name=(.+)$")
+    if ($match.Success) { return $match.Groups[1].Value.Trim() }
+    return $null
+}
+
 <#
     The compose files this machine runs Postgres with, in order: docker-compose.yml and
     compose/dev.yml always, and compose/tailnet-db.yml when .env names a TAILNET_IP (ADR 0023).

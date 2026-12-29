@@ -47,6 +47,18 @@ public sealed class DeskAccessOptions
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromDays(14);
 
     /// <summary>
+    /// How long a sign-in lasts however often it is used. Without a limit a copied cookie that is
+    /// kept in use would slide for ever.
+    /// </summary>
+    public TimeSpan AbsoluteSessionLifetime { get; set; } = TimeSpan.FromDays(90);
+
+    /// <summary>
+    /// A file to keep signed-out sessions in, so a restart does not bring one back. Unset, they
+    /// are kept in memory only. Put it beside the Data Protection keys.
+    /// </summary>
+    public string? RevokedSessionsPath { get; set; }
+
+    /// <summary>
     /// The name of the sign-in cookie. An application that already has signed-in visitors under
     /// another name passes that name here, so moving to this package signs nobody out.
     /// </summary>

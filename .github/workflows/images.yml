@@ -3,7 +3,7 @@ name: Images
 # Builds the web and worker images and publishes them to GitHub Container Registry, where
 # deploy/compose.yml pulls them from (ADR 0019).
 #
-# Only after CI has passed on main, or by hand. Tags: `main` follows the branch; `sha-<commit>`
+# Only after CI has passed on a push to main here, or by hand. Tags: `main` follows the branch; `sha-<commit>`
 # pins one build, which is what a rollback names. Nothing here deploys: the server pulls when
 # the operator runs deploy/deploy.sh, so no key that can reach production lives in GitHub.
 
@@ -20,8 +20,15 @@ permissions:
 
 jobs:
   publish:
-    # A manual run always builds; a CI-triggered run only when CI passed.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # A manual run always builds; a CI-triggered run only when CI passed on a push to this
+    # repository. The branches filter above is not enough: it matches the name of the branch CI ran
+    # for, and a pull request from a fork's own main has that name too. Without these two checks its
+    # code would be built here with a token that can publish packages.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     strategy:
       matrix:

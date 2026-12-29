@@ -12,7 +12,7 @@ Two desks can be hosted, and they are different things:
 | | A demo others may open | The owner's own desk, somewhere else |
 |---|---|---|
 | `ESPN_ENABLED` | `false`, and never turned on for this database | `true` |
-| `SHARING_MODE` | `Shared` | `Local` |
+| `SHARING_MODE` | `Shared` (the default) | Either: the operator sees everything in both |
 | Who signs in | Reviewers with the guest code; the operator | The operator only |
 | What it shows | Fixtures, prices, closes and CLV from The Odds API (ADR 0026) | Everything |
 | First load | Nothing to restore: fixtures arrive on the key | The private snapshot, step 7 |
@@ -28,6 +28,7 @@ Azure App Service instead of a VM is weighed in ADR 0031 §5; nothing here is wr
 | `deploy.sh` | Pull the images, restart, and wait until `https://<host>/ready` answers |
 | `restore.sh` | Load a dump: a nightly backup, or the development snapshot for a first load |
 | `backup.sh` | What the backup container runs |
+| `db-role.sh` | Makes the limited role the desk and worker connect as; runs at every start |
 
 ## A new server, from nothing
 
@@ -58,7 +59,7 @@ A 2 GB VM is the floor (web 512 MB, worker 384 MB, Postgres 512 MB, Caddy and ba
 
    ```bash
    sudo mkdir -p /opt/xlines && sudo chown "$USER" /opt/xlines && cd /opt/xlines
-   for f in compose.yml Caddyfile .env.example deploy.sh restore.sh backup.sh; do
+   for f in compose.yml Caddyfile .env.example deploy.sh restore.sh backup.sh db-role.sh; do
      curl -fsSLO "https://raw.githubusercontent.com/wNohejl/XLines/main/deploy/$f"
    done
    chmod +x deploy.sh restore.sh
@@ -69,7 +70,9 @@ A 2 GB VM is the floor (web 512 MB, worker 384 MB, Postgres 512 MB, Caddy and ba
    from a clone instead.
 
 4. **The secrets.** Fill in `.env`:
-   - `POSTGRES_PASSWORD`: generate with `openssl rand -base64 30 | tr -d '+/='`.
+   - `POSTGRES_PASSWORD` and `APP_DB_PASSWORD`: generate each with
+     `openssl rand -base64 30 | tr -d '+/='`. The first is the superuser's; the desk only ever
+     holds the second.
    - `ACCESS_OPERATOR_CODE_HASH`, and `ACCESS_GUEST_CODE_HASH` for reviewers. Generate both
      on your own machine with `./scripts/remote/new-access-code.ps1` (and `-Role Guest`). The codes
      are printed once; put them in a password manager. The server gets only the hashes.
@@ -77,7 +80,7 @@ A 2 GB VM is the floor (web 512 MB, worker 384 MB, Postgres 512 MB, Caddy and ba
    - `ESPN_ENABLED`, the stats source, is `false` and the desk has no games until it is `true`;
      read the notice above it in `.env.example` first, because ESPN's terms allow personal,
      non-commercial use only, so a desk showing its data stays gated and `SHARING_MODE` stays
-     `Local`.
+     `Shared`, which keeps that data to the operator.
 
 5. **The registry.** A new GHCR package is private. Either make `xlines-web` and
    `xlines-worker` public (GitHub → Packages → Package settings), or log the server in
@@ -122,7 +125,7 @@ A 2 GB VM is the floor (web 512 MB, worker 384 MB, Postgres 512 MB, Caddy and ba
 | Read the logs | `docker compose logs -f web worker` |
 | Open a database shell | `docker compose exec postgres psql -U lineops` |
 | See the backups | `ls -lh backups/` and `docker compose logs backup` |
-| Change a code | Make a new hash, put it in `.env`, `docker compose up -d web` |
+| Change a code | Make a new hash, put it in `.env`, `docker compose up -d web`. Everyone who came in on the old code is signed out |
 | Let anyone read | `ACCESS_ALLOW_ANONYMOUS=true`, but only once stats come from a licensed source (plan §4) |
 
 ## Backups

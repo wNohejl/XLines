@@ -72,6 +72,17 @@ public static class DeskAccessEndpoints
                 cookie.LogoutPath = options.SignOutPath;
                 cookie.ExpireTimeSpan = options.SessionLifetime;
                 cookie.SlidingExpiration = true;
+                // The cookie is only as good as the sign-in behind it (DeskSessions): a changed
+                // code, a sign-out or old age ends it, whoever holds a copy.
+                cookie.Events.OnValidatePrincipal = async context =>
+                {
+                    var sessions = context.HttpContext.RequestServices.GetRequiredService<DeskSessions>();
+                    if (sessions.IsCurrent(context.Principal))
+                        return;
+
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                };
             });
 
         services.AddAuthorization(authorization =>
@@ -83,6 +94,7 @@ public static class DeskAccessEndpoints
         });
         services.AddCascadingAuthenticationState();
 
+        services.AddSingleton<DeskSessions>();
         services.AddScoped<IDeskAccess, DeskCircuitAccess>();
 
         services.AddRateLimiter(limiter =>
@@ -130,6 +142,7 @@ public static class DeskAccessEndpoints
                 IAntiforgery antiforgery,
                 IOptions<DeskAccessOptions> options,
                 DeskBrand brand,
+                DeskSessions sessions,
                 ILoggerFactory loggers) =>
             {
                 var role = DeskAccessCode.Matches(code, options.Value.OperatorCodeHash) ? DeskAccessRoles.Operator
@@ -143,9 +156,7 @@ public static class DeskAccessEndpoints
                     return Page(context, antiforgery, options.Value, brand, failed: true);
                 }
 
-                var identity = new ClaimsIdentity(
-                    [new Claim(ClaimTypes.Name, role), new Claim(ClaimTypes.Role, role)],
-                    CookieAuthenticationDefaults.AuthenticationScheme);
+                var identity = sessions.Issue(role, CookieAuthenticationDefaults.AuthenticationScheme);
                 await context.SignInAsync(new ClaimsPrincipal(identity));
                 log.LogInformation("Signed in as {Role} from {Address}", role, context.Connection.RemoteIpAddress);
 
@@ -154,8 +165,9 @@ public static class DeskAccessEndpoints
             .AllowAnonymous()
             .RequireRateLimiting(SignInLimiter);
 
-        app.MapGet(paths.SignOutPath, async (HttpContext context, IOptions<DeskAccessOptions> options) =>
+        app.MapGet(paths.SignOutPath, async (HttpContext context, IOptions<DeskAccessOptions> options, DeskSessions sessions) =>
             {
+                sessions.Revoke(context.User);
                 await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 return Results.Redirect(options.Value.SignInPath);
             })

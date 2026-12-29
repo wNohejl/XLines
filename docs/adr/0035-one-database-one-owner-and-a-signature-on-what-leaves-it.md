@@ -78,7 +78,7 @@ for other people to read: it carries the hash and no owner.
 | Signed by this owner, intact | merged or restored; "signature verified" | — |
 | Stamped with another owner's id | refused | refused if the database is stamped as someone else's; otherwise merged, and the report says the signature went unchecked |
 | Signed, then changed (or the dump's hash differs) | refused | the hash is still checked |
-| Unsigned (a file from before this ADR) | refused, unless `-AllowUnsigned` / `--allow-unsigned true` | merged as before |
+| Unsigned (a file from before this ADR, or a `-DisplayableOnly` snapshot) | refused, unless `-AllowUnsigned` / `--allow-unsigned true` | merged as before |
 
 `restore-data.ps1` asks before it starts Postgres, since the restore drops the schema. The
 journal import asks before it plans the merge, and the database's stamp is written in the

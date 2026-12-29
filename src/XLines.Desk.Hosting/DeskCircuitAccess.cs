@@ -10,7 +10,8 @@ namespace XLines.Desk.Hosting;
 /// Open mode answers "operator" without asking. Gated mode asks the authentication state each
 /// time — it is fixed for the life of a circuit, because signing in or out is a page load that
 /// starts a new one — and fails closed: a state not yet known, or one that throws, reads as a
-/// visitor.
+/// visitor. A sign-in ended elsewhere (<see cref="DeskSessions"/>) reads as a visitor too, so a
+/// circuit already open on a copied cookie loses the desk with it.
 /// </para>
 ///
 /// <para>
@@ -19,7 +20,8 @@ namespace XLines.Desk.Hosting;
 /// its own — can link to sign-in and sign-out.
 /// </para>
 /// </summary>
-public sealed class DeskCircuitAccess(AuthenticationStateProvider authentication, IOptions<DeskAccessOptions> options)
+public sealed class DeskCircuitAccess(AuthenticationStateProvider authentication, IOptions<DeskAccessOptions> options,
+    DeskSessions? sessions = null)
     : IDeskAccess
 {
     public bool CanOperate => options.Value.Mode == DeskAccessMode.Open || SignedInAsOperator();
@@ -35,7 +37,8 @@ public sealed class DeskCircuitAccess(AuthenticationStateProvider authentication
         try
         {
             var state = authentication.GetAuthenticationStateAsync();
-            return state.IsCompletedSuccessfully && state.Result.User.IsInRole(DeskAccessRoles.Operator);
+            return state.IsCompletedSuccessfully && state.Result.User.IsInRole(DeskAccessRoles.Operator)
+                   && sessions?.IsCurrent(state.Result.User) != false;
         }
         catch (InvalidOperationException)
         {

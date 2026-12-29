@@ -10,6 +10,8 @@
 #     want it reachable for psql or host-side `dotnet run`.
 #   * HTTPS only. There is no HTTP listener to downgrade to or forget about.
 #   * Secrets come from .env (gitignored), never from this file.
+#   * The app is not the database's superuser: it connects as xlines_app, which owns the desk's
+#     tables and nothing else (the db-role service).
 #   * Containers run non-root, with a read-only root filesystem, all capabilities dropped,
 #     and no-new-privileges — so a compromise inside the app has very little to work with.
 # The odds and stats providers, as web and worker both see them. Everything comes from .env:
@@ -76,6 +78,35 @@ services:
         limits:
           memory: 512M
 
+  # Makes xlines_app, the role web and worker connect as, and hands it the desk's tables. Runs at
+  # every `up` and exits; the reasons are in deploy/db-role.sh.
+  db-role:
+    image: postgres:17-alpine
+    container_name: xlines-db-role
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: lineops
+      PGDATABASE: lineops
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run scripts/setup.ps1 to add APP_DB_PASSWORD to .env}
+    volumes:
+      - ./deploy/db-role.sh:/db-role.sh:ro
+    entrypoint: ["/bin/sh", "/db-role.sh"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
   web:
     build:
       # Root context: the Dockerfile needs Directory.Packages.props and every referenced project.
@@ -88,10 +119,12 @@ services:
         # Wait for readiness, not just start: the app migrates on boot and would otherwise
         # race an unready server.
         condition: service_healthy
+      db-role:
+        condition: service_completed_successfully
     environment:
       # Service name and internal port — container-to-container, not localhost.
       # SSL Mode=Prefer negotiates TLS if the server offers it and still works if not.
-      ConnectionStrings__LineOps: "Host=postgres;Port=5432;Database=lineops;Username=lineops;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};SSL Mode=Prefer;Trust Server Certificate=true"
+      ConnectionStrings__LineOps: "Host=postgres;Port=5432;Database=lineops;Username=xlines_app;Password=${APP_DB_PASSWORD:?run scripts/setup.ps1 to add APP_DB_PASSWORD to .env};SSL Mode=Prefer;Trust Server Certificate=true"
       ASPNETCORE_ENVIRONMENT: Production
 
       # HTTPS only — no HTTP endpoint exists to be redirected from or accidentally used.
@@ -104,6 +137,8 @@ services:
       # Keys persist on a volume so replacing the container does not invalidate live
       # Blazor circuits and antiforgery tokens.
       DataProtection__KeyPath: /keys
+      # Signed-out sessions stay signed out across a restart, once the desk is gated.
+      Access__RevokedSessionsPath: /keys/revoked-sessions
 
       # Populate the dashboard on first boot instead of waiting for the 09:00 slate job.
       Ingestion__RunOnStartup: "true"
@@ -151,8 +186,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      db-role:
+        condition: service_completed_successfully
     environment:
-      ConnectionStrings__LineOps: "Host=postgres;Port=5432;Database=lineops;Username=lineops;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};SSL Mode=Prefer;Trust Server Certificate=true"
+      ConnectionStrings__LineOps: "Host=postgres;Port=5432;Database=lineops;Username=xlines_app;Password=${APP_DB_PASSWORD:?run scripts/setup.ps1 to add APP_DB_PASSWORD to .env};SSL Mode=Prefer;Trust Server Certificate=true"
       DOTNET_ENVIRONMENT: Production
       <<: *providers
     security_opt:
