@@ -220,7 +220,7 @@
 }
 else if (_rows.Count == 0)
 {
-    <BoardEmptyState Port="Port" OnPull="PullAsync" />
+    <BoardEmptyState Port="Port" LastPulled="_lastPulled" OnPull="PullAsync" />
 }
 else if (Visible.Count == 0)
 {

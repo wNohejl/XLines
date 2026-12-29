@@ -49,6 +49,9 @@ builder.Services.AddHostedService<XLines.Web.Services.DataChangeListener>();
 // What the command palette (Ctrl+K) finds beyond the desk's own windows: teams, players, games.
 builder.Services.AddScoped<XLines.Desk.Windowing.IDeskSearch, XLines.Web.Services.AppDeskSearch>();
 
+// What the footer says about the data: when it was last pulled, and how long ago that is.
+builder.Services.AddScoped<XLines.Desk.Windowing.IDeskStatus, XLines.Web.Services.LastPullStatus>();
+
 // What the Board's Pull data menu offers: the named ingestion jobs the scheduler runs, each with
 // its cost, on the desk's job menu.
 builder.Services.AddScoped<XLines.Desk.IDeskJobs, XLines.Web.Services.IngestionDeskJobs>();

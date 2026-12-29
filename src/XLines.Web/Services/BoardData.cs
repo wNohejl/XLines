@@ -55,7 +55,11 @@ public sealed record BoardRead(
     IReadOnlyDictionary<string, string> Names,
     IReadOnlyList<string> Polled,
     IReadOnlyList<string> PaidOnly,
-    BoardPassing? Passing = null);
+    BoardPassing? Passing = null)
+{
+    /// <summary>When anything was last pulled, for an empty board to say; null when nothing has been.</summary>
+    public DateTimeOffset? LastPulled { get; init; }
+}
 
 /// <summary>The Board's reads, exactly as the window made them before.</summary>
 public sealed class BoardData(
@@ -90,7 +94,17 @@ public sealed class BoardData(
         var polled = PolledBooks.Of(feeds);
         var paidOnly = MainCoverage.PaidOnlyOf(feeds);
 
-        return new BoardRead(rows, port, await movesRead, await alertsRead, await namesRead, polled, paidOnly, slate.Passing);
+        return new BoardRead(rows, port, await movesRead, await alertsRead, await namesRead, polled, paidOnly, slate.Passing)
+        {
+            LastPulled = rows.Count == 0 ? await LastPulledAsync(ct) : null
+        };
+    }
+
+    /// <summary>Asked only for an empty board, the one place that says it.</summary>
+    private async Task<DateTimeOffset?> LastPulledAsync(CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return (await LastPull.ReadAsync(db, ct)).Any;
     }
 
     public async Task<BoardRow?> RowAsync(int gameId, BoardPassing passing, CancellationToken ct = default)

@@ -1,6 +1,8 @@
 @using XLines.Ingestion.Services
 @using XLines.Data.CrossReference
+@using XLines.Web.Services
 @inject WindowManager Manager
+@inject TimeProvider Clock
 
 @*
     The Board's empty state (BoardPanel), when the window holds no games at all: why, for the
@@ -38,6 +40,11 @@
                     opt-in — Ops says how.</text>
                     break;
             }
+            @* An empty board after a three-week-old pull is not a day with no games. *@
+            @if (LastPulled is not null)
+            {
+                @(" " + LastPull.Sentence(LastPulled, Clock.GetUtcNow()))
+            }
         </ChildContent>
         <Action>
             @if (Manager.Access.CanOperate && Port == StatsPort.Espn)
@@ -71,6 +78,9 @@
 @code {
     /// <summary>What fills the board: ESPN, The Odds API on a key, or nothing yet (ADR 0026).</summary>
     [Parameter, EditorRequired] public StatsPort Port { get; set; }
+
+    /// <summary>When anything was last pulled; null when nothing has been, which the text above already covers.</summary>
+    [Parameter] public DateTimeOffset? LastPulled { get; set; }
 
     /// <summary>A pull pressed here, by its job key: the Board runs it on its pull menu.</summary>
     [Parameter] public EventCallback<string> OnPull { get; set; }

@@ -45,7 +45,11 @@ public partial class Desk
     private static string Px(double value)
         => $"{value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}px";
 
-    protected override void OnInitialized() => Manager.Changed += OnManagerChanged;
+    protected override void OnInitialized()
+    {
+        Manager.Changed += OnManagerChanged;
+        Manager.DraftKept += SaveLayoutSoon;
+    }
 
     /// <summary>Per product, so two desks served from one origin in development never share a row.</summary>
     private string LayoutKey => Brand.LayoutKey;
@@ -429,7 +433,11 @@ public partial class Desk
     private void OnManagerChanged()
     {
         InvokeAsync(StateHasChanged);
+        SaveLayoutSoon();
+    }
 
+    private void SaveLayoutSoon()
+    {
         // Changed fires for focus, the notice and every resize as well as for the layout, so
         // saving is deferred and only written when the layout itself differs from what the
         // browser already holds. A window's status is not on it (WindowChanged): the desk
@@ -467,6 +475,7 @@ public partial class Desk
     public async ValueTask DisposeAsync()
     {
         Manager.Changed -= OnManagerChanged;
+        Manager.DraftKept -= SaveLayoutSoon;
 
         if (_module is not null)
         {

@@ -94,6 +94,7 @@ public class AdvisoryChecksTests
     {
         var age = Checks.Age(Offer(new TimeSpan(2, 14, 0)), Now, Actions);
         Assert.Equal("Price captured 2h 14m ago; the line may have moved since.", age.Text);
+        Assert.Equal("122 days", Checks.Span(new TimeSpan(2935, 53, 0)));
     }
 
     [Fact]

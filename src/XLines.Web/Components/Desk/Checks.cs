@@ -143,11 +143,14 @@ public static class Checks
         => $"{OddsText.Money(prior.Stake)} at {OddsMath.FormatPrice(prior.PriceTaken)} "
            + $"({BookNames.Display(prior.Book)}), {DisplayTime.Stamp(prior.PlacedAt)}";
 
-    /// <summary>"12 min", "2h 14m" — whole minutes, so a threshold reads the same on screen as in a test.</summary>
+    /// <summary>
+    /// "12 min", "2h 14m", "122 days": whole minutes, so a threshold reads the same on screen as in
+    /// a test, and days from two of them on, where "2935h 53m" was a sum left to the reader.
+    /// </summary>
     public static string Span(TimeSpan span)
-        => span.TotalMinutes < 60
-            ? $"{(int)span.TotalMinutes} min"
-            : $"{(int)span.TotalHours}h {span.Minutes}m";
+        => span.TotalMinutes < 60 ? $"{(int)span.TotalMinutes} min"
+            : span.TotalDays < 2 ? $"{(int)span.TotalHours}h {span.Minutes}m"
+            : $"{(int)span.TotalDays} days";
 
     /// <summary>Where a fair price comes from, as the value check names it: "Pinnacle", "4-book consensus".</summary>
     public static string Basis(FairPrice fair)

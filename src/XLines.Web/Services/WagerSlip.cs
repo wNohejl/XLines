@@ -62,8 +62,9 @@ public sealed record SlipItem(
 ///
 /// <para>
 /// Circuit-scoped (registered <c>AddScoped</c>): one slip per desk, shared by every window on it,
-/// gone with the circuit. Not persisted — a reload loses an unlogged slip, and a slip takes seconds
-/// to rebuild (spec §11.1). No Blazor types: windows subscribe to <see cref="Changed"/>.
+/// gone with the circuit. The browser tab keeps a copy (<see cref="SlipState"/>), so a reload puts
+/// it back: spec §11.1 held that a slip takes seconds to rebuild, which a parlay found one game at
+/// a time does not. No Blazor types: windows subscribe to <see cref="Changed"/>.
 /// </para>
 ///
 /// <para>
@@ -138,6 +139,21 @@ public sealed class WagerSlip
             return;
 
         _items.Insert(Math.Clamp(index, 0, _items.Count), item);
+        Raise();
+    }
+
+    /// <summary>
+    /// Puts back a slip kept from before a reload, ids and all. What the slip would never have
+    /// admitted (a bet with no stake that is not a leg) is left out. Replaces what is here.
+    /// </summary>
+    public void PutBack(SlipState state)
+    {
+        _items.Clear();
+        _items.AddRange(state.Items.Where(i => i.Stake > 0 || i.AsLeg).DistinctBy(i => i.Id));
+        Mode = state.Mode;
+        ParlayStake = state.ParlayStake;
+        ParlayPriceQuoted = state.ParlayPriceQuoted;
+        ParlayBook = state.ParlayBook;
         Raise();
     }
 

@@ -3,6 +3,7 @@
 @inject WindowManager Manager
 @inject DeskSignals Signals
 @inject DeskClock Clock
+@inject IEnumerable<IDeskStatus> Sources
 
 @*
     Fixed footer: the desk's operating conditions — column count, effective size, live or
@@ -14,6 +15,12 @@
 <footer class="ftr">
     <span class="ftr__spacer"></span>
 
+    @* What the application has to say about itself (IDeskStatus), ahead of the desk's own figures. *@
+    @foreach (var reading in _readings)
+    {
+        <span class="ftr__stat @(reading.Attention ? "ftr__stat--attention" : null)" title="@reading.Title">@reading.Text</span>
+        <span class="ftr__divider"></span>
+    }
     <span class="ftr__stat" title="Windows tile as a horizontal row; past the column limit they share a column as tabs">
         @* The same window figure the header shows, beside the columns it fills. *@
         @($"{Manager.ColumnCount} {(Manager.ColumnCount == 1 ? "column" : "columns")}, {DeskHeader.WindowsLabel(Manager.OpenCount)}")
@@ -39,6 +46,18 @@
 @code {
     private Timer? _clock;
 
+    /// <summary>
+    /// How long the application's reading stands without a word from it: a reading that ages
+    /// ("5 min ago") is worth asking for again, but not at every tick of the clock.
+    /// </summary>
+    private static readonly TimeSpan ReadAgainAfter = TimeSpan.FromMinutes(1);
+
+    private readonly CancellationTokenSource _gone = new();
+    private IReadOnlyList<DeskStatusReading> _readings = [];
+    private DateTimeOffset _readAt;
+    private bool _moved;
+    private bool _reading;
+
     private string ResolutionTitle => Manager.Settings.ResolutionMode == ResolutionMode.Fixed
         ? $"Declared size. Browser is {(int)Manager.ViewportWidth}×{(int)Manager.ViewportHeight}."
         : "Following the browser window.";
@@ -49,8 +68,56 @@
         // footer's to show, so it does not redraw for one.
         Manager.Changed += OnChanged;
         Signals.LiveChanged += OnLiveChanged;
-        _clock = new Timer(_ => InvokeAsync(StateHasChanged), null,
+        Signals.Changed += OnDataChanged;
+        _clock = new Timer(_ => InvokeAsync(TickAsync), null,
             TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
+    }
+
+    protected override Task OnInitializedAsync() => ReadAsync();
+
+    private async Task TickAsync()
+    {
+        if (_moved || Clock.Time.GetUtcNow() - _readAt >= ReadAgainAfter)
+            await ReadAsync();
+
+        StateHasChanged();
+    }
+
+    // Only noted: a busy feed moves the data every few seconds, and the next tick is soon enough.
+    private void OnDataChanged(IReadOnlySet<string> _) => _moved = true;
+
+    /// <summary>
+    /// Asks each source for its reading. One that fails keeps the footer as it was: the window
+    /// that reads the same data says what is wrong with it, and a footer must not take the desk down.
+    /// </summary>
+    private async Task ReadAsync()
+    {
+        if (_reading || _gone.IsCancellationRequested)
+            return;
+
+        _reading = true;
+        _moved = false;
+        _readAt = Clock.Time.GetUtcNow();
+
+        try
+        {
+            var readings = new List<DeskStatusReading>();
+
+            foreach (var source in Sources)
+            {
+                if (await source.ReadAsync(_gone.Token) is { } reading)
+                    readings.Add(reading);
+            }
+
+            _readings = readings;
+        }
+        catch (Exception)
+        {
+        }
+        finally
+        {
+            _reading = false;
+        }
     }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
@@ -61,6 +128,8 @@
     {
         Manager.Changed -= OnChanged;
         Signals.LiveChanged -= OnLiveChanged;
+        Signals.Changed -= OnDataChanged;
         _clock?.Dispose();
+        _gone.Cancel();
     }
 }

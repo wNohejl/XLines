@@ -214,6 +214,7 @@ public partial class BoardPanel : PanelBase
                     read =>
                     {
                         _passing = read.Passing;
+                        _lastPulled = read.LastPulled;
                         HandOver([.. read.Rows], read.Port, read.Moves, (read.Alerts.Open, read.Alerts.Critical),
                             read.Names, read.Polled, read.PaidOnly);
                     });
@@ -415,6 +416,9 @@ public partial class BoardPanel : PanelBase
 
     /// <summary>The stats source the registry reported at the last load; configuration's answer before one.</summary>
     private StatsPort? _port;
+
+    /// <summary>When anything was last pulled, read with an empty board only.</summary>
+    private DateTimeOffset? _lastPulled;
 
     /// <summary>What fills the board: ESPN, The Odds API on a key, or nothing yet (ADR 0026).</summary>
     internal StatsPort Port => _port ?? (IngestionOptions.Value.Espn.Enabled ? StatsPort.Espn : StatsPort.None);

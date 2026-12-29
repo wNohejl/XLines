@@ -1,5 +1,6 @@
 @using XLines.Desk.Windowing
-@implements IDisposable
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 @inject WindowManager Manager
 @inject IEnumerable<IDeskSearch> Providers
 @inject DeskBrand Brand
@@ -26,7 +27,7 @@
                 <kbd class="palette__kbd">esc</kbd>
             </div>
 
-            <div id="palette-results" class="palette__results" role="listbox">
+            <div @ref="_list" id="palette-results" class="palette__results" role="listbox">
                 @if (_results.Count == 0)
                 {
                     <p class="palette__empty">
@@ -44,7 +45,6 @@
                             var i = index++;
                             <button id="palette-@i" type="button" role="option" aria-selected="@(i == _active ? "true" : "false")"
                                     class="launcher__item @(i == _active ? "palette__item--active" : null)"
-                                    @onmouseenter="() => _active = i"
                                     @onclick="() => Choose(result)">
                                 <Glyph Icon="@result.Icon" />
                                 <span>
@@ -76,6 +76,9 @@
     private int _active;
     private List<DeskSearchResult> _results = [];
     private ElementReference _input;
+    private ElementReference _list;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<CommandPalette>? _self;
     private CancellationTokenSource? _pending;
 
     protected override void OnInitialized() => Manager.PaletteRequested += OnRequested;
@@ -96,7 +99,38 @@
         {
             _focus = false;
             await _input.FocusAsync();
+            await FollowPointerAsync();
         }
+    }
+
+    /// <summary>
+    /// The selection follows a pointer that moves, never one at rest (palette.js). The list is new
+    /// each time the palette opens, so it is followed anew each time.
+    /// </summary>
+    private async Task FollowPointerAsync()
+    {
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", DeskAssets.Module("palette.js"));
+            _self ??= DotNetObjectReference.Create(this);
+
+            if (_module is not null && _open)
+                await _module.InvokeVoidAsync("followPointer", _list, _self);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    /// <summary>The pointer moved onto a result. The list may have been redrawn since, so the place is checked.</summary>
+    [JSInvokable]
+    public void OnPointed(int index)
+    {
+        if (!_open || index < 0 || index >= _results.Count)
+            return;
+
+        _active = index;
+        StateHasChanged();
     }
 
     private void Close()
@@ -207,9 +241,21 @@
         return windows.Concat(workspaces).ToList();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         Manager.PaletteRequested -= OnRequested;
         _pending?.Cancel();
+        _self?.Dispose();
+
+        if (_module is null)
+            return;
+
+        try
+        {
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 }

@@ -65,6 +65,26 @@ public class CommandPaletteTests : SampleDeskTestContext
         Assert.Equal(expected, titles.Count);
     }
 
+    /// <summary>
+    /// A result drawn under a resting pointer fires enter, and Enter then opened that one rather
+    /// than the first. Only the script, which knows whether the pointer moved, may move the selection.
+    /// </summary>
+    [Fact]
+    public void A_result_does_not_answer_the_pointer_arriving_only_the_script_that_saw_it_move()
+    {
+        var palette = Open();
+
+        Assert.DoesNotContain("onmouseenter", palette.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("true", palette.Find("#palette-0").GetAttribute("aria-selected"));
+
+        palette.InvokeAsync(() => palette.Instance.OnPointed(1));
+        Assert.Equal("true", palette.Find("#palette-1").GetAttribute("aria-selected"));
+
+        // A place the list no longer has, from a list redrawn while the pointer moved.
+        palette.InvokeAsync(() => palette.Instance.OnPointed(500));
+        Assert.Equal("true", palette.Find("#palette-1").GetAttribute("aria-selected"));
+    }
+
     [Fact]
     public void Typing_asks_the_applications_sources_and_their_results_lead()
     {

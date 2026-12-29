@@ -239,6 +239,19 @@ public class WindowInstance
 
     public string Title => TitleOverride ?? Definition.Title;
 
+    /// <summary>
+    /// The title where several windows are listed together: what kind of window it is, then what it
+    /// is about — "Order · Acme". Two windows on one subject have the same title, and side by side
+    /// in a tab menu only an icon told them apart. A title already written as "Kind · subject", or
+    /// that is nothing but the kind, is left as it is.
+    /// </summary>
+    public string TabTitle
+        => TitleOverride is not { Length: > 0 } subject
+           || subject == Definition.Title
+           || subject.Contains(" · ", StringComparison.Ordinal)
+            ? Title
+            : $"{Definition.Title} · {subject}";
+
     // Computed by the manager from Weight and row order; nothing else writes these.
     public double X { get; internal set; }
     public double Width { get; set; }
@@ -302,6 +315,14 @@ public class WindowInstance
     /// than a clock, because two windows opened in one tick must still have an order.
     /// </summary>
     internal long Recency { get; set; }
+
+    /// <summary>
+    /// Input the panel is part-way through, in whatever text the panel writes it as: the desk
+    /// keeps it with the layout and hands it back after a reload, and never reads it. Apart from
+    /// <see cref="Parameters"/>, which say what the window was opened on: a half-typed form is not
+    /// a different subject, and asking for that subject again must still find this window.
+    /// </summary>
+    public string? Draft { get; internal set; }
 
     /// <summary>Arbitrary parameters passed to the hosted component, e.g. an order id.</summary>
     public Dictionary<string, object> Parameters { get; init; } = [];

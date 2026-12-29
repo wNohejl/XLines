@@ -197,7 +197,11 @@ public partial class BoardWager : PanelBase
     // tag stands while the bet on screen is still exactly that one and the card is still there.
     private Banking? _banked;
 
-    private sealed record Banking(Guid Card, BetShape Bet);
+    /// <param name="Restored">
+    /// The link came back with a draft, and prices may have moved since: the card is this bet only
+    /// while it is still at this price.
+    /// </param>
+    private sealed record Banking(Guid Card, BetShape Bet, bool Restored = false);
 
     /// <summary>What makes two bets the same bet for the slip's tag: the side, the price and where, and the stake.</summary>
     private sealed record BetShape(string Market, string Outcome, decimal? Line, string Book, decimal PriceAmerican,
@@ -207,7 +211,11 @@ public partial class BoardWager : PanelBase
         => _offer is { } o ? new BetShape(o.Market, o.Outcome, o.Line, o.Book, o.PriceAmerican, o.Manual, _stake) : null;
 
     private bool OnSlip
-        => _banked is { } banked && banked.Bet == ShapeNow && Slip.Items.Any(i => i.Id == banked.Card);
+        => _banked is { } banked && banked.Bet == ShapeNow
+           && Slip.Items.Any(i => i.Id == banked.Card
+                                  && (!banked.Restored
+                                      || (i.PriceAmerican == banked.Bet.PriceAmerican && i.Line == banked.Bet.Line
+                                          && i.Book == banked.Bet.Book)));
 
     // The bet just logged, said in one line above the steps until the next bet is begun.
     private LoggedWager? _receipt;
@@ -250,13 +258,30 @@ public partial class BoardWager : PanelBase
         if (door == _door)
             return;
 
+        // Only a window being built takes up its draft: a door aimed at one already open is a new bet.
+        var kept = _door is null ? KeptDraft() : null;
         _door = door;
+        _applying = true;
+
+        try
+        {
+            await ApplyDoorAsync(kept);
+            _doorDraft = kept is null ? DraftNow().Write() : null;
+        }
+        finally
+        {
+            _applying = false;
+        }
+    }
+
+    private async Task ApplyDoorAsync(WagerDraft? kept)
+    {
 
         // A new door is a new bet: whatever was logged through the last one has been seen.
         _receipt = null;
 
         // A first read shows the skeleton; a door re-aiming a loaded window does not flash it.
-        _loading = Row is null && GameId is not null;
+        _loading = Row is null && (GameId ?? kept?.GameId) is not null;
         _book = Book;
         _moved = null;
         _opened = null;
@@ -270,6 +295,12 @@ public partial class BoardWager : PanelBase
             }
 
             _editing = WagerPrefill.Read(EntryId) is { } entryId ? await Data.EntryAsync((int)entryId) : null;
+
+            if (kept is not null)
+            {
+                await ApplyDraftAsync(kept);
+                return;
+            }
 
             if (GameId is { } id)
             {

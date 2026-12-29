@@ -153,6 +153,40 @@ public class BoardComposerTests
         Assert.Equal(1, row.BookCount);
     }
 
+    /// <summary>Nobody pulled again: the last scan before a game now over was still offered as a bet.</summary>
+    [Fact]
+    public void Prices_scanned_before_a_game_that_has_started_are_no_longer_on_offer()
+    {
+        var game = Fixture(TimeSpan.FromDays(-8));
+        var scanned = new[] { Q("draftkings", Markets.Moneyline, "Home", -110) with { CapturedAt = Now.AddDays(-122) } };
+
+        var row = BoardComposer.Compose(game, scanned, closing: [], null, Now);
+
+        Assert.True(row.PricesAreClosing);
+        Assert.True(row.Moneyline.First!.IsClosing);
+        Assert.Null(row.BestEv);
+
+        // The recorded close, where there is one, is the better last word.
+        var closing = new[] { Q("fanduel", Markets.Moneyline, "Home", -120) with { CapturedAt = game.StartsAt } };
+        Assert.Equal("fanduel", BoardComposer.Compose(game, scanned, closing, null, Now).Moneyline.First!.Book);
+    }
+
+    [Fact]
+    public void Once_a_game_starts_only_prices_captured_since_are_on_offer()
+    {
+        var live = new[]
+        {
+            Q("draftkings", Markets.Moneyline, "Home", +200) with { CapturedAt = Now.AddHours(-2) },
+            Q("fanduel", Markets.Moneyline, "Home", -140),
+        };
+
+        var row = BoardComposer.Compose(Fixture(TimeSpan.FromMinutes(-30)), live, null, null, Now);
+
+        Assert.False(row.PricesAreClosing);
+        Assert.Equal("fanduel", row.Moneyline.First!.Book);
+        Assert.Equal(1, row.BookCount);
+    }
+
     [Fact]
     public void Live_prices_win_over_the_close_and_carry_their_age()
     {

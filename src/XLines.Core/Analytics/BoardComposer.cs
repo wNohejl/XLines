@@ -37,6 +37,10 @@ public static class BoardComposer
     /// A game with scans is still being priced, so the scans are the truth. A game without them
     /// has either started — in which case the close is the truth — or was never covered, in
     /// which case the row says so rather than showing a dash and leaving it to be guessed.
+    ///
+    /// Scans can also outlive the start with nothing newer behind them, when nobody has pulled
+    /// since. Those are not on offer either (<see cref="OnOffer"/>): the row shows the recorded
+    /// close, or failing one the last prices seen, marked closing so no window offers to take them.
     /// </summary>
     public static BoardRow Compose(
         Game game,
@@ -45,8 +49,12 @@ public static class BoardComposer
         DateTimeOffset? lastScanInLeague,
         DateTimeOffset now)
     {
-        var isClosing = live is not { Count: > 0 } && closing is { Count: > 0 };
-        IReadOnlyList<BoardQuote> prices = live is { Count: > 0 } ? live : closing ?? [];
+        var onOffer = OnOffer(game, live, now);
+        IReadOnlyList<BoardQuote> prices =
+            onOffer.Count > 0 ? onOffer
+            : closing is { Count: > 0 } ? closing
+            : live ?? [];
+        var isClosing = onOffer.Count == 0 && prices.Count > 0;
 
         return new BoardRow(
             Game: game,
@@ -62,6 +70,17 @@ public static class BoardComposer
             ReadAt = now
         };
     }
+
+    /// <summary>
+    /// The scanned prices that can still be taken. Before the start, all of them; after it, only
+    /// those captured since, because a book withdraws its pre-game price when the game begins. A
+    /// price scanned in August on a game played in September was still offered as a bet in
+    /// December, with no more than a note that it was old.
+    /// </summary>
+    public static IReadOnlyList<BoardQuote> OnOffer(Game game, IReadOnlyList<BoardQuote>? live, DateTimeOffset now)
+        => live is null ? []
+            : game.StartsAt > now ? live
+            : live.Where(q => q.CapturedAt >= game.StartsAt).ToList();
 
     /// <summary>
     /// Why a game has no price, in the operator's terms.

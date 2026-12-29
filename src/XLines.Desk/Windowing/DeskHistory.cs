@@ -250,6 +250,7 @@ internal sealed class DeskHistory
         // left behind would guard nothing while making every close of it ask a question.
         window.HasUnsavedInput = false;
         window.UnsavedInputLabel = null;
+        window.Draft = null;
     }
 
     // ----------------------------------------------------------------- subjects ----

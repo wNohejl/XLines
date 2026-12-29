@@ -1,0 +1,70 @@
+@using XLines.Web.Services
+@implements IAsyncDisposable
+@inject WagerSlip Slip
+@inject WindowManager Manager
+@inject IJSRuntime JS
+
+@*
+    Keeps the slip across a reload. Draws nothing. The slip is the circuit's, and a reload, or a
+    connection lost for long enough, is a new circuit: a four-leg parlay found one game at a time
+    went with the old one. Written on every change, at once rather than after a pause, so a slip
+    just logged is never still there to log again.
+*@
+
+@code {
+    public const string Module = "./js/slipstore.js";
+    public const string Key = "xlines.slip";
+
+    private IJSObjectReference? _module;
+
+    protected override void OnInitialized() => Slip.Changed += OnSlipChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // A visitor's desk has no slip to keep (ADR 0018).
+        if (!firstRender || !Manager.Access.CanOperate)
+            return;
+
+        await GuardedAsync(async () =>
+        {
+            var module = await JS.InvokeAsync<IJSObjectReference>("import", Module);
+            if (module is null)
+                return;
+
+            // Only onto an empty slip: one that has something on it already is newer.
+            if (Slip.Items.Count == 0 && SlipState.Read(await module.InvokeAsync<string?>("load", Key)) is { } kept)
+                Slip.PutBack(kept);
+
+            _module = module;
+            await SaveAsync();
+        });
+    }
+
+    private void OnSlipChanged() => _ = InvokeAsync(() => GuardedAsync(SaveAsync));
+
+    private async Task SaveAsync()
+    {
+        if (_module is not null)
+            await _module.InvokeVoidAsync("save", Key, SlipState.Of(Slip)?.Write());
+    }
+
+    /// <summary>The slip works without being kept, so nothing that goes wrong keeping it may take the desk down.</summary>
+    private static async Task GuardedAsync(Func<Task> work)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Slip.Changed -= OnSlipChanged;
+
+        if (_module is { } module)
+            await GuardedAsync(async () => await module.DisposeAsync());
+    }
+}

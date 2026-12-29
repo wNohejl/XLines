@@ -1242,6 +1242,10 @@
     flex: 0 0 auto;
 }
 
+/* A reading the application says needs noticing (IDeskStatus). Its words say why; the ink only
+   draws the eye. */
+.ftr__stat--attention { color: var(--state-warning-ink); }
+
 /* A word inside a stat ("fixed"), set as the stat is: it qualifies the reading, it is not a
    control, so it takes neither the accent nor capitals. */
 .ftr__flag { margin-left: var(--space-1); }
