@@ -367,9 +367,55 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
         await cut.InvokeAsync(() => cut.FindComponent<GameTimeline>().Instance.PressAt(1));
         Assert.Contains("WSH falls behind", cut.Find(".gamecastdeck__moment").TextContent);
         cut.Find(".keepmoment__key").Click();
-        cut.WaitForAssertion(() => Assert.Equal("Kept", cut.Find(".keepmoment__key").TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.Equal("Remove from journal", cut.Find(".keepmoment__key").TextContent.Trim()));
         Assert.Contains("Kept on WSH ML", cut.Find(".gamecastdeck__moment").TextContent);
         Assert.Equal(2, cut.FindAll("[data-own='kept']").Count);
+
+        // The same key lets it go; the play kept elsewhere stays, and so does what this one did to the bet.
+        cut.Find(".keepmoment__key").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Add to journal", cut.Find(".keepmoment__key").TextContent.Trim()));
+        Assert.Equal(["keep 1 20", "drop 1 20"], _journal.Writes);
+        Assert.Equal("Removed from WSH ML", cut.Find(".keepmoment__said").TextContent);
+        Assert.DoesNotContain("Kept on", cut.Find(".gamecastdeck__moment").TextContent);
+        Assert.Single(cut.FindAll("[data-own='kept']"));
+    }
+
+    [Fact]
+    public async Task A_kept_play_that_could_not_be_removed_says_so_and_stays()
+    {
+        Football();
+        Bet(kept: 50);
+        var cut = Render();
+        await cut.InvokeAsync(() => cut.FindComponent<GameTimeline>().Instance.PressAt(4));
+        _journal.Throws = new InvalidOperationException("down");
+
+        cut.Find(".keepmoment__key").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Not removed. Try again.", cut.Find(".keepmoment__said").TextContent));
+        Assert.Equal("Remove from journal", cut.Find(".keepmoment__key").TextContent.Trim());
+        Assert.Single(cut.FindAll("[data-own='kept']"));
+    }
+
+    [Fact]
+    public async Task With_several_bets_the_menu_adds_the_play_to_one_and_removes_it_from_another()
+    {
+        Football();
+        Bet(kept: 50);
+        var other = new JournalEntry
+        {
+            Id = 2, GameId = BoardRows.GameId, Market = Markets.Total, Outcome = "Over", LineTaken = 44.5m, Book = "fanduel", PriceTaken = -110, Stake = 10
+        };
+        _data.Bets.Add(other);
+        var cut = Render();
+        await cut.InvokeAsync(() => cut.FindComponent<GameTimeline>().Instance.PressAt(4));
+
+        Assert.Equal("In journal", cut.Find(".keepmoment [data-popover-return]").TextContent.Trim());
+        cut.Find(".keepmoment [data-popover-return]").Click();
+        Assert.Equal(["Remove from WSH ML", "Add to Over 44.5"], cut.FindAll(".keepmoment [role='menuitem'] .menu__label").Select(l => l.TextContent.Trim()));
+
+        cut.FindAll(".keepmoment [role='menuitem']")[0].Click();
+        cut.WaitForAssertion(() => Assert.Equal("Removed from WSH ML", cut.Find(".keepmoment__said").TextContent));
+        Assert.Empty(cut.FindAll("[data-own='kept']"));
+        Assert.Equal("Add to journal", cut.Find(".keepmoment [data-popover-return]").TextContent.Trim());
     }
 
     [Fact]

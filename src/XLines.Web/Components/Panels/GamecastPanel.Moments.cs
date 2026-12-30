@@ -83,7 +83,7 @@ public partial class GamecastPanel
     private long? KeepablePlay => _chosenPlay is { } chosen && _playsOf == GameId && _plays.Any(p => p.Sequence == chosen) ? chosen : null;
 
     /// <summary>
-    /// A play was kept on a bet: shown now, before the journal's own notice comes round. The list is
+    /// A play was kept on a bet or let go: shown now, before the journal's own notice comes round. The list is
     /// swapped, as every list here is, so what is worked out from it is worked out again.
     /// </summary>
     private void OnMomentKept((int Bet, IReadOnlyList<KeptMoment> Moments) kept)
