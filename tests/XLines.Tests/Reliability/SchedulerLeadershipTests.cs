@@ -37,9 +37,36 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
     private SchedulerLeadership Host(TimeProvider clock)
         => new(Scopes(), clock, NullLogger<SchedulerLeadership>.Instance);
 
+    /// <summary>
+    /// Waits until nobody holds any role. Postgres lets a lock go when it has ended the session, a
+    /// moment after the client has closed it, so asking at once can still find the lock held.
+    /// </summary>
+    private async Task NobodyLeadsAsync()
+    {
+        long[] keys = [.. Enum.GetValues<LeaderRole>().Select(SchedulerLeadership.KeyOf)];
+        await using var db = fixture.CreateContext();
+
+        for (var i = 0; i < 200; i++)
+        {
+            var held = await db.Database.SqlQuery<long>(
+                $"""
+                SELECT (classid::bigint << 32) | objid::bigint AS "Value" FROM pg_locks
+                WHERE locktype = 'advisory' AND granted AND ((classid::bigint << 32) | objid::bigint) = ANY ({keys})
+                """).ToListAsync();
+
+            if (held.Count == 0)
+                return;
+
+            await Task.Delay(25);
+        }
+
+        Assert.Fail("A leadership lock was still held after five seconds.");
+    }
+
     [Fact]
     public async Task The_first_host_to_ask_leads_and_a_second_stands_by_until_it_stops()
     {
+        await NobodyLeadsAsync();
         var clock = new ManualClock(Start);
         await using var first = Host(clock);
         await using var second = Host(clock);
@@ -54,6 +81,7 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
 
         // The leader stops: its session closes and the lock goes with it.
         await first.DisposeAsync();
+        await NobodyLeadsAsync();
 
         // Standing by asks no more often than a Recheck, then takes over.
         clock.Now += SchedulerLeadership.Recheck / 2;
@@ -65,6 +93,7 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
     [Fact]
     public async Task Each_role_is_its_own_lock()
     {
+        await NobodyLeadsAsync();
         var clock = new ManualClock(Start);
         await using var desk = Host(clock);
         await using var worker = Host(clock);
@@ -79,6 +108,7 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
     [Fact]
     public async Task A_leader_whose_session_is_killed_loses_the_lead_and_takes_it_again_on_a_new_one()
     {
+        await NobodyLeadsAsync();
         var clock = new ManualClock(Start);
         await using var host = Host(clock);
         Assert.True(await host.LeadsAsync(LeaderRole.GamecastFeed, CancellationToken.None));
@@ -89,6 +119,8 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
             await db.Database.ExecuteSqlRawAsync(
                 "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'xlines-leadership'");
         }
+
+        await NobodyLeadsAsync();
 
         clock.Now += SchedulerLeadership.Recheck;
         Assert.True(await host.LeadsAsync(LeaderRole.GamecastFeed, CancellationToken.None));
