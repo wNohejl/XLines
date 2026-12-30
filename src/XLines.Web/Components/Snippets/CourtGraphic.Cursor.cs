@@ -20,7 +20,7 @@ public partial class CourtGraphic
 
     /// <summary>
     /// Puts the cursor back on the pinned shot after the shots shown changed or something cleared
-    /// the cursor (a filter, a correction, the end of watching back). A pinned shot no longer shown
+    /// the cursor (a filter, a correction). A pinned shot no longer shown
     /// is let go, and the window told, so it does not go on saying "Reviewing" over a court that
     /// is following the game.
     /// </summary>
@@ -68,7 +68,8 @@ public partial class CourtGraphic
         {
             _period = CourtTelemetry.AllPeriods;
             _outcome = ShotFilter.All;
-            StopReplay();
+            Cursor = null;
+            ClearAnimation();
             Filter();
             _ = InvokeAsync(TellFilterAsync);
             at = IndexShown(sequence);
@@ -77,7 +78,6 @@ public partial class CourtGraphic
         if (at < 0)
             return;
 
-        PauseAt(at);
         Cursor = at;
         _pinnedSequence = sequence;
     }
@@ -118,7 +118,7 @@ public partial class CourtGraphic
         var last = _shown.Count - 1;
         var walk = PeriodWalk();
         var period = walk.IndexOf(_period);
-        var leaves = Live && _pinned && !Autoplay.Active;
+        var leaves = Live && _pinned;
 
         return new FieldSteps(
             Back: at > 0,
@@ -131,7 +131,7 @@ public partial class CourtGraphic
     /// <summary>
     /// Previous (-1) and Next (+1): the cursor moves one shot through those shown, the shot flying
     /// as it is reached, and the window's cursor goes with it. Past the newest of a live game is
-    /// back to live; watching back, a step by hand pauses on the shot instead.
+    /// back to live.
     /// </summary>
     private async Task StepShotAsync(int delta)
     {
@@ -152,17 +152,8 @@ public partial class CourtGraphic
             return;
         }
 
-        if (Autoplay.Active)
-        {
-            PauseAt(to);
-            Cursor = to;
-        }
-        else
-        {
-            ReleaseKeyed();
-            StepTo(to);
-        }
-
+        ReleaseKeyed();
+        StepTo(to);
         _pinnedSequence = _shown[to].Sequence;
         await OnCursor.InvokeAsync(_shown[to].Sequence);
     }

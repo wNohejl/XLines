@@ -2,7 +2,7 @@ namespace XLines.Web.Tests.Support;
 
 /// <summary>
 /// A wait for <see cref="XLines.Web.Components.Snippets.AutoplayRunner"/> that the test lets go of,
-/// one per step, so a graphic watching back is stepped without sleeping on real time: each wait is
+/// one per step, so a replay is stepped without sleeping on real time: each wait is
 /// recorded with its delay and token, and finishes only when <see cref="Release"/> is called, or is
 /// cancelled with its token.
 /// </summary>

@@ -5,7 +5,7 @@ using XLines.Desk.Primitives;
 
 namespace XLines.Web.Components.Snippets;
 
-/// <summary>The court's parameters and state: the shots, the filters, what is being played out, and watching back.</summary>
+/// <summary>The court's parameters and state: the shots, the filters, and what is being played out.</summary>
 public partial class CourtGraphic
 {
     /// <summary>Every play held, in any order. Stamped by <see cref="GraphicScrubber.Version"/>.</summary>
@@ -30,9 +30,6 @@ public partial class CourtGraphic
 
     /// <summary>Whether the game is on: the latest shot is ringed and the line under the court follows it, and each play is played out as it lands.</summary>
     [Parameter] public bool Live { get; set; }
-
-    /// <summary>Whether the game is over: its shots can then be watched back (Play).</summary>
-    [Parameter] public bool Final { get; set; }
 
     /// <summary>
     /// Every play's swing in the home side's win probability, by <see cref="GamecastPlay.Id"/>, measured
@@ -93,9 +90,6 @@ public partial class CourtGraphic
 
     /// <summary>The highest sequence read; null before the first read, whose plays are history and not played out.</summary>
     private long? _maxSequence;
-
-    /// <summary>The latest period a play is held for: the periods before it are over and can be watched back while the game is on.</summary>
-    private int _latestPeriod;
 
     private GameFlowModel _flow = GameFlowModel.Empty;
 
@@ -175,25 +169,16 @@ public partial class CourtGraphic
         }
 
         _flow = GameFlowModel.Build(Plays, final: false);
-        _latestPeriod = Plays.Count > 0 ? Plays.Max(p => p.Period ?? 0) : 0;
 
-        var watched = Autoplay.Active ? _shown.Take(Autoplay.Count).ToList() : null;
         Filter();
-
-        // The shots being watched back changed under it (a correction to a period that was over: a
-        // shot moved, its outcome changed, or one taken away), compared shot by shot (CourtShot is a record):
-        // stop. A shot of the period under way appended after them is not a change to them.
-        if (watched is not null && !watched.SequenceEqual(_shown.Take(watched.Count)))
-            StopReplay();
 
         var before = _maxSequence;
         long? max = Plays.Count > 0 ? Plays.Max(p => p.Sequence) : null;
         _maxSequence = max ?? before;
 
-        // Only what lands after the first read, while the game is on, is played out; and not over
-        // shots being watched back, whose flight it would take — Replay plays it out after.
-        // Nor over a pinned shot: the court is reviewing, and the card's bar counts what has landed.
-        if (Live && !Autoplay.Active && !_pinned && before is { } seen && max > seen)
+        // Only what lands after the first read, while the game is on, is played out; and not over a
+        // pinned shot: the court is reviewing, and the card's bar counts what has landed.
+        if (Live && !_pinned && before is { } seen && max > seen)
             Arrive(Plays.Where(p => p.Sequence > seen).OrderBy(p => p.Sequence).ThenBy(p => p.Id).ToList(), seen);
     }
 
@@ -207,13 +192,11 @@ public partial class CourtGraphic
 
     protected override bool SliderDrawn => _all.Count > 0;
 
-    /// <summary>The slider keeps its place while watching back and while a shot is pinned.</summary>
-    protected override bool HoldsPlaceOnBlur => Autoplay.Active || _pinned;
+    /// <summary>The slider keeps its place while a shot is pinned.</summary>
+    protected override bool HoldsPlaceOnBlur => _pinned;
 
-    /// <summary>A key moved the slider: watching back pauses on that shot.</summary>
     protected override void Slide(int index)
     {
-        PauseAt(index);
         Cursor = index;
 
         // Pinned, the keys move the pin, and the window's cursor with it, so "Reviewing · Q2 9:10"
@@ -224,30 +207,6 @@ public partial class CourtGraphic
             _pinnedSequence = sequence;
             _ = InvokeAsync(() => OnCursor.InvokeAsync(sequence));
         }
-    }
-
-    /// <summary>A shot pressed while watching back: it pauses on that shot.</summary>
-    protected override void Pressing(long sequence)
-    {
-        if (!Autoplay.Active)
-            return;
-
-        for (var i = 0; i < _shown.Count; i++)
-        {
-            if (_shown[i].Sequence == sequence)
-            {
-                PauseAt(i);
-                break;
-            }
-        }
-    }
-
-    /// <summary>A step of watching back broke: the court whole, the slider on the latest, nothing being played out.</summary>
-    protected override void AutoplayStopped()
-    {
-        Cursor = null;
-        ClearAnimation();
-        Repin();
     }
 
     private string AccessibleName()
@@ -287,7 +246,7 @@ public partial class CourtGraphic
     private async Task SetPeriod(int period)
     {
         _period = period;
-        StopReplay();
+        ClearAnimation();
         Cursor = null;
         Filter();
         await TellFilterAsync();
@@ -297,7 +256,7 @@ public partial class CourtGraphic
     private async Task SetOutcome(ShotFilter outcome)
     {
         _outcome = outcome;
-        StopReplay();
+        ClearAnimation();
         Cursor = null;
         Filter();
         await TellFilterAsync();

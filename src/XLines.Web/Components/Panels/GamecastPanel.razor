@@ -522,7 +522,7 @@ else
                 <CourtGraphic @key="_playsOf" Plays="_plays" HomeTeamId="@_header!.Home.Id" AwayTeamId="@_header.Away.Id"
                               HomeAbbrev="@_header.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
                               HomeColor="@_header.Home.Color" AwayColor="@_header.Away.Color"
-                              Live="isLive" Final="@(game.Status == GameStatus.Final)"
+                              Live="isLive"
                               Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay"
                               Chosen="_chosenPlay" OnCursor="MoveTo" OnLive="FollowLiveDrive"
                               Transport="@Transport()" OnTransport="OnTransport" OnFilter="OnCourtFilter" OnStepPast="StepPastShot"

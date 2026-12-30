@@ -3,9 +3,8 @@ using XLines.Web.Components.Snippets;
 namespace XLines.Web.Tests;
 
 /// <summary>
-/// How long the ball takes to fly a play, how a catch splits it, how long a drive played back
-/// waits on each play, and where the call-out sits. The order it plays in is the shared stepper's
-/// (AutoplayTests).
+/// How long the ball takes to fly a play, how a catch splits it, and where the
+/// call-out sits.
 /// </summary>
 public class PlayFlightTests
 {
@@ -69,15 +68,6 @@ public class PlayFlightTests
     [Fact]
     public void A_snap_for_nothing_at_its_spot_takes_no_time()
         => Assert.Equal(new PlayFlight(0, 0, 0), GamecastTelemetry.FlightOf(Arc(DriveArcKind.NoGain, 50, 50, path: null)));
-
-    [Fact]
-    public void A_played_back_play_waits_longer_when_it_is_called()
-    {
-        var flight = new PlayFlight(1.2, 1.2, 0);
-
-        Assert.Equal(TimeSpan.FromSeconds(1.2 + GamecastTelemetry.CallHold), GamecastTelemetry.Pace(flight, called: true));
-        Assert.Equal(TimeSpan.FromSeconds(1.2 + GamecastTelemetry.QuietHold), GamecastTelemetry.Pace(flight, called: false));
-    }
 
     [Fact]
     public void The_call_sits_over_the_play_s_end_inside_the_field()

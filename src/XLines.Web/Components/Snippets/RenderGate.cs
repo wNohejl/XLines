@@ -10,7 +10,7 @@ namespace XLines.Web.Components.Snippets;
 /// every update of the window, whatever it changed. The window stamps what it hands in with a
 /// <c>Version</c>: while the stamp is the same, the lists are the same, and the graphic redraws only
 /// when the stamp moves, when one of its other parameters that is a value (a string, a number, a
-/// flag) changes, or when it asks to itself (the pointer, a key, a step of watching back).
+/// flag) changes, or when it asks to itself (the pointer, a key).
 ///
 /// <para>
 /// With no <c>Version</c> handed in — a window that stamps nothing — every set is a change, which is

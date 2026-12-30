@@ -18,7 +18,7 @@ namespace XLines.Web.Components.Panels;
 ///
 /// <para>
 /// Every way of moving is the same move. A play pressed in the ticker, on the field or in the
-/// scrubber, Previous and Next under the field, the field's own arrows and its playing back all
+/// scrubber, Previous and Next under the field, the field's own arrows and a replay all
 /// come to <see cref="PinPlay"/>; Previous and Next walk the game's plays in order across drives
 /// (<see cref="StepPlay"/>), and stepping past the newest play of a live game is going back to live.
 /// A final has no live: it opens reviewing its last scoring drive, as before.

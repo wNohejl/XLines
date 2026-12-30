@@ -114,13 +114,6 @@ public class CourtFlightTests
     }
 
     [Fact]
-    public void Watching_a_shot_back_waits_its_flight_and_a_settle()
-    {
-        Assert.Equal(TimeSpan.FromMilliseconds(1300 + CourtFlight.Settle), CourtFlight.Pace(1300));
-        Assert.Equal(TimeSpan.FromMilliseconds(CourtFlight.Settle), CourtFlight.Pace(-5));
-    }
-
-    [Fact]
     public void A_play_that_is_not_a_placed_shot_by_a_side_does_not_fly()
     {
         Assert.Null(Flight(Hoops.Play(1, "Defensive Rebound", "rebound", Hoops.Home)));

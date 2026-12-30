@@ -70,13 +70,6 @@ public static partial class GamecastTelemetry
         return new PlayFlight(seconds, seconds, 0);
     }
 
-    /// <summary>
-    /// How long a drive played back stays on a play before the next: the flight, then the call-out's
-    /// hold when the play has one (<see cref="CallHold"/>), else a short beat (<see cref="QuietHold"/>).
-    /// </summary>
-    public static TimeSpan Pace(PlayFlight flight, bool called)
-        => TimeSpan.FromSeconds(flight.Seconds + (called ? CallHold : QuietHold));
-
     // ---- Where the call-out sits --------------------------------------------------------------
 
     /// <summary>The call-out's size in the viewBox's units on a wide card; the sheet's <c>.fieldgraphic__call</c> says the same.</summary>

@@ -10,14 +10,14 @@
     live game and greyed while it has nothing to play out); and the transport (PlaySteps) — Previous
     and Next, the count between them ("Play n of m", "Shot n of m"), which a window walking the game
     draws on the field as the play-call wheel (PlayWheel), the group keys where the window walks
-    the game, and Play and Pause where the graphic can play itself back. While the court watches
-    its shots back, the score each left and where it is ("PHI 54–50 WSH · shot 3 of 12") stands in
+    the game, and Play and Pause where the window has a replay to run. While one runs over
+    the court's shots, the score each left and where it is ("PHI 54–50 WSH · shot 3 of 12") stands in
     the count's place. Last, on the field, the drive's plays as a scrubber.
 
     The nouns are the graphic's own (Unit, Group): a play in a drive on the field, a shot in a
-    quarter on the court. The count is a polite status only while the graphic is not playing
-    itself, so a step by hand (Previous or Next, which hold the focus, not the graphic whose slider
-    value says it) is announced and a graphic playing back does not speak every two seconds over
+    quarter on the court. The count is a polite status only while no replay is
+    running, so a step by hand (Previous or Next, which hold the focus, not the graphic whose slider
+    value says it) is announced and a replay does not speak every two seconds over
     the window's own announcer. The graphic owns what the keys do and what the words say; this
     draws them. What is the field's alone (its situation and crest) stays under the field.
 *@
@@ -80,10 +80,10 @@
                        CanBack="@(Value > 0)" CanNext="@(Value < Steps - 1)" OnBack="OnBack" OnNext="OnNext"
                        Stepper="Stepper" Playing="Playing" OnToggle="OnToggle"
                        PlayTitle="@(Transport is { List: not null } ? "Go on with the replay" : PlayTitle)"
-                       PauseTitle="@(Transport is null ? PauseTitle : "Pause the replay")">
+                       PauseTitle="Pause the replay">
                 @if (!string.IsNullOrWhiteSpace(Running) && Segments is not { Count: > 1 })
                 {
-                    @* Watching back: the score the step left and where it is, in the count's place. *@
+                    @* On the court: the score the step left and where it is, in the count's place. *@
                     <span class="gamecastdeck__running">@Running</span>
                 }
                 else if (Steps > 0)
@@ -155,25 +155,22 @@
     /// <summary>What the Replay key plays, for its tooltip and its accessible name: the key itself always reads "Replay".</summary>
     [Parameter] public string ReplayTitle { get; set; } = "Replay the last play";
 
-    /// <summary>Whether the graphic can play itself back (Play and Pause).</summary>
+    /// <summary>Whether there is a replay to run (Play and Pause).</summary>
     [Parameter] public bool Stepper { get; set; }
 
-    /// <summary>Whether the graphic is playing back by itself.</summary>
+    /// <summary>Whether a replay is running.</summary>
     [Parameter] public bool Playing { get; set; }
 
     /// <summary>Play's tooltip and accessible name; null for PlaySteps' own, "Play the drive".</summary>
     [Parameter] public string? PlayTitle { get; set; }
 
-    /// <summary>Pause's tooltip and accessible name; null for PlaySteps' own, "Pause the drive".</summary>
-    [Parameter] public string? PauseTitle { get; set; }
-
     /// <summary>
-    /// While the graphic watches back, what it is on in words ("PHI 54–50 WSH · shot 3 of 12"),
+    /// While a replay runs, what it is on in words ("PHI 54–50 WSH · shot 3 of 12"),
     /// drawn in the count's place; null draws the count.
     /// </summary>
     [Parameter] public string? Running { get; set; }
 
-    /// <summary>The window's replay: its lists, its pace and what is said of the play stood on; null where the graphic stands alone.</summary>
+    /// <summary>The window's replay: its lists, its pace and what is said of the play stood on; null while there is nothing to replay.</summary>
     [Parameter] public ReplayTransport? Transport { get; set; }
 
     [Parameter] public EventCallback<ReplayAsk> OnTransport { get; set; }

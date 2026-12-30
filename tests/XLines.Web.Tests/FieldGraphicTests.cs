@@ -217,7 +217,7 @@ public class FieldGraphicTests : DeskTestContext
             .Add(s => s.YardLine, 50).Add(s => s.Distance, 10)
             .Add(s => s.DriveStartYardLine, 77).Add(s => s.DriveEndYardLine, end)
             .Add(s => s.DriveResult, result)
-            .Add(s => s.DrivePlays, plays ?? Drive9));
+            .Add(s => s.DrivePlays, plays ?? Drive9).Add(s => s.Transport, Transports.Ready));
 
     [Fact]
     public void A_replay_draws_the_drive_s_arcs_with_no_ball_and_no_lines()
@@ -449,7 +449,7 @@ public class FieldGraphicTests : DeskTestContext
             p.Add(s => s.HomeAbbrev, "WSH").Add(s => s.AwayAbbrev, "PHI").Add(s => s.Sport, "nfl")
                 .Add(s => s.Replay, true).Add(s => s.HomeBall, false).Add(s => s.Label, "Field: drive 9, PHI")
                 .Add(s => s.DriveStartYardLine, 77).Add(s => s.DriveEndYardLine, 0).Add(s => s.DriveResult, "Touchdown")
-                .Add(s => s.DrivePlays, Drive9).Add(s => s.Drive, drive).Add(s => s.Pointer, pointer);
+                .Add(s => s.DrivePlays, Drive9).Add(s => s.Drive, drive).Add(s => s.Pointer, pointer).Add(s => s.Transport, Transports.Ready);
             if (onPlay is not null)
                 p.Add(s => s.OnPlay, onPlay);
         });
@@ -817,7 +817,7 @@ public class FieldGraphicTests : DeskTestContext
             .Add(s => s.HomeAbbrev, "WSH").Add(s => s.AwayAbbrev, "CIN").Add(s => s.Sport, "nfl")
             .Add(s => s.Replay, true).Add(s => s.HomeBall, true).Add(s => s.Label, "Field: WSH drive")
             .Add(s => s.DriveStartYardLine, 28).Add(s => s.DriveEndYardLine, 92).Add(s => s.DriveResult, "Field Goal")
-            .Add(s => s.DrivePlays, GamecastTelemetryTests.LastDrive).Add(s => s.Pointer, pointer));
+            .Add(s => s.DrivePlays, GamecastTelemetryTests.LastDrive).Add(s => s.Pointer, pointer).Add(s => s.Transport, Transports.Ready));
 
         Assert.Empty(cut.FindAll(".fieldgraphic__swing"));
 

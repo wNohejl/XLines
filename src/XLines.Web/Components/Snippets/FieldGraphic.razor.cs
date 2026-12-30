@@ -219,7 +219,7 @@ public partial class FieldGraphic
     private int? _again;
 
     /// <summary>
-    /// The cursor moved on this field — a step, a segment, the arrows, a drive playing back — with
+    /// The cursor moved on this field — a step, a segment, the arrows — with
     /// the play's sequence, so the window's cursor is the field's (GamecastPanel.Cursor.cs).
     /// </summary>
     [Parameter] public EventCallback<long> OnCursor { get; set; }
@@ -275,7 +275,6 @@ public partial class FieldGraphic
         {
             if (_all[i].Sequence == sequence)
             {
-                PauseWatching();
                 MoveTo(i);
                 return;
             }
@@ -286,7 +285,6 @@ public partial class FieldGraphic
     {
         if (OnStepBy.HasDelegate)
         {
-            PauseWatching();
             await OnStepBy.InvokeAsync(-1);
         }
         else
@@ -299,7 +297,6 @@ public partial class FieldGraphic
     {
         if (OnStepBy.HasDelegate)
         {
-            PauseWatching();
             await OnStepBy.InvokeAsync(1);
         }
         else
@@ -373,9 +370,6 @@ public partial class FieldGraphic
     /// <summary>The run whose flight the ball and the two lines last waited for (<see cref="_run"/>): they wait only on the render that sets a play flying.</summary>
     private int _moversWaited;
 
-    /// <summary>Whether a finished drive is playing back by itself.</summary>
-    private bool Playing => Transport?.Playing ?? Autoplay.Playing;
-
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
@@ -420,10 +414,6 @@ public partial class FieldGraphic
             ForgetHands();
             _flight = null;
         }
-
-        // Playing back is a finished drive's, and that drive's only.
-        if (drive != _stepDrive || !Replay)
-            StopWatching();
 
         _stepDrive = drive;
 
@@ -511,15 +501,7 @@ public partial class FieldGraphic
     /// <summary>The slider's place among the plays: the step of a finished drive, the keyboard's of a live one, else the last.</summary>
     protected override int Value => Math.Max(0, (Replay ? _step : Cursor) ?? _all.Count - 1);
 
-    /// <summary>A key moved the slider: a drive playing back pauses there.</summary>
-    protected override void Slide(int index)
-    {
-        PauseWatching();
-        MoveTo(index);
-    }
-
-    /// <summary>The keyboard leaves a finished drive: its step stands, and a live drive's slider goes back to the latest.</summary>
-    protected override bool HoldsPlaceOnBlur => false;
+    protected override void Slide(int index) => MoveTo(index);
 
     private string ValueText(int index)
     {
@@ -563,13 +545,12 @@ public partial class FieldGraphic
     }
 
     /// <summary>
-    /// Previous and Next, which pause a drive playing back. A step that reaches an end disables the
+    /// Previous and Next. A step that reaches an end disables the
     /// button just pressed, and a disabled button cannot hold focus — the browser would drop it to
     /// the page — so focus moves to the field, the slider that answers the same arrows.
     /// </summary>
     private void StepBack()
     {
-        PauseWatching();
         MoveTo(Math.Max(0, Value - 1));
         FocusSliderAfterRender = Value <= 0;
     }
@@ -577,7 +558,6 @@ public partial class FieldGraphic
     /// <inheritdoc cref="StepBack"/>
     private void StepOn()
     {
-        PauseWatching();
         MoveTo(Math.Min(_all.Count - 1, Value + 1));
         FocusSliderAfterRender = Value >= _all.Count - 1;
     }
@@ -616,7 +596,6 @@ public partial class FieldGraphic
     {
         if (Shown is { Count: > 0 } shown)
         {
-            PauseWatching();
             if (Transport is { Playing: true })
                 await OnTransport.InvokeAsync(new ReplayAsk(Pause: true));
             Fly(shown[^1].Sequence);
@@ -627,47 +606,8 @@ public partial class FieldGraphic
         }
     }
 
-    // ---- Playing a drive back ---------------------------------------------------------------------
-
-    /// <summary>
-    /// Play and Pause. Play starts on the play after the one the stepper is at, or the drive's
-    /// first when it is shown whole (<see cref="Autoplay.Play"/>), and goes on by itself
-    /// (<see cref="GraphicScrubber.StartWatching"/>); a pause by hand just holds, the play shown
-    /// standing as it is.
-    /// </summary>
-    private async Task TogglePlay()
-    {
-        // The window's replay runs on past this drive; the field alone plays back the drive it has.
-        if (Transport is not null)
-            await OnTransport.InvokeAsync(new ReplayAsk());
-        else if (Playing)
-            PauseWatching();
-        else
-            StartWatching(_all.Count, Value);
-    }
-
     /// <summary>Watched unspoiled the drive drawn ends at the play stood on: the one after it is the window's to give.</summary>
     protected override Task PastEndAsync() => Transport is { Unspoiled: true } ? NextAsync() : Task.CompletedTask;
-
-    /// <summary>A step of the drive playing back: the stepper to that play, which flies.</summary>
-    protected override void ShowStep(int index) => MoveTo(index);
-
-    /// <summary>Once the play before has flown and been called (<see cref="GamecastTelemetry.Pace"/>).</summary>
-    protected override TimeSpan StepPace(int index) => PaceAt(index);
-
-    /// <summary>The drive's last play shown, with its result, playing back is over and Play is offered again: it is not waited out.</summary>
-    protected override bool StopsOnLast => true;
-
-    /// <summary>How long playing back stays on the play at <paramref name="index"/>.</summary>
-    private TimeSpan PaceAt(int index)
-    {
-        if (index < 0 || index >= _all.Count)
-            return TimeSpan.Zero;
-
-        var arc = _all[index];
-        var called = HomeBall is { } offence && CallOf(arc.Sequence, offence) is not null;
-        return GamecastTelemetry.Pace(GamecastTelemetry.FlightOf(arc), called);
-    }
 
     // ---- What is drawn ---------------------------------------------------------------------------
 

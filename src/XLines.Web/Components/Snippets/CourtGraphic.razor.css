@@ -237,7 +237,7 @@
     }
 }
 
-/* Watching back: a shot still to come is not drawn yet, and cannot be pointed at. */
+/* A replay: a shot still to come is not drawn yet, and cannot be pointed at. */
 .court__shot--ahead {
     visibility: hidden;
 }
