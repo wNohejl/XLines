@@ -70,7 +70,8 @@ public partial class WindowManager
         Sections.Forget(id => Find(id) is not null);
 
         return _store.Capture(_row.BuildColumns(), FocusedId, Settings, _ceilingChosen, _row.Windows.Count, ActiveWorkspace)
-            with { Sections = Sections.Capture() };
+            with
+        { Sections = Sections.Capture() };
     }
 
     /// <summary>

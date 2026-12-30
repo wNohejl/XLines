@@ -111,7 +111,10 @@ public sealed class GameTimelineModelTests
     {
         var kick = FakeGamecastData.Play(1, 1, "J.Elliott 45 yard field goal is GOOD", scoring: true) with
         {
-            Period = 2, Clock = "13:28", Type = "Field Goal Good", Yardage = null,
+            Period = 2,
+            Clock = "13:28",
+            Type = "Field Goal Good",
+            Yardage = null,
         };
         Assert.Equal("Q2 13:28, field goal, 45 yards", GameTimelineModel.WordsOf(kick, "nfl"));
 
@@ -132,7 +135,11 @@ public sealed class GameTimelineModelTests
     private static Data.Gamecast.GamecastPlay At(long sequence, int? period, string? clock, int? home, int? away)
         => FakeGamecastData.Play(sequence, 1, $"Play {sequence}") with
         {
-            Period = period, Clock = clock, ClockSeconds = null, HomeScore = home, AwayScore = away,
+            Period = period,
+            Clock = clock,
+            ClockSeconds = null,
+            HomeScore = home,
+            AwayScore = away,
         };
 
     [Fact]

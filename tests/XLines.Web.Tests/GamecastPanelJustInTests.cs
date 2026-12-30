@@ -261,7 +261,10 @@ public sealed partial class GamecastPanelLiveTests
         _data.Drives.Add(FakeGamecastData.Drive(1, 1, 2, current: true, plays: 2, yards: 3) with { TeamId = null });
         _data.Header = FakeGamecastData.Live() with
         {
-            PossessionTeamId = FakeGamecastData.HomeId, DownDistanceText = "1st & 10 at WSH 40", YardLine = 40, LastPlay = Interception
+            PossessionTeamId = FakeGamecastData.HomeId,
+            DownDistanceText = "1st & 10 at WSH 40",
+            YardLine = 40,
+            LastPlay = Interception
         };
         var cut = Render();
 

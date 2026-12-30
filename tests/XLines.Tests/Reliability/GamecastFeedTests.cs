@@ -518,7 +518,9 @@ public partial class GamecastFeedTests(PostgresFixture fixture)
         {
             db.GamecastInterests.Add(new XLines.Data.Gamecast.GamecastInterest
             {
-                GameId = games[1].Id, Holder = "desk-elsewhere", Until = Now + GamecastLanes.Lease
+                GameId = games[1].Id,
+                Holder = "desk-elsewhere",
+                Until = Now + GamecastLanes.Lease
             });
             await db.SaveChangesAsync();
         }

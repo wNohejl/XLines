@@ -53,27 +53,22 @@ public class SectionFoldAndEnlargeTests : DeskTestContext
 
     private static RenderFragment Cards(params Card[] cards) => builder =>
     {
-        var seq = 0;
         foreach (var card in cards)
         {
-            builder.OpenComponent<FormGroup>(seq++);
-            builder.AddAttribute(seq++, nameof(FormGroup.Title), card.Title);
-            builder.AddAttribute(seq++, nameof(FormGroup.Key), card.Key);
-            builder.AddAttribute(seq++, nameof(FormGroup.Enlargeable), card.Enlargeable);
-            builder.AddAttribute(seq++, nameof(FormGroup.StartsCollapsed), card.StartsCollapsed);
-            builder.AddAttribute(seq++, nameof(FormGroup.KeepAlive), card.KeepAlive);
-            builder.AddAttribute(seq++, nameof(FormGroup.Collapsible), card.Collapsible);
-            builder.AddAttribute(seq++, nameof(FormGroup.Cards), card.Cards);
-            builder.AddAttribute(seq++, nameof(FormGroup.Footer), (RenderFragment)(b => b.AddContent(0, $"{card.Title} footer.")));
+            builder.OpenComponent<FormGroup>(0);
+            builder.AddAttribute(1, nameof(FormGroup.Title), card.Title);
+            builder.AddAttribute(2, nameof(FormGroup.Key), card.Key);
+            builder.AddAttribute(3, nameof(FormGroup.Enlargeable), card.Enlargeable);
+            builder.AddAttribute(4, nameof(FormGroup.StartsCollapsed), card.StartsCollapsed);
+            builder.AddAttribute(5, nameof(FormGroup.KeepAlive), card.KeepAlive);
+            builder.AddAttribute(6, nameof(FormGroup.Collapsible), card.Collapsible);
+            builder.AddAttribute(7, nameof(FormGroup.Cards), card.Cards);
+            builder.AddAttribute(8, nameof(FormGroup.Footer), (RenderFragment)(b => b.AddContent(0, $"{card.Title} footer.")));
             if (card.Summary is { } summary)
-                builder.AddAttribute(seq++, nameof(FormGroup.Summary), (RenderFragment)(b => b.AddContent(0, summary)));
-            else
-                seq++;
+                builder.AddAttribute(9, nameof(FormGroup.Summary), (RenderFragment)(b => b.AddContent(0, summary)));
             if (card.Keys is { } keys)
-                builder.AddAttribute(seq++, nameof(FormGroup.Keys), (RenderFragment)(b => b.AddMarkupContent(0, keys)));
-            else
-                seq++;
-            builder.AddAttribute(seq++, nameof(FormGroup.ChildContent), (RenderFragment)(b =>
+                builder.AddAttribute(10, nameof(FormGroup.Keys), (RenderFragment)(b => b.AddMarkupContent(0, keys)));
+            builder.AddAttribute(11, nameof(FormGroup.ChildContent), (RenderFragment)(b =>
             {
                 b.AddMarkupContent(0, $"<div class=\"wgroup__row\">{card.Title} row</div>");
                 b.OpenComponent<Probe>(1);

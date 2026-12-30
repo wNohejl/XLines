@@ -64,7 +64,13 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
         int from, int to, int team, double win, bool scoring = false, bool turnover = false, string type = "Rush")
         => FakeGamecastData.Play(sequence, drive, text, scoring, win) with
         {
-            Period = period, Clock = clock, Type = type, AwayScore = away, HomeScore = home, IsTurnover = turnover, TeamId = team,
+            Period = period,
+            Clock = clock,
+            Type = type,
+            AwayScore = away,
+            HomeScore = home,
+            IsTurnover = turnover,
+            TeamId = team,
             Yardage = Math.Abs(to - from),
             Start = new GamecastSituation(1, 10, from, null, null, null, team),
             End = new GamecastSituation(2, 5, to, null, null, null, team),
@@ -73,7 +79,8 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
     private static GamecastDrive Drive(int sequence, int team, long first, long last, string result, bool score)
         => FakeGamecastData.Drive(sequence, first, last, current: false, result: result, plays: (int)(last - first + 1), yards: 77, score: score) with
         {
-            TeamId = team, TeamAbbrev = team == Home ? "WSH" : "PHI",
+            TeamId = team,
+            TeamAbbrev = team == Home ? "WSH" : "PHI",
         };
 
     /// <summary>A final, PHI 7 WSH 13: a score each way, a turnover, and the winning touchdown on the last play.</summary>
@@ -81,8 +88,15 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
     {
         _data.Header = FakeGamecastData.Live(status: GameStatus.Final) with
         {
-            HomeScore = 13, AwayScore = 7, Period = 5, DisplayClock = "0:00", ClockSeconds = 0, StatusDetail = "Final/OT",
-            HomeLinescore = [0, 0, 7, 0, 6], AwayLinescore = [7, 0, 0, 0, 0], LastPlay = Ending,
+            HomeScore = 13,
+            AwayScore = 7,
+            Period = 5,
+            DisplayClock = "0:00",
+            ClockSeconds = 0,
+            StatusDetail = "Final/OT",
+            HomeLinescore = [0, 0, 7, 0, 6],
+            AwayLinescore = [7, 0, 0, 0, 0],
+            LastPlay = Ending,
         };
         _data.Plays.AddRange(
         [
@@ -121,8 +135,15 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
 
         JournalEntry Entry() => new()
         {
-            Id = 1, GameId = BoardRows.GameId, Market = Markets.Moneyline, Outcome = "Home", Book = "draftkings", PriceTaken = -110, Stake = 10,
-            Result = EntryResult.Win, KeptMoments = [.. kept.Select(s => new KeptMoment { Sequence = s, Words = "A play" })],
+            Id = 1,
+            GameId = BoardRows.GameId,
+            Market = Markets.Moneyline,
+            Outcome = "Home",
+            Book = "draftkings",
+            PriceTaken = -110,
+            Stake = 10,
+            Result = EntryResult.Win,
+            KeptMoments = [.. kept.Select(s => new KeptMoment { Sequence = s, Words = "A play" })],
         };
     }
 
@@ -402,7 +423,14 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
         Bet(kept: 50);
         var other = new JournalEntry
         {
-            Id = 2, GameId = BoardRows.GameId, Market = Markets.Total, Outcome = "Over", LineTaken = 44.5m, Book = "fanduel", PriceTaken = -110, Stake = 10
+            Id = 2,
+            GameId = BoardRows.GameId,
+            Market = Markets.Total,
+            Outcome = "Over",
+            LineTaken = 44.5m,
+            Book = "fanduel",
+            PriceTaken = -110,
+            Stake = 10
         };
         _data.Bets.Add(other);
         var cut = Render();

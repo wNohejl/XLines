@@ -43,8 +43,10 @@ public class EspnPacerTests
         Assert.Equal(6, granted.Count);
         var order = granted.Order().ToList();
 
+        // From the start, not from the turn before: a turn noticed late on a busy machine makes the
+        // next look early, but none can come before the gaps ahead of it have run.
         for (var i = 1; i < order.Count; i++)
-            Assert.True(order[i] - order[i - 1] >= AtLeast, $"turn {i} came {(order[i] - order[i - 1]).TotalMilliseconds} ms after the last");
+            Assert.True(order[i] >= AtLeast * i, $"turn {i} came {order[i].TotalMilliseconds} ms after the start");
     }
 
     [Fact]

@@ -703,8 +703,8 @@ docs/
 dotnet test XLines.slnx
 ```
 
-Integration tests need Docker running (Testcontainers). CI runs on pushes and pull requests to
-`main` only, so run the suite before merging `LineX_Development`.
+Integration tests need Docker running (Testcontainers). CI runs on pushes to
+`main` and `LineX_Development`, and on pull requests to `main`.
 
 Unit tests cover the odds maths, grading and analytics. Adapter tests parse recorded provider
 payloads — including nested shapes, string-encoded prices and malformed rows — so parsing is

@@ -129,8 +129,11 @@ public class PlayCallTests
     {
         // Home attacks toward a higher yard line: 30 to 42 on third and ten is a conversion.
         var play = Play("Rush", start: 30, end: 42, down: 3, distance: 10, endDown: 1, endTeam: FakeGamecastData.AwayId)
-            with { Start = new GamecastSituation(3, 10, 30, null, null, null, FakeGamecastData.HomeId),
-                   End = new GamecastSituation(1, 10, 42, null, null, null, FakeGamecastData.HomeId) };
+            with
+        {
+            Start = new GamecastSituation(3, 10, 30, null, null, null, FakeGamecastData.HomeId),
+            End = new GamecastSituation(1, 10, 42, null, null, null, FakeGamecastData.HomeId)
+        };
 
         Assert.Equal(PlayCallKind.FirstDown, PlayCalls.For(play, homeOffence: true)?.Kind);
     }

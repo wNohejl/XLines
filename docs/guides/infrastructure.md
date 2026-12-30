@@ -125,10 +125,10 @@ per-attempt timeout) on every HttpClient.
    runner's Docker daemon).
 2. `migrations`: fails if an entity change lacks a matching migration.
 
-The workflow runs on pushes and pull requests to `main` only; `LineX_Development` pushes get no
-CI. Run `dotnet format --verify-no-changes` and the full test suite (Docker running) before
-merging to `main`, where anything that fails either job fails the push. Run format in a Linux
-SDK container: on Windows it reports line-ending noise.
+The workflow runs on pushes to `main` and `LineX_Development`, and on pull requests to `main`. See
+it pass on `LineX_Development` before the squash merge. An analyzer warning fails the format check
+as well as whitespace does. Run format in a Linux SDK container: on Windows it reports line-ending
+noise.
 
 ## Local development
 

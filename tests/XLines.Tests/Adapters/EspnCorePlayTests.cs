@@ -178,7 +178,8 @@ public class EspnCorePlayTests
             ? (HttpStatusCode.BadGateway, "")
             : (HttpStatusCode.OK, summary));
         IGamecastSource source = new EspnStatsAdapter(handler.Client("https://site.api.espn.com/apis/site/v2/sports/"),
-            NullLogger<EspnStatsAdapter>.Instance, TimeProvider.System) { SummaryHost = "site.web.api.espn.com" };
+            NullLogger<EspnStatsAdapter>.Instance, TimeProvider.System)
+        { SummaryHost = "site.web.api.espn.com" };
 
         var cast = await source.FetchGamecastAsync("nfl", "401873032", CancellationToken.None);
 
@@ -198,7 +199,8 @@ public class EspnCorePlayTests
             ? (HttpStatusCode.BadGateway, "")
             : (HttpStatusCode.OK, summary));
         IGamecastSource source = new EspnStatsAdapter(handler.Client("https://site.api.espn.com/apis/site/v2/sports/"),
-            NullLogger<EspnStatsAdapter>.Instance, TimeProvider.System) { SummaryHost = "site.web.api.espn.com" };
+            NullLogger<EspnStatsAdapter>.Instance, TimeProvider.System)
+        { SummaryHost = "site.web.api.espn.com" };
 
         // Asked once, as a feed read is: it fails as it would have, with no second request.
         using (GamecastRequest.Begin(watched: true, TimeSpan.FromSeconds(8)))

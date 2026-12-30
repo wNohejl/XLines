@@ -398,7 +398,8 @@ public class GamecastTelemetryTests
     public void A_pass_with_yards_after_the_catch_splits_into_the_throw_and_the_run_after_it()
     {
         var play = Said(Play(75, 59, type: "Pass Reception"), "J.Hurts pass short right to A.Brown to PHI 41 for 16 yards")
-            with { Yardage = 16, YardsAfterCatch = 7 };
+            with
+        { Yardage = 16, YardsAfterCatch = 7 };
 
         var arc = Assert.Single(GamecastTelemetry.DriveArcs([play], homeOffence: false));
 
@@ -421,7 +422,8 @@ public class GamecastTelemetryTests
     public void A_screen_caught_behind_the_line_is_caught_at_the_snap_and_thrown_across()
     {
         var play = Said(Play(30, 33, Home, type: "Pass Reception"), "J.Daniels pass short left to A.Ekeler to WSH 33 for 3 yards")
-            with { Yardage = 3, YardsAfterCatch = 6 };
+            with
+        { Yardage = 3, YardsAfterCatch = 6 };
 
         var arc = Assert.Single(GamecastTelemetry.DriveArcs([play], homeOffence: true));
 

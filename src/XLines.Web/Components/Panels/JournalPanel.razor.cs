@@ -124,7 +124,7 @@ public partial class JournalPanel
         _parlays.Select(p => (Stake: p.Stake, Net: p.NetReturn, Settled: p.IsSettled)).ToList(),
         _parlays.Count >= _take, "parlay");
 
-    private bool Filtered =>_status != JournalStatus.All || _days != 0 || _sport is { Length: > 0 } || _bookFilter is { Length: > 0 };
+    private bool Filtered => _status != JournalStatus.All || _days != 0 || _sport is { Length: > 0 } || _bookFilter is { Length: > 0 };
 
     protected override async Task OnInitializedAsync()
     {
