@@ -99,7 +99,8 @@ internal sealed class LayoutStore
                     ? null
                     : p.Window.Parameters.ToDictionary(x => x.Key, x => JsonSerializer.SerializeToElement(x.Value)),
                 p.Column,
-                p.Rank))
+                p.Rank,
+                p.Window.Draft))
                 .ToList(),
             Focused = focused >= 0 ? focused : null,
             Workspaces = _userWorkspaces.Select(w => new DeskLayoutWorkspace(w.Name, w.WindowKeys, w.Columns)).ToList(),
@@ -152,6 +153,7 @@ internal sealed class LayoutStore
                 TitleOverride = saved.TitleOverride,
                 Weight = saved.Weight > 0 ? saved.Weight : definition.DefaultWeight,
                 Minimised = saved.Minimised,
+                Draft = saved.Draft,
                 LastFocusedAt = _time.GetUtcNow()
             };
 

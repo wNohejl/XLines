@@ -99,6 +99,11 @@ public sealed record DeskLayout
 /// and every window gets a column of its own — folded into tabs left to right if the row is
 /// longer than the limit.
 /// </para>
+///
+/// <para>
+/// <paramref name="Draft"/> is the panel's own unfinished input (<see cref="WindowInstance.Draft"/>),
+/// added the same way: a layout without it restores a window with nothing typed.
+/// </para>
 /// </summary>
 public sealed record DeskLayoutWindow(
     string Key,
@@ -107,7 +112,8 @@ public sealed record DeskLayoutWindow(
     bool Minimised,
     IReadOnlyDictionary<string, JsonElement>? Parameters,
     int? Column = null,
-    int? Rank = null);
+    int? Rank = null,
+    string? Draft = null);
 
 /// <summary>
 /// One kind of window's section cards as the operator left them: each card folded or unfolded where

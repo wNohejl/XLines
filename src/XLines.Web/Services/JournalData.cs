@@ -34,6 +34,12 @@ public interface IJournalData
     /// <summary>Grades everything pending that can be graded.</summary>
     Task<SettlementSummary> SettleAsync();
 
+    /// <summary>Keeps a play of the entry's game against it, a straight bet or a leg; with every play it then holds.</summary>
+    Task<MomentKeeping> KeepMomentAsync(int id, long sequence, CancellationToken ct = default);
+
+    /// <summary>Lets a kept play go; false when the entry does not hold it.</summary>
+    Task<bool> DropMomentAsync(int id, long sequence, CancellationToken ct = default);
+
     /// <summary>A game with both sides, to open the Game window on; null when it is gone.</summary>
     Task<Game?> GameAsync(int gameId);
 }
@@ -105,6 +111,18 @@ public sealed class JournalData(IDbContextFactory<XLinesDbContext> dbFactory, IS
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<JournalService>().DeleteParlayAsync(id);
+    }
+
+    public async Task<MomentKeeping> KeepMomentAsync(int id, long sequence, CancellationToken ct = default)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<JournalService>().KeepMomentAsync(id, sequence, ct);
+    }
+
+    public async Task<bool> DropMomentAsync(int id, long sequence, CancellationToken ct = default)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<JournalService>().DropMomentAsync(id, sequence, ct);
     }
 
     public async Task SetResultAsync(int entryId, EntryResult result)

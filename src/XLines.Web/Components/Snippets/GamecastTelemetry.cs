@@ -600,7 +600,7 @@ public static partial class GamecastTelemetry
                || Has(type, "Two-minute warning")
                || type.StartsWith("End ", StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsKick(string type) => Has(type, "Punt") || Has(type, "Field Goal");
+    internal static bool IsKick(string type) => Has(type, "Punt") || Has(type, "Field Goal");
 
     private static bool Has(string? text, string part)
         => text is not null && text.Contains(part, StringComparison.OrdinalIgnoreCase);

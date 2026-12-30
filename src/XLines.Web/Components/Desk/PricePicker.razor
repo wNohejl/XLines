@@ -34,7 +34,7 @@
 
 <DeskPopUp TValue="string"
            Label="Book"
-           Placeholder="Book"
+           Placeholder="@Placeholder"
            Options="Options"
            Value="Chosen"
            ValueChanged="ChooseAsync"
@@ -45,7 +45,7 @@
            Align="Align"
            ShowFigure="false"
            Commands="@(OnCustom.HasDelegate ? CustomItem : null)"
-           Class="price-picker" />
+           Class="@(Typed ? "price-picker price-picker--typed" : "price-picker")" />
 
 @code {
     /// <summary>The one name the typed-price path goes by, wherever a price is chosen.</summary>
@@ -60,6 +60,18 @@
     [Parameter] public string? Chosen { get; set; }
 
     [Parameter] public EventCallback<string> OnChoose { get; set; }
+
+    /// <summary>
+    /// Beside a typed price: no book is chosen, so the key reads <see cref="CustomChosen"/>, and
+    /// the books stay a press away while the number is the operator's own. Choosing one is the
+    /// host's way back to that book's price.
+    /// </summary>
+    [Parameter] public bool Typed { get; set; }
+
+    /// <summary>The key's face while the price is typed.</summary>
+    public const string CustomChosen = "Custom price";
+
+    private string Placeholder => Typed ? CustomChosen : "Book";
 
     /// <summary>The window's typed-price path. Bound, the list ends with <see cref="CustomLabel"/>.</summary>
     [Parameter] public EventCallback OnCustom { get; set; }

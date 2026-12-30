@@ -361,7 +361,7 @@ behind it *together*; a page-based UI can only ever show one. Pages fought the p
   A panel subscribes to `DeskSignals` topics and reloads when the data under it changes.
 - **Workspaces** are named lists of window keys in row order — "Morning triage" (ops,
   incidents, runs), "Line watch" (the board beside a movement chart), "Review" (journal beside
-  performance), "Bet a game" (board, journal, performance). `ApplyWorkspace` opens them at
+  performance), "Bet a game" (board, journal, performance), "Replay" (the games held for replay, beside the journal). `ApplyWorkspace` opens them at
   their default widths, so a workspace fits any screen; `SaveWorkspace` records the operator's
   own from the windows that open on nothing.
 - **The desk survives a reload.** `DeskLayout` — open windows, order, widths as fractions of
@@ -458,7 +458,7 @@ cd C:\Deploy\XLines
 dotnet dev-certs https --trust
 ```
 
-If doing it by hand instead: `cp .env.example .env`, fill in `POSTGRES_PASSWORD` and `CERT_PASSWORD`, then
+If doing it by hand instead: `cp .env.example .env`, fill in `POSTGRES_PASSWORD`, `APP_DB_PASSWORD` and `CERT_PASSWORD`, then
 `dotnet dev-certs https -ep "$env:USERPROFILE\.aspnet\https\LineOps.Web.pfx" -p <CERT_PASSWORD>`.
 The PFX password must match `CERT_PASSWORD` exactly, and the file must be `.pfx` — a `.crt`/`.key` pair fails with *"server mode SSL must use a certificate with the associated private key."*
 

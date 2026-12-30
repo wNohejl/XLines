@@ -41,7 +41,7 @@ x-hardening: &hardening
     - /tmp
 
 x-database: &database
-  ConnectionStrings__LineOps: "Host=postgres;Port=5432;Database=lineops;Username=lineops;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};SSL Mode=Disable"
+  ConnectionStrings__LineOps: "Host=postgres;Port=5432;Database=lineops;Username=xlines_app;Password=${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env};SSL Mode=Disable"
 
 services:
   caddy:
@@ -77,6 +77,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      db-role:
+        condition: service_completed_successfully
     environment:
       <<: *database
       ASPNETCORE_ENVIRONMENT: Production
@@ -95,9 +97,10 @@ services:
       Access__OperatorCodeHash: ${ACCESS_OPERATOR_CODE_HASH:?make one with scripts/remote/new-access-code.ps1}
       Access__GuestCodeHash: ${ACCESS_GUEST_CODE_HASH:-}
       Access__AllowAnonymousVisitors: ${ACCESS_ALLOW_ANONYMOUS:-false}
-      # What a visitor may read (ADR 0024). Shared keeps ESPN- and MLB-derived data to the
-      # operator; set it before anyone but the operator is given a way in.
-      Sharing__Mode: ${SHARING_MODE:-Local}
+      Access__RevokedSessionsPath: /keys/revoked-sessions
+      # What a visitor may read (ADR 0024). Shared, the default here, keeps ESPN- and MLB-derived
+      # data to the operator, who sees everything either way; Local shows it to a guest too.
+      Sharing__Mode: ${SHARING_MODE:-Shared}
 
       # The pull menu calls the providers from the web process, so it needs the keys too.
       Ingestion__TheOddsApi__ApiKey: ${THE_ODDS_API_KEY:-}
@@ -131,6 +134,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      db-role:
+        condition: service_completed_successfully
     environment:
       <<: *database
       DOTNET_ENVIRONMENT: Production
@@ -173,6 +178,30 @@ services:
       resources:
         limits:
           memory: 512M
+    logging: *logging
+
+  # Makes xlines_app, the role web and worker connect as, and hands it the desk's tables. Runs at
+  # every `up` and exits; the reasons are in deploy/db-role.sh.
+  db-role:
+    image: postgres:17-alpine
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: lineops
+      PGDATABASE: lineops
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    volumes:
+      - ./db-role.sh:/db-role.sh:ro
+    entrypoint: ["/bin/sh", "/db-role.sh"]
+    <<: *hardening
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     logging: *logging
 
   # Nightly, then every 24 hours: a custom-format dump into ./backups, the last 14 kept.

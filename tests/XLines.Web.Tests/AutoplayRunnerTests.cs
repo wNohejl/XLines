@@ -4,91 +4,12 @@ using XLines.Web.Tests.Support;
 namespace XLines.Web.Tests;
 
 /// <summary>
-/// The stepper both graphics watch back with (<see cref="Autoplay"/>, <see cref="AutoplayRunner"/>):
-/// where Play starts and goes on from, a step at a time to the last and no further, a step by hand
-/// pausing, what is still to come; and the runner waiting out each step on a wait it is handed,
-/// ending when a step says so, and cancelling its wait when it is stopped, restarted or disposed.
+/// The timer behind a replay (<see cref="AutoplayRunner"/>): waiting out each step on a wait it is
+/// handed, ending when a step says so, and cancelling its wait when it is stopped, restarted or
+/// disposed.
 /// </summary>
-public class AutoplayTests
+public class AutoplayRunnerTests
 {
-    [Fact]
-    public void Play_starts_at_the_first_and_steps_to_the_last_then_stops()
-    {
-        var autoplay = new Autoplay();
-        Assert.Equal(AutoplayState.Idle, autoplay.State);
-        Assert.False(autoplay.Ahead(0));
-
-        Assert.Equal(0, autoplay.Play(3));
-        Assert.True(autoplay.Playing);
-        Assert.True(autoplay.Ahead(1));
-        Assert.False(autoplay.Ahead(0));
-        Assert.False(autoplay.AtLast);
-
-        Assert.Equal(1, autoplay.Advance());
-        Assert.Equal(2, autoplay.Advance());
-        Assert.True(autoplay.AtLast);
-        Assert.Null(autoplay.Advance());
-        Assert.Equal(AutoplayState.Idle, autoplay.State);
-        Assert.False(autoplay.Ahead(2));
-    }
-
-    [Theory]
-    [InlineData(3, 5, 4)]
-    [InlineData(0, 5, 1)]
-    [InlineData(4, 5, 0)]
-    [InlineData(-1, 5, 0)]
-    [InlineData(9, 5, 0)]
-    public void Play_from_a_place_starts_on_the_next_or_from_the_first_at_the_end(int from, int count, int expected)
-        => Assert.Equal(expected, new Autoplay().Play(count, from));
-
-    [Fact]
-    public void A_pause_holds_and_play_goes_on_from_the_next_or_from_the_first_after_the_last()
-    {
-        var autoplay = new Autoplay();
-        autoplay.Play(3);
-        autoplay.Pause();
-        Assert.Equal(AutoplayState.Paused, autoplay.State);
-        Assert.True(autoplay.Active);
-        Assert.Null(autoplay.Advance());
-        Assert.Equal(0, autoplay.Index);
-
-        Assert.Equal(1, autoplay.Play(3));
-        autoplay.Advance();
-        autoplay.Pause();
-        Assert.Equal(0, autoplay.Play(3));
-    }
-
-    [Fact]
-    public void A_step_by_hand_pauses_there_and_does_nothing_at_rest()
-    {
-        var autoplay = new Autoplay();
-        autoplay.Seek(2);
-        Assert.Equal(AutoplayState.Idle, autoplay.State);
-
-        autoplay.Play(5);
-        autoplay.Seek(3);
-        Assert.Equal((AutoplayState.Paused, 3), (autoplay.State, autoplay.Index));
-        Assert.True(autoplay.Ahead(4));
-
-        autoplay.Seek(40);
-        Assert.Equal(4, autoplay.Index);
-
-        autoplay.Stop();
-        Assert.Equal((AutoplayState.Idle, -1, 0), (autoplay.State, autoplay.Index, autoplay.Count));
-    }
-
-    [Fact]
-    public void Nothing_to_step_is_rest()
-    {
-        var autoplay = new Autoplay();
-        Assert.Null(autoplay.Play(0));
-        Assert.Equal(AutoplayState.Idle, autoplay.State);
-
-        // One to step: it is the first and the last.
-        Assert.Equal(0, autoplay.Play(1));
-        Assert.True(autoplay.AtLast);
-    }
-
     [Fact]
     public async Task The_runner_waits_out_each_step_and_ends_when_a_step_says_so()
     {

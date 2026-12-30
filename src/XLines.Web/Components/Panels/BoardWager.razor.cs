@@ -115,11 +115,48 @@ public partial class BoardWager : PanelBase
     [Parameter] public string? Described { get; set; }
 
     /// <summary>
-    /// The Journal's Build parlay door: every bet picked here is a leg on the slip rather than a
-    /// bet of its own. No stake step, no Log; Add leg banks it and, on the game search, clears
-    /// the game for the next one. The parlay is logged from the Slip tab.
+    /// Opens the window building a parlay (<see cref="Parlaying"/>): a door that asks for it. The
+    /// window's own Straight bet · Parlay leg switch is the usual way in (owner, 2026-12-20: the
+    /// Journal's Build parlay key was a second door to this same window).
     /// </summary>
     [Parameter] public bool BuildParlay { get; set; }
+
+    /// <summary>
+    /// Building a parlay: every bet picked here is a leg on the slip rather than a bet of its own.
+    /// No stake step, no Log; Add leg banks it and, on the game search, clears the game for the
+    /// next one. The parlay is logged from the Slip tab. Set by the switch at the head of the
+    /// steps, or by a door that asks for it (<see cref="BuildParlay"/>).
+    /// </summary>
+    private bool Parlaying => _parlaying;
+
+    private bool _parlaying;
+
+    /// <summary>The switch at the head of the steps: a straight bet, or a leg of the slip's parlay.</summary>
+    private static readonly IReadOnlyList<DeskSwitchOption<bool>> Kinds =
+    [
+        new(false, "Straight bet", "Log this bet on its own"),
+        new(true, "Parlay leg", "Add this bet to the slip as a leg of one parlay")
+    ];
+
+    /// <summary>
+    /// The switch turned: building a parlay turns the slip to parlay mode, so the legs read as one
+    /// bet there, and a bet on no game — which no leg can be — goes back to the game search.
+    /// </summary>
+    private void SetParlaying(bool parlaying)
+    {
+        if (parlaying == _parlaying)
+            return;
+
+        _parlaying = parlaying;
+        _error = null;
+
+        if (!parlaying)
+            return;
+
+        Slip.SetMode(SlipMode.Parlay);
+        if (_noGame)
+            SetNoGame(false);
+    }
 
     /// <summary>
     /// Hosted inside another window on the same game — the Gamecast's side card — rather than as a
@@ -197,7 +234,11 @@ public partial class BoardWager : PanelBase
     // tag stands while the bet on screen is still exactly that one and the card is still there.
     private Banking? _banked;
 
-    private sealed record Banking(Guid Card, BetShape Bet);
+    /// <param name="Restored">
+    /// The link came back with a draft, and prices may have moved since: the card is this bet only
+    /// while it is still at this price.
+    /// </param>
+    private sealed record Banking(Guid Card, BetShape Bet, bool Restored = false);
 
     /// <summary>What makes two bets the same bet for the slip's tag: the side, the price and where, and the stake.</summary>
     private sealed record BetShape(string Market, string Outcome, decimal? Line, string Book, decimal PriceAmerican,
@@ -207,7 +248,11 @@ public partial class BoardWager : PanelBase
         => _offer is { } o ? new BetShape(o.Market, o.Outcome, o.Line, o.Book, o.PriceAmerican, o.Manual, _stake) : null;
 
     private bool OnSlip
-        => _banked is { } banked && banked.Bet == ShapeNow && Slip.Items.Any(i => i.Id == banked.Card);
+        => _banked is { } banked && banked.Bet == ShapeNow
+           && Slip.Items.Any(i => i.Id == banked.Card
+                                  && (!banked.Restored
+                                      || (i.PriceAmerican == banked.Bet.PriceAmerican && i.Line == banked.Bet.Line
+                                          && i.Book == banked.Bet.Book)));
 
     // The bet just logged, said in one line above the steps until the next bet is begun.
     private LoggedWager? _receipt;
@@ -250,13 +295,33 @@ public partial class BoardWager : PanelBase
         if (door == _door)
             return;
 
+        // Only a window being built takes up its draft: a door aimed at one already open is a new bet.
+        var kept = _door is null ? KeptDraft() : null;
         _door = door;
+        _applying = true;
+
+        try
+        {
+            await ApplyDoorAsync(kept);
+            _doorDraft = kept is null ? DraftNow().Write() : null;
+        }
+        finally
+        {
+            _applying = false;
+        }
+    }
+
+    private async Task ApplyDoorAsync(WagerDraft? kept)
+    {
 
         // A new door is a new bet: whatever was logged through the last one has been seen.
         _receipt = null;
+        _parlaying = BuildParlay && EntryId is null;
+        if (_parlaying)
+            Slip.SetMode(SlipMode.Parlay);
 
         // A first read shows the skeleton; a door re-aiming a loaded window does not flash it.
-        _loading = Row is null && GameId is not null;
+        _loading = Row is null && (GameId ?? kept?.GameId) is not null;
         _book = Book;
         _moved = null;
         _opened = null;
@@ -270,6 +335,12 @@ public partial class BoardWager : PanelBase
             }
 
             _editing = WagerPrefill.Read(EntryId) is { } entryId ? await Data.EntryAsync((int)entryId) : null;
+
+            if (kept is not null)
+            {
+                await ApplyDraftAsync(kept);
+                return;
+            }
 
             if (GameId is { } id)
             {

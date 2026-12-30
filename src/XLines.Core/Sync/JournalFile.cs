@@ -26,10 +26,20 @@ public sealed record JournalFile
     public DateTime ExportedAtUtc { get; init; }
     public string Machine { get; init; } = string.Empty;
 
+    /// <summary>Whose journal this is (ADR 0035); null from a desk with no owner file, or a build before it.</summary>
+    public OwnerStamp? Owner { get; init; }
+
     public List<JournalFileEntry> Entries { get; init; } = [];
     public List<JournalFileParlay> Parlays { get; init; } = [];
     public List<JournalFileTombstone> Tombstones { get; init; } = [];
     public List<JournalFileSetting> Settings { get; init; } = [];
+
+    /// <summary>
+    /// The owner's signature over the rest of the file (<see cref="JournalOwner.Canonical"/>), as
+    /// <c>HMAC-SHA256:&lt;base64&gt;</c>; null for a file nobody signed. Last, and one line, so the
+    /// publish script can leave it out when it asks git whether the journal itself changed.
+    /// </summary>
+    public string? Signature { get; init; }
 
     /// <summary>
     /// Settings that belong to the machine, not the operator, and do not travel. The polling
@@ -37,6 +47,23 @@ public sealed record JournalFile
     /// other machine must never turn that on.
     /// </summary>
     public static readonly IReadOnlySet<string> MachineSettings = new HashSet<string> { AppSetting.LinePolling };
+
+    /// <summary>
+    /// Settings that say whose database this is. They travel as the file's <see cref="Owner"/>,
+    /// which an import checks before it merges anything, never as rows in <see cref="Settings"/>:
+    /// merged like a setting, another person's file would rename this database to theirs.
+    /// </summary>
+    public static readonly IReadOnlySet<string> OwnerSettings = new HashSet<string> { AppSetting.OwnerId, AppSetting.OwnerName };
+
+    /// <summary>Whether a setting is carried in <see cref="Settings"/> and merged from it.</summary>
+    public static bool Travels(string key) => !MachineSettings.Contains(key) && !OwnerSettings.Contains(key);
+
+    /// <summary>The file as text, signed by <paramref name="owner"/> and stamped with their id and name.</summary>
+    public string SerializeSigned(JournalOwner owner)
+    {
+        var stamped = this with { Owner = owner.Stamp, Signature = null };
+        return (stamped with { Signature = owner.Sign(JournalOwner.Canonical(stamped.Serialize())) }).Serialize();
+    }
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -119,6 +146,13 @@ public sealed record JournalFileEntry
     public double? ClosingFairProbability { get; init; }
     public string? ClosingFairBasis { get; init; }
     public string? Note { get; init; }
+
+    /// <summary>
+    /// The plays kept against the bet, each by the provider's sequence within <see cref="Game"/>.
+    /// Null in a file from a build that did not keep any: that file says nothing of them, which is
+    /// not the same as saying there are none.
+    /// </summary>
+    public List<KeptMoment>? KeptMoments { get; init; }
 
     /// <summary>How a report names the bet: its game or market, the side and the book.</summary>
     public string Describe()

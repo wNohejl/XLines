@@ -67,6 +67,12 @@ MLB's data may not be redistributed). It holds two things:
 |---|---|---|---|
 | `snapshots/lineops.dump` and `.json` | The database: games, stats, closing lines, odds (custom-format `pg_dump`, a few MB) and a manifest of what it holds | `publish-data.ps1` | `restore-data.ps1` |
 | `journal.json` | Your journal entries, parlays, deletions and operator settings, matched to games by provider id | `publish-journal.ps1` | `restore-journal.ps1` |
+| `owner.json` | Whose data this is: your id, name and signing key ([ADR 0035](../adr/0035-one-database-one-owner-and-a-signature-on-what-leaves-it.md)) | the first publish (`-Owner <name>` names it) | all four scripts |
+
+Both publish scripts stamp what they write with the owner and sign it with the key; both restore
+scripts refuse a file that is someone else's or was changed after it was signed, before anything
+is touched. A snapshot or journal published before signing is taken once with `-AllowUnsigned`.
+The key never enters the database, the journal file or this repository.
 
 They are kept apart because a data restore replaces the whole database, and the journal is
 merged into it afterwards.

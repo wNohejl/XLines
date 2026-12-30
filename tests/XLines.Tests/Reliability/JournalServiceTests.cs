@@ -48,6 +48,152 @@ public class JournalServiceTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task A_play_kept_on_a_bet_is_read_from_the_plays_held_and_stamps_the_bet()
+    {
+        await using var db = fixture.CreateContext();
+        var (game, home, _) = await FinalGameAsync(db, home: 24, away: 20);
+        var source = new Source { Key = $"kept-{Guid.NewGuid():N}"[..20], Name = "TEST" };
+        db.Sources.Add(source);
+        await db.SaveChangesAsync();
+        db.GamePlays.AddRange(
+            new GamePlay { GameId = game.Id, SourceId = source.Id, SourcePlayId = "a", Sequence = 40, Period = 2, Clock = "4:12", Text = " Long field goal is good ", HomeScore = 3, AwayScore = 0 },
+            new GamePlay { GameId = game.Id, SourceId = source.Id, SourcePlayId = "b", Sequence = 20, Type = "Kickoff" });
+        await db.SaveChangesAsync();
+        var journal = Service(db);
+        var draft = new EntryDraft(game.Id, Markets.Spread, null, home.Name, -1.5m, -110, 100m, "draftkings", null);
+        var id = (await journal.SaveEntryAsync(draft)).Id;
+        var logged = (await db.JournalEntries.AsNoTracking().FirstAsync(e => e.Id == id)).UpdatedAtUtc;
+
+        Assert.Equal(MomentKept.Kept, (await journal.KeepMomentAsync(id, 40)).Outcome);
+        var second = await journal.KeepMomentAsync(id, 20);
+        Assert.Equal(MomentKept.Kept, second.Outcome);
+        Assert.Equal([20L, 40L], second.Moments.Select(m => m.Sequence));
+        Assert.Equal(MomentKept.Already, (await journal.KeepMomentAsync(id, 40)).Outcome);
+        Assert.Equal(MomentKept.NoPlay, (await journal.KeepMomentAsync(id, 41)).Outcome);
+        Assert.Equal(MomentKept.NoEntry, (await journal.KeepMomentAsync(int.MaxValue, 40)).Outcome);
+
+        var held = await db.JournalEntries.AsNoTracking().FirstAsync(e => e.Id == id);
+        Assert.Equal([20L, 40L], held.KeptMoments.Select(m => m.Sequence));
+        Assert.Equal("Kickoff", held.KeptMoments[0].Words);
+        Assert.Equal(("Long field goal is good", (int?)2, "4:12", (int?)3, (int?)0),
+            (held.KeptMoments[1].Words, held.KeptMoments[1].Period, held.KeptMoments[1].Clock, held.KeptMoments[1].HomeScore, held.KeptMoments[1].AwayScore));
+        Assert.True(held.UpdatedAtUtc > logged);
+        Assert.Equal(3, await db.JournalAudit.CountAsync(a => a.EntrySyncId == held.SyncId));
+
+        // An edit of the bet leaves its moments; its game changed, they are another game's plays.
+        await journal.SaveEntryAsync(draft with { Stake = 50m }, id);
+        Assert.Equal(2, (await db.JournalEntries.AsNoTracking().FirstAsync(e => e.Id == id)).KeptMoments.Count);
+
+        var kept = (await db.JournalEntries.AsNoTracking().FirstAsync(e => e.Id == id)).UpdatedAtUtc;
+        Assert.True(await journal.DropMomentAsync(id, 20));
+        Assert.False(await journal.DropMomentAsync(id, 20));
+        held = await db.JournalEntries.AsNoTracking().FirstAsync(e => e.Id == id);
+        Assert.Equal(40, Assert.Single(held.KeptMoments).Sequence);
+        Assert.True(held.UpdatedAtUtc > kept);
+
+        await journal.SaveEntryAsync(draft with { GameId = null }, id);
+        Assert.Empty((await db.JournalEntries.AsNoTracking().FirstAsync(e => e.Id == id)).KeptMoments);
+        Assert.Equal(MomentKept.NoGame, (await journal.KeepMomentAsync(id, 40)).Outcome);
+    }
+
+    [Fact]
+    public async Task Two_desks_keeping_plays_on_one_bet_each_keep_theirs()
+    {
+        // The list is written whole: without the row lock the second writer, having read the list
+        // before the first committed, writes it back without the first one's play.
+        await using var first = fixture.CreateContext();
+        var (game, home, _) = await FinalGameAsync(first, home: 24, away: 20);
+        var source = new Source { Key = $"both-{Guid.NewGuid():N}"[..20], Name = "TEST" };
+        first.Sources.Add(source);
+        await first.SaveChangesAsync();
+        first.GamePlays.AddRange(
+            new GamePlay { GameId = game.Id, SourceId = source.Id, SourcePlayId = "a", Sequence = 40, Type = "Field Goal" },
+            new GamePlay { GameId = game.Id, SourceId = source.Id, SourcePlayId = "b", Sequence = 20, Type = "Kickoff" });
+        await first.SaveChangesAsync();
+        var id = (await Service(first).SaveEntryAsync(
+            new EntryDraft(game.Id, Markets.Spread, null, home.Name, -1.5m, -110, 100m, "draftkings", null))).Id;
+
+        await using var second = fixture.CreateContext();
+        await using (var held = await first.Database.BeginTransactionAsync())
+        {
+            await first.Database.ExecuteSqlAsync($"""SELECT 1 FROM "JournalEntries" WHERE "Id" = {id} FOR UPDATE""");
+            var other = Service(second).KeepMomentAsync(id, 20);
+            await Task.Delay(400);
+            Assert.False(other.IsCompleted, "the second desk waits for the first");
+
+            Assert.Equal(MomentKept.Kept, (await Service(first).KeepMomentAsync(id, 40)).Outcome);
+            await held.CommitAsync();
+            Assert.Equal(MomentKept.Kept, (await other).Outcome);
+        }
+
+        await using var read = fixture.CreateContext();
+        Assert.Equal([20L, 40L], (await read.JournalEntries.AsNoTracking().FirstAsync(e => e.Id == id)).KeptMoments.Select(m => m.Sequence));
+    }
+
+    [Fact]
+    public async Task A_bet_moved_to_another_game_holds_no_play_another_desk_was_keeping_as_it_moved()
+    {
+        // The edit empties the list of the game it leaves. Read before the other desk's play is
+        // committed, the list looks empty already, nothing is written, and that play stays on a bet
+        // now on another game.
+        await using var first = fixture.CreateContext();
+        var (game, home, _) = await FinalGameAsync(first, home: 24, away: 20);
+        var (moved, movedHome, _) = await FinalGameAsync(first, home: 10, away: 3);
+        var source = new Source { Key = $"move-{Guid.NewGuid():N}"[..20], Name = "TEST" };
+        first.Sources.Add(source);
+        await first.SaveChangesAsync();
+        first.GamePlays.Add(new GamePlay { GameId = game.Id, SourceId = source.Id, SourcePlayId = "a", Sequence = 40, Type = "Field Goal" });
+        await first.SaveChangesAsync();
+        var draft = new EntryDraft(game.Id, Markets.Spread, null, home.Name, -1.5m, -110, 100m, "draftkings", null);
+        var id = (await Service(first).SaveEntryAsync(draft)).Id;
+
+        await using var second = fixture.CreateContext();
+        await using (var held = await first.Database.BeginTransactionAsync())
+        {
+            Assert.Equal(MomentKept.Kept, (await Service(first).KeepMomentAsync(id, 40)).Outcome);
+            var edit = Service(second).SaveEntryAsync(draft with { GameId = moved.Id, Outcome = movedHome.Name }, id);
+            await Task.Delay(400);
+            Assert.False(edit.IsCompleted, "the edit waits for the desk keeping a play");
+
+            await held.CommitAsync();
+            await edit;
+        }
+
+        await using var read = fixture.CreateContext();
+        var entry = await read.JournalEntries.AsNoTracking().FirstAsync(e => e.Id == id);
+        Assert.Equal(moved.Id, entry.GameId);
+        Assert.Empty(entry.KeptMoments);
+    }
+
+    [Fact]
+    public async Task A_bet_the_context_holds_and_another_desk_deleted_is_no_entry()
+    {
+        await using var db = fixture.CreateContext();
+        var (game, home, _) = await FinalGameAsync(db, home: 24, away: 20);
+        var draft = new EntryDraft(game.Id, Markets.Spread, null, home.Name, -1.5m, -110, 100m, "draftkings", null);
+        var id = (await Service(db).SaveEntryAsync(draft)).Id;
+
+        await using (var other = fixture.CreateContext())
+            await Service(other).DeleteEntryAsync(id);
+
+        Assert.Equal(MomentKept.NoEntry, (await Service(db).KeepMomentAsync(id, 40)).Outcome);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service(db).SaveEntryAsync(draft, id));
+    }
+
+    [Fact]
+    public async Task A_bet_written_without_the_column_holds_no_moments()
+    {
+        // A journal restored by SQL from before the column: the database's default stands in.
+        await using var db = fixture.CreateContext();
+        var id = await db.Database.SqlQueryRaw<int>("""
+            INSERT INTO "JournalEntries" ("Market", "Outcome", "Book", "PriceTaken", "ManualPrice", "Stake", "PlacedAt", "Result")
+            VALUES ('h2h', 'Nobody', 'draftkings', -110, false, 10, now(), 'Pending') RETURNING "Id" AS "Value"
+            """).ToListAsync();
+
+        Assert.Empty((await db.JournalEntries.AsNoTracking().FirstAsync(e => e.Id == id[0])).KeptMoments);
+    }
+
+    [Fact]
     public async Task An_edited_line_on_a_graded_spread_is_graded_again()
     {
         await using var db = fixture.CreateContext();

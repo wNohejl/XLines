@@ -1,7 +1,9 @@
 @page "/"
 @using XLines.Desk.Windowing
+@using XLines.Web.Components.Desk
 
 <PageTitle>XLines</PageTitle>
 
 @* The whole application is one route. Every former page is now a window on the desk. *@
-<Desk />
+<XLines.Desk.Windowing.Desk />
+<SlipKeeper />

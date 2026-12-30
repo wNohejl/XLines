@@ -10,9 +10,8 @@ namespace XLines.Web.Tests;
 /// <summary>
 /// The court playing each play out: a shot that lands in a live game flies to its basket and its
 /// mark settles, once, and is let go by a change of filter; the latest other play is called over its
-/// half; a run of eight is named and a lead change marked; Replay plays the latest out again; and a
-/// final's shots are watched back with Play and Pause, a step by hand pausing, a filter stopping,
-/// and the timer going with the component.
+/// half; a run of eight is named and a lead change marked; and Replay plays the latest out again. The
+/// window's replay over its shots is CourtReplayTests'.
 /// </summary>
 public class CourtPlayOutTests : DeskTestContext
 {
@@ -31,7 +30,7 @@ public class CourtPlayOutTests : DeskTestContext
         => RenderComponent<CourtGraphic>(p =>
         {
             p.Add(c => c.Plays, plays).Add(c => c.HomeTeamId, Hoops.Home).Add(c => c.AwayTeamId, Hoops.Away)
-                .Add(c => c.HomeAbbrev, "WSH").Add(c => c.AwayAbbrev, "PHI").Add(c => c.Live, live).Add(c => c.Final, final);
+                .Add(c => c.HomeAbbrev, "WSH").Add(c => c.AwayAbbrev, "PHI").Add(c => c.Live, live).Add(c => c.Transport, final ? Transports.Ready : null);
             if (pointer is not null)
                 p.Add(c => c.Pointer, pointer);
         });
@@ -180,126 +179,9 @@ public class CourtPlayOutTests : DeskTestContext
         Assert.NotEqual(take, cut.Find(".court__shot[data-sequence='6'] .court__mark").GetAttribute("data-take"));
         Assert.Null(cut.Find(".court__shot[data-sequence='5'] .court__mark").GetAttribute("data-take"));
 
-        // A game that is over has no Replay; it is watched back instead.
+        // A game that is over has no Replay; its replay is the window's.
         var final = Render(Game(), live: false, final: true);
         Assert.DoesNotContain(final.FindAll("button"), b => b.TextContent.Trim() == "Replay");
-    }
-
-    /// <summary>
-    /// A final rendered for watching back, its timer on a wait the test lets go of: nothing here
-    /// sleeps on real time. Every press is awaited (<c>ClickAsync</c>, never <c>Click</c>): bUnit's
-    /// <c>Click</c> drops the dispatch's task, so while the timer holds the renderer's dispatcher on
-    /// another thread a press is only queued when it returns; the awaited one ends with the handler
-    /// run and the court rendered, so what it does is asserted at once. A step the timer takes
-    /// lands on the dispatcher from another thread, so that render is waited for, and the wait the
-    /// runner asks for after it with <see cref="AutoplayWaits.WaitFor"/>.
-    /// </summary>
-    private (IRenderedComponent<CourtGraphic> Cut, AutoplayWaits Waits) Watching()
-    {
-        var cut = Render(Game(), live: false, final: true);
-        var waits = new AutoplayWaits();
-        cut.Instance.AutoplayWait = waits.Wait;
-        return (cut, waits);
-    }
-
-    private static string[] Ahead(IRenderedFragment cut)
-        => cut.FindAll(".court__shot--ahead").Select(s => s.GetAttribute("data-sequence")!).ToArray();
-
-    [Fact]
-    public async Task A_final_s_shots_are_watched_back_one_at_a_time_with_the_score_beside_the_key()
-    {
-        var (cut, waits) = Watching();
-
-        await PressAsync(cut, "Play");
-        Assert.Equal("1", cut.Find(".court__flight").GetAttribute("data-sequence"));
-        Assert.Equal(new[] { "2", "3", "5", "6" }, Ahead(cut));
-        Assert.Equal("PHI 2–0 WSH · shot 1 of 5", cut.Find(".gamecastdeck__running").TextContent);
-        Assert.Equal("1", cut.Find("svg").GetAttribute("aria-valuenow"));
-        Assert.Empty(cut.FindAll(".court__swing"));
-        Assert.NotNull(Key(cut, "Pause"));
-
-        // The shot is waited on for its flight and a settle.
-        Assert.Equal(1, waits.Count);
-        Assert.Equal(CourtFlight.Pace(CourtFlight.For(Game()[0], Hoops.Home, Hoops.Away)!.HangMs), waits.Delay(0));
-
-        // Let go, the timer steps on.
-        waits.Release(0);
-        cut.WaitForAssertion(() => Assert.Equal("2", cut.Find(".court__flight").GetAttribute("data-sequence")));
-        Assert.Equal("PHI 2–0 WSH · shot 2 of 5", cut.Find(".gamecastdeck__running").TextContent);
-        await waits.WaitFor(2);
-
-        // Pause holds on the shot, and cancels the wait under way.
-        await PressAsync(cut, "Pause");
-        Assert.NotNull(Key(cut, "Play"));
-        Assert.True(waits.Cancelled(1));
-        Assert.Equal(new[] { "3", "5", "6" }, Ahead(cut));
-
-        // Play goes on from the next shot.
-        await PressAsync(cut, "Play");
-        Assert.Equal("3", cut.Find(".court__flight").GetAttribute("data-sequence"));
-        Assert.Equal(3, waits.Count);
-    }
-
-    [Fact]
-    public async Task Watching_back_stops_past_the_last_shot_with_the_court_whole()
-    {
-        var (cut, waits) = Watching();
-        await PressAsync(cut, "Play");
-
-        for (var i = 0; i < 5; i++)
-        {
-            await waits.WaitFor(i + 1);
-            waits.Release(i);
-        }
-
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".gamecastdeck__running")));
-        Assert.Empty(Ahead(cut));
-        Assert.NotNull(Key(cut, "Play"));
-        Assert.Equal("5", cut.Find("svg").GetAttribute("aria-valuenow"));
-        Assert.Equal(5, waits.Count);
-    }
-
-    [Fact]
-    public async Task A_step_by_hand_pauses_and_a_change_of_filter_stops_with_the_court_whole()
-    {
-        var (cut, waits) = Watching();
-        await PressAsync(cut, "Play");
-
-        await cut.Find("svg").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowRight" });
-        Assert.NotNull(Key(cut, "Play"));
-        Assert.True(waits.Cancelled(0));
-        Assert.Equal("PHI 2–0 WSH · shot 2 of 5", cut.Find(".gamecastdeck__running").TextContent);
-        Assert.Equal(new[] { "3", "5", "6" }, cut.FindAll(".court__shot--ahead").Select(s => s.GetAttribute("data-sequence")).ToArray());
-
-        await ChooseAsync(cut, "Q1");
-        Assert.Empty(cut.FindAll(".court__shot--ahead"));
-        Assert.Empty(cut.FindAll(".gamecastdeck__running"));
-        Assert.Empty(cut.FindAll(".court__flight"));
-    }
-
-    [Fact]
-    public async Task A_live_game_is_watched_back_a_quarter_at_a_time_once_that_quarter_is_over()
-    {
-        var cut = Render(Game());
-        Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Trim() == "Play");
-
-        await ChooseAsync(cut, "Q1");
-        Assert.NotNull(Key(cut, "Play"));
-
-        await ChooseAsync(cut, "Q2");
-        Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Trim() == "Play");
-    }
-
-    [Fact]
-    public async Task The_timer_goes_with_the_component()
-    {
-        var (cut, waits) = Watching();
-        await PressAsync(cut, "Play");
-        Assert.False(waits.Cancelled(0));
-
-        DisposeComponents();
-        Assert.True(waits.Cancelled(0));
-        Assert.Equal(1, waits.Count);
     }
 
     [Fact]
@@ -367,17 +249,5 @@ public class CourtPlayOutTests : DeskTestContext
 
         // A game that plays nothing out keeps the key to the marks.
         Assert.DoesNotContain("illustrative", Render(Game(), live: false).Find(".court__key").TextContent);
-    }
-
-    [Fact]
-    public async Task Watching_back_adds_no_live_region()
-    {
-        var (cut, waits) = Watching();
-        await PressAsync(cut, "Play");
-        waits.Release(0);
-        cut.WaitForAssertion(() => Assert.Equal("PHI 2–0 WSH · shot 2 of 5", cut.Find(".gamecastdeck__running").TextContent));
-
-        Assert.Empty(cut.FindAll("[aria-live]"));
-        Assert.Empty(cut.FindAll("[role='status']"));
     }
 }

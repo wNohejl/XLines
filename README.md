@@ -245,6 +245,7 @@ docker compose logs -f web                      # ingestion and alert activity
 | If | Then |
 |---|---|
 | `set POSTGRES_PASSWORD in .env` | Step 2 has not run in this folder. |
+| `run scripts/setup.ps1 to add APP_DB_PASSWORD to .env` | This `.env` is from before the desk had its own database role. Run `.\scripts\setup.ps1` again: it adds the one line and changes nothing else. |
 | Port 9443 is taken | Set `HTTPS_PORT` in `.env` and start again. |
 | The board has games but no prices | No one has pulled lines yet (**Pull data → Pull lines**), or the month is spent: **Ops → Odds feeds** says which. |
 | The board is empty, and Ops says "No stats source" | No key is held and ESPN is off. Enter your key under **Ops → Odds feeds**. |

@@ -1,0 +1,145 @@
+@using XLines.Ingestion.Services
+@using XLines.Web.Services
+@inject IJournalData Journal
+@inject ILogger<KeepMoment> Log
+
+@*
+    The key that keeps the play stood on in the journal, against one of the operator's bets on the game:
+    a key on its own with one bet, a menu naming each with several. For a bet that holds the play
+    already it lets the play go, unasked, since the same press keeps it again. It stands disabled while no play is chosen, rather than come and
+    go under a running replay.
+*@
+
+@if (Bets.Count > 0)
+{
+    <span class="keepmoment">
+        <span class="keepmoment__said" role="status">@_said</span>
+        @if (Bets.Count == 1)
+        {
+            var bet = Bets[0];
+            var kept = Holds(bet);
+            <DeskButton Class="keepmoment__key" Size="DeskKeySize.Small" Icon="@(kept ? DeskIcons.Bookmark : DeskIcons.BookmarkAdd)"
+                        Busy="_busy" Disabled="@(Play is null)" OnClick="() => PressAsync(bet)"
+                        Title="@(Play is null ? ChooseFirst : kept ? $"Remove this play from the journal, where it is kept on {Name(bet)}" : $"Keep this play in the journal, on {Name(bet)}")">
+                @(kept ? "Remove from journal" : Label)
+            </DeskButton>
+        }
+        else if (Play is null)
+        {
+            <DeskButton Class="keepmoment__key" Size="DeskKeySize.Small" Icon="@DeskIcons.BookmarkAdd" Disabled="true" Title="@ChooseFirst">@Label</DeskButton>
+        }
+        else
+        {
+            <DeskPullDown Label="@(Bets.Any(Holds) ? "In journal" : Label)" Class="keepmoment__key" Emphasis="DeskEmphasis.Plain" Size="DeskKeySize.Small"
+                          Align="DeskPopoverAlign.End" Wide="true" Busy="_busy"
+                          Title="Keep this play in the journal against one of your bets, or remove it">
+                @foreach (var bet in Bets)
+                {
+                    <DeskMenuItem @key="bet.Entry.Id" Label="@(Holds(bet) ? $"Remove from {Name(bet)}" : $"Add to {Name(bet)}")" Detail="@Detail(bet)"
+                                  OnClick="() => PressAsync(bet)" />
+                }
+            </DeskPullDown>
+        }
+    </span>
+}
+
+@code {
+    private const string Label = "Add to journal";
+    private const string ChooseFirst = "Choose a play to keep it in the journal";
+
+    /// <summary>The operator's bets on the game.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<OwnBet> Bets { get; set; } = [];
+
+    [Parameter] public string? HomeAbbrev { get; set; }
+
+    [Parameter] public string? AwayAbbrev { get; set; }
+
+    /// <summary>The play stood on, by its sequence; null for none.</summary>
+    [Parameter] public long? Play { get; set; }
+
+    /// <summary>What a bet now holds, by its id, so the window shows it before the journal's own notice comes round.</summary>
+    [Parameter] public EventCallback<(int Bet, IReadOnlyList<KeptMoment> Moments)> OnKept { get; set; }
+
+    /// <summary>The bets held here are behind the journal: read them again.</summary>
+    [Parameter] public EventCallback OnStale { get; set; }
+
+    private bool _busy;
+
+    /// <summary>What came of the last press: said until the play changes.</summary>
+    private string? _said;
+    private long? _saidOf;
+
+    protected override void OnParametersSet()
+    {
+        if (_saidOf != Play)
+            (_said, _saidOf) = (null, Play);
+    }
+
+    private bool Holds(OwnBet bet) => Play is { } play && bet.Entry.KeptMoments.Any(m => m.Sequence == play);
+
+    private string Name(OwnBet bet) => BetMoments.NameOf(bet, HomeAbbrev, AwayAbbrev);
+
+    private static string Detail(OwnBet bet)
+        => BookNames.Display(bet.Entry.Book) + (bet.Entry.IsParlayLeg ? ", a parlay's leg" : string.Empty);
+
+    /// <summary>Keeps the play stood on against a bet, or lets it go where the bet holds it.</summary>
+    private async Task PressAsync(OwnBet bet)
+    {
+        if (_busy || Play is not { } play)
+            return;
+
+        var held = Holds(bet);
+
+        _busy = true;
+        _said = null;
+        string? said;
+        try
+        {
+            var id = bet.Entry.Id;
+            said = held ? await LetGoAsync(bet, id, play) : await KeepAsync(bet, id, play);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Keeping or removing a play on journal entry {Entry} did not go through", bet.Entry.Id);
+            said = held ? "Not removed. Try again." : "Not kept. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        // The replay may have gone on meanwhile: what came of it is said of the play it was.
+        if (Play == play)
+            _said = said;
+    }
+
+    private async Task<string?> LetGoAsync(OwnBet bet, int id, long play)
+    {
+        // False is a play another window let go first, or a bet deleted since: gone, as was asked.
+        if (await Journal.DropMomentAsync(id, play))
+            await OnKept.InvokeAsync((id, [.. bet.Entry.KeptMoments.Where(m => m.Sequence != play)]));
+        else
+            await OnStale.InvokeAsync();
+
+        return $"Removed from {Name(bet)}";
+    }
+
+    private async Task<string?> KeepAsync(OwnBet bet, int id, long play)
+    {
+        var keeping = await Journal.KeepMomentAsync(id, play);
+
+        if (keeping.Outcome == MomentKept.Kept)
+            await OnKept.InvokeAsync((id, keeping.Moments));
+        else
+            await OnStale.InvokeAsync();
+
+        return keeping.Outcome switch
+        {
+            MomentKept.Kept => $"Kept on {Name(bet)}",
+            MomentKept.Already => null,
+            MomentKept.NoEntry => $"Not kept. There is no journal entry {id}.",
+            MomentKept.NoPlay => "Not kept. That play is not among the plays held for this bet's game.",
+            _ => "Not kept. This bet is on no game the desk holds, so it has no plays to keep.",
+        };
+    }
+}

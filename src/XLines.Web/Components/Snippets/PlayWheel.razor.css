@@ -1,10 +1,13 @@
 /* The play-call wheel (PlayWheel.razor): three calls wide, the cursor's in the middle in the
    primary ink and the label weight, its neighbours quieter, both ends fading out under a mask so
-   the strip reads as turning past rather than cut. The strip slides a call's width at a time. */
+   the strip reads as turning past rather than cut. The strip slides a call's width at a time. The
+   middle call is the wider (--at-w): it is the one read, in the larger type, and "Incomplete pass"
+   was cut to "Incomplete p…" in a neighbour's width; the wheel never narrows past it. */
 .playwheel {
-    --call-w: 8.5rem;
-    flex: 0 1 calc(var(--call-w) * 3);
-    min-width: var(--call-w);
+    --call-w: 6.5rem;
+    --at-w: 13rem;
+    flex: 0 1 calc(var(--call-w) * 2 + var(--at-w));
+    min-width: var(--at-w);
     overflow: hidden;
     mask-image: linear-gradient(to right, transparent, var(--text-primary) 22%, var(--text-primary) 78%, transparent);
     cursor: ew-resize;
@@ -13,7 +16,7 @@
 .playwheel__track {
     display: flex;
     /* The cursor's call centred whatever width the wheel is left with. */
-    margin-left: calc(50% - var(--call-w) / 2);
+    margin-left: calc(50% - var(--at-w) / 2);
     transform: translateX(calc(var(--wheel-at, 0) * -1 * var(--call-w)));
     transition: transform var(--dur-base) var(--ease-standard);
 }
@@ -30,6 +33,7 @@
     color: var(--text-secondary);
     cursor: pointer;
     font-variant-numeric: tabular-nums;
+    transition: flex-basis var(--dur-base) var(--ease-standard);
 }
 
 .playwheel__call--ahead {
@@ -41,6 +45,7 @@
 }
 
 .playwheel__call--at {
+    flex-basis: var(--at-w);
     font-size: var(--text-subheadline);
     font-weight: var(--weight-semibold);
     color: var(--text-primary);
@@ -55,12 +60,14 @@
 /* In a narrow card the wheel keeps the middle call and lets the neighbours go first. */
 @container (max-width: 40rem) {
     .playwheel {
-        --call-w: 7rem;
+        --call-w: 5rem;
+        --at-w: 11.5rem;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .playwheel__track {
+    .playwheel__track,
+    .playwheel__call {
         transition: none;
     }
 }

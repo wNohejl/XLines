@@ -166,7 +166,7 @@ public class GameWindowCardsTests : DeskTestContext
         var heading = group!.QuerySelector(".wgroup__bar > h3.wgroup__title");
         Assert.Equal("Lines", heading!.TextContent.Trim());
         Assert.Equal(heading.Id, lines.GetAttribute("aria-labelledby"));
-        Assert.NotNull(lines.Children.FirstOrDefault(c => c.ClassList.Contains("wgroup__foot")));
+        Assert.NotNull(group.QuerySelector(":scope > .wgroup__tail > .wgroup__foot"));
     }
 
     [Fact]

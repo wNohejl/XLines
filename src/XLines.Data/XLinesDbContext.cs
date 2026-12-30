@@ -23,6 +23,7 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
     public DbSet<GameDrive> GameDrives => Set<GameDrive>();
     public DbSet<GamecastBackportMiss> GamecastBackportMisses => Set<GamecastBackportMiss>();
     public DbSet<Gamecast.GamecastInterest> GamecastInterests => Set<Gamecast.GamecastInterest>();
+    public DbSet<Gamecast.SavedGame> SavedGames => Set<Gamecast.SavedGame>();
     public DbSet<GameContext> GameContexts => Set<GameContext>();
     public DbSet<GameOfficial> GameOfficials => Set<GameOfficial>();
 
@@ -70,6 +71,18 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             v => v == null ? 0 : JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
             v => JsonSerializer.Deserialize<Dictionary<string, string>>(
                      JsonSerializer.Serialize(v, jsonOptions), jsonOptions) ?? new());
+
+        // Plays kept against a bet: part of its row, so a list's change is the entry's change. The
+        // comparer reads what the list holds, so adding to it is seen and reading it is not a write.
+        var momentsConverter = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<
+            List<KeptMoment>, string>(
+            v => JsonSerializer.Serialize(v, jsonOptions),
+            v => JsonSerializer.Deserialize<List<KeptMoment>>(v, jsonOptions) ?? new());
+
+        var momentsComparer = new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<KeptMoment>>(
+            (a, c) => a == null ? c == null : c != null && a.SequenceEqual(c),
+            v => v == null ? 0 : v.Aggregate(0, (hash, m) => HashCode.Combine(hash, m)),
+            v => v.ToList());
 
         b.Entity<Sport>(e =>
         {
@@ -349,6 +362,16 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // A game the operator keeps for review, keyed by the game: the key is what makes two desks
+        // saving it at once one row. Deleting the game takes it.
+        b.Entity<Gamecast.SavedGame>(e =>
+        {
+            e.HasKey(x => x.GameId);
+
+            e.HasOne(x => x.Game).WithOne().HasForeignKey<Gamecast.SavedGame>(x => x.GameId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         // A game's circumstances as one provider states them: one row per game and source, so two
         // providers describing one game never overwrite each other. Deleting the game takes it.
         b.Entity<GameContext>(e =>
@@ -424,6 +447,9 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.Property(x => x.SyncId).HasDefaultValueSql("gen_random_uuid()");
             e.HasIndex(x => x.SyncId).IsUnique();
             e.Property(x => x.UpdatedAtUtc).HasDefaultValueSql("now()");
+            e.Property(x => x.KeptMoments).HasColumnType("jsonb")
+                .HasConversion(momentsConverter, momentsComparer)
+                .HasDefaultValueSql("'[]'::jsonb");
             e.HasOne(x => x.Game).WithMany().HasForeignKey(x => x.GameId)
                 .OnDelete(DeleteBehavior.SetNull);
             e.Ignore(x => x.NetReturn);

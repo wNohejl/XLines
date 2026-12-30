@@ -119,6 +119,9 @@ else
                 <option value="@book"></option>
             }
         </datalist>
+        @* The host's book pop-up, where it has books quoting the side: typing a price does not
+           take the list of books away. *@
+        @BookTrailing
     </div>
 </FormRow>
 }
@@ -148,6 +151,9 @@ else
     [Parameter] public bool CanUseFetched { get; set; }
 
     [Parameter] public EventCallback OnUseFetched { get; set; }
+
+    /// <summary>Drawn after the book field in the form layout: the window's book pop-up (PricePicker).</summary>
+    [Parameter] public RenderFragment? BookTrailing { get; set; }
 
     /// <summary>After any field changes, so the host re-reads its offer.</summary>
     [Parameter] public EventCallback OnChanged { get; set; }

@@ -142,4 +142,89 @@ public partial class GamecastPanelTests
         Assert.Equal(3, again.Count);
         Assert.Equal("TD", again[2].Result);
     }
+
+    // ---- One sequence, two rows ----------------------------------------------------------------
+
+    /// <summary>
+    /// ESPN re-issued a drive under a new id: the old row is still stored, under the same number.
+    /// The log is keyed by that number, so both in it would end the render; the newer row is drawn.
+    /// </summary>
+    [Fact]
+    public void Two_stored_drives_with_one_sequence_draw_one_group_the_newer()
+    {
+        TwoDrives();
+        _data.Drives[0] = _data.Drives[0] with { Id = 21 };
+        _data.Drives[1] = _data.Drives[1] with { Id = 23 };
+        _data.Drives.Insert(1, FakeGamecastData.Drive(2, 3, 4, current: false, result: "Fumble", plays: 9, yards: 41) with { Id = 22 });
+
+        var cut = Render(reading: "Play by play");
+
+        Assert.Equal(new string?[] { "2", "1" }, Groups(cut));
+        Assert.Contains("In progress", cut.Find(".gc__drives [data-drive='2']").TextContent);
+        Assert.DoesNotContain("Fumble", cut.Find(".gc__drives").TextContent);
+        Assert.Equal(new string?[] { "4", "3" }, Seqs(cut, ".gc__plays .gc__play"));
+    }
+
+    /// <summary>
+    /// The same while the window is open: a re-issued drive and play take the old rows' places, and
+    /// the old rows, read again by a later change, are not let back in.
+    /// </summary>
+    [Fact]
+    public void A_reissued_drive_and_play_replace_the_held_ones_and_the_old_rows_stay_out()
+    {
+        TwoDrives();
+        _data.Drives[0] = _data.Drives[0] with { Id = 21 };
+        _data.Drives[1] = _data.Drives[1] with { Id = 22 };
+        var cut = Render(reading: "Play by play");
+
+        _data.Drives[1] = _data.Drives[1] with { IsCurrent = false, Result = "Fumble" };
+        _data.Drives.Add(FakeGamecastData.Drive(2, 3, 4, current: true, plays: 3, yards: 14) with { Id = 23 });
+        _data.Plays.Add(FakeGamecastData.Play(4, 2, "J.Hurts sacked, re-issued", id: 2004));
+        Signal("plays", Id);
+
+        cut.WaitForAssertion(() => Assert.Contains("re-issued", cut.Markup), TimeSpan.FromSeconds(5));
+        Assert.Equal(new string?[] { "2", "1" }, Groups(cut));
+        Assert.DoesNotContain("Fumble", cut.Find(".gc__drives").TextContent);
+        Assert.Equal(new string?[] { "2004", "1003" }, OpenIds(cut));
+
+        // A new play stored twice, under two ids, in one read of nothing else.
+        _data.Plays.Add(FakeGamecastData.Play(5, 2, "S.Barkley run for 11 yards"));
+        _data.Plays.Add(FakeGamecastData.Play(5, 2, "S.Barkley run for 12 yards", id: 2005));
+        Signal("plays", Id);
+        cut.WaitForAssertion(() => Assert.Equal(new string?[] { "2005", "2004", "1003" }, OpenIds(cut)), TimeSpan.FromSeconds(5));
+
+        // The old rows restamped, beside a play that says the read has landed.
+        _data.Drives[1] = _data.Drives[1] with { Yards = 41 };
+        _data.Plays[3] = FakeGamecastData.Play(4, 2, "J.Hurts pass incomplete, restamped");
+        _data.Plays.Add(FakeGamecastData.Play(6, 2, "S.Barkley run for 2 yards"));
+        Signal("plays", Id);
+
+        cut.WaitForAssertion(() => Assert.Equal(new string?[] { "1006", "2005", "2004", "1003" }, OpenIds(cut)), TimeSpan.FromSeconds(5));
+        Assert.Equal(new string?[] { "2", "1" }, Groups(cut));
+        Assert.DoesNotContain("Fumble", cut.Find(".gc__drives").TextContent);
+        Assert.DoesNotContain("restamped", cut.Markup);
+    }
+
+    /// <summary>The merges keep the highest id of a sequence, whichever side of the merge it came from.</summary>
+    [Fact]
+    public void The_merges_keep_the_newest_row_of_a_sequence()
+    {
+        var stale = FakeGamecastData.Drive(2, 3, 4, current: false, result: "Fumble") with { Id = 22 };
+        var current = FakeGamecastData.Drive(2, 3, 4, current: true) with { Id = 23 };
+        Assert.Equal(current, Assert.Single(Components.Panels.GamecastPanel.MergeDrives([stale], [current])));
+        Assert.Equal(current, Assert.Single(Components.Panels.GamecastPanel.MergeDrives([current], [stale])));
+
+        var withdrawn = FakeGamecastData.Play(4, 2, "Withdrawn", id: 1004);
+        var replacement = FakeGamecastData.Play(4, 2, "Replacement", id: 2004);
+        Assert.Equal(replacement, Assert.Single(Components.Panels.GamecastPanel.Merge([withdrawn], [replacement])));
+        Assert.Equal(replacement, Assert.Single(Components.Panels.GamecastPanel.Merge([replacement], [withdrawn])));
+    }
+
+    /// <summary>The drives in the log, by number, as they are drawn.</summary>
+    private static string?[] Groups(IRenderedFragment cut)
+        => cut.FindAll(".gc__drives [data-drive]").Select(g => g.GetAttribute("data-drive")).ToArray();
+
+    /// <summary>The ids of the plays drawn in the open drive.</summary>
+    private static string?[] OpenIds(IRenderedFragment cut)
+        => cut.FindAll(".gc__plays .gc__play").Select(r => r.GetAttribute("data-play")).ToArray();
 }

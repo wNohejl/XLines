@@ -21,6 +21,7 @@ public class TableMeasureTests
     [Theory]
     [InlineData("JournalPanel.razor", "<div class=\"wmeasure journal\">", "<DeskTabs")]
     [InlineData("RunsPanel.razor", "<div class=\"wmeasure\">", "<PanelToolbar")]
+    [InlineData("ReplaysPanel.razor", "<div class=\"wmeasure replays\">", "<PanelToolbar")]
     [InlineData("PlayersPanel.razor", "<div class=\"wmeasure wmeasure--narrow\">", "<PanelToolbar")]
     [InlineData("PlayerPanel.razor", "<div class=\"wmeasure\">", "@if (Failed)")]
     [InlineData("IncidentsPanel.razor", "<div class=\"wmeasure incidents\">", "@if (Failed)")]

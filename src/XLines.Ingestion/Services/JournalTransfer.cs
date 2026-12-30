@@ -46,10 +46,16 @@ public sealed class JournalImportPlan
     /// <summary>Games and players the file names that this database does not hold, and what was done about each.</summary>
     public List<string> Unresolved { get; } = [];
 
+    /// <summary>What the import found about the file's owner and signature (ADR 0035).</summary>
+    public List<string> Owner { get; } = [];
+
     public bool Writes => new[] { Entries, Parlays, Settings }.Any(t => t.New + t.Updated + t.Deleted > 0);
 
     public IEnumerable<string> Lines()
     {
+        foreach (var owner in Owner)
+            yield return $"owner:    {owner}";
+
         yield return $"entries:  {Entries}";
         yield return $"parlays:  {Parlays}";
         yield return $"settings: {Settings}";
@@ -84,7 +90,9 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
 
     public const string Usage =
         "The journal travels as a file: --job journal:export --out data/personal/journal.json, then on the other machine "
-        + "--job journal:import --in data/personal/journal.json [--dry-run true]. The file must not be one git would commit.";
+        + "--job journal:import --in data/personal/journal.json [--dry-run true]. The file must not be one git would commit. "
+        + "With an owner.json beside the file (or --owner <file>) the export is signed and the import checks it; "
+        + "--allow-unsigned true takes a file from before signing.";
 
     /// <summary>A fallback match may move this far from the file's start: a rescheduled first pitch, not another day's game.</summary>
     public static readonly TimeSpan FallbackStartTolerance = TimeSpan.FromHours(12);
@@ -126,13 +134,22 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
                 Note = p.Note
             }).ToList(),
             Tombstones = tombstones.Select(t => new JournalFileTombstone(t.SyncId, t.Kind, t.DeletedAtUtc)).ToList(),
-            Settings = settings.Where(s => !JournalFile.MachineSettings.Contains(s.Key))
+            Owner = OwnerOf(settings),
+            Settings = settings.Where(s => JournalFile.Travels(s.Key))
                 .Select(s => new JournalFileSetting(s.Key, s.Value, s.UpdatedAtUtc)).ToList()
         };
     }
 
     /// <summary>Writes the journal to <paramref name="path"/>, refusing a path git would commit, and logs the transfer.</summary>
-    public async Task<string> ExportAsync(string path, CancellationToken ct = default)
+    public Task<string> ExportAsync(string path, CancellationToken ct = default) => ExportAsync(path, null, ct);
+
+    /// <summary>
+    /// The same, signed by <paramref name="owner"/> (ADR 0035), or by the owner file beside
+    /// <paramref name="path"/> when none is given. With neither, the file is written unsigned, as
+    /// a desk with no owner file always has. A database stamped as someone else's is refused; one
+    /// not yet stamped takes the owner's id and name.
+    /// </summary>
+    public async Task<string> ExportAsync(string path, JournalOwner? owner, CancellationToken ct = default)
     {
         if (RepositoryGuard.Refusal(path) is { } refusal)
             throw new InvalidOperationException(refusal);
@@ -140,16 +157,22 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
         var full = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
 
+        owner ??= JournalOwner.Beside(full);
+        if (owner is not null)
+            await ClaimAsync(owner, "exported", ct);
+
         var file = await ReadAsync(ct);
 
         // Written beside itself and moved, so a failed write never replaces the last good file.
         var partial = full + ".partial";
-        await File.WriteAllTextAsync(partial, file.Serialize(), ct);
+        await File.WriteAllTextAsync(partial, owner is null ? file.Serialize() : file.SerializeSigned(owner), ct);
         File.Move(partial, full, overwrite: true);
 
         db.DataTransfers.Add(Transfer(DataTransferKind.JournalExported, new
         {
             file = Path.GetFileName(full),
+            owner = owner?.Id,
+            signed = owner is not null,
             entries = file.Entries.Count,
             parlays = file.Parlays.Count,
             tombstones = file.Tombstones.Count,
@@ -158,7 +181,83 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
         await db.SaveChangesAsync(ct);
 
         return $"Journal written: {full}. {file.Entries.Count} entries, {file.Parlays.Count} parlays, "
-               + $"{file.Tombstones.Count} deletions, {file.Settings.Count} settings.";
+               + $"{file.Tombstones.Count} deletions, {file.Settings.Count} settings. "
+               + (owner is null ? "Unsigned: no owner file." : $"Signed by {owner.Stamp}.");
+    }
+
+    // ---- Owner (ADR 0035) ----------------------------------------------------------------------
+
+    private static OwnerStamp? OwnerOf(IEnumerable<AppSetting> settings)
+    {
+        var byKey = settings.Where(s => JournalFile.OwnerSettings.Contains(s.Key)).ToDictionary(s => s.Key, s => s.Value);
+        return byKey.TryGetValue(AppSetting.OwnerId, out var id) && Guid.TryParse(id, out var parsed)
+            ? new OwnerStamp(parsed, byKey.GetValueOrDefault(AppSetting.OwnerName) ?? string.Empty)
+            : null;
+    }
+
+    private async Task<OwnerStamp?> DatabaseOwnerAsync(CancellationToken ct)
+        => OwnerOf(await db.AppSettings.AsNoTracking()
+            .Where(s => s.Key == AppSetting.OwnerId || s.Key == AppSetting.OwnerName).ToListAsync(ct));
+
+    /// <summary>
+    /// Stages this database's stamp as <paramref name="owner"/>'s where it has none, and refuses
+    /// where it is someone else's. Returns whether the stamp is new. The caller saves.
+    /// </summary>
+    private async Task<bool> StageClaimAsync(JournalOwner owner, string done, CancellationToken ct)
+    {
+        var held = await DatabaseOwnerAsync(ct);
+
+        if (held is not null && held.Id != owner.Id)
+            throw new InvalidOperationException(
+                $"This database is {held}'s, and the owner file is {owner.Stamp}'s. Nothing was {done}: "
+                + "one database holds one person's journal. Point the job at your own database, or use your own owner file.");
+
+        if (held is not null)
+            return false;
+
+        db.AppSettings.Add(new AppSetting { Key = AppSetting.OwnerId, Value = owner.Id.ToString() });
+        db.AppSettings.Add(new AppSetting { Key = AppSetting.OwnerName, Value = owner.Name });
+        return true;
+    }
+
+    private async Task ClaimAsync(JournalOwner owner, string done, CancellationToken ct)
+    {
+        if (await StageClaimAsync(owner, done, ct))
+            await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Whether the file may be merged here, decided before any row is looked at: with an owner
+    /// file, the journal must be that owner's and signed with their key; without one, it must at
+    /// least not be stamped as someone else's than this database. Throws the refusal; returns
+    /// what to say otherwise.
+    /// </summary>
+    private async Task<string> AdmitAsync(string text, JournalFile file, JournalOwner? owner, bool allowUnsigned, CancellationToken ct)
+    {
+        var held = await DatabaseOwnerAsync(ct);
+        var mine = owner?.Stamp ?? held;
+
+        if (file.Owner is { } theirs && mine is not null && theirs.Id != mine.Id)
+            throw new InvalidOperationException(
+                $"This journal file is {theirs}'s, and this desk is {mine}'s. Nothing was merged.");
+
+        if (owner is null)
+            return file.Signature is null
+                ? "unsigned file, and no owner file here; merged as it is."
+                : $"signed by {file.Owner}; not checked, there is no owner file here.";
+
+        if (file.Signature is null)
+            return allowUnsigned
+                ? "unsigned file, taken because --allow-unsigned was given."
+                : throw new InvalidOperationException(
+                    "This journal file is not signed, and this desk has an owner file. A file from before signing is taken once with "
+                    + "--allow-unsigned true (restore-journal.ps1 -AllowUnsigned); publish again from the other machine to sign it.");
+
+        if (file.Owner is null || !owner.Verifies(JournalOwner.Canonical(text), file.Signature))
+            throw new InvalidOperationException(
+                $"This journal file's signature is not {owner.Stamp}'s: it was changed after it was signed, or signed with another key. Nothing was merged.");
+
+        return $"signed by {owner.Stamp}; signature verified.";
     }
 
     private static JournalFileEntry ToFile(JournalEntry e) => new()
@@ -189,7 +288,8 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
         ClosingBook = e.ClosingBook,
         ClosingFairProbability = e.ClosingFairProbability,
         ClosingFairBasis = e.ClosingFairBasis,
-        Note = e.Note
+        Note = e.Note,
+        KeptMoments = [.. e.KeptMoments]
     };
 
     private static TeamReference Team(Team t) => new(t.Name, t.Abbrev, new Dictionary<string, string>(t.ExternalIds));
@@ -197,23 +297,43 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
     // ---- Import --------------------------------------------------------------------------------
 
     /// <summary>Merges the file at <paramref name="path"/> into this journal, or with <paramref name="dryRun"/> only says what it would do.</summary>
-    public async Task<JournalImportPlan> ImportAsync(string path, bool dryRun, CancellationToken ct = default)
+    public Task<JournalImportPlan> ImportAsync(string path, bool dryRun, CancellationToken ct = default)
+        => ImportAsync(path, dryRun, null, false, ct);
+
+    /// <summary>
+    /// The same, checked against <paramref name="owner"/> (ADR 0035), or the owner file beside
+    /// <paramref name="path"/> when none is given: the file must be that owner's and carry their
+    /// signature, unless <paramref name="allowUnsigned"/> takes one written before signing.
+    /// </summary>
+    public async Task<JournalImportPlan> ImportAsync(string path, bool dryRun, JournalOwner? owner, bool allowUnsigned, CancellationToken ct = default)
     {
         var full = Path.GetFullPath(path);
         if (!File.Exists(full))
             throw new FileNotFoundException($"No journal file at {full}. Export one on the other machine (--job {ExportJob}) and copy it here.", full);
 
-        var file = JournalFile.Parse(await File.ReadAllTextAsync(full, ct));
-        return await MergeAsync(file, Path.GetFileName(full), dryRun, ct);
+        var text = await File.ReadAllTextAsync(full, ct);
+        var file = JournalFile.Parse(text);
+
+        owner ??= JournalOwner.Beside(full);
+        var admitted = await AdmitAsync(text, file, owner, allowUnsigned, ct);
+
+        var plan = await MergeAsync(file, Path.GetFileName(full), dryRun, owner, ct);
+        plan.Owner.Insert(0, admitted);
+        return plan;
     }
 
     /// <summary>Merges a file already read. All in one transaction, retried whole if the connection drops.</summary>
-    public async Task<JournalImportPlan> MergeAsync(JournalFile file, string? fileName, bool dryRun, CancellationToken ct = default)
+    public Task<JournalImportPlan> MergeAsync(JournalFile file, string? fileName, bool dryRun, CancellationToken ct = default)
+        => MergeAsync(file, fileName, dryRun, null, ct);
+
+    private async Task<JournalImportPlan> MergeAsync(JournalFile file, string? fileName, bool dryRun, JournalOwner? owner, CancellationToken ct)
     {
         if (dryRun)
         {
             db.ChangeTracker.Clear();
             var plan = await PlanAsync(file, ct);
+            if (owner is not null && await DatabaseOwnerAsync(ct) is null)
+                plan.Owner.Add($"this database would be stamped as {owner.Stamp}'s.");
             db.ChangeTracker.Clear();
             return plan;
         }
@@ -225,11 +345,22 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
 
+            // The plan writes whole rows from what it read, the kept plays' list among them. A play
+            // kept on either desk while it is worked out would be written over, so the entries are
+            // held first, in id order; a writer of one waits for the import and reads what it left.
+            await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "JournalEntries" ORDER BY "Id" FOR UPDATE""", ct);
+
             var plan = await PlanAsync(file, ct);
+
+            // The stamp goes in with the merge, so a file that cannot be merged claims nothing.
+            if (owner is not null && await StageClaimAsync(owner, "merged", ct))
+                plan.Owner.Add($"this database is now stamped as {owner.Stamp}'s.");
 
             db.DataTransfers.Add(Transfer(DataTransferKind.JournalImported, new
             {
                 file = fileName,
+                owner = file.Owner?.Id,
+                signed = file.Signature is not null,
                 exportedAtUtc = file.ExportedAtUtc,
                 from = file.Machine,
                 entries = Tally(plan.Entries),
@@ -436,7 +567,7 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
 
         foreach (var s in file.Settings)
         {
-            if (JournalFile.MachineSettings.Contains(s.Key))
+            if (!JournalFile.Travels(s.Key))
                 continue;
 
             var local = settings.GetValueOrDefault(s.Key);

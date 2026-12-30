@@ -9,12 +9,12 @@ namespace XLines.Web.Tests;
 
 /// <summary>
 /// The field playing a play out: the ball flying the play's path once when it lands, the result
-/// called on the turf, Replay under a live field, and Play stepping a finished drive by itself —
-/// pausing on any step, stopping at the end, and going with the field.
+/// called on the turf, Replay under a live field, and a finished drive's plays flying as it is
+/// stepped or as the window's replay puts them up.
 ///
 /// <para>
 /// Every press is awaited (<c>ClickAsync</c>, never <c>Click</c>): bUnit's <c>Click</c> drops the
-/// dispatch's task, so when the renderer's dispatcher is held — by the autoplay timer stepping on
+/// dispatch's task, so when the renderer's dispatcher is held — by a replay's timer stepping on
 /// another thread — the press is only queued when <c>Click</c> returns, and what follows would assert
 /// on the render before it. The awaited dispatch ends once the handler has run and the field has
 /// rendered.
@@ -192,11 +192,9 @@ public class FieldGraphicPlayOutTests : DeskTestContext
             .Add(s => s.HomeAbbrev, "WSH").Add(s => s.AwayAbbrev, "PHI").Add(s => s.Sport, "nfl")
             .Add(s => s.Replay, true).Add(s => s.HomeBall, false).Add(s => s.Label, "Field: drive 9, PHI")
             .Add(s => s.DriveStartYardLine, 77).Add(s => s.DriveEndYardLine, 0).Add(s => s.DriveResult, "Touchdown")
-            .Add(s => s.DrivePlays, Drive9).Add(s => s.Drive, 9));
+            .Add(s => s.DrivePlays, Drive9).Add(s => s.Drive, 9).Add(s => s.Transport, Transports.Ready));
 
     private static string Count(IRenderedFragment cut) => cut.Find(".gamecastdeck__count").TextContent.Trim();
-
-    private static string PlayKey(IRenderedFragment cut) => cut.Find("button.gamecastdeck__autoplay").TextContent.Trim();
 
     [Fact]
     public async Task A_finished_drive_opens_whole_and_still_and_a_step_flies_the_play_stepped_to()
@@ -217,109 +215,37 @@ public class FieldGraphicPlayOutTests : DeskTestContext
     }
 
     [Fact]
-    public async Task Play_steps_through_the_drive_by_itself_and_stops_at_its_end()
+    public async Task Play_and_Pause_ask_the_window_and_a_step_by_hand_does_not()
     {
+        var asks = new List<ReplayAsk>();
         var cut = Finished();
-        var waits = new AutoplayWaits();
-        cut.Instance.AutoplayWait = waits.Wait;
+        cut.SetParametersAndRender(p => p.Add(s => s.OnTransport, asks.Add));
 
         var play = cut.Find("button.gamecastdeck__autoplay");
-        Assert.Equal(("Play", "Play the drive"), (PlayKey(cut), play.GetAttribute("aria-label")));
-
-        // Shown whole, the drive plays from its first play.
+        Assert.Equal(("Play", "Play the drive"), (play.TextContent.Trim(), play.GetAttribute("aria-label")));
         await play.ClickAsync(new MouseEventArgs());
+        Assert.Equal([new ReplayAsk()], asks);
+        // The field plays nothing by itself: the window puts each play up.
+        Assert.Empty(cut.FindAll(".fieldgraphic__flights"));
+
+        cut.SetParametersAndRender(p => p.Add(s => s.Transport, Transports.On(0)).Add(s => s.Chosen, 1));
         Assert.Equal("Play 1 of 4", Count(cut));
-        Assert.Equal("Pause", PlayKey(cut));
-        Assert.Equal("Pause the drive", cut.Find("button.gamecastdeck__autoplay").GetAttribute("aria-label"));
         Assert.Equal("1", cut.Find(".fieldgraphic__flights").GetAttribute("data-sequence"));
-        Assert.Equal(1, waits.Count);
+        Assert.Equal("Pause the replay", cut.Find("button.gamecastdeck__autoplay").GetAttribute("aria-label"));
 
-        waits.Release(0);
-        cut.WaitForAssertion(() => Assert.Equal("Play 2 of 4", Count(cut)));
-        Assert.Equal("Sack", cut.Find(".fieldgraphic__call").TextContent.Trim());
-
-        await waits.WaitFor(2);
-        waits.Release(1);
-        cut.WaitForAssertion(() => Assert.Equal("Play 3 of 4", Count(cut)));
-
-        await waits.WaitFor(3);
-        waits.Release(2);
-
-        // The last play: shown with the drive's end, called, and playing back is over.
-        cut.WaitForAssertion(() => Assert.Equal("Play 4 of 4", Count(cut)));
-        cut.WaitForAssertion(() => Assert.Equal("Play", PlayKey(cut)));
-        Assert.Equal("Touchdown", cut.Find(".fieldgraphic__call").TextContent.Trim());
-        Assert.Single(cut.FindAll(".fieldgraphic__end"));
-        Assert.Equal(3, waits.Count);
+        await cut.Find("button[title='Next play']").ClickAsync(new MouseEventArgs());
+        Assert.Single(asks);
     }
 
     [Fact]
-    public async Task A_manual_step_pauses_a_drive_playing_back()
+    public void A_replay_running_is_not_a_live_region_and_a_pause_makes_the_count_one_again()
     {
         var cut = Finished();
-        var waits = new AutoplayWaits();
-        cut.Instance.AutoplayWait = waits.Wait;
-
-        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
-        waits.Release(0);
-        cut.WaitForAssertion(() => Assert.Equal("Play 2 of 4", Count(cut)));
-        await waits.WaitFor(2);
-
-        await cut.Find("button[title='Previous play']").ClickAsync(new MouseEventArgs());
-
-        Assert.Equal("Play 1 of 4", Count(cut));
-        Assert.Equal("Play", PlayKey(cut));
-        Assert.True(waits.Cancelled(1));
-
-        // Play again goes on from where it stands.
-        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
-        Assert.Equal("Play 2 of 4", Count(cut));
-        Assert.Equal(3, waits.Count);
-
-        // And Pause stops it where it is.
-        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
-        Assert.Equal("Play 2 of 4", Count(cut));
-        Assert.Equal("Play", PlayKey(cut));
-        Assert.True(waits.Cancelled(2));
-    }
-
-    [Fact]
-    public async Task A_drive_playing_back_stops_when_the_field_goes_or_the_drive_changes()
-    {
-        var cut = Finished();
-        var waits = new AutoplayWaits();
-        cut.Instance.AutoplayWait = waits.Wait;
-
-        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
-        cut.SetParametersAndRender(p => p.Add(s => s.Drive, 10));
-        Assert.True(waits.Cancelled(0));
-        Assert.Equal("Play", PlayKey(cut));
-        Assert.Equal("Play 4 of 4", Count(cut));
-
-        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
-        Assert.Equal(2, waits.Count);
-        DisposeComponents();
-        Assert.True(waits.Cancelled(1));
-    }
-
-    [Fact]
-    public async Task A_drive_playing_itself_is_not_a_live_region_and_a_pause_makes_the_count_one_again()
-    {
-        var cut = Finished();
-        var waits = new AutoplayWaits();
-        cut.Instance.AutoplayWait = waits.Wait;
-
-        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
+        cut.SetParametersAndRender(p => p.Add(s => s.Transport, Transports.On(0)).Add(s => s.Chosen, 1));
         Assert.Empty(cut.FindAll("[aria-live]"));
         Assert.Empty(cut.FindAll("[role='status']"));
 
-        // A step the timer takes is not announced either.
-        waits.Release(0);
-        cut.WaitForAssertion(() => Assert.Equal("Play 2 of 4", Count(cut)));
-        Assert.Empty(cut.FindAll("[aria-live]"));
-
-        // Paused, a step by hand is announced again.
-        await cut.Find("button.gamecastdeck__autoplay").ClickAsync(new MouseEventArgs());
+        cut.SetParametersAndRender(p => p.Add(s => s.Transport, Transports.On(0, playing: false)));
         var count = Assert.Single(cut.FindAll("[aria-live]"));
         Assert.Equal(("status", "polite"), (count.GetAttribute("role"), count.GetAttribute("aria-live")));
         Assert.Contains("gamecastdeck__count", count.ClassName);

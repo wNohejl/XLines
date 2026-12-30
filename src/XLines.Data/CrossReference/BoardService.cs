@@ -91,7 +91,11 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
         // Anything the scan tier no longer holds is asked of the permanent record. That is the
         // whole point of promotion (ADR 0010): the close outlives the stream, so a game in play
         // still has a number even though its scans are gone.
-        var missing = gameIds.Where(id => !byGame.ContainsKey(id)).ToList();
+        // A started game whose scans all predate the start is asked too: those are not on offer.
+        var missing = games
+            .Where(g => BoardComposer.OnOffer(g, byGame.GetValueOrDefault(g.Id), now).Count == 0)
+            .Select(g => g.Id)
+            .ToList();
 
         var closesByGame = missing.Count == 0 ? [] : await ClosesByGameAsync(missing, visible, ct);
 
@@ -388,7 +392,9 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
 
         var live = (await LatestByGameAsync([gameId], visible, ct)).GetValueOrDefault(gameId) ?? [];
 
-        var closing = live.Count > 0
+        var now = Clock.GetUtcNow();
+
+        var closing = BoardComposer.OnOffer(game, live, now).Count > 0
             ? []
             : (await ClosesByGameAsync([gameId], visible, ct)).GetValueOrDefault(gameId) ?? [];
 
@@ -400,7 +406,7 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
             ? null
             : (await LastPullBySportAsync([game.Sport!], ct)).TryGetValue(game.SportId, out var at) ? at : null;
 
-        var row = BoardComposer.Compose(game, live, closing, scanned, Clock.GetUtcNow()) with
+        var row = BoardComposer.Compose(game, live, closing, scanned, now) with
         {
             Bout = (await db.Bouts.AsNoTracking().FirstOrDefaultAsync(b => b.GameId == gameId, ct)).ForTier(Tier)
         };

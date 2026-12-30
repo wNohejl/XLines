@@ -43,10 +43,10 @@ services:
     environment:
       ASPNETCORE_URLS: "http://+:8080"
       Hosting__BehindProxy: "true"
-      # "*" until you know the node's name; then set XLINES_TAILNET_HOST in .env to
+      # Any tailnet name until you know the node's; then set XLINES_TAILNET_HOST in .env to
       # <TS_HOSTNAME>.<tailnet>.ts.net and anything else is refused with a 400. Serve passes
       # the visitor's Host through unchanged.
-      AllowedHosts: ${XLINES_TAILNET_HOST:-*}
+      AllowedHosts: ${XLINES_TAILNET_HOST:-*.ts.net}
       Access__Mode: Gated
       Access__OperatorCodeHash: ${ACCESS_OPERATOR_CODE_HASH:?make one with scripts/remote/new-access-code.ps1}
       Access__GuestCodeHash: ${ACCESS_GUEST_CODE_HASH:-}

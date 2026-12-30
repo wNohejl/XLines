@@ -24,6 +24,24 @@ public enum MergeAction
 /// <summary>One copy of a row: when it last changed and what it holds.</summary>
 public readonly record struct Versioned<T>(DateTime UpdatedAtUtc, T Content);
 
+/// <summary>An entry's kept moments as content: two copies are the same when they hold the same moments.</summary>
+public sealed record KeptMoments(IReadOnlyList<KeptMoment> Items)
+{
+    public bool Equals(KeptMoments? other) => other is not null && Items.SequenceEqual(other.Items);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (var item in Items)
+            hash.Add(item);
+
+        return hash.ToHashCode();
+    }
+
+    /// <summary>In play order, as they are kept, so the order a file lists them in is no difference.</summary>
+    public static KeptMoments Of(IEnumerable<KeptMoment> moments) => new([.. moments.OrderBy(m => m.Sequence)]);
+}
+
 /// <summary>
 /// An entry's content in this database's terms: everything a merge compares, with the game and
 /// player as this database's ids once the file's references are resolved. The row id, the
@@ -51,18 +69,21 @@ public sealed record EntryContent(
     string? ClosingBook,
     double? ClosingFairProbability,
     string? ClosingFairBasis,
-    string? Note)
+    string? Note,
+    KeptMoments? Moments = null)
 {
     public static EntryContent Of(JournalEntry e) => new(
         e.GameId, e.PlayerId, e.ParlayGroupId, e.Market, e.Outcome, e.FreeTextMarket, e.Book, e.LineTaken,
         e.PriceTaken, e.ManualPrice, e.Stake, e.PlacedAt, e.Result, e.Payout, e.SettledAt, e.ClosingCapturedAt,
-        e.ClosingPrice, e.ClosingPoints, e.ClosingBook, e.ClosingFairProbability, e.ClosingFairBasis, e.Note);
+        e.ClosingPrice, e.ClosingPoints, e.ClosingBook, e.ClosingFairProbability, e.ClosingFairBasis, e.Note,
+        KeptMoments.Of(e.KeptMoments));
 
     /// <summary>The file's entry with its references resolved to this database's ids (null where they did not resolve).</summary>
     public static EntryContent Of(JournalFileEntry e, int? gameId, int? playerId) => new(
         gameId, playerId, e.ParlayId, e.Market, e.Outcome, e.FreeTextMarket, e.Book, e.LineTaken,
         e.PriceTaken, e.ManualPrice, e.Stake, e.PlacedAt, e.Result, e.Payout, e.SettledAt, e.ClosingCapturedAt,
-        e.ClosingPrice, e.ClosingPoints, e.ClosingBook, e.ClosingFairProbability, e.ClosingFairBasis, e.Note);
+        e.ClosingPrice, e.ClosingPoints, e.ClosingBook, e.ClosingFairProbability, e.ClosingFairBasis, e.Note,
+        e.KeptMoments is null ? null : KeptMoments.Of(e.KeptMoments));
 
     /// <summary>Writes this content onto an entry. The close's row id is the caller's: it is this database's.</summary>
     public void ApplyTo(JournalEntry e)
@@ -89,6 +110,7 @@ public sealed record EntryContent(
         e.ClosingFairProbability = ClosingFairProbability;
         e.ClosingFairBasis = ClosingFairBasis;
         e.Note = Note;
+        e.KeptMoments = [.. Moments?.Items ?? []];
     }
 }
 
@@ -176,13 +198,15 @@ public static class JournalMerge
     /// <summary>
     /// The file's content as this database should compare it, when one of its references did not
     /// resolve here: a game or player this copy already knows is kept, not erased by a file that
-    /// could not name it here.
+    /// could not name it here. Kept moments the same: a file from a build that knew of none does not
+    /// erase this copy's.
     /// </summary>
     public static EntryContent KeepKnownLinks(EntryContent incoming, EntryContent? local, bool gameUnresolved, bool playerUnresolved)
         => local is null ? incoming : incoming with
         {
             GameId = gameUnresolved ? local.GameId : incoming.GameId,
-            PlayerId = playerUnresolved ? local.PlayerId : incoming.PlayerId
+            PlayerId = playerUnresolved ? local.PlayerId : incoming.PlayerId,
+            Moments = incoming.Moments ?? local.Moments
         };
 
     /// <summary>Whether <paramref name="incoming"/> is <paramref name="local"/> with a game or player filled in that it lacked.</summary>

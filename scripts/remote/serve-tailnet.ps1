@@ -13,7 +13,7 @@
     (and allowed by its ACLs) can reach it. Nothing is published to the internet: that would be
     Tailscale Funnel, which this script never runs and refuses to leave on. See ADR 0022.
 
-    Two settings must be on in the desk this proxies to, in src/XLines.Web/appsettings.Local.json
+    Three settings must be on in the desk this proxies to, in src/XLines.Web/appsettings.Local.json
     (gitignored, read on every start; make the hash with scripts/remote/new-access-code.ps1):
 
         {
@@ -35,9 +35,9 @@
     share, or a second person you invite, is on it too; and Open mode lets whoever reaches the
     desk spend odds credits and read the journal (ADR 0018).
 
-    AllowedHosts is optional tightening: with it, a request naming any other host gets a 400.
-    Keep localhost in the list or the desk refuses you at http://localhost:<port>. This script
-    prints the exact value once Serve is on.
+    AllowedHosts must name this machine's tailnet name: by default the desk answers only to
+    localhost, and a request naming any other host gets a 400. Keep localhost in the list or the
+    desk refuses you at http://localhost:<port>. This script prints the exact value once Serve is on.
 
     One-time, by hand: install Tailscale on this machine and on each device you want to use,
     sign in to the same tailnet, and in the admin console's DNS page enable MagicDNS and HTTPS

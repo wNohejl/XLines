@@ -69,6 +69,15 @@ function Get-PgPassword([string]$Root) {
     $Matches[1].Trim()
 }
 
+# One value from .env, or $null: for a setting a script can do without.
+function Get-EnvValue([string]$Root, [string]$Name) {
+    $envFile = Join-Path $Root '.env'
+    if (-not (Test-Path $envFile)) { return $null }
+    $match = [regex]::Match([string](Get-Content $envFile -Raw), "(?m)^$Name=(.+)$")
+    if ($match.Success) { return $match.Groups[1].Value.Trim() }
+    return $null
+}
+
 <#
     The compose files this machine runs Postgres with, in order: docker-compose.yml and
     compose/dev.yml always, and compose/tailnet-db.yml when .env names a TAILNET_IP (ADR 0023).
@@ -178,3 +187,83 @@ function Invoke-JournalJob {
     }
     finally { $env:PGPASSWORD = $saved }
 }
+
+<#
+    The owner of this desk's personal data (ADR 0035): data/personal/owner.json, holding an id, a
+    name and a signing key. publish-journal.ps1 and publish-data.ps1 stamp and sign what they write
+    with it; restore-journal.ps1 and restore-data.ps1 check what they read against it.
+
+    It lives in data/personal and nowhere else: ignored by this public repository, and, for the
+    owner, tracked in the private clone, so the key reaches their other machine with the journal.
+    -Create makes one where there is none, and refuses if the public repository would pick it up.
+    Returns $null when there is none and -Create was not asked.
+#>
+function Get-Owner {
+    param(
+        [Parameter(Mandatory)] [string]$Root,
+        [switch]$Create,
+        [string]$Name
+    )
+
+    $private = Join-Path (Join-Path $Root 'data') 'personal'
+    $file = Join-Path $private 'owner.json'
+
+    if (-not (Test-Path -LiteralPath $file)) {
+        if (-not $Create) { return $null }
+
+        $ErrorActionPreference = 'Continue'
+        Push-Location $Root
+        try { & git check-ignore -q -- data/personal/owner.json; $ignored = $LASTEXITCODE -eq 0 }
+        finally { Pop-Location }
+        if (-not $ignored) { throw "data/personal/ is not ignored by git. Add it to .gitignore before an owner file, which holds a signing key, is written there." }
+
+        New-Item -ItemType Directory -Force $private | Out-Null
+        if (-not $Name) {
+            # The private clone's own git identity where there is one; this machine's user otherwise.
+            if (Test-Path (Join-Path $private '.git')) { $Name = "$(& git -C $private config user.name 2>$null)".Trim() }
+            if (-not $Name) { $Name = [Environment]::UserName }
+        }
+
+        $key = New-Object byte[] 32
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $rng.GetBytes($key) } finally { $rng.Dispose() }
+
+        $new = [ordered]@{
+            id           = [guid]::NewGuid().ToString()
+            name         = $Name
+            createdAtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            key          = [Convert]::ToBase64String($key)
+        }
+        # No byte-order mark: the Worker and git both read it as plain UTF-8.
+        [System.IO.File]::WriteAllText($file, (($new | ConvertTo-Json) + "`n"), (New-Object System.Text.UTF8Encoding $false))
+        Write-Host "Owner file created: $file ($Name, $($new.id)). It holds your signing key: it belongs in data/personal and your private repository, nowhere else."
+    }
+    elseif ($Name) {
+        Write-Host "data/personal/owner.json already names its owner; -Owner is only read when the file is first made."
+    }
+
+    # Read as text and parsed by hand where it matters: ConvertFrom-Json in PowerShell 7 turns a
+    # date-shaped string into a DateTime, which the id and the key never are.
+    $owner = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    $parsed = [guid]::Empty
+    if (-not [guid]::TryParse("$($owner.id)", [ref]$parsed) -or $parsed -eq [guid]::Empty) { throw "$file has no usable `"id`"." }
+    try { $bytes = [Convert]::FromBase64String("$($owner.key)") } catch { throw "$file has a `"key`" that is not base64." }
+    if ($bytes.Length -lt 32) { throw "$file has a `"key`" shorter than 32 bytes." }
+
+    [pscustomobject]@{ Id = $parsed.ToString(); Name = "$($owner.name)"; Key = "$($owner.key)"; File = $file }
+}
+
+# The owner's signature over a text, as the journal and the snapshot manifest carry it.
+function Get-OwnerSignature {
+    param([Parameter(Mandatory)] $Owner, [Parameter(Mandatory)] [string]$Text)
+
+    $hmac = New-Object System.Security.Cryptography.HMACSHA256 (, [Convert]::FromBase64String($Owner.Key))
+    try { 'HMAC-SHA256:' + [Convert]::ToBase64String($hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Text))) }
+    finally { $hmac.Dispose() }
+}
+
+# What a snapshot's signature covers: whose it is and the archive's own hash, so a dump swapped
+# under a signed manifest, or a manifest re-stamped with another owner, both fail the check.
+function Get-SnapshotSigningText([string]$OwnerId, [string]$Sha256) { "xlines-snapshot`n$OwnerId`n$Sha256" }
+
+function Get-Sha256([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }

@@ -13,10 +13,17 @@
     Gamecast whose injuries are never chosen reads no report. Once read it does not read again for the
     same two clubs — the report moves once a day, not once a play — and a play landing re-renders the
     panel without redrawing these tables (ShouldRender).
+
+    A read that fails says so, in place of the tables, and is not asked again while this stands: the
+    card is drawn anew each time the reading is chosen, so choosing it again is the next ask.
 *@
 
 <div class="gc__injuries">
-    @if (_read is not { } read)
+    @if (_failed)
+    {
+        <EmptyState Compact="true">The injury report did not load. Choose Injuries again to ask for it.</EmptyState>
+    }
+    else if (_read is not { } read)
     {
         <DeskSkeleton Lines="3" />
     }
@@ -45,6 +52,7 @@
     private readonly string _id = "gci-" + Guid.NewGuid().ToString("N")[..8];
     private (int Away, int Home)? _for;
     private GameInjuries? _read;
+    private bool _failed;
     private bool _changed = true;
 
     protected override async Task OnParametersSetAsync()
@@ -55,6 +63,7 @@
 
         _for = wanted;
         _read = null;
+        _failed = false;
         _changed = true;
 
         GameInjuries read;
@@ -64,11 +73,20 @@
         }
         catch (Exception ex)
         {
-            // The report is an extra on a live window: a failed read says nothing rather than
-            // taking the window's load failure, and the next unfold asks again.
+            // The report is an extra on a live window: a failed read takes no more than its own
+            // card. It stays asked-for, and the host is told nothing: telling it re-renders the
+            // window, which sets these parameters again, and a read asked again from here would
+            // fail and tell it again for as long as the database is away. Nor has it a count to
+            // show: none read is not none hurt.
             Log.LogWarning(ex, "The gamecast's injury report did not load");
-            read = GameInjuries.None;
-            _for = null;
+
+            if (wanted == (AwayTeamId, HomeTeamId))
+            {
+                _failed = true;
+                _changed = true;
+            }
+
+            return;
         }
 
         if (wanted != (AwayTeamId, HomeTeamId))

@@ -84,7 +84,9 @@ slides over 14 days. Gated mode refuses to start without a well-formed operator 
   stops being true only with accounts. At that point `OperatorOnly` becomes "owned", and
   `CanOperate` becomes a question about the row rather than about the desk.
 - A guest code is shared, not personal: it can be passed on and cannot be revoked for one
-  person. Rotating it means making a new hash and restarting. That is acceptable for a
+  person. Rotating it means making a new hash and restarting, which since 2026-12-29 also signs out
+  everyone who came in on the old one (`DeskSessions`: a sign-in carries a stamp of its code's hash,
+  can be revoked by signing out, and ends after 90 days however often it is used). That is acceptable for a
   showcase and is the reason accounts come before a product.
 - A new panel that writes must ask `Manager.Access.CanOperate` where it draws its control. The
   catalogue protects windows; a control inside a window visitors may see is the panel's to hide.

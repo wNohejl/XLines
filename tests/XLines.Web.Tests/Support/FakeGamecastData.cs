@@ -80,6 +80,9 @@ public sealed class FakeGamecastData : IGamecastData
     /// <summary>What <see cref="InjuriesAsync"/> answers.</summary>
     public GameInjuries Injuries { get; set; } = GameInjuries.None;
 
+    /// <summary>When set, <see cref="InjuriesAsync"/> fails with it.</summary>
+    public Exception? InjuriesError { get; set; }
+
     private int _injuryReads;
 
     /// <summary>Injury reads: only while the Injuries card is open.</summary>
@@ -117,7 +120,7 @@ public sealed class FakeGamecastData : IGamecastData
     public Task<GameInjuries> InjuriesAsync(int awayTeamId, int homeTeamId, CancellationToken ct = default)
     {
         Interlocked.Increment(ref _injuryReads);
-        return Task.FromResult(Injuries);
+        return InjuriesError is { } error ? Task.FromException<GameInjuries>(error) : Task.FromResult(Injuries);
     }
 
     /// <summary>Snapshot reads: every play and drive, as a window's open asks.</summary>

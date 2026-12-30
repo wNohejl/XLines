@@ -283,7 +283,7 @@ public class JournalParlayTests : WagerTestContext
         });
         Assert.Empty(cut.FindAll(".pform--grouped .wgroup__head"));
         Assert.Empty(cut.FindAll(".pform--grouped .wsections > .wgroup"));
-        Assert.Contains("settlement multiplies", sections[1].QuerySelector(".wgroup + .wgroup__foot")!.TextContent);
+        Assert.Contains("settlement multiplies", sections[1].QuerySelector(".wgroup > .wgroup__tail > .wgroup__foot")!.TextContent);
     }
 
     /// <summary>
@@ -367,7 +367,7 @@ public class JournalParlayTests : WagerTestContext
     {
         var (cut, _) = Render();
 
-        var foot = cut.Find("section[data-section-key=parlays] > p.wgroup__foot:not(.journal-folded)");
+        var foot = cut.Find("section[data-section-key=parlays] > .wgroup > .wgroup__tail > p.wgroup__foot:not(.journal-folded)");
         Assert.Equal("1 parlay · $25 staked · 1 pending", foot.TextContent.Trim());
     }
 

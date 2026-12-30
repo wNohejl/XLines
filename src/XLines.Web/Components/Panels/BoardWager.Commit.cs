@@ -48,7 +48,7 @@ public partial class BoardWager
             ? (_noGame && string.IsNullOrWhiteSpace(_described)
                 ? "Needs a description of the bet."
                 : _typed.Waiting(_market, HasLine))
-           : _stake <= 0 && !BuildParlay ? "Needs a stake above zero."
+           : _stake <= 0 && !Parlaying ? "Needs a stake above zero."
            : _offer is { IsClosing: true } ? null
            : null;
 
@@ -69,7 +69,7 @@ public partial class BoardWager
     /// still the status note's to say.
     /// </summary>
     private string? KeyReason
-        => !BuildParlay || CanBankLeg ? Waiting
+        => !Parlaying || CanBankLeg ? Waiting
            : Waiting ?? (_offer is null ? "The bet and its price come first." : null);
 
     private IReadOnlyList<Check> Strip
@@ -259,7 +259,7 @@ public partial class BoardWager
         Banked(logged);
         _banked = new Banking(card.Id, ShapeNow!);
 
-        if (BuildParlay && Searching)
+        if (Parlaying && Searching)
         {
             _note = null;
             await PickGameAsync(null);

@@ -410,15 +410,17 @@
 }
 
 /* Under 34rem of window — too narrow for the scoreboard across even in its compact form — the clubs
-   stand one over the other with the keys level with them, and the lines go under, past a hairline
-   across: beside the score they ran under the keys. Under 30rem the keys go under the lines, leading. */
+   stand one over the other, the lines go under them, past a hairline across, and the keys under the
+   lines, leading: there are three, and why the game is kept, so beside the score they ran over it. */
 @container (width < 34rem) {
     .gc__board ::deep .ptitle {
-        grid-template-columns: minmax(0, 1fr) max-content;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .gc__board ::deep .ptitle__keys {
-        grid-column: 2;
+        grid-column: 1;
+        grid-row: 3;
+        justify-self: start;
     }
 
     .gc__board ::deep .ptitle__text {
@@ -430,18 +432,6 @@
         padding-top: var(--space-3);
         border-left: 0;
         border-top: 1px solid var(--separator);
-    }
-}
-
-@container (max-width: 30rem) {
-    .gc__board ::deep .ptitle {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .gc__board ::deep .ptitle__keys {
-        grid-column: 1;
-        grid-row: 3;
-        justify-self: start;
     }
 }
 
@@ -992,4 +982,26 @@
    so a card's own display does not show what the hidden attribute put away. */
 .gc__stage ::deep .gc__wagercard[hidden] {
     display: none;
+}
+
+/* Under the timeline, the operator's own: the unspoiled switch, and the key that keeps the play stood on. */
+.gc__ownrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+    margin-top: var(--space-3);
+}
+
+.gc__keep {
+    margin-inline-start: auto;
+}
+
+/* A reading that would say how a game watched unspoiled ended: why it waits, and the key that shows it. */
+.gc__heldback {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+    padding: var(--space-4);
 }

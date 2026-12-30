@@ -74,7 +74,7 @@ public class SlipPanelTests : WagerTestContext
         Assert.Equal("Logged as", bar.QuerySelector(".wgroup__keys [role=radiogroup]")!.GetAttribute("aria-label"));
         Assert.Null(bar.QuerySelector("[role=listitem]"));
         Assert.Equal(2, wagers.QuerySelectorAll(".wgroup [role=list] > [role=listitem].slip-card").Length);
-        Assert.Equal("Belongs to this desk session, not to a game.", wagers.QuerySelector(".wgroup + .wgroup__foot")!.TextContent.Trim());
+        Assert.Equal("Belongs to this desk session, not to a game.", wagers.QuerySelector(".wgroup > .wgroup__tail > .wgroup__foot")!.TextContent.Trim());
 
         cut.FindAll("button.gate__opt").First(b => b.TextContent.Trim() == "One parlay").Click();
 
@@ -84,7 +84,7 @@ public class SlipPanelTests : WagerTestContext
         Assert.Equal("Parlay", parlay.QuerySelector(".wgroup__bar .wgroup__title")!.TextContent.Trim());
         Assert.Equal("2 legs", parlay.QuerySelector(".wgroup__bar .wgroup__keys")!.TextContent.Trim());
         Assert.NotNull(parlay.QuerySelector(".wgroup.slip-parlay .slip-leg"));
-        Assert.NotNull(parlay.QuerySelector(".wgroup + .wgroup__foot .slip-parlay__note"));
+        Assert.NotNull(parlay.QuerySelector(".wgroup > .wgroup__tail > .wgroup__foot .slip-parlay__note"));
         // The keys stay under the flow, the one Filled key last.
         Assert.NotNull(cut.Find(".slip > .wflow + .waction button.desk-btn--filled"));
     }

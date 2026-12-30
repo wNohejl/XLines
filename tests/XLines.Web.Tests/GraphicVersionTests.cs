@@ -39,10 +39,10 @@ public class GraphicVersionTests : DeskTestContext
             .Add(s => s.DriveStartYardLine, 75).Add(s => s.DrivePlays, new List<GamecastPlay>(Drive))
             .Add(s => s.Pointer, _pointer).Add(s => s.Version, version);
 
-    private void Court(ComponentParameterCollectionBuilder<CourtGraphic> p, long version, bool final = true)
+    private void Court(ComponentParameterCollectionBuilder<CourtGraphic> p, long version, bool live = false)
         => p.Add(c => c.Plays, new List<GamecastPlay>(Hoop)).Add(c => c.HomeTeamId, Hoops.Home).Add(c => c.AwayTeamId, Hoops.Away)
-            .Add(c => c.HomeAbbrev, "WSH").Add(c => c.AwayAbbrev, "PHI").Add(c => c.Final, final)
-            .Add(c => c.Pointer, _pointer).Add(c => c.Version, version);
+            .Add(c => c.HomeAbbrev, "WSH").Add(c => c.AwayAbbrev, "PHI")
+            .Add(c => c.Live, live).Add(c => c.Pointer, _pointer).Add(c => c.Version, version);
 
     private void Flow(ComponentParameterCollectionBuilder<GameFlow> p, long version, bool final = true)
         => p.Add(g => g.Plays, new List<GamecastPlay>(Hoop)).Add(g => g.HomeAbbrev, "WSH").Add(g => g.AwayAbbrev, "PHI")
@@ -88,7 +88,7 @@ public class GraphicVersionTests : DeskTestContext
         cut.SetParametersAndRender(p => Court(p, 2));
         Assert.Equal(renders + 1, cut.RenderCount);
 
-        cut.SetParametersAndRender(p => Court(p, 2, final: false));
+        cut.SetParametersAndRender(p => Court(p, 2, live: true));
         Assert.Equal(renders + 2, cut.RenderCount);
 
         await cut.Find("svg").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowLeft" });

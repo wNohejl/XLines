@@ -122,4 +122,29 @@ public class WagerParlayLegTests : WagerTestContext
         Assert.True(Slip.IsSameGame);
         Assert.All(Slip.Items, i => Assert.Equal(0m, i.Stake));
     }
+
+    /// <summary>
+    /// Owner, 2026-12-20: building a parlay is part of Place wager, not a door of its own. The
+    /// window's switch turns a straight bet into a parlay leg: the stake step goes, Add leg is the
+    /// one Filled key, and the slip turns to parlay mode.
+    /// </summary>
+    [Fact]
+    public async Task The_kind_switch_turns_place_wager_into_building_a_parlay_and_back()
+    {
+        Data.Games = [BoardRows.Game()];
+        var cut = RenderComponent<BoardWager>();
+        Assert.Contains(cut.FindAll(".wkind button"), b => b.TextContent.Trim() == "Straight bet");
+        Assert.Contains("Log a wager", cut.Markup);
+
+        await cut.FindAll(".wkind button").First(b => b.TextContent.Trim() == "Parlay leg").ClickAsync(new());
+
+        cut.WaitForAssertion(() => Assert.Contains("Add a parlay leg", cut.Markup));
+        Assert.Equal(SlipMode.Parlay, Slip.Mode);
+        await PickGame(cut);
+        Assert.Equal(["Bet", "Review and add"], cut.FindAll(".wstep__title").Select(t => t.TextContent.Trim()));
+        Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Trim().StartsWith("Log ", StringComparison.Ordinal));
+
+        await cut.FindAll(".wkind button").First(b => b.TextContent.Trim() == "Straight bet").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Contains("Log a wager", cut.Markup));
+    }
 }

@@ -167,6 +167,7 @@ Work from the repository root. PowerShell on every OS (`pwsh` on macOS and Linux
 | Symptom | Cause and fix |
 |---|---|
 | `set POSTGRES_PASSWORD in .env` | Step 3 has not run in this folder. |
+| `run scripts/setup.ps1 to add APP_DB_PASSWORD to .env` | This `.env` is from before the desk had its own database role. Run `.\scripts\setup.ps1` again: it adds the one line and changes nothing else. |
 | Port 9443 in use | Set `HTTPS_PORT` in `.env`, start again, use that port. |
 | The desk is empty; Ops says "No stats source" | No key is held and ESPN is off. They enter the key under **Ops → Odds feeds**; fixtures follow within a minute. |
 | Games never finish | Scores are a pull (2 credits a league) unless Scanning is Automatic; a game more than three days old with no final cannot get one from The Odds API. Ask before pulling. |

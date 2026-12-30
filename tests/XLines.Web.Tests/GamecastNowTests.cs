@@ -200,7 +200,7 @@ public class GamecastNowTests : DeskTestContext
 
         var cut = RenderComponent<CourtGraphic>(p => p
             .Add(c => c.Plays, plays).Add(c => c.HomeTeamId, Hoops.Home).Add(c => c.AwayTeamId, Hoops.Away)
-            .Add(c => c.HomeAbbrev, "WSH").Add(c => c.AwayAbbrev, "PHI").Add(c => c.Final, true));
+            .Add(c => c.HomeAbbrev, "WSH").Add(c => c.AwayAbbrev, "PHI"));
 
         Assert.Empty(cut.FindAll(".gamecastdeck__before"));
     }

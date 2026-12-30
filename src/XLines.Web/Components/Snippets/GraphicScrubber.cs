@@ -24,8 +24,8 @@ namespace XLines.Web.Components.Snippets;
 /// before, as a slider's arrows do, Home and End to the ends (<see cref="SliderStep"/>), and Enter or
 /// Space presses the play it is on. fieldmap.js holds those keys from the page beneath
 /// (<see cref="KeysModule"/>). What the keys point at is let go when focus leaves; the slider's
-/// place goes back to the latest then, except while the graphic is watching back
-/// (<see cref="HoldsPlaceOnBlur"/>), where the place is the step it paused on.
+/// place goes back to the latest then, except where the graphic holds it
+/// (<see cref="HoldsPlaceOnBlur"/>: the court, on the shot it is pinned to).
 /// </para>
 ///
 /// <para>
@@ -34,10 +34,8 @@ namespace XLines.Web.Components.Snippets;
 /// </para>
 ///
 /// <para>
-/// <b>Watching back.</b> <see cref="Autoplay"/> and its timer, <see cref="Runner"/>, driven by one
-/// engine (GraphicScrubber.WatchBack.cs: <see cref="StartWatching"/>, <see cref="PauseWatching"/>,
-/// <see cref="StopWatching"/>) that each graphic steers through its hooks; a step that throws puts
-/// the stepper back at rest and is logged (<see cref="AutoplayStopped"/>).
+/// <b>Replaying.</b> The window's, never the graphic's own: it hands in where its replay stands
+/// (<see cref="Transport"/>) and is asked for a list, a pace, Play or Pause (<see cref="OnTransport"/>).
 /// </para>
 ///
 /// <para>
@@ -67,8 +65,6 @@ public abstract partial class GraphicScrubber : ComponentBase, IDisposable
     [Parameter] public string? RevealAttribute { get; set; } = "data-seq";
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
-
-    [Inject] private ILoggerFactory Loggers { get; set; } = default!;
 
     /// <summary>Whether the graphic redraws for its window's render (<see cref="Version"/>).</summary>
     protected RenderGate Gate { get; } = new();
@@ -105,30 +101,6 @@ public abstract partial class GraphicScrubber : ComponentBase, IDisposable
     /// <summary>A mark's pointer and press handlers.</summary>
     protected sealed record MarkHands(Action Enter, Action Leave, Func<Task> Press);
 
-    /// <summary>Watching back, where it stands (the field's drive, the court's shots).</summary>
-    protected Autoplay Autoplay { get; } = new();
-
-    /// <summary>The timer that steps <see cref="Autoplay"/>; cancelled with it, and when the graphic goes.</summary>
-    protected AutoplayRunner Runner { get; } = new();
-
-    /// <summary>
-    /// How watching back waits on each step: <see cref="Task.Delay(TimeSpan, CancellationToken)"/>.
-    /// Not a parameter: a render test hands in its own, so it can step without waiting.
-    /// </summary>
-    public Func<TimeSpan, CancellationToken, Task> AutoplayWait
-    {
-        get => Runner.Wait;
-        set => Runner.Wait = value;
-    }
-
-    /// <summary>The run of watching back under way, finished once it ends; a test awaits it.</summary>
-    public Task AutoplayRun => Runner.Run;
-
-    protected GraphicScrubber()
-    {
-        Runner.Failed = OnAutoplayFailedAsync;
-    }
-
     // ---- What each graphic says about itself ---------------------------------------------------
 
     /// <summary>How many plays the slider moves over.</summary>
@@ -143,19 +115,45 @@ public abstract partial class GraphicScrubber : ComponentBase, IDisposable
     /// <summary>The slider's place among the plays: the keyboard's, else the last.</summary>
     protected virtual int Value => Math.Max(0, Cursor ?? Steps - 1);
 
+    /// <summary>
+    /// The window's replay, which runs its lists of plays on this graphic and on the next it puts here;
+    /// null while there is nothing to replay.
+    /// </summary>
+    [Parameter] public ReplayTransport? Transport { get; set; }
+
+    /// <summary>Something asked of <see cref="Transport"/>.</summary>
+    [Parameter] public EventCallback<ReplayAsk> OnTransport { get; set; }
+
+    /// <summary>Play and Pause, which are the window's replay's.</summary>
+    protected Task TogglePlay() => OnTransport.InvokeAsync(new ReplayAsk());
+
+    private int? _takeSeen;
+
+    /// <summary>
+    /// Whether the window has put a play up to be played out since this was last asked. A graphic built
+    /// under a replay takes the play it is built on; one built at rest shows it as it stands.
+    /// </summary>
+    protected bool TakeRaised()
+    {
+        if (Transport is not { } transport)
+            return false;
+
+        var raised = _takeSeen is { } seen ? seen != transport.Take : transport.Playing;
+        _takeSeen = transport.Take;
+        return raised;
+    }
+
+    /// <summary>A key asked for the play after the last the slider holds: nothing, but for a game watched unspoiled, where the window has it.</summary>
+    protected virtual Task PastEndAsync() => Task.CompletedTask;
+
     /// <summary>The keyboard moved the slider to <paramref name="index"/>; by default its place is all that moves.</summary>
     protected virtual void Slide(int index) => Cursor = index;
-
-    /// <summary>A play is about to be pressed, by the pointer or the keyboard.</summary>
-    protected virtual void Pressing(long sequence)
-    {
-    }
 
     /// <summary>Whether the slider is drawn, so its keys can be held; the court draws it only once a shot is placed.</summary>
     protected virtual bool SliderDrawn => true;
 
-    /// <summary>Whether the slider keeps its place when focus leaves: while watching back, which stands on a step.</summary>
-    protected virtual bool HoldsPlaceOnBlur => Autoplay.Active;
+    /// <summary>Whether the slider keeps its place when focus leaves.</summary>
+    protected virtual bool HoldsPlaceOnBlur => false;
 
     // ---- Redrawing -----------------------------------------------------------------------------
 
@@ -234,8 +232,15 @@ public abstract partial class GraphicScrubber : ComponentBase, IDisposable
             return;
         }
 
-        if (SliderStep(current, count, e.Key) is not { } next || next == current)
+        if (SliderStep(current, count, e.Key) is not { } next)
             return;
+
+        if (next == current)
+        {
+            if (e.Key is "ArrowRight" or "ArrowUp")
+                await PastEndAsync();
+            return;
+        }
 
         Slide(next);
         Keyed = SequenceAt(next);
@@ -278,7 +283,6 @@ public abstract partial class GraphicScrubber : ComponentBase, IDisposable
 
     protected async Task PressAsync(long sequence)
     {
-        Pressing(sequence);
         _reveal = sequence;
         await OnPlay.InvokeAsync(sequence);
     }
@@ -369,10 +373,6 @@ public abstract partial class GraphicScrubber : ComponentBase, IDisposable
 
     public void Dispose()
     {
-        // Watching back would go on stepping a graphic that is gone.
-        Runner.Dispose();
-        Autoplay.Stop();
-
         if (_listening is not null)
             _listening.Changed -= OnPointed;
 

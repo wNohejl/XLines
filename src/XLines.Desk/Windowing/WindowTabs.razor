@@ -65,14 +65,14 @@
                     title="@KeyTip(Column, loud.Count > 0)"
                     data-popover-return="true"
                     data-tab-drag-id="@showing.Id"
-                    data-tab-drag-name="@showing.Title"
+                    data-tab-drag-name="@showing.TabTitle"
                     @onclick="Toggle"
                     @onkeydown="OnKeyDown">
                 @if (!string.IsNullOrEmpty(showing.Definition.Icon))
                 {
                     <span class="win__icon wtabs__icon" aria-hidden="true"><Glyph Icon="@showing.Definition.Icon" /></span>
                 }
-                <span class="win__title wtabs__title">@showing.Title</span>
+                <span class="win__title wtabs__title">@showing.TabTitle</span>
                 <span class="wtabs__count" aria-hidden="true"><span class="num">@Column.Tabs.Count</span><span class="wtabs__count-word"> tabs</span></span>
                 <span class="wtabs__chevron" aria-hidden="true"><Glyph Icon="@DeskIcons.UnfoldMore" /></span>
                 @if (loud.Count > 0)
@@ -95,7 +95,7 @@
                         <DeskMenuItem @key="tab.Id"
                                       Class="@(tab == showing ? "wtabs__tab wtabs__tab--showing" : "wtabs__tab")"
                                       Title="@FullTitle(tab)"
-                                      Label="@tab.Title"
+                                      Label="@tab.TabTitle"
                                       Description="@Detail(tab)"
                                       Icon="@(string.IsNullOrEmpty(tab.Definition.Icon) ? null : tab.Definition.Icon)"
                                       AriaLabel="@TabLabel(tab)"
@@ -105,7 +105,7 @@
                                       AsideIcon="@DeskIcons.ViewColumn"
                                       AsideLabel="Move to a column of its own"
                                       OnAside="@(Manager.CanMoveToOwnColumn(tab.Id) ? EventCallback.Factory.Create(this, () => MoveOut(tab)) : default)"
-                                      RemoveLabel="@($"Close {tab.Title}")"
+                                      RemoveLabel="@($"Close {tab.TabTitle}")"
                                       OnRemove="() => CloseAsync(tab)"
                                       OnClick="() => Select(tab)" />
                     }
@@ -172,7 +172,7 @@
         }
     }
 
-    private string MenuLabel => $"Tabs in {Column.Showing.Title}'s column";
+    private string MenuLabel => $"Tabs in {Column.Showing.TabTitle}'s column";
 
 
     /// <summary>
@@ -191,14 +191,14 @@
     public static string KeyLabel(WindowColumn column)
     {
         var showing = column.Showing;
-        var label = $"{showing.Title}, {column.Tabs.Count} tabs in this column";
+        var label = $"{showing.TabTitle}, {column.Tabs.Count} tabs in this column";
         var loud = column.Tabs.Skip(1).Where(t => Loud(t.Pulse)).ToList();
 
         if (loud.Count > 0)
         {
             var worst = Worst(loud) == PulseState.Critical ? "needs attention" : "has a warning";
             label = loud.Count == 1
-                ? $"{label}; {loud[0].Title} {worst}"
+                ? $"{label}; {loud[0].TabTitle} {worst}"
                 : $"{label}; {loud.Count} tabs behind it {(worst == "needs attention" ? "need attention" : "have warnings")}";
         }
 
@@ -214,7 +214,7 @@
     };
 
     private static string FullTitle(WindowInstance tab)
-        => string.IsNullOrEmpty(tab.StatusText) ? tab.Title : $"{tab.Title} — {tab.StatusText}";
+        => string.IsNullOrEmpty(tab.StatusText) ? tab.TabTitle : $"{tab.TabTitle} — {tab.StatusText}";
 
     /// <summary>The tab's name, then what it reports, then any state it needs noticing for — the dot said in words.</summary>
     public static string TabLabel(WindowInstance tab)

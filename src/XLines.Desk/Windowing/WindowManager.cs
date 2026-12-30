@@ -55,6 +55,13 @@ public partial class WindowManager
     public event Action<string>? WindowChanged;
 
     /// <summary>
+    /// Raised when a panel's unfinished input changed (<see cref="KeepDraft"/>). The desk saves its
+    /// layout for it and draws nothing: raised as <see cref="Changed"/>, each keystroke in a form
+    /// would redraw the whole desk.
+    /// </summary>
+    public event Action? DraftKept;
+
+    /// <summary>
     /// Raised when a close was asked for and a window holds unsaved input, with that window. The
     /// close did not happen; whoever asked puts the question, and calls <see cref="Close"/> or
     /// <see cref="CloseAll"/> if the answer is Discard.
@@ -337,6 +344,20 @@ public partial class WindowManager
         // Nothing on the desk's chrome draws the flag — the close key reads it when it acts — so
         // this stays with the one window rather than redrawing the desk.
         NotifyWindow(window);
+    }
+
+    /// <summary>
+    /// Lets a hosted panel leave its unfinished input with the desk, so a reload does not lose it
+    /// (<see cref="WindowInstance.Draft"/>); null once there is none. Nothing on the desk draws it,
+    /// so it says only that the layout is worth saving (<see cref="DraftKept"/>).
+    /// </summary>
+    public void KeepDraft(string id, string? draft)
+    {
+        if (Find(id) is not { } window || window.Draft == draft)
+            return;
+
+        window.Draft = draft;
+        DraftKept?.Invoke();
     }
 
     /// <summary>

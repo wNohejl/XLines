@@ -30,7 +30,7 @@ public class CourtCursorTests : DeskTestContext
         => RenderComponent<CourtGraphic>(p => p
             .Add(c => c.Plays, plays).Add(c => c.HomeTeamId, Hoops.Home).Add(c => c.AwayTeamId, Hoops.Away)
             .Add(c => c.HomeAbbrev, "WSH").Add(c => c.AwayAbbrev, "PHI")
-            .Add(c => c.Live, live).Add(c => c.Final, !live).Add(c => c.Chosen, chosen)
+            .Add(c => c.Live, live).Add(c => c.Transport, live ? null : Transports.Ready).Add(c => c.Chosen, chosen)
             .Add(c => c.OnCursor, (long s) => _cursor.Add(s))
             .Add(c => c.OnLive, () => _live++));
 

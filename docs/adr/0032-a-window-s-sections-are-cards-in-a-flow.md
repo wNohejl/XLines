@@ -13,8 +13,8 @@ whose theme picker drew its families under plain headings; and the Window manage
 
 ## Context
 
-The owner's mock-up of the Window manager (`docs/work/evidence/styling_improvements_2.pdf`, pages 1 to 3, with
-a note on pages 4 and 5 not to stretch the boxes) named three faults, and each was a rule of the
+The owner's mock-up of the Window manager (kept out of this repository: its screenshots show
+the journal; pages 1 to 3, with a note on pages 4 and 5 not to stretch the boxes) named three faults, and each was a rule of the
 system working as written:
 
 1. **The sections ran together.** A group's name was a quiet grey sentence-case line standing

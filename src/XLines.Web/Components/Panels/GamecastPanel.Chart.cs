@@ -137,13 +137,16 @@ public partial class GamecastPanel
     /// <summary>"WSH 64% to win", from the last reading.</summary>
     private string? ChartHeadline()
     {
-        var last = _plays.LastOrDefault(p => p.HomeWinPct is not null)?.HomeWinPct;
+        // As of the play stood on: the reading it left, or the last before it that has one.
+        var asOf = AsOf;
+        var last = _plays.LastOrDefault(p => p.HomeWinPct is not null && (asOf is null || p.Sequence <= asOf.Sequence))?.HomeWinPct;
         if (last is not { } win || _header is null)
             return null;
 
-        return win >= 0.5
+        var said = win >= 0.5
             ? $"{_header.Home.Abbrev} {win * 100:0}% to win"
             : $"{_header.Away.Abbrev} {(1 - win) * 100:0}% to win";
+        return asOf is null ? said : $"{said}, a{asOf.Words[1..]}";
     }
 
     /// <summary>

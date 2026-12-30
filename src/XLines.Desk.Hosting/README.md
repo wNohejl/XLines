@@ -41,9 +41,15 @@ Bound from the `Access` section (`DeskAccessOptions.SectionName`), then from the
 | `OperatorCodeHash` | — | The operator's code, hashed. Required when gated; the host refuses to start without it. |
 | `GuestCodeHash` | — | The read-only desk's code, hashed. Optional. |
 | `SessionLifetime` | 14 days | How long a sign-in lasts without a visit (sliding). |
+| `AbsoluteSessionLifetime` | 90 days | How long a sign-in lasts however often it is used. |
+| `RevokedSessionsPath` | — | A file that keeps signed-out sessions across a restart; memory only when unset. Put it beside the Data Protection keys. |
 | `CookieName` | `desk.access` | The sign-in cookie. An application with visitors already signed in under another name passes that name, and nobody is signed out. |
 | `SignInPath` | `/signin` | The sign-in page and the path its form posts to. |
 | `SignOutPath` | `/signout` | Signs out and returns to the sign-in page. |
+
+A sign-in ends when its code's hash changes, when it is signed out, or at the absolute lifetime,
+and a copy of its cookie ends with it (`DeskSessions`). Changing the operator's code therefore signs
+every operator out. Moving from 0.1.x, whose cookies carry no session, asks everyone to sign in once.
 
 `configuration.IsDeskGated()` answers whether configuration asks for a gate. Five sign-in
 attempts per minute per address are allowed; the sixth is answered 429.

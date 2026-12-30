@@ -1,0 +1,183 @@
+/* The game timeline: a rail with a tick a play, and the plays worth finding standing out of it in
+   the inks the deck's segments have. The strip is stretched to the card, so its strokes are kept to
+   their own breadth. Nothing here moves by itself, so there is nothing for reduced motion to still. */
+.gametrack {
+    min-width: 0;
+    margin-top: var(--space-3);
+}
+
+.gametrack__slider {
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+}
+
+.gametrack__slider:focus {
+    outline: none;
+}
+
+.gametrack__slider:focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
+.gametrack__strip {
+    position: relative;
+    height: 2rem;
+}
+
+.gametrack__svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.gametrack path {
+    fill: none;
+    vector-effect: non-scaling-stroke;
+}
+
+.gametrack__bounds {
+    stroke: var(--separator-strong);
+    stroke-width: 1;
+}
+
+.gametrack__rail {
+    stroke: var(--separator-strong);
+    stroke-width: 1;
+}
+
+.gametrack__rail--played {
+    stroke: var(--text-secondary);
+    stroke-width: 2;
+}
+
+.gametrack__plays {
+    stroke: var(--text-tertiary);
+    stroke-width: 1;
+}
+
+.gametrack__mark {
+    stroke-width: 2;
+}
+
+.gametrack__mark--score {
+    stroke: var(--state-positive-ink);
+}
+
+.gametrack__mark--turnover {
+    stroke: var(--state-negative-ink);
+}
+
+.gametrack__mark--penalty {
+    stroke: var(--state-warning-ink);
+}
+
+/* The operator's own: a diamond over the strip, hollow where the play turned a bet and filled where
+   it was kept, in the primary ink, which no kind of play has. */
+.gametrack__lane {
+    position: relative;
+    height: var(--space-3);
+}
+
+.gametrack__own {
+    position: absolute;
+    top: 50%;
+    box-sizing: border-box;
+    width: 0.5rem;
+    height: 0.5rem;
+    border: 1.5px solid var(--text-primary);
+    transform: translate(-50%, -50%) rotate(45deg);
+    pointer-events: none;
+}
+
+.gametrack__own--kept {
+    background: var(--text-primary);
+}
+
+.gametrack__own--key {
+    position: static;
+    flex: none;
+    margin-inline: 0.125rem;
+    transform: rotate(45deg);
+}
+
+/* The play stood on, the strip's full height in the primary ink, edged in the card's fill so it is
+   read over a mark; the play pointed at, a hairline. */
+.gametrack__cursor,
+.gametrack__pointed {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.gametrack__cursor {
+    width: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--text-primary);
+    box-shadow: 0 0 0 1px var(--surface-2);
+}
+
+.gametrack__pointed {
+    width: 1px;
+    background: var(--text-secondary);
+}
+
+.gametrack__periods {
+    position: relative;
+    height: 1.25rem;
+    font-size: var(--text-footnote);
+    line-height: 1.25rem;
+    color: var(--text-secondary);
+}
+
+.gametrack__period {
+    position: absolute;
+    top: 0;
+    display: flex;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+.gametrack__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
+    min-width: 0;
+    margin-top: var(--space-1);
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+}
+
+/* One line, cut to fit, so the card does not change height under the pointer. */
+.gametrack__told {
+    flex: 1 1 14rem;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.gametrack__keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.gametrack__key {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.gametrack__swatch {
+    flex: none;
+    width: 0.25rem;
+    height: 1rem;
+}

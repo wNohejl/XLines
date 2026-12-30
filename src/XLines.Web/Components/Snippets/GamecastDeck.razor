@@ -10,14 +10,14 @@
     live game and greyed while it has nothing to play out); and the transport (PlaySteps) — Previous
     and Next, the count between them ("Play n of m", "Shot n of m"), which a window walking the game
     draws on the field as the play-call wheel (PlayWheel), the group keys where the window walks
-    the game, and Play and Pause where the graphic can play itself back. While the court watches
-    its shots back, the score each left and where it is ("PHI 54–50 WSH · shot 3 of 12") stands in
+    the game, and Play and Pause where the window has a replay to run. While one runs over
+    the court's shots, the score each left and where it is ("PHI 54–50 WSH · shot 3 of 12") stands in
     the count's place. Last, on the field, the drive's plays as a scrubber.
 
     The nouns are the graphic's own (Unit, Group): a play in a drive on the field, a shot in a
-    quarter on the court. The count is a polite status only while the graphic is not playing
-    itself, so a step by hand (Previous or Next, which hold the focus, not the graphic whose slider
-    value says it) is announced and a graphic playing back does not speak every two seconds over
+    quarter on the court. The count is a polite status only while no replay is
+    running, so a step by hand (Previous or Next, which hold the focus, not the graphic whose slider
+    value says it) is announced and a replay does not speak every two seconds over
     the window's own announcer. The graphic owns what the keys do and what the words say; this
     draws them. What is the field's alone (its situation and crest) stays under the field.
 *@
@@ -30,6 +30,11 @@
             @* What the line is: under a live field with nothing pointed at, the last play, which the
                title's "Next:" follows on from. Apart from the words, which stay the play's own. *@
             <span class="gamecastdeck__wordslabel">@WordsLabel</span>
+        }
+        @if (Segments is { Count: > 1 } && !string.IsNullOrWhiteSpace(Running))
+        {
+            @* Where the replay's own list stands, with the wheel holding the count's place. *@
+            <span class="gamecastdeck__running">@Running</span>
         }
         <p class="gamecastdeck__words">@Words</p>
         @if (!string.IsNullOrWhiteSpace(Before))
@@ -44,16 +49,41 @@
             <DeskButton Icon="@DeskIcons.Replay" Size="DeskKeySize.Small" Class="gamecastdeck__replay" Disabled="ReplayDisabled"
                         Title="@ReplayTitle" aria-label="@ReplayTitle" OnClick="OnReplay">Replay</DeskButton>
         }
+        @if (Transport is { } transport)
+        {
+            @* The window's replay: which plays to run, and how fast. The face says a pace that is not the usual one. *@
+            <DeskPullDown Class="gamecastdeck__lists" Emphasis="DeskEmphasis.Plain" Size="DeskKeySize.Small" Align="DeskPopoverAlign.End"
+                          Label="@(transport.Speed == 1 ? "Watch" : $"Watch · {ReplayLists.SpeedLabel(transport.Speed)}")"
+                          Title="@($"Run a list of {Unit}s through, and set its pace")">
+                <DeskMenuGroup Label="Play">
+                    @foreach (var row in transport.Rows)
+                    {
+                        <DeskMenuItem @key="row.Kind" Label="@row.Label" Detail="@row.Detail" Checked="@(transport.List == row.Kind)"
+                                      Disabled="row.Disabled" DisabledReason="@row.Detail"
+                                      OnClick="() => OnTransport.InvokeAsync(new ReplayAsk(List: row.Kind))" />
+                    }
+                </DeskMenuGroup>
+                <DeskMenuGroup Label="Speed">
+                    @foreach (var speed in ReplayLists.Speeds)
+                    {
+                        <DeskMenuItem @key="speed" Label="@ReplayLists.SpeedLabel(speed)" Detail="@(speed == 1 ? "As it was shown" : null)"
+                                      Checked="@(transport.Speed == speed)" OnClick="() => OnTransport.InvokeAsync(new ReplayAsk(Speed: speed))" />
+                    }
+                </DeskMenuGroup>
+            </DeskPullDown>
+        }
         @if (Stepper || Moves is not null)
         {
             var moves = Moves;
             <PlaySteps Class="gamecastdeck__steps" RunClass="gamecastdeck__autoplay" Unit="@Unit" Group="@Group"
                        Moves="moves" OnGroupBy="OnGroupBy"
                        CanBack="@(Value > 0)" CanNext="@(Value < Steps - 1)" OnBack="OnBack" OnNext="OnNext"
-                       Stepper="Stepper" Playing="Playing" OnToggle="OnToggle" PlayTitle="@PlayTitle" PauseTitle="@PauseTitle">
-                @if (!string.IsNullOrWhiteSpace(Running))
+                       Stepper="Stepper" Playing="Playing" OnToggle="OnToggle"
+                       PlayTitle="@(Transport is { List: not null } ? "Go on with the replay" : PlayTitle)"
+                       PauseTitle="Pause the replay">
+                @if (!string.IsNullOrWhiteSpace(Running) && Segments is not { Count: > 1 })
                 {
-                    @* Watching back: the score the step left and where it is, in the count's place. *@
+                    @* On the court: the score the step left and where it is, in the count's place. *@
                     <span class="gamecastdeck__running">@Running</span>
                 }
                 else if (Steps > 0)
@@ -68,6 +98,11 @@
                     }
                 }
             </PlaySteps>
+        }
+        @if (Transport is { Moment: { } moment })
+        {
+            @* What the play stood on did to the operator's bets on the game. *@
+            <p class="gamecastdeck__moment"><span class="gamecastdeck__wordslabel">Your bets</span> @moment</p>
         }
         @if (Segments is { Count: > 1 } segments)
         {
@@ -120,23 +155,25 @@
     /// <summary>What the Replay key plays, for its tooltip and its accessible name: the key itself always reads "Replay".</summary>
     [Parameter] public string ReplayTitle { get; set; } = "Replay the last play";
 
-    /// <summary>Whether the graphic can play itself back (Play and Pause).</summary>
+    /// <summary>Whether there is a replay to run (Play and Pause).</summary>
     [Parameter] public bool Stepper { get; set; }
 
-    /// <summary>Whether the graphic is playing back by itself.</summary>
+    /// <summary>Whether a replay is running.</summary>
     [Parameter] public bool Playing { get; set; }
 
     /// <summary>Play's tooltip and accessible name; null for PlaySteps' own, "Play the drive".</summary>
     [Parameter] public string? PlayTitle { get; set; }
 
-    /// <summary>Pause's tooltip and accessible name; null for PlaySteps' own, "Pause the drive".</summary>
-    [Parameter] public string? PauseTitle { get; set; }
-
     /// <summary>
-    /// While the graphic watches back, what it is on in words ("PHI 54–50 WSH · shot 3 of 12"),
+    /// While a replay runs, what it is on in words ("PHI 54–50 WSH · shot 3 of 12"),
     /// drawn in the count's place; null draws the count.
     /// </summary>
     [Parameter] public string? Running { get; set; }
+
+    /// <summary>The window's replay: its lists, its pace and what is said of the play stood on; null while there is nothing to replay.</summary>
+    [Parameter] public ReplayTransport? Transport { get; set; }
+
+    [Parameter] public EventCallback<ReplayAsk> OnTransport { get; set; }
 
     /// <summary>The play the stepper is on, an index.</summary>
     [Parameter] public int Value { get; set; }

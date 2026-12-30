@@ -49,6 +49,12 @@ capabilities initdb genuinely needs (`CHOWN`, `SETUID`, `SETGID`, `DAC_OVERRIDE`
 and is initialised with `--auth-host=scram-sha-256` so password auth can never be negotiated
 down to md5 or trust.
 
+**The database role (added 2026-12-29).** Web and worker connect as `xlines_app`, which owns the
+desk's tables and nothing else. They used to connect as `lineops`, the image's first user and so a
+superuser, which can run programs on the database server. The `db-role` service
+(`deploy/db-role.sh`) makes the role and hands it the tables at every `up`, because Postgres will not
+demote its first superuser. `lineops` stays for the scripts, backups and a host-side `dotnet run`.
+
 ## Consequences
 
 - Rotating `POSTGRES_PASSWORD` does not affect an existing volume, because it only applies at

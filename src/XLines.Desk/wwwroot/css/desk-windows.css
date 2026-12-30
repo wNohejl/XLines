@@ -1254,7 +1254,11 @@ body.splitting, body.splitting * { cursor: col-resize !important; }
 
 /* The keyboard's row is lit as every menu row on the desk is (controls.css, .menu__item): the
    accent's wash. Arrow keys move it and the pointer moves it too, so there is one lit row. */
-.palette__item--active { background: var(--accent-wash); }
+/* The wash is on the result Enter opens and on no other. Named with the list, because the
+   launcher's own item rule below comes later and drew the active result as any other, so the only
+   one lit was whatever lay under a resting pointer. */
+.palette__results .palette__item--active { background: var(--accent-wash); }
+.palette__results .launcher__item:not(.palette__item--active):hover { background: none; }
 
 /* ------------------------------------------------------------ launcher ---- */
 

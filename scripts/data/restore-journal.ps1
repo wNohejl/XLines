@@ -18,6 +18,11 @@
     Say what would change (new, updated, deleted, unchanged, conflicts, unresolved) and write
     nothing.
 
+.PARAMETER AllowUnsigned
+    Take a journal file that carries no signature, on a machine that has an owner file
+    (ADR 0035): one exported before signing. A file signed by someone else, or changed after it
+    was signed, is refused either way.
+
 .PARAMETER InFile
     The file to merge. data/personal/journal.json by default.
 
@@ -33,7 +38,8 @@ param(
     [string]$Container = "xlines-postgres",
     [string]$InFile,
     [string]$ConnectionString,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$AllowUnsigned
 )
 
 $ErrorActionPreference = "Stop"
@@ -58,6 +64,11 @@ if (-not $ConnectionString) {
 
 $jobArgs = @('--job', 'journal:import', '--in', $InFile)
 if ($DryRun) { $jobArgs += @('--dry-run', 'true') }
+# Checked against data/personal/owner.json wherever the file itself is (ADR 0035); with no owner
+# file here the job merges it as before, and says the signature went unchecked.
+$me = Get-Owner -Root $root
+if ($me) { $jobArgs += @('--owner', $me.File) }
+if ($AllowUnsigned) { $jobArgs += @('--allow-unsigned', 'true') }
 
 $exit = Invoke-JournalJob -Root $root -Arguments $jobArgs -ConnectionString $ConnectionString
 if ($exit -ne 0) { throw "journal:import failed (exit $exit); nothing was changed." }

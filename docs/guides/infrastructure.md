@@ -40,6 +40,9 @@ Package versions are centrally pinned in `Directory.Packages.props`
 
 - **postgres** — PostgreSQL 17-alpine, SCRAM-only auth, data on the `lineops-pgdata`
   volume, healthchecked; *not* published to the host by default.
+- **db-role** — runs at every `up` and exits: makes `xlines_app`, the role web and worker connect
+  as, and gives it the desk's tables (`deploy/db-role.sh`). `lineops` stays the superuser, for the
+  scripts, backups and a host-side `dotnet run`.
 - **web** — Kestrel, HTTPS only on `127.0.0.1:9443`, PFX mounted read-only from the host,
   Data Protection keys on the `lineops-keys` volume (survives container replacement),
   migrates the database on boot. First boot works with no keys and no spend, and with an
@@ -68,7 +71,7 @@ Overlays, deliberately opt-in rather than default:
 `deploy/README.md`. It has been verified locally and never deployed: 1.0 is a desk each person
 runs for themselves, and a hosted demo is optional (ADR 0031).
 
-Secrets come from a gitignored `.env` (`POSTGRES_PASSWORD`, `CERT_PASSWORD`, `CERT_PATH`,
+Secrets come from a gitignored `.env` (`POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `CERT_PASSWORD`, `CERT_PATH`,
 provider API keys). There are no fallback credentials: unconfigured means throw.
 
 ## Data stores
@@ -98,7 +101,8 @@ One PostgreSQL database, one EF Core model, migrations checked by CI.
 
 Each source carries a licence, `Displayable` or `PersonalUse` (ADR 0024): The Odds API's two
 rows are displayable, ESPN, MLB and odds-api.io are personal use. With `Sharing:Mode=Shared`
-behind a gate, a visitor reads the displayable tier only; `Local`, the default, changes nothing.
+behind a gate, a visitor reads the displayable tier only; `Local`, the default, changes nothing;
+the hosted stack (`deploy/compose.yml`) defaults to `Shared`.
 
 Resilience per source: `AddStandardResilienceHandler` (retry with jitter, circuit breaker,
 per-attempt timeout) on every HttpClient.

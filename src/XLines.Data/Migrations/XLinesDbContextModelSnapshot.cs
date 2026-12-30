@@ -1075,6 +1075,12 @@ namespace XLines.Data.Migrations
                     b.Property<int?>("GameId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("KeptMoments")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<decimal?>("LineTaken")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -1589,6 +1595,19 @@ namespace XLines.Data.Migrations
                     b.ToTable("GamecastInterests");
                 });
 
+            modelBuilder.Entity("XLines.Data.Gamecast.SavedGame", b =>
+                {
+                    b.Property<int>("GameId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("GameId");
+
+                    b.ToTable("SavedGames");
+                });
+
             modelBuilder.Entity("XLines.Core.Entities.Alert", b =>
                 {
                     b.HasOne("XLines.Core.Entities.Incident", "Incident")
@@ -1990,6 +2009,17 @@ namespace XLines.Data.Migrations
                     b.HasOne("XLines.Core.Entities.Game", "Game")
                         .WithMany()
                         .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+                });
+
+            modelBuilder.Entity("XLines.Data.Gamecast.SavedGame", b =>
+                {
+                    b.HasOne("XLines.Core.Entities.Game", "Game")
+                        .WithOne()
+                        .HasForeignKey("XLines.Data.Gamecast.SavedGame", "GameId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

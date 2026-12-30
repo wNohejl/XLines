@@ -77,6 +77,36 @@ public class BoardServiceTests(PostgresFixture fixture)
         return Assert.Single(rows);
     }
 
+    /// <summary>A started game still holding pre-game scans reads its recorded close, on the slate and alone.</summary>
+    [Fact]
+    public async Task A_started_game_with_only_old_scans_reads_its_close()
+    {
+        await using var db = fixture.CreateContext();
+        var s = await SeedAsync(db);
+        s.Game.StartsAt = DateTimeOffset.UtcNow.AddHours(-1);
+
+        var scan = Price(s, "draftkings", Markets.Moneyline, s.Home.Name, -110);
+        scan.CapturedAt = s.Game.StartsAt.AddDays(-3);
+        db.OddsSnapshots.Add(scan);
+        db.ClosingLines.Add(new ClosingLine
+        {
+            GameId = s.Game.Id,
+            SourceId = s.Source.Id,
+            Book = "fanduel",
+            Market = Markets.Moneyline,
+            Outcome = s.Home.Name,
+            PriceAmerican = -125,
+            CapturedAt = s.Game.StartsAt
+        });
+        await db.SaveChangesAsync();
+
+        foreach (var row in new[] { await LoadAsync(db, s), await new BoardService(db).GetRowAsync(s.Game.Id) })
+        {
+            Assert.True(row!.PricesAreClosing);
+            Assert.Equal("fanduel", row.Moneyline.First!.Book);
+        }
+    }
+
     /// <summary>
     /// The Board's quarterback, read end to end: the club's last game was Murray's, the injury
     /// report has him out, and Wentz started an earlier game this season without him — so the

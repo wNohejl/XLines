@@ -135,12 +135,13 @@ public sealed class JournalAuditInterceptor : SaveChangesInterceptor
     /// <summary>
     /// Whether a modified row has a column that really changed. EF marks a property modified
     /// when it is assigned, even with the value it already held; an edit that changes nothing
-    /// is not a change, and stamping it would make the row look newer than it is.
+    /// is not a change, and stamping it would make the row look newer than it is. Each column is
+    /// compared as the model compares it: the kept moments are a list, equal by what it holds.
     /// </summary>
     private static bool Changed(EntityEntry row)
         => row.Properties.Any(p => p.IsModified
                                    && p.Metadata.Name != nameof(JournalEntry.UpdatedAtUtc)
-                                   && !Equals(p.OriginalValue, p.CurrentValue));
+                                   && !p.Metadata.GetValueComparer().Equals(p.OriginalValue, p.CurrentValue));
 
     /// <summary>The row's mapped columns as a JSON object, by property name.</summary>
     private static string Columns(EntityEntry row, bool original)

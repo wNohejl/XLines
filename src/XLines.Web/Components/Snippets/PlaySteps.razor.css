@@ -8,3 +8,8 @@
     align-items: center;
     gap: var(--space-1);
 }
+
+/* A key is never narrower than its name. */
+.playsteps ::deep > button {
+    flex: none;
+}

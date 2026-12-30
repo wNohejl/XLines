@@ -71,7 +71,7 @@
     leaves the field or a new drive takes it.
 
     A play plays out. When a new play lands on a live drive, or a finished drive is stepped or
-    played back, the ball flies the play's own path (GamecastTelemetry.FlightOf: a throw's curve
+    replayed, the ball flies the play's own path (GamecastTelemetry.FlightOf: a throw's curve
     to the catch and then the run after it, a carry's angle, a kick's long hang, a loss going
     back), between 0.9 and 1.8 seconds by its kind and length, and the path draws in behind it;
     once it lands, its marks (a first down, the stop's bar or cross, the ball at the next snap,
@@ -81,13 +81,11 @@
     the line under the field and the slider's value text still say the play. Each flight is a
     set of elements keyed on the play and a run count (_run), so it runs once when the play
     lands and again only when it is asked for — Replay under a live field, a step of a finished
-    drive — never on a redraw for the pointer. A finished drive also has Play: it steps through
-    the drive at a watchable pace (GamecastTelemetry.Pace), each step flying and called, stops at
-    the end, and pauses on any manual step; its timer goes with the field. Under reduced motion
-    nothing travels or pulses: the end state is drawn at once, and the call simply appears. The
-    stepper is the court's too (Autoplay, AutoplayRunner), and "Play n of m" is a polite status only
-    while the drive is not playing itself, so a step by hand is announced and a drive playing back
-    does not talk over the window's announcer. The ball and the lines wait for a flight only on the
+    drive — never on a redraw for the pointer. Play and
+    Pause are the window's replay's (Transport), which runs on past this drive. Under reduced motion
+    nothing travels or pulses: the end state is drawn at once, and the call simply appears. "Play n of m"
+    is a polite status only while no replay runs, so a step by hand is announced and a replay does
+    not talk over the window's announcer. The ball and the lines wait for a flight only on the
     render that sets it going (moverClass), so a later move of the line slides at once.
 
     The change of possession. A live drive that has just ended in a turnover is held on the field
@@ -123,7 +121,7 @@
     in the broadcast view FieldMoment and the stage it all sits in FieldStage, the words and keys
     under the field GamecastDeck (the court's deck too), each with its sheet; the situation and the
     last play under the deck, with the crest of the side with the ball, are this file's own. The
-    slider's attributes are SliderAria's; the slider, the pointer, pressing and watching back are
+    slider's attributes are SliderAria's; the slider, the pointer and pressing are
     GraphicScrubber's, shared with the court and the game flow. The window stamps the lists
     it hands in with Version (GraphicScrubber, RenderGate): the field then redraws for its window's
     render only when the stamp or one of its values moved.
@@ -433,8 +431,8 @@
                   CanReplay="@(Replay ? latest is not null && (!whole || Moves is not null) : latest is not null || ReplayLast.HasDelegate)"
                   ReplayTitle="@(Replay ? "Replay this play" : "Replay the last play")"
                   Moves="Moves" OnGroupBy="OnDriveBy"
-                  Segments="@(Moves is not null ? Segments() : null)" OnSeek="SeekAsync" Stepper="@(Replay && _all.Count > 1)"
-                  Playing="Playing" Value="value" Steps="_all.Count"
+                  Segments="@(Moves is not null ? Segments() : null)" OnSeek="SeekAsync" Stepper="@(Replay && Transport?.Ready == true)"
+                  Playing="@(Transport?.Playing == true)" Value="value" Steps="_all.Count" Running="@Transport?.Running" Transport="Transport" OnTransport="OnTransport"
                   OnReplay="ReplayLatest" OnToggle="TogglePlay" OnBack="BackAsync" OnNext="NextAsync" />
 
     @if (!string.IsNullOrWhiteSpace(Situation) || !string.IsNullOrWhiteSpace(LastPlay))

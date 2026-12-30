@@ -64,6 +64,8 @@ public partial class GamecastPanel
         if (!RendererInfo.IsInteractive || _disposing || _game is null)
             return;
 
+        _viewDrawn = GamecastSports.Covers(_header?.SportKey) && ViewDrawn(_game.Status == GameStatus.Live);
+
         await HandClockAsync();
 
         // The live tag's count rides the module the clock imported; it starts none of its own.
@@ -72,6 +74,9 @@ public partial class GamecastPanel
 
         if (!_disposing)
             await RevealWagerAsync();
+
+        if (!_disposing)
+            await WatchKeysAsync();
     }
 
     /// <summary>Whether this render drew the live tag's "updated Ns ago" for the browser to count up.</summary>
@@ -210,6 +215,8 @@ public partial class GamecastPanel
     {
         _disposing = true;
         Dispose();
+        await ReleaseKeysAsync();
+        _self?.Dispose();
 
         if (_import is not { } import)
             return;

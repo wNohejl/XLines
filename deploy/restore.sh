@@ -41,5 +41,8 @@ trap 'docker compose up -d web worker' EXIT
 echo 'set client_min_messages = warning; drop schema public cascade; create schema public;' | psql
 pg pg_restore -U lineops -d lineops --no-owner --no-privileges < "$dump"
 
+# The restore made every table the superuser's; give them back to the desk's own role.
+docker compose run --rm db-role
+
 echo "select s.\"Key\" || ': ' || count(*) from \"Games\" g join \"Sports\" s on s.\"Id\" = g.\"SportId\" group by s.\"Key\" order by 1" | psql
 echo "restore: done; starting web and worker."

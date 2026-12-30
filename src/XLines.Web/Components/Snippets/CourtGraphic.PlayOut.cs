@@ -3,7 +3,7 @@ using XLines.Data.Gamecast;
 
 namespace XLines.Web.Components.Snippets;
 
-/// <summary>The court playing plays out as they land, Replay, and watching a period back.</summary>
+/// <summary>The court playing plays out as they land, Replay, and where the window's replay stands among its shots.</summary>
 public partial class CourtGraphic
 {
     /// <summary>
@@ -85,13 +85,13 @@ public partial class CourtGraphic
     private static string Percent(double value, double of) => (100 * value / of).ToString("0.##", CultureInfo.InvariantCulture) + "%";
 
     /// <summary>
-    /// The momentum under the court: the latest while the game is on, the shot being watched back's
-    /// while watching; none otherwise, since a final's runs are told by the game flow beside it.
+    /// The momentum under the court: the latest while the game is on, the shot a replay is on's
+    /// while one runs; none otherwise, since a final's runs are told by the game flow beside it.
     /// </summary>
     private FlowMoment? Moment()
     {
-        if (Autoplay.Active && Autoplay.Index >= 0 && Autoplay.Index < _shown.Count)
-            return _flow.Moment(_shown[Autoplay.Index].Sequence);
+        if (WatchedAt is { } at)
+            return _flow.Moment(_shown[at].Sequence);
         return Live ? _flow.Moment() : null;
     }
 
@@ -107,33 +107,26 @@ public partial class CourtGraphic
         return $"Lead change · {(margin > 0 ? HomeAbbrev : AwayAbbrev)} by {Count(Math.Abs(margin))}";
     }
 
-    // ---- Replay and watching back --------------------------------------------------------------
+    // ---- Replay ---------------------------------------------------------------------------------
 
     /// <summary>
-    /// How many of the shots shown can be watched back: a final's, all of them; while the game is
-    /// on, those of periods that are over — any period before the latest held, an overtime as well
-    /// as a quarter. Shots come in play order, so these are the first of the shots shown, and a shot
-    /// of the period under way (the second overtime's, when "OT" is shown) waits after them. None for
-    /// the whole of a live game, whose latest shot is still to come.
+    /// The shot the window's replay is on, by its place among those shown, while the cursor is where its
+    /// list was left; null while nothing is replayed.
     /// </summary>
-    private int Watchable
+    private int? WatchedAt => Transport is { At: not null } && Cursor is { } at && at < _shown.Count ? at : null;
+
+    /// <summary>Whether the shot at <paramref name="index"/> is still to come in the shots replayed.</summary>
+    private bool Ahead(int index) => WatchedAt is { } at && index > at;
+
+    /// <summary>The play the window's replay has just put up flies, whether or not the court stood on it already.</summary>
+    private void PlayPutUp()
     {
-        get
-        {
-            if (!Live)
-                return Final ? _shown.Count : 0;
-            if (_period == CourtTelemetry.AllPeriods)
-                return 0;
+        if (!TakeRaised() || Chosen is not { } sequence || IndexShown(sequence) is not (>= 0 and var at))
+            return;
 
-            var over = 0;
-            while (over < _shown.Count && _shown[over].Period is { } period && period < _latestPeriod)
-                over++;
-            return over;
-        }
+        StepTo(at);
+        _pinnedSequence = sequence;
     }
-
-    /// <summary>Whether the shots shown can be watched back (<see cref="Watchable"/>).</summary>
-    private bool Playable => Watchable > 0;
 
     /// <summary>The latest play there is something to play out for on the court shown: a shot that flies, or a play the court calls.</summary>
     private GamecastPlay? LatestTold()
@@ -151,9 +144,6 @@ public partial class CourtGraphic
     /// <summary>Plays the latest play out again.</summary>
     private void ReplayLatest()
     {
-        if (Autoplay.Active)
-            StopReplay();
-
         if (LatestTold() is not { } play)
             return;
 
@@ -161,35 +151,6 @@ public partial class CourtGraphic
         Animate(FlightShown(play), CallShown(play),
             moment is { Turn: not FlowTurn.None } m && m.Sequence == play.Sequence ? m : null);
     }
-
-    /// <summary>
-    /// Play and Pause. Play goes on from the shot it paused on, or from the first of those that can
-    /// be watched (<see cref="Watchable"/>), and goes on by itself (<see cref="GraphicScrubber.StartWatching"/>).
-    /// </summary>
-    private async Task TogglePlay()
-    {
-        if (Autoplay.Playing)
-        {
-            PauseWatching();
-            return;
-        }
-
-        // Watching back walks the court's own cursor: a pinned shot is let go first.
-        await UnpinAsync();
-        StartWatching(Watchable);
-    }
-
-    /// <summary>The keyboard's play is let go: watching back points at its own shots now.</summary>
-    protected override void WatchStarted() => ReleaseKeyed();
-
-    /// <summary>A step of watching back: the shot flies again, the slider and the line under the court on it.</summary>
-    protected override void ShowStep(int index) => StepTo(index);
-
-    /// <summary>Once the shot just set flying has flown and settled: its own hang, read after it is shown.</summary>
-    protected override TimeSpan StepPace(int index) => CourtFlight.Pace(_flight?.HangMs ?? 0);
-
-    /// <summary>The last shot waited out like the rest, the court whole again and the slider back on the latest.</summary>
-    protected override void WatchEnded() => Cursor = null;
 
     /// <summary>Plays the shot at <paramref name="index"/> out, and puts the line under the court and the slider on it.</summary>
     private void StepTo(int index)
@@ -204,30 +165,14 @@ public partial class CourtGraphic
             moment is { Turn: not FlowTurn.None } m && m.Sequence == shot.Sequence ? m : null);
     }
 
-    /// <summary>The score the shot being watched left, and where it is: "PHI 54–50 WSH · shot 12 of 40".</summary>
+    /// <summary>The score the shot replayed left, and where it is: "PHI 54–50 WSH · shot 12 of 40".</summary>
     private string? ReplayLine()
     {
-        if (!Autoplay.Active || Autoplay.Index < 0 || Autoplay.Index >= _shown.Count)
+        if (WatchedAt is not { } index || Transport?.Running is not { } at)
             return null;
 
-        var at = $"shot {Count(Autoplay.Index + 1)} of {Count(Autoplay.Count)}";
-        return _bySequence.TryGetValue(_shown[Autoplay.Index].Sequence, out var play) && play.AwayScore is { } a && play.HomeScore is { } h
-            ? $"{AwayAbbrev} {Count(a)}–{Count(h)} {HomeAbbrev} · {at}"
+        return _bySequence.TryGetValue(_shown[index].Sequence, out var play) && play.AwayScore is { } a && play.HomeScore is { } h
+            ? $"{AwayAbbrev} {Count(a)}–{Count(h)} {HomeAbbrev} · {char.ToLowerInvariant(at[0]) + at[1..]}"
             : char.ToUpperInvariant(at[0]) + at[1..];
-    }
-
-    /// <summary>Stops watching back: the court whole, the slider on the latest, nothing being played out.</summary>
-    private void StopReplay()
-    {
-        StopWatching();
-        Cursor = null;
-        ClearAnimation();
-    }
-
-    /// <summary>A step by hand while watching back: it pauses on that shot, and the shot it left stops flying.</summary>
-    private void PauseAt(int index)
-    {
-        if (PauseWatching(index))
-            ClearAnimation();
     }
 }

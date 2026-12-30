@@ -102,6 +102,9 @@ app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
   toast in the outcome's own state, an exception logged and told as "did not finish" — so a
   run started from an empty state's key toasts like one chosen from the menu. Left out, a menu
   with no `Jobs` has nothing to offer.
+- `IDeskStatus` (optional) is a standing fact about the application for the footer, such as how
+  old its data is: a line of text, the sentence behind it, and whether it needs noticing.
+  Register it scoped. The footer reads it again after a `DeskSignals` change and every minute.
 - `DeskErrorPage` and `DeskNotFound` are the two pages a host shows outside the desk: what went
   wrong with the request's reference, and an address that opens nothing, each with the way back.
   Each takes a `Title`, a `ChildContent` sentence and a `HomeHref`/`HomeLabel` when the defaults
@@ -133,6 +136,10 @@ coupling to the window it is shown in:
   ids only. Override `RefreshAsync(IReadOnlySet<string> heard)` to be told which tokens arrived
   in the settle, and reload only what they touched; it is empty after a bare `RequestRefresh()`,
   meaning everything. A test bench publishes one with `Signal("orders", "4123")`.
+- `Manager.KeepDraft(WindowId, text)` leaves unfinished input with the desk, in whatever text the
+  panel writes it as; it is saved with the layout and read back from the window's `Draft` after a
+  reload. Null once there is nothing to keep. It is not part of what the window was opened on, so
+  asking for the same subject still finds the window.
 - `MarkUnsaved(dirty, label)` says the window holds input not yet saved — "this draft". While it
   does, its close key — or its tab's — asks before discarding it, and a tab behind another keeps
   it untouched. Call it with false once the input is saved or cleared.

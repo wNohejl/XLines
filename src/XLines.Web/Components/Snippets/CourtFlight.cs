@@ -32,10 +32,6 @@ namespace XLines.Web.Components.Snippets;
 /// meets the ball and where it knocks it — so nothing drawn from it is read back as a fact. The
 /// court's key line says as much under a court that plays shots out.
 /// </para>
-///
-/// <para>
-/// Watching shots back waits on each one for its flight and <see cref="Settle"/> (<see cref="Pace"/>).
-/// </para>
 /// </summary>
 public sealed record CourtFlight(
     long Sequence,
@@ -62,11 +58,8 @@ public sealed record CourtFlight(
     /// <summary>How far a miss or a block knocks the ball, in feet.</summary>
     public const double Kick = 5;
 
-    /// <summary>The pause between one shot watched back and the next once it has landed, in milliseconds: time to read the line under the court.</summary>
+    /// <summary>The pause between one shot replayed and the next once it has landed, in milliseconds: time to read the line under the court.</summary>
     public const int Settle = 1100;
-
-    /// <summary>How long a shot watched back is waited on: its flight, then <see cref="Settle"/>.</summary>
-    public static TimeSpan Pace(int hangMs) => TimeSpan.FromMilliseconds(Math.Max(0, hangMs) + Settle);
 
     /// <summary>The flight of <paramref name="play"/>, or null when it is not a shot by one of the two sides, or a field goal ESPN did not place.</summary>
     public static CourtFlight? For(GamecastPlay play, int homeTeamId, int awayTeamId)

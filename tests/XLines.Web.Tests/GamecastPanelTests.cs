@@ -247,20 +247,21 @@ public partial class GamecastPanelTests : DeskTestContext
 
     /// <summary>
     /// The correction read takes the drive in progress again from its first play. A play in it
-    /// the window did not hold — inserted late, at or below the last sequence held — is added
-    /// in its place rather than skipped because its sequence is not new.
+    /// the window did not hold — inserted late, below the last sequence held — is added in its
+    /// place rather than skipped because its sequence is not past the last.
     /// </summary>
     [Fact]
-    public void A_correction_read_adds_a_play_at_or_below_the_last_sequence_it_did_not_hold()
+    public void A_correction_read_adds_a_play_below_the_last_sequence_it_did_not_hold()
     {
         TwoDrives();
+        _data.Plays.Add(FakeGamecastData.Play(6, 2, "S.Barkley run for 11 yards"));
         var cut = Render(reading: "Play by play");
 
-        _data.Plays.Add(FakeGamecastData.Play(3, 2, "Timeout PHI, inserted late", id: 2000));
+        _data.Plays.Add(FakeGamecastData.Play(5, 2, "Timeout PHI, inserted late", id: 2000));
         Signal("plays", Id);
 
         cut.WaitForAssertion(() => Assert.Contains("inserted late", cut.Markup), TimeSpan.FromSeconds(5));
-        Assert.Equal(new string?[] { "4", "3", "3" }, Seqs(cut, ".gc__plays .gc__play"));
+        Assert.Equal(new string?[] { "6", "5", "4", "3" }, Seqs(cut, ".gc__plays .gc__play"));
     }
 
     [Fact]
@@ -1158,9 +1159,9 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.DoesNotContain("Ingestion:", note.TextContent.Replace(keys.TextContent, ""));
         Assert.Null(note.GetAttribute("title"));
 
-        // It is the field card's notice: under the card, never inside it.
-        Assert.Empty(cut.FindAll(".gc__fieldcard .wgroup .gc__quiet"));
-        Assert.Single(cut.FindAll(".gc__fieldcard > .gc__quiet"));
+        // It is the field card's notice: inside the card, under the field.
+        Assert.Single(cut.FindAll(".gc__quiet"));
+        Assert.Single(cut.FindAll(".gc__fieldcard > .wgroup > .wgroup__tail > .gc__quiet"));
     }
 
     // ---- How the plays are arriving --------------------------------------------------------
@@ -1223,6 +1224,16 @@ public partial class GamecastPanelTests : DeskTestContext
         GameStatus status, string reading, int seconds, bool isBreak, GamecastPanel.FeedState expected)
         => Assert.Equal(expected, GamecastPanel.StateOf(status, Readings[reading], TimeSpan.FromSeconds(seconds), isBreak));
 
+    [Theory]
+    [InlineData("fast", 150, GamecastPanel.FeedState.Live)]
+    [InlineData("fast", 269, GamecastPanel.FeedState.Live)]
+    [InlineData("fast", 270, GamecastPanel.FeedState.Quiet)]
+    [InlineData("slow", 300, GamecastPanel.FeedState.Slow)]
+    [InlineData("backedoff", 5, GamecastPanel.FeedState.Quiet)]
+    public void After_a_play_a_stoppage_follows_the_feed_is_quiet_only_once_the_stoppage_has_had_its_time(
+        string reading, int seconds, GamecastPanel.FeedState expected)
+        => Assert.Equal(expected, GamecastPanel.StateOf(GameStatus.Live, Readings[reading], TimeSpan.FromSeconds(seconds), isBreak: false, stoppage: true));
+
     [Fact]
     public void A_game_in_turn_is_read_every_ceiling_of_the_games_in_turn_over_the_games_a_poll()
     {
@@ -1245,7 +1256,7 @@ public partial class GamecastPanelTests : DeskTestContext
     {
         var cut = RenderFresh(Here(GamecastLane.Slow, promoted: true));
 
-        var foot = cut.Find(".gc__fieldcard > .wgroup__foot");
+        var foot = cut.Find(".gc__fieldcard > .wgroup > .wgroup__tail > .wgroup__foot");
         Assert.Equal("7 games are on. This one is read about every 45 seconds; with this window open it moves to every 15 seconds.",
             foot.TextContent.Trim());
         Assert.Empty(cut.FindAll(".gc__quiet"));
@@ -1257,7 +1268,7 @@ public partial class GamecastPanelTests : DeskTestContext
         var cut = RenderFresh(Here(GamecastLane.Slow, inPlay: 12, slow: 8, promoted: false));
 
         Assert.Equal("12 games are on. This one is read about every 2 minutes.",
-            cut.Find(".gc__fieldcard > .wgroup__foot").TextContent.Trim());
+            cut.Find(".gc__fieldcard > .wgroup > .wgroup__tail > .wgroup__foot").TextContent.Trim());
     }
 
     [Theory]
