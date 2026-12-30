@@ -12,7 +12,12 @@ public sealed class UnspoiledGameTests
     private static GamecastPlay Play(long sequence, int drive, int period = 1, int home = 0, int away = 0)
         => FakeGamecastData.Play(sequence, drive, $"Play {sequence}") with
         {
-            Period = period, Clock = "10:00", ClockSeconds = 600, Type = "Rush", HomeScore = home, AwayScore = away,
+            Period = period,
+            Clock = "10:00",
+            ClockSeconds = 600,
+            Type = "Rush",
+            HomeScore = home,
+            AwayScore = away,
             Start = new GamecastSituation(null, null, 30, null, null, null, FakeGamecastData.AwayId),
             End = new GamecastSituation(null, null, 40, null, null, null, FakeGamecastData.AwayId),
         };
@@ -29,7 +34,10 @@ public sealed class UnspoiledGameTests
     private static GamecastDrive Drive(int sequence, long first, long last)
         => FakeGamecastData.Drive(sequence, first, last, current: false, result: "Touchdown", plays: 3, yards: 70, elapsed: "3:00", score: true) with
         {
-            Description = "3 plays, 70 yards", EndYardLine = 100, EndPeriod = 2, EndClock = "1:00",
+            Description = "3 plays, 70 yards",
+            EndYardLine = 100,
+            EndPeriod = 2,
+            EndClock = "1:00",
         };
 
     private static (List<GamecastPlay> Plays, IReadOnlyList<GamecastDrive> Drives) Until(long? sequence)
@@ -83,8 +91,14 @@ public sealed class UnspoiledGameTests
     {
         var header = FakeGamecastData.Live(status: GameStatus.Final) with
         {
-            StatusDetail = "Final/OT", HomeScore = 30, AwayScore = 27, HomeLinescore = [0, 0, 30], AwayLinescore = [27, 0, 0],
-            Period = 5, DisplayClock = "0:00", LastPlay = "The winning kick",
+            StatusDetail = "Final/OT",
+            HomeScore = 30,
+            AwayScore = 27,
+            HomeLinescore = [0, 0, 30],
+            AwayLinescore = [27, 0, 0],
+            Period = 5,
+            DisplayClock = "0:00",
+            LastPlay = "The winning kick",
         };
         var cut = Until(2);
         var at = UnspoiledGame.HeaderAsOf(header, cut.Plays, GamecastAsOf.Of(Plays, 2, "nfl"));

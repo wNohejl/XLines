@@ -19,7 +19,13 @@ public sealed class GamecastBroadcastTests : DeskTestContext
         bool scoring = false, bool turnover = false, int yards = 5, int? yac = null, int? away = 7, int? home = 3)
         => FakeGamecastData.Play(seq, 1, text, scoring) with
         {
-            Type = type, IsTurnover = turnover, Yardage = yards, YardsAfterCatch = yac, TeamId = Away, AwayScore = away, HomeScore = home,
+            Type = type,
+            IsTurnover = turnover,
+            Yardage = yards,
+            YardsAfterCatch = yac,
+            TeamId = Away,
+            AwayScore = away,
+            HomeScore = home,
             Start = new GamecastSituation(down, 10, start, null, $"{down} & 10", null, Away),
             End = new GamecastSituation(endDown, 10, end, null, null, null, Away),
         };

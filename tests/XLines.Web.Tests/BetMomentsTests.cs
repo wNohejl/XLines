@@ -11,7 +11,11 @@ public sealed class BetMomentsTests
     private static OwnBet Bet(string? side = "home", string market = Markets.Spread, decimal? line = 3, params long[] kept)
         => new(new JournalEntry
         {
-            Id = 1, Market = market, Outcome = "Washington Commanders", Book = "draftkings", LineTaken = line,
+            Id = 1,
+            Market = market,
+            Outcome = "Washington Commanders",
+            Book = "draftkings",
+            LineTaken = line,
             KeptMoments = [.. kept.Select(s => new KeptMoment { Sequence = s })],
         }, side);
 

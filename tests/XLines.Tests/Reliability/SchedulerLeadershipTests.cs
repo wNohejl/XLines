@@ -114,8 +114,12 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
 
         var game = new Game
         {
-            SportId = sport.Id, HomeTeamId = home.Id, AwayTeamId = away.Id,
-            StartsAt = Start.AddHours(-1), Status = GameStatus.Live, SeasonYear = Start.Year
+            SportId = sport.Id,
+            HomeTeamId = home.Id,
+            AwayTeamId = away.Id,
+            StartsAt = Start.AddHours(-1),
+            Status = GameStatus.Live,
+            SeasonYear = Start.Year
         };
 
         db.Games.Add(game);

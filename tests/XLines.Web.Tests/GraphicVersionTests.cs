@@ -172,7 +172,10 @@ public class GraphicVersionTests : DeskTestContext
         Microsoft.AspNetCore.Components.ParameterView Set(long? version, string label)
             => Microsoft.AspNetCore.Components.ParameterView.FromDictionary(new Dictionary<string, object?>
             {
-                ["Version"] = version, ["Label"] = label, ["Plays"] = new List<int>(), ["OnPlay"] = (Action)(() => { }),
+                ["Version"] = version,
+                ["Label"] = label,
+                ["Plays"] = new List<int>(),
+                ["OnPlay"] = (Action)(() => { }),
             });
 
         gate.Read(Set(1, "a"));

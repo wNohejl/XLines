@@ -30,8 +30,15 @@ public partial class GamecastPanelTests
 
     private static JournalEntry Bet(string market, string outcome, decimal? line, EntryResult result = EntryResult.Pending) => new()
     {
-        Id = Random.Shared.Next(1, int.MaxValue), GameId = BoardRows.GameId, Market = market, Outcome = outcome,
-        LineTaken = line, Book = "draftkings", PriceTaken = -110, Stake = 50, Result = result
+        Id = Random.Shared.Next(1, int.MaxValue),
+        GameId = BoardRows.GameId,
+        Market = market,
+        Outcome = outcome,
+        LineTaken = line,
+        Book = "draftkings",
+        PriceTaken = -110,
+        Stake = 50,
+        Result = result
     };
 
     private static InjuredPlayer Hurt(int id, string name, string status) => new(id, name, "WR", status, null, DateTimeOffset.UtcNow);

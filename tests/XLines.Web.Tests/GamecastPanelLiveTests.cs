@@ -271,7 +271,10 @@ public sealed partial class GamecastPanelLiveTests : DeskTestContext
         var other = BoardRows.GameId + 1;
         _data.Header = FakeGamecastData.Live() with
         {
-            GameId = other, HomeScore = 0, AwayScore = 0, LiveUpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-10)
+            GameId = other,
+            HomeScore = 0,
+            AwayScore = 0,
+            LiveUpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-10)
         };
         _data.Gate = new TaskCompletionSource();
 

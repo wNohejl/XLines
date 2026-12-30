@@ -131,6 +131,9 @@ public class ChangeNotifierTests(PostgresFixture fixture)
         var (_, games) = await SeedGamesAsync(1);
         var schema = $"shadow_{Guid.NewGuid():N}";
 
+        // A schema's name cannot be a parameter, and this one is made here, so the SQL is composed.
+#pragma warning disable EF1002
+
         await using (var db = NotifyingContext())
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
@@ -147,6 +150,7 @@ public class ChangeNotifierTests(PostgresFixture fixture)
             await db.Database.ExecuteSqlRawAsync($"DROP SCHEMA {schema} CASCADE");
             await transaction.CommitAsync();
         }
+#pragma warning restore EF1002
 
         await using var check = fixture.CreateContext();
         Assert.Equal(7, await check.Games.Where(g => g.Id == games[0].Id).Select(g => g.HomeScore).SingleAsync());
