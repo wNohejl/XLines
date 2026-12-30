@@ -3,7 +3,7 @@ using XLines.Web.Tests.Support;
 
 namespace XLines.Web.Tests;
 
-/// <summary>The timeline's layout and the game as of a play: the cases of the Vue desk's timeline.spec.js and asOf.spec.js.</summary>
+/// <summary>The timeline's layout and the game as of a play.</summary>
 public sealed class GameTimelineModelTests
 {
     private static TimelineItem Item(long sequence, long group = 1, int? period = 1, TimelineMark mark = TimelineMark.None)
@@ -15,19 +15,11 @@ public sealed class GameTimelineModelTests
         => [.. GameTimelineModel.Periods(InPeriods(periods), "nba", known).Select(r => (r.Label, (int)Math.Round(r.Start * periods.Length)))];
 
     [Fact]
-    public void An_item_stands_in_the_middle_of_an_equal_share_and_is_found_again_from_there()
+    public void An_item_stands_in_the_middle_of_an_equal_share()
     {
         Assert.Equal([0.125, 0.375, 0.625, 0.875], Enumerable.Range(0, 4).Select(i => GameTimelineModel.PlaceOf(i, 4)));
         Assert.Equal(0, GameTimelineModel.PlaceOf(0, 0));
         Assert.Equal("12.5%", GameTimelineModel.Percent(0.125));
-
-        foreach (var count in new[] { 1, 7, 155 })
-            Assert.All(Enumerable.Range(0, count), i => Assert.Equal(i, GameTimelineModel.NearestIndex(GameTimelineModel.PlaceOf(i, count), count)));
-
-        Assert.Equal(0, GameTimelineModel.NearestIndex(-0.2, 4));
-        Assert.Equal(3, GameTimelineModel.NearestIndex(1, 4));
-        Assert.Equal(3, GameTimelineModel.NearestIndex(1.5, 4));
-        Assert.Equal(-1, GameTimelineModel.NearestIndex(0.5, 0));
     }
 
     [Fact]

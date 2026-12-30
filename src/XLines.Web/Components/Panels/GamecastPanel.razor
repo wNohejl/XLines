@@ -88,7 +88,7 @@ else
     var justIn = JustInPlay(feedAt);
     var (period, clock) = GamecastText.ClockParts(game);
     var covered = GamecastSports.Covers(game.Sport?.Key);
-    var tickerPlays = TickerPlays(covered);
+    var tickerPlays = TickerPlays(covered, asOf);
     var (tickerDrive, tickerDriveName) = TickerDrive(tickerPlays);
     var lastPlay = tickerPlays.Count == 0 && justIn is null ? PlayState.LastPlay(game) : null;
     var feedReading = Data.Feed(GameId);
@@ -185,7 +185,7 @@ else
                 {
                     <span class="gc__close">@close</span>
                 }
-                @if ((Unspoiled ? _bets.Count : OpenBets) is > 0 and var open)
+                @if (OpenBets is > 0 and var open)
                 {
                     <span class="gc__bets">@(open == 1 ? "1 open bet" : $"{open} open bets")</span>
                 }

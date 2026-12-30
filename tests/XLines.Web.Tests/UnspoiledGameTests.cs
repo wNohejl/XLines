@@ -6,7 +6,7 @@ using XLines.Web.Tests.Support;
 
 namespace XLines.Web.Tests;
 
-/// <summary>A final as it had been played by a play: the cases of the Vue desk's unspoiled.spec.js.</summary>
+/// <summary>A final as it had been played by a play.</summary>
 public sealed class UnspoiledGameTests
 {
     private static GamecastPlay Play(long sequence, int drive, int period = 1, int home = 0, int away = 0)

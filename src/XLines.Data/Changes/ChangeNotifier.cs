@@ -2,6 +2,7 @@ using System.Data;
 using XLines.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace XLines.Data.Changes;
@@ -97,8 +98,10 @@ public static class DataTopics
 /// </para>
 ///
 /// <para>
-/// Sent after the save, on the context's own connection, so it can only describe committed rows
-/// (there are no explicit transactions; retry-on-failure rules them out). Best-effort by design:
+/// Sent after the save, on the context's own connection. Inside a caller's transaction (the
+/// journal's row locks, an import) Postgres holds the notice until the commit, so either way it
+/// only describes committed rows; there it is sent behind a savepoint, since a statement that
+/// failed would otherwise undo the save at the commit. Best-effort by design:
 /// a notice that fails to send costs a refresh, which the listener's fallback poll makes up, and
 /// must never fail the save it describes. Bulk <c>ExecuteUpdate</c>/<c>ExecuteDelete</c> calls do
 /// not pass through here; the few there are touch rows no window is waiting on. Plays and drives
@@ -110,10 +113,13 @@ public sealed class ChangeNotifier(ILogger<ChangeNotifier> logger) : SaveChanges
 {
     /// <summary>
     /// How long a notice may take to send. Its own bound rather than the save's token: the rows
-    /// are committed by the time it is sent, so the caller giving up then must neither fail the
+    /// are written by the time it is sent, so the caller giving up then must neither fail the
     /// save nor cost the notice (the next write of the same rows saves nothing, and says nothing).
     /// </summary>
     internal static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>Where a notice that fails inside a caller's transaction goes back to: the save, and no further.</summary>
+    private const string BeforeNotice = "xlines_before_notice";
 
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DbContext, List<(string Topic, object Row)>> _pending = new();
 
@@ -196,6 +202,7 @@ public sealed class ChangeNotifier(ILogger<ChangeNotifier> logger) : SaveChanges
         // The raw connection rather than Database.ExecuteSql: this runs inside SaveChanges, and
         // a second EF operation on the same context here would trip its concurrency guard.
         var connection = context.Database.GetDbConnection();
+        var transaction = context.Database.CurrentTransaction?.GetDbTransaction();
         var opened = false;
 
         using var timeout = new CancellationTokenSource(SendTimeout);
@@ -209,6 +216,9 @@ public sealed class ChangeNotifier(ILogger<ChangeNotifier> logger) : SaveChanges
                 opened = true;
             }
 
+            if (transaction is not null)
+                await transaction.SaveAsync(BeforeNotice, ct);
+
             await using var command = connection.CreateCommand();
             command.CommandText = $"SELECT pg_notify('{DataTopics.Channel}', @topics)";
 
@@ -218,11 +228,19 @@ public sealed class ChangeNotifier(ILogger<ChangeNotifier> logger) : SaveChanges
             command.Parameters.Add(parameter);
 
             await command.ExecuteNonQueryAsync(ct);
+
+            if (transaction is not null)
+                await transaction.ReleaseAsync(BeforeNotice, ct);
         }
         catch (Exception ex)
         {
             // Every failure, the timeout's cancellation included: the save has already happened.
             logger.LogDebug(ex, "Change notice for {Topics} not sent", topics);
+
+            // In a caller's transaction it has not yet: the failure would undo it at the commit. One
+            // that cannot be gone back from is thrown, so the caller is not told of a save it lost.
+            if (transaction is not null)
+                await transaction.RollbackAsync(BeforeNotice, CancellationToken.None);
         }
         finally
         {

@@ -4,7 +4,7 @@
 @inject IJSRuntime JS
 
 @*
-    The whole game on one strip under the graphic and its deck, the Vue desk's GameTimeline.vue: every
+    The whole game on one strip under the graphic and its deck: every
     play that can be replayed, in play order, with the periods marked off, the scores, the turnovers
     and the penalties standing out of the rail, and the cursor on the play stood on. The deck's own
     segments are one drive; this is the way across the game.
@@ -260,18 +260,22 @@
             }
 
             var module = await JS.InvokeAsync<IJSObjectReference>("import", GamecastViewModule.Path);
-            if (module is null || _gone)
+            if (module is null)
                 return;
 
             await using (module)
             {
+                if (_gone)
+                    return;
+
                 _self = DotNetObjectReference.Create(this);
                 _watching = await module.InvokeAsync<IJSObjectReference>("watchTimeline", _slider, _self);
             }
-
-            if (_gone)
-                await StopAsync();
         });
+
+        // Gone while it was being set up, whether or not that came off.
+        if (_gone)
+            await StopAsync();
     }
 
     public async ValueTask DisposeAsync()

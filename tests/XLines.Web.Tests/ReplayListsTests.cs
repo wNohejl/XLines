@@ -2,7 +2,7 @@ using XLines.Web.Components.Snippets;
 
 namespace XLines.Web.Tests;
 
-/// <summary>What can be replayed and in what words and time: the cases of the Vue desk's replay.spec.js.</summary>
+/// <summary>What can be replayed and in what words and time.</summary>
 public sealed class ReplayListsTests
 {
     // Three drives: the first scores on its last play, the second ends on a turnover.

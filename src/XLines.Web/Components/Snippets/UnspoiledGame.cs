@@ -5,8 +5,7 @@ namespace XLines.Web.Components.Snippets;
 
 /// <summary>
 /// A final watched unspoiled: the game as it had been played by the cursor's play, so that every
-/// reader in the window is handed that game and none has to hide anything itself. The Vue desk's
-/// <c>lib/gamecast/unspoiled.js</c>.
+/// reader in the window is handed that game and none has to hide anything itself.
 /// </summary>
 public static class UnspoiledGame
 {

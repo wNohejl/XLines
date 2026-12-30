@@ -115,7 +115,7 @@ public partial class GamecastPanel
     /// id. Nothing stored keeps a sequence unique, and the writer never deletes, so a row ESPN no
     /// longer lists can share its number with the row that took its place, which was stored later.
     /// Everything downstream is keyed by sequence — the log's folds, the graphics' marks — and two
-    /// siblings with one key end the render. The Vue desk keeps the same row (rows.js, newestOfEach).
+    /// siblings with one key end the render.
     /// </summary>
     private static List<T> NewestOfEach<T>(IEnumerable<T> ordered, Func<T, long> sequence)
     {

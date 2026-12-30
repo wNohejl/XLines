@@ -42,8 +42,7 @@ public sealed record BetMoment(long Sequence, string Words, bool Kept = false);
 
 /// <summary>
 /// The plays of a game that mattered to the operator's bets on it, for the Gamecast's "My moments":
-/// worked out from what each bet took and the score each play left, and nothing else. The Vue desk's
-/// <c>lib/gamecast/moments.js</c>. A bet's side is the grading rule's own answer
+/// worked out from what each bet took and the score each play left, and nothing else. A bet's side is the grading rule's own answer
 /// (<see cref="OwnBet.SideOf"/>), so nothing here reads a selection's words; one with no side, or
 /// a handicap with no line, has no moment.
 /// </summary>

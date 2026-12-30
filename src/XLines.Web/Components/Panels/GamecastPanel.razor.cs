@@ -25,7 +25,9 @@ namespace XLines.Web.Components.Panels;
 /// arriving and the feed's interest, <c>GamecastPanel.Feed.cs</c>; the field and the drive log,
 /// <c>GamecastPanel.Drives.cs</c>; the probability chart, <c>GamecastPanel.Chart.cs</c>; the
 /// ticking clock, <c>GamecastPanel.Clock.cs</c>; the stage and the side card's readings,
-/// <c>GamecastPanel.Stage.cs</c>; pure words, <see cref="GamecastText"/>; the markup,
+/// <c>GamecastPanel.Stage.cs</c>; replaying, <c>GamecastPanel.Replay.cs</c>, with the timeline and
+/// the readings as of a play (<c>.Timeline.cs</c>), a final watched unspoiled (<c>.Unspoiled.cs</c>),
+/// the plays that mattered to a bet (<c>.Moments.cs</c>) and the card's keys (<c>.Keys.cs</c>); pure words, <see cref="GamecastText"/>; the markup,
 /// <c>GamecastPanel.razor</c>.
 /// </summary>
 public partial class GamecastPanel : PanelBase, IAsyncDisposable
@@ -134,7 +136,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     private IReadOnlyList<JournalEntry> _bets = [];
 
     /// <summary>The bets still to settle, for the title's line; every one while the game is watched unspoiled.</summary>
-    private int OpenBets => _bets.Count(b => b.Result == EntryResult.Pending);
+    private int OpenBets => Unspoiled ? _bets.Count : _bets.Count(b => b.Result == EntryResult.Pending);
 
     /// <summary>A full load is in flight. An append asked for meanwhile waits for it, then runs.</summary>
     private bool _loading;

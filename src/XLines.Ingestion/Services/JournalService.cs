@@ -344,7 +344,7 @@ public class JournalService(XLinesDbContext db, SettlementService settlement, Ti
                 return MomentKeeping.Refused(MomentKept.NoGame);
 
             // Two rows can share a sequence (one the provider no longer lists); the later is the play,
-            // as the Gamecast page draws it.
+            // as the Gamecast draws it.
             var play = await db.GamePlays.AsNoTracking()
                 .Where(p => p.GameId == gameId && p.Sequence == sequence)
                 .OrderByDescending(p => p.Id)

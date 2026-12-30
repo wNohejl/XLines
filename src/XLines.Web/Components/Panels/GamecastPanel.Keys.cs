@@ -6,7 +6,7 @@ using XLines.Web.Components.Snippets;
 namespace XLines.Web.Components.Panels;
 
 /// <summary>
-/// The view card's keys (the Vue desk's <c>useViewKeys.js</c>): P plays and pauses, Shift with Left and
+/// The view card's keys: P plays and pauses, Shift with Left and
 /// Right steps a drive, and L goes back to live, or off the play a final stands on. Heard only from
 /// inside the card, by gamecastview.js, which leaves alone a key the card has no use for now
 /// (<see cref="ViewKeys"/>), one held with Ctrl, Alt or Meta, and one meant for a field or a menu.
@@ -71,25 +71,36 @@ public partial class GamecastPanel
         if (!_viewDrawn || _keysTried && _keysOn == _viewEl.Id)
             return;
 
-        (_keysTried, _keysOn) = (true, _viewEl.Id);
+        var card = _viewEl;
+        (_keysTried, _keysOn) = (true, card.Id);
         await ReleaseKeysAsync();
         await QuietAsync(async () =>
         {
             var module = await JS.InvokeAsync<IJSObjectReference>("import", GamecastViewModule.Path);
-            if (module is null || _disposing)
+            if (module is null)
                 return;
 
             await using (module)
-                _keys = await module.InvokeAsync<IJSObjectReference>("watchViewKeys", _viewEl, _self ??= DotNetObjectReference.Create(this));
-        });
+            {
+                if (_disposing || _keysOn != card.Id)
+                    return;
 
-        if (_disposing)
-            await ReleaseKeysAsync();
+                var keys = await module.InvokeAsync<IJSObjectReference>("watchViewKeys", card, _self ??= DotNetObjectReference.Create(this));
+
+                // The card was drawn anew, or the window closed, while this one was being listened on.
+                if (_disposing || _keysOn != card.Id)
+                    await StopAsync(keys);
+                else
+                    _keys = keys;
+            }
+        });
     }
 
-    private async Task ReleaseKeysAsync()
+    private Task ReleaseKeysAsync() => StopAsync(Interlocked.Exchange(ref _keys, null));
+
+    private static async Task StopAsync(IJSObjectReference? keys)
     {
-        if (Interlocked.Exchange(ref _keys, null) is not { } keys)
+        if (keys is null)
             return;
 
         await QuietAsync(async () =>

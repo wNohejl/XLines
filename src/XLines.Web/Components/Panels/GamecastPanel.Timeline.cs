@@ -4,7 +4,7 @@ using XLines.Web.Components.Snippets;
 namespace XLines.Web.Components.Panels;
 
 /// <summary>
-/// The game timeline and the readings as of the play stood on (the Vue desk's <c>useGameTimeline.js</c>).
+/// The game timeline and the readings as of the play stood on.
 /// Under the graphic the whole game is one strip (GameTimeline.razor), with the cursor among its plays;
 /// while the window stands on an earlier play the scoreboard, the win probability and the game flow show
 /// the game as of it (<see cref="GamecastAsOf"/>), and say so.

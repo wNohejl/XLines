@@ -3,7 +3,7 @@ using XLines.Web.Tests.Support;
 
 namespace XLines.Web.Tests;
 
-/// <summary>A list run through on a clock the test lets go of: the cases of the Vue desk's useReplay.spec.js.</summary>
+/// <summary>A list run through on a clock the test lets go of.</summary>
 public sealed class ReplayRunTests : IDisposable
 {
     private static readonly ReplayItem[] Four =

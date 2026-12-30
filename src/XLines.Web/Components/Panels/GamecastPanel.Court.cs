@@ -64,14 +64,15 @@ public partial class GamecastPanel
         return _courtFouls.Fouls;
     }
 
-    /// <summary>The shots the court places, by sequence, held per list of plays: what the court can pin.</summary>
-    private (List<GamecastPlay>? Of, HashSet<long> Shots) _placed = (null, []);
+    /// <summary>The shots the court places, by sequence, held per list of shots: what the court can pin.</summary>
+    private (IReadOnlyList<CourtShot>? Of, HashSet<long> Shots) _placed = (null, []);
 
-    /// <summary>Whether a play is a shot the court places (CourtTelemetry.Shots), so choosing it pins the court.</summary>
+    /// <summary>Whether a play is a shot the court places (<see cref="CourtShots"/>), so choosing it pins the court.</summary>
     private bool PlacedShot(long sequence)
     {
-        if (!ReferenceEquals(_placed.Of, _plays) && _header is { } header)
-            _placed = (_plays, CourtTelemetry.Shots(_plays, header.Home.Id, header.Away.Id).Select(s => s.Sequence).ToHashSet());
+        var shots = CourtShots();
+        if (!ReferenceEquals(_placed.Of, shots))
+            _placed = (shots, shots.Select(s => s.Sequence).ToHashSet());
 
         return _placed.Shots.Contains(sequence);
     }

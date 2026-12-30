@@ -25,7 +25,7 @@ public enum ReplayList
 public readonly record struct ReplayItem(long Sequence, long? Group, bool Scoring = false, bool Turnover = false, bool Mine = false);
 
 /// <summary>A list as the game now stands, and where in it a replay sets off.</summary>
-public sealed record ReplayPlaylist(ReplayList Kind, IReadOnlyList<long> Sequences, int Start);
+public sealed record ReplayPlaylist(IReadOnlyList<long> Sequences, int Start);
 
 /// <summary>A row of the lists' menu. One with nothing in it is shut and not left out.</summary>
 public sealed record ReplayRow(ReplayList Kind, string Label, string Detail, bool Disabled);
@@ -34,9 +34,8 @@ public sealed record ReplayRow(ReplayList Kind, string Label, string Detail, boo
 public readonly record struct ReplayTime(double Flight, double Hold);
 
 /// <summary>
-/// What can be replayed on the Gamecast's graphic, and in what words and time: the Vue desk's
-/// <c>lib/gamecast/replay.js</c>, case for case. Nothing here holds state or keeps time; that is
-/// <see cref="ReplayRun"/>.
+/// What can be replayed on the Gamecast's graphic, and in what words and time.
+/// Nothing here holds state or keeps time; that is <see cref="ReplayRun"/>.
 /// </summary>
 public static class ReplayLists
 {
@@ -77,7 +76,7 @@ public static class ReplayLists
         }
 
         var onward = at is { } a ? sequences.FindIndex(s => s > a) : 0;
-        return new ReplayPlaylist(kind, sequences, Math.Max(0, onward));
+        return new ReplayPlaylist(sequences, Math.Max(0, onward));
     }
 
     /// <summary>

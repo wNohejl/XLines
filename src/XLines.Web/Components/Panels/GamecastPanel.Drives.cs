@@ -414,6 +414,7 @@ public partial class GamecastPanel
 
             if (sequence != OtherPlays && _game?.Status == GameStatus.Live)
             {
+                Replay.Stop();
                 _chosenPlay = null;
                 _fieldChosen = false;
                 _fieldDrive = null;

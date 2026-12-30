@@ -60,18 +60,27 @@ public partial class GamecastPanel
     /// <summary>
     /// The plays the ticker reads (GamecastTicker): every play held of this game, a live one's or a
     /// final's, once they are in hand; none for a game the gamecast does not cover, and none while a
-    /// window moved to another game still holds the old game's.
+    /// window moved to another game still holds the old game's. A final stood on an earlier play has
+    /// them up to that play, so the band says the same moment as the score above it.
     /// </summary>
-    private IReadOnlyList<GamecastPlay> TickerPlays(bool covered)
-        => covered && _playsOf == GameId && _game?.Status is GameStatus.Live or GameStatus.Final ? _plays : [];
+    private IReadOnlyList<GamecastPlay> TickerPlays(bool covered, GamecastAsOf? asOf)
+    {
+        if (!covered || _playsOf != GameId || _game?.Status is not (GameStatus.Live or GameStatus.Final))
+            return [];
+
+        return _game.Status == GameStatus.Final && asOf is { } then ? UpTo(_plays, then.Sequence) : _plays;
+    }
+
+    private static IReadOnlyList<GamecastPlay> UpTo(IReadOnlyList<GamecastPlay> plays, long sequence)
+        => plays.Count == 0 || plays[^1].Sequence <= sequence ? plays : [.. plays.TakeWhile(p => p.Sequence <= sequence)];
 
     /// <summary>
     /// The drive the ticker's earlier plays follow, with its name ("SF drive"): the drive on the
     /// field when the operator has put one there — a drive or a play chosen in a final, anything
     /// reviewed in a live game — so the band under the score walks the same plays as the field, its
     /// wheel and its scrubber. Following live, or with nothing chosen, none: the earlier plays are
-    /// the game's newest. The lead stays the game's newest play either way, the one place an update
-    /// lands.
+    /// the game's newest. A live game's lead stays its newest play either way, the one place an update
+    /// lands; a final's band ends at the play stood on (<see cref="TickerPlays"/>), its drive's with it.
     /// </summary>
     private (IReadOnlyList<GamecastPlay>? Plays, string? Name) TickerDrive(IReadOnlyList<GamecastPlay> tickerPlays)
     {
@@ -83,7 +92,9 @@ public partial class GamecastPanel
             return (null, null);
 
         var side = DriveSide(drive);
-        return (PlaysOf(drive.Sequence), string.IsNullOrWhiteSpace(side) ? "Drive" : $"{side} drive");
+        var plays = PlaysOf(drive.Sequence);
+        return (_game?.Status == GameStatus.Final ? UpTo(plays, tickerPlays[^1].Sequence) : plays,
+            string.IsNullOrWhiteSpace(side) ? "Drive" : $"{side} drive");
     }
 
     /// <summary>

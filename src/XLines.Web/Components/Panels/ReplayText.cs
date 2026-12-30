@@ -6,8 +6,8 @@ using XLines.Web.Components.Snippets;
 namespace XLines.Web.Components.Panels;
 
 /// <summary>
-/// What a game held for review can do and how it is said: the Vue desk's <c>lib/replays.js</c>, so
-/// the two desks say the same of the same game.
+/// What a game held for review can do and how it is said, in one
+/// place so that every row and key says the same of the same game.
 /// </summary>
 public static class ReplayText
 {

@@ -5,7 +5,7 @@ using XLines.Web.Tests.Support;
 
 namespace XLines.Web.Tests;
 
-/// <summary>The plays that turned a bet: the cases of the Vue desk's moments.spec.js.</summary>
+/// <summary>The plays that turned a bet.</summary>
 public sealed class BetMomentsTests
 {
     private static OwnBet Bet(string? side = "home", string market = Markets.Spread, decimal? line = 3, params long[] kept)

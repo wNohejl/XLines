@@ -26,7 +26,7 @@ public interface IReplayStage
 }
 
 /// <summary>
-/// Runs a list of plays through on the Gamecast's graphic: the Vue desk's <c>useReplay.js</c>. The
+/// Runs a list of plays through on the Gamecast's graphic. The
 /// panel keeps the cursor and this keeps the time. What is held is the list's name and never its
 /// plays, which are read at each step: a play corrected away is passed over, and one that lands
 /// meanwhile is run on to.

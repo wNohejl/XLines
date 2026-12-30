@@ -15,7 +15,7 @@ namespace XLines.Web.Tests;
 
 /// <summary>
 /// The Replays window: the games held for review, why each is kept, and the ways into the Gamecast's
-/// replay of one. The Vue desk's ReplaysView.spec.js asks the same of the same list.
+/// replay of one.
 /// </summary>
 public class ReplaysPanelTests : DeskTestContext
 {
@@ -25,7 +25,7 @@ public class ReplaysPanelTests : DeskTestContext
     }
 
     /// <summary>The list in memory: a save and a letting go change it, and each read says who asked.</summary>
-    private sealed class FakeReplays : IReplays
+    private sealed class ReplayShelf : IReplays
     {
         public List<ReplayGame> Games { get; set; } = [];
 
@@ -106,7 +106,7 @@ public class ReplaysPanelTests : DeskTestContext
     private static ReplayGame Wagered()
         => new(Played(8, "nba", "NBA", ("NYK", "New York Knicks"), 99, ("BOS", "Boston Celtics"), 101), 1204, null, 2, At(30, 20));
 
-    private readonly FakeReplays _replays = new() { Games = [Saved(), Wagered()] };
+    private readonly ReplayShelf _replays = new() { Games = [Saved(), Wagered()] };
 
     public ReplaysPanelTests() => Services.AddSingleton<IReplays>(_replays);
 

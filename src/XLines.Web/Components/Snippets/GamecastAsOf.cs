@@ -4,7 +4,7 @@ namespace XLines.Web.Components.Snippets;
 
 /// <summary>
 /// The game as it stood at a play: what the scoreboard, the win probability and the game flow show
-/// while an earlier play is under the cursor. The Vue desk's <c>lib/gamecast/asOf.js</c>.
+/// while an earlier play is under the cursor.
 ///
 /// <para>
 /// No price is worked out here. The desk keeps a game's price moves only until it starts, and one

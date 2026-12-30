@@ -8,7 +8,7 @@ namespace XLines.Data.Gamecast;
 
 /// <summary>
 /// The games held for review in the Gamecast's replay, and the operator's saving and letting go of
-/// one. An interface so the API's tests stand a list in memory behind the controller.
+/// one. An interface so a window's tests can stand a list in memory behind it.
 ///
 /// <para>
 /// The operator's bets are the journal's, which is theirs alone (ADR 0018). A read for anyone else

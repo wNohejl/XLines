@@ -122,6 +122,37 @@ public class ChangeNotifierTests(PostgresFixture fixture)
     }
 
     /// <summary>
+    /// A notice that fails inside a caller's transaction costs the notice alone. Without going back
+    /// to before it, Postgres refuses the transaction and its commit undoes the save unsaid.
+    /// </summary>
+    [Fact]
+    public async Task A_notice_that_fails_in_a_transaction_does_not_undo_the_save()
+    {
+        var (_, games) = await SeedGamesAsync(1);
+        var schema = $"shadow_{Guid.NewGuid():N}";
+
+        await using (var db = NotifyingContext())
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            // A pg_notify that throws, found before the server's own, for this transaction alone.
+            await db.Database.ExecuteSqlRawAsync($$"""
+                CREATE SCHEMA {{schema}};
+                CREATE FUNCTION {{schema}}.pg_notify(text, text) RETURNS void LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no notices''; END';
+                SET LOCAL search_path = {{schema}}, pg_catalog, public;
+                """);
+
+            db.Games.Attach(games[0]);
+            games[0].HomeScore = 7;
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlRawAsync($"DROP SCHEMA {schema} CASCADE");
+            await transaction.CommitAsync();
+        }
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal(7, await check.Games.Where(g => g.Id == games[0].Id).Select(g => g.HomeScore).SingleAsync());
+    }
+
+    /// <summary>
     /// A sport, two teams and <paramref name="count"/> games, saved without a notifier so the
     /// seeding says nothing on the channel.
     /// </summary>

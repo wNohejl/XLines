@@ -16,7 +16,7 @@ public sealed record TimelinePeriod(int? Period, double Start, double Width, str
 
 /// <summary>
 /// The game timeline's layout (GameTimeline.razor): every play that can be replayed on one strip, each
-/// given the same width in play order. The Vue desk's <c>lib/gamecast/timeline.js</c>.
+/// given the same width in play order.
 /// </summary>
 public static class GameTimelineModel
 {
@@ -49,10 +49,6 @@ public static class GameTimelineModel
 
     /// <summary>Where the item at <paramref name="index"/> stands along the strip, from 0 to 1: the middle of its share.</summary>
     public static double PlaceOf(int index, int count) => count > 0 ? (index + 0.5) / count : 0;
-
-    /// <summary>The item nearest a place along the strip, by index; -1 with none. A place past an end is that end.</summary>
-    public static int NearestIndex(double place, int count)
-        => count > 0 ? (int)Math.Clamp(Math.Floor(place * count), 0, count - 1) : -1;
 
     /// <summary>A percentage of the strip, for a style.</summary>
     public static string Percent(double share) => N(share * 100) + "%";

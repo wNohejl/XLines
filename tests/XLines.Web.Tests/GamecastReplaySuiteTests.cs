@@ -140,6 +140,9 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
 
     private static string Status(IRenderedFragment cut) => cut.Find(".gc__status").TextContent.Trim();
 
+    /// <summary>The play the band under the score leads with, by id.</summary>
+    private static string? Lead(IRenderedFragment cut) => cut.Find(".gc__ticker-lead").GetAttribute("data-play");
+
     private static int[] Score(IRenderedFragment cut) => [.. cut.FindAll(".scoreboard__score").Select(s => int.Parse(s.TextContent))];
 
     private static void Watch(IRenderedFragment cut, string row)
@@ -224,6 +227,37 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
     }
 
     [Fact]
+    public async Task A_drive_put_up_by_hand_is_where_play_goes_on_from()
+    {
+        Football();
+        var cut = Render();
+        Watch(cut, "The whole game");
+        await Key(cut, "drive-next");
+        await Key(cut, "drive-next");
+        var drive = cut.FindComponent<FieldGraphic>().Instance.Drive;
+        var first = _data.Plays.First(p => p.DriveSeq == drive).Sequence;
+        Assert.NotEqual(_data.Plays[0].Sequence, first);
+
+        await Key(cut, "play");
+        Assert.Equal(first.ToString(), StoodOn(cut));
+    }
+
+    [Fact]
+    public async Task Folding_the_open_drive_of_a_live_game_ends_the_replay()
+    {
+        Football();
+        _data.Header = _data.Header! with { Status = GameStatus.Live, Period = 4 };
+        var cut = Render();
+        Choose(cut, "Play by play");
+        Watch(cut, "Scoring plays");
+        Assert.False(_waits.Cancelled(0));
+
+        cut.Find(".gc__drives [aria-expanded='true']").Click();
+        Assert.True(_waits.Cancelled(0));
+        Assert.Empty(cut.FindAll(".gc__asof"));
+    }
+
+    [Fact]
     public void Closing_the_window_stops_the_replay_and_lets_the_cue_go()
     {
         Football();
@@ -277,6 +311,9 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
         await cut.InvokeAsync(() => cut.FindComponent<GameTimeline>().Instance.PressAt(1));
         Assert.Equal([7, 0], Score(cut));
         Assert.Contains("As of Q1 14:20", Status(cut));
+        // The band under the score is of that moment too, and names nothing after it.
+        Assert.Equal(_data.Plays[1].Id.ToString(), Lead(cut));
+        Assert.DoesNotContain(cut.FindAll(".gc__tick"), t => long.Parse(t.GetAttribute("data-tick")!) > 20);
         Choose(cut, "Play by play");
         cut.FindAll("[role='tab']").Single(t => t.TextContent.Trim() == "Win probability").Click();
         Assert.Contains("PHI 65% to win, as of Q1 14:20", cut.Markup);
@@ -285,6 +322,7 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
 
         cut.Find(".gc__release").Click();
         Assert.Equal([7, 13], Score(cut));
+        Assert.Equal(_data.Plays[^1].Id.ToString(), Lead(cut));
         Assert.Empty(cut.FindAll(".gc__asof"));
         Assert.Single(cut.FindAll(".scoreboard__row--loser"));
     }

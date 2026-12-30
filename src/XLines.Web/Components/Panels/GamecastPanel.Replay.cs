@@ -8,7 +8,7 @@ using XLines.Web.Services;
 namespace XLines.Web.Components.Panels;
 
 /// <summary>
-/// Replaying (ADR 0036; the Vue desk's <c>useGamecastReplay.js</c>): the deck's Watch menu runs a list of
+/// Replaying (ADR 0036): the deck's Watch menu runs a list of
 /// plays through on the graphic at a pace chosen there: this drive or quarter, the scores, the
 /// turnovers, the operator's own moments, or the game on from here. Play and Pause hold it and go on
 /// with it, and a move of any other kind made by hand holds it.
@@ -108,12 +108,17 @@ public partial class GamecastPanel : IReplayStage
 
     /// <summary>
     /// The field's may be a play it does not draw, a timeout from the log, since the next one drawn
-    /// still follows it. A shot the court's filters hide is no place among the shots shown.
+    /// still follows it; a drive put up whole is stood on just before its first, so Play goes on from
+    /// that drive. A shot the court's filters hide is no place among the shots shown.
     /// </summary>
     long? IReplayStage.ReplayFrom => ReplayFrom;
 
     private long? ReplayFrom
-        => Shape.HasDrives ? _chosenPlay : _chosenPlay is { } at && ReplayItems().Any(i => i.Sequence == at) ? at : null;
+        => Shape.HasDrives ? _chosenPlay ?? BeforeChosenDrive : _chosenPlay is { } at && ReplayItems().Any(i => i.Sequence == at) ? at : null;
+
+    private long? BeforeChosenDrive
+        => _fieldChosen && _fieldDrive is { } drive && Steppable().Find(p => WholeDriveOf(p) == drive) is { } first
+            ? first.Sequence - 1 : null;
 
     long? IReplayStage.ReplayGroup => ReplayGroup;
 
