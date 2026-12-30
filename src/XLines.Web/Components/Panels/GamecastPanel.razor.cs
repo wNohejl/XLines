@@ -239,6 +239,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 _box = box;
                 _boxReadAt = boxAt;
                 RebuildComparison();
+                TakeCue();
             }
             finally
             {

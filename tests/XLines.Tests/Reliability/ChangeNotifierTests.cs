@@ -2,6 +2,7 @@ using XLines.Core.Entities;
 using XLines.Data;
 using XLines.Data.Changes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
@@ -76,6 +77,48 @@ public class ChangeNotifierTests(PostgresFixture fixture)
         var payloads = await DrainAsync(connection, heard);
 
         Assert.Contains(payloads, p => p.Split(',').Contains(DataTopics.Journal));
+    }
+
+    /// <summary>Cancels the save's token once the rows are in, before the notifier's turn.</summary>
+    private sealed class CancelOnceSaved(CancellationTokenSource source) : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(
+            SaveChangesCompletedEventData eventData, int result, CancellationToken ct = default)
+        {
+            source.Cancel();
+            return base.SavedChangesAsync(eventData, result, ct);
+        }
+    }
+
+    /// <summary>
+    /// The rows are committed by the time the notice goes: a caller that gives up then — a host
+    /// stopping mid-write — still has its save, and the windows still hear of it.
+    /// </summary>
+    [Fact]
+    public async Task A_save_cancelled_once_its_rows_are_in_neither_throws_nor_loses_its_notice()
+    {
+        var (_, games) = await SeedGamesAsync(1);
+        var (connection, heard) = await ListenAsync();
+        await using var _ = connection;
+
+        using var source = new CancellationTokenSource();
+
+        await using (var db = new XLinesDbContext(new DbContextOptionsBuilder<XLinesDbContext>()
+            .UseNpgsql(fixture.ConnectionString)
+            .AddInterceptors(new CancelOnceSaved(source), new ChangeNotifier(NullLogger<ChangeNotifier>.Instance))
+            .Options))
+        {
+            db.Games.Attach(games[0]);
+            games[0].HomeScore = 7;
+
+            await db.SaveChangesAsync(source.Token);
+        }
+
+        Assert.True(source.IsCancellationRequested);
+        Assert.Equal($"games:{games[0].Id}", Assert.Single(await DrainAsync(connection, heard)));
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal(7, await check.Games.Where(g => g.Id == games[0].Id).Select(g => g.HomeScore).SingleAsync());
     }
 
     /// <summary>

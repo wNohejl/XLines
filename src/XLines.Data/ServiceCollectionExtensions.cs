@@ -51,6 +51,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CrossReference.StandingsService>();
         services.AddScoped<CrossReference.BoardService>();
         services.AddScoped<Gamecast.GamecastService>();
+        services.AddScoped<Gamecast.IReplays, Gamecast.ReplayService>();
         services.AddScoped<CrossReference.SearchService>();
         services.AddScoped<CrossReference.FightService>();
 

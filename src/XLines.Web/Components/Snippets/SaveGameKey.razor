@@ -1,0 +1,136 @@
+@using XLines.Data.Gamecast
+@implements IDisposable
+@inject IReplays Replays
+@inject DeskSignals Signals
+@inject DeskToasts Toasts
+@inject WindowManager Manager
+@inject ILogger<SaveGameKey> Log
+
+@*
+    The Gamecast's Save key: keeps the game on the Replays list until it is let go. Once saved it says
+    so and is the way to let go, with Undo on the notice rather than a question first (HIG, Undo and
+    redo). The operator's alone (ADR 0018): a visitor is drawn no key, and the press refuses one.
+
+    Nothing is drawn until the game's save has been read, so the key never offers what is already done.
+*@
+
+@if (Manager.Access.CanOperate && _saved is { } saved)
+{
+    <DeskButton Icon="@(saved ? DeskIcons.Bookmark : DeskIcons.BookmarkAdd)" Class="savegame"
+                Title="@(saved ? "Saved in Replays. Press to remove it" : "Keep this game in Replays, to watch again")"
+                aria-label="@(saved ? $"Remove {Name} from your saved games" : $"Save {Name}")"
+                Busy="_busy" OnClick="@(() => SetAsync(!saved))">
+        @(saved ? "Saved" : "Save game")
+    </DeskButton>
+}
+
+@code {
+    [Parameter, EditorRequired] public int GameId { get; set; }
+
+    /// <summary>The game in full, for the key's name.</summary>
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    private bool? _saved;
+    private int? _of;
+    private bool _busy;
+    private bool _gone;
+
+    protected override void OnInitialized() => Signals.Changed += OnSignal;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_of == GameId)
+            return;
+
+        (_of, _saved) = (GameId, null);
+        await ReadAsync();
+    }
+
+    // Saved or let go in the Replays window, or on the other desk: a journal notice (DataTopics.For).
+    private void OnSignal(IReadOnlySet<string> tokens)
+    {
+        if (tokens.Contains(DataTopics.Journal))
+            _ = InvokeAsync(async () =>
+            {
+                await ReadAsync();
+                StateHasChanged();
+            });
+    }
+
+    private async Task ReadAsync()
+    {
+        if (_gone || !Manager.Access.CanOperate)
+            return;
+
+        var gameId = GameId;
+        try
+        {
+            var game = await Replays.GameAsync(gameId, withWagers: false);
+            if (!_gone && gameId == GameId)
+                _saved = game?.Saved;
+        }
+        catch (Exception ex)
+        {
+            // The Gamecast is the window; its Save key failing to read leaves what it last said.
+            Log.LogWarning(ex, "Whether game {GameId} is saved was not read", gameId);
+        }
+    }
+
+    private async Task SetAsync(bool save)
+    {
+        if (_busy || !Manager.Access.CanOperate)
+            return;
+
+        var gameId = GameId;
+        _busy = true;
+        try
+        {
+            if (save)
+            {
+                if (await Replays.SaveAsync(gameId))
+                    Toasts.Success("Game saved. It is in Replays, under Analytics.");
+                else
+                    Toasts.Fail($"{Name} was not saved: the game is no longer held.");
+            }
+            else
+            {
+                await Replays.UnsaveAsync(gameId);
+                Toasts.Removed($"{Name} is no longer saved.", () => _ = InvokeAsync(() => UndoAsync(gameId)));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Saving game {GameId} did not go through", gameId);
+            Toasts.Fail(save ? $"{Name} was not saved." : $"{Name} is still saved.");
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await ReadAsync();
+    }
+
+    private async Task UndoAsync(int gameId)
+    {
+        try
+        {
+            await Replays.SaveAsync(gameId);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Saving game {GameId} again did not go through", gameId);
+            Toasts.Fail("The game was not saved again.");
+        }
+
+        await ReadAsync();
+        if (!_gone)
+            StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        _gone = true;
+        Signals.Changed -= OnSignal;
+    }
+}

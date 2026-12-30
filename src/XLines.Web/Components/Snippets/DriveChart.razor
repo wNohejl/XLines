@@ -381,11 +381,11 @@
         return string.Join(", ", parts);
     }
 
-    /// <summary>A quarter's name for the break before its first drive: "Q2", and "OT" past the fourth.</summary>
+    /// <summary>A quarter's name for the break before its first drive: "Q2", then "OT" and "2OT", as Periods.Mark says them.</summary>
     private static string PeriodName(int period)
         => period <= 4 ? $"Q{period.ToString(CultureInfo.InvariantCulture)}"
             : period == 5 ? "OT"
-            : $"OT{(period - 4).ToString(CultureInfo.InvariantCulture)}";
+            : $"{(period - 4).ToString(CultureInfo.InvariantCulture)}OT";
 
     private static string N(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 }

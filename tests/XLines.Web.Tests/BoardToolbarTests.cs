@@ -1,16 +1,24 @@
+using System.Reflection;
 using Bunit;
+using XLines.Data;
+using XLines.Data.CrossReference;
 using XLines.Desk;
 using XLines.Desk.Primitives;
+using XLines.Desk.Windowing;
 using XLines.Ingestion.Services;
 using XLines.Web.Components.Desk;
+using XLines.Web.Components.Panels;
+using XLines.Web.Services;
 using XLines.Web.Tests.Support;
+using XLines.Web.Windowing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace XLines.Web.Tests;
 
 /// <summary>
-/// The Board's toolbar: its two keys — Pull data, and Date range with its popover — and its
-/// value filter. Refresh is on the window's bar, as it is on every window's.
+/// The Board's toolbar: its three keys — Pull data, Date range with its popover, and Place
+/// wager — and its value filter. Refresh is on the window's bar, as it is on every window's.
 ///
 /// The value filter is an on/off, so it is a checkbox — not a key that swaps
 /// between Plain and Tinted to say which state it is in. It reads and writes nothing, so a
@@ -207,6 +215,108 @@ public class BoardToolbarTests : DeskTestContext
 
         public Task<DeskJobOutcome> RunAsync(string key, CancellationToken ct = default)
             => Task.FromResult(new DeskJobOutcome(DeskJobResult.Nothing, "x"));
+    }
+
+    // ---- The Place wager key -----------------------------------------------------------------
+
+    // The toolbar's own key: an open row's strip has a Place wager too, a plain key of the strip's.
+    private const string PlaceKey = ".ptoolbar__actions button[data-wager-key=place]";
+
+    /// <summary>
+    /// The Board with these rows on it and none open. Its first load fails here (no database), and
+    /// the test places what a load would have read, as BoardBannerTests does.
+    /// </summary>
+    private IRenderedComponent<BoardPanel> Board(List<BoardRow> rows, bool visitor = false)
+    {
+        Services.AddLogging();
+        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
+        Services.AddSingleton<RangePull>();
+        Services.AddScoped<IDeskJobs, NoJobs>();
+        Services.AddScoped<DeskToasts>();
+        Services.AddScoped<DeskJobRunner>();
+        Services.AddScoped<WagerSlip>();
+
+        if (visitor)
+            Services.AddSingleton<IDeskAccess>(new Visitor());
+
+        var panel = RenderComponent<BoardPanel>();
+        panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".empty--error")), TimeSpan.FromSeconds(10));
+
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(DeskPanelBase).GetProperty("LoadError", hidden)!.SetValue(panel.Instance, null);
+        typeof(DeskPanelBase).GetProperty("Loaded", hidden)!.SetValue(panel.Instance, true);
+        typeof(BoardPanel).GetField("_rows", hidden)!.SetValue(panel.Instance, rows);
+        typeof(BoardPanel).GetField("_visible", hidden)!.SetValue(panel.Instance, rows);
+
+        panel.Render();
+        return panel;
+    }
+
+    /// <summary>
+    /// The key is the shared wager key at its usual emphasis, after the keys that fetch: Tinted,
+    /// because it opens a window, and the key that records the bet in there is the Filled one.
+    /// </summary>
+    [Fact]
+    public void An_operators_toolbar_offers_place_wager_after_pull_data_tinted()
+    {
+        var board = Board([BoardRows.Row()]);
+
+        var key = Assert.Single(board.FindAll(PlaceKey));
+        Assert.Equal(WagerKey.PlaceLabel, key.TextContent.Trim());
+        Assert.Contains("desk-btn--tinted", key.ClassList);
+        Assert.DoesNotContain("desk-btn--filled", key.ClassList);
+
+        var words = board.FindAll(".ptoolbar__actions button").Select(b => b.TextContent.Trim()).ToList();
+        var pull = words.FindIndex(w => w.StartsWith("Pull data", StringComparison.Ordinal));
+        var range = words.FindIndex(w => w.StartsWith("Date range", StringComparison.Ordinal));
+        Assert.True(pull >= 0 && range > pull, string.Join(" | ", words));
+        Assert.Equal(words.Count - 1, words.IndexOf(WagerKey.PlaceLabel));
+    }
+
+    /// <summary>
+    /// With no row open there is no game to carry, so the press opens the wager window on its
+    /// search, the same door as the Journal's key, rather than on a game the operator did not pick.
+    /// </summary>
+    [Fact]
+    public void Place_wager_opens_the_wager_window_on_its_search_with_no_row_open()
+    {
+        var board = Board([BoardRows.Row()]);
+        var manager = Services.GetRequiredService<WindowManager>();
+
+        Assert.NotEmpty(board.FindAll("tbody tr.mud-table-row"));
+        Assert.Empty(board.FindAll(".rowacts"));
+        Assert.Empty(manager.Windows);
+
+        board.Find(PlaceKey).Click();
+
+        var window = Assert.Single(manager.Windows);
+        Assert.Equal(WindowCatalog.Wager, window.Definition.Key);
+        Assert.False(window.Parameters.ContainsKey("GameId"));
+    }
+
+    /// <summary>A Board with no games still offers the key and opens the same window: a wager needs no row.</summary>
+    [Fact]
+    public void Place_wager_is_offered_on_an_empty_board()
+    {
+        var board = Board([]);
+        var manager = Services.GetRequiredService<WindowManager>();
+
+        Assert.Empty(board.FindAll("tbody tr.mud-table-row"));
+
+        board.Find(PlaceKey).Click();
+
+        var window = Assert.Single(manager.Windows, w => w.Definition.Key == WindowCatalog.Wager);
+        Assert.False(window.Parameters.ContainsKey("GameId"));
+    }
+
+    /// <summary>A wager is a write, so a visitor's toolbar has no key for one (ADR 0018), though the slate is there to read.</summary>
+    [Fact]
+    public void A_visitors_board_has_no_place_wager_key()
+    {
+        var board = Board([BoardRows.Row()], visitor: true);
+
+        Assert.NotEmpty(board.FindAll("tbody tr.mud-table-row"));
+        Assert.Empty(board.FindAll("[data-wager-key=place]"));
     }
 
     [Fact]

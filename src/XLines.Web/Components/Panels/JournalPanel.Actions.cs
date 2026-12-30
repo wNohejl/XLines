@@ -28,19 +28,6 @@ public partial class JournalPanel
         Manager.Open(WindowCatalog.Find(WindowCatalog.Wager)!);
     }
 
-    /// <summary>
-    /// The same wager window, building a parlay: each bet picked there is a leg on the slip, and
-    /// the slip turns to parlay mode so the legs read as one bet. Logged from the Slip tab, here
-    /// or in that window, once it is whole.
-    /// </summary>
-    private void BuildParlay()
-    {
-        _message = null;
-        Slip.SetMode(SlipMode.Parlay);
-        Manager.Open(WindowCatalog.Find(WindowCatalog.Wager)!,
-            new Dictionary<string, object> { ["BuildParlay"] = true }, "Build parlay");
-    }
-
     /// <summary>A new wager window on this bet: the shared door, so it means what the wager window's own Duplicate means.</summary>
     private void Duplicate(JournalEntry entry)
     {

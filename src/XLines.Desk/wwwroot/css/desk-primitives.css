@@ -1115,7 +1115,7 @@ select.field--sm { background-position: calc(100% - 14px) 10px, calc(100% - 9px)
     min-width: min(100%, calc(var(--n, 2) * 64px));
     max-width: 100%;
 }
-/* Footers explain, under the group, in the secondary colour: the sentence about what a group
+/* Footers explain, under the rows, in the secondary colour: the sentence about what a group
    will do is not a box of its own. */
 .wgroup__foot {
     margin: var(--space-2) 0 0;
@@ -1138,6 +1138,22 @@ select.field--sm { background-position: calc(100% - 14px) 10px, calc(100% - 9px)
     color: var(--text-secondary);
 }
 .wsection > .wgroup__foot { margin-top: 0; }
+
+/* The card's tail (FormGroup): its caution, its sentence and its keys, inside the card under the
+   rows, past one full-width hairline as the bar is. The tail holds the inset and the rhythm, so
+   what is in it brings neither, and a plain note there has no fill of its own. A slot can be given
+   and draw nothing (a caution that is not standing), and then there is no tail. */
+.wgroup__tail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--separator);
+}
+.wgroup__tail:not(:has(> *)) { display: none; }
+.wgroup .wgroup__tail > .wgroup__foot { max-width: 80ch; margin: 0; padding: 0; overflow-wrap: break-word; }
+.wgroup .wgroup__tail > .note { margin: 0; }
+.wgroup .wgroup__tail > .note:not(.note--warn) { padding: 0; background: none; }
 
 /* A narrow group (a window beside other windows) stacks each label above its control — HIG:
    "horizontally adjacent views may need to stack vertically". Placed after the form-row rules
@@ -1218,6 +1234,7 @@ select.field--sm { background-position: calc(100% - 14px) 10px, calc(100% - 9px)
     .wgroup .empty:not(.wgroup__row .empty) { padding-left: var(--space-3); padding-right: var(--space-3); }
     .wgroup > .deskgrid { padding-inline: calc(var(--space-3) - var(--deskgrid-inset)); }
     .wgroup__foot { padding: 0 var(--space-3); font-size: var(--text-footnote); }
+    .wgroup__tail { padding-left: var(--space-3); padding-right: var(--space-3); }
 }
 
 /* 3 · 4 · Note and metrics in a window body own the air beneath them too. The space

@@ -117,7 +117,7 @@ public class OperationsWindowsTests : DeskTestContext
         Assert.NotNull(row.QuerySelector("[role=radiogroup]"));
 
         // The footer is the section's, directly under the group it prices.
-        var footer = section.QuerySelector(".wgroup + .wgroup__foot")!;
+        var footer = section.QuerySelector(".wgroup > .wgroup__tail > .wgroup__foot")!;
         Assert.Contains("Lines are pulled on request only", footer.TextContent);
         Assert.Contains("Set by configuration until it is chosen here.", footer.TextContent);
 
@@ -139,7 +139,7 @@ public class OperationsWindowsTests : DeskTestContext
 
         var faults = Card(panel, "On-call drill");
         Assert.Equal("The Odds API", faults.QuerySelector(".wgroup__label")!.TextContent.Trim());
-        Assert.Contains("Inject a fault, run an ingest", faults.QuerySelector(".wgroup + .wgroup__foot")!.TextContent);
+        Assert.Contains("Inject a fault, run an ingest", faults.QuerySelector(".wgroup > .wgroup__tail > .wgroup__foot")!.TextContent);
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public class OperationsWindowsTests : DeskTestContext
 
         Assert.Empty(panel.FindAll(".wgroup__label"));
         Assert.DoesNotContain("Scanning", CardTitles(panel));
-        var footer = Card(panel, "Odds feeds").QuerySelector(":scope > .wgroup + .wgroup__foot")!;
+        var footer = Card(panel, "Odds feeds").QuerySelector(":scope > .wgroup > .wgroup__tail > .wgroup__foot")!;
         Assert.Contains("Lines are pulled on request only", footer.TextContent);
     }
 
@@ -290,7 +290,7 @@ public class OperationsWindowsTests : DeskTestContext
         // around the notice.
         Assert.Single(section.QuerySelectorAll(".wgroup"));
         Assert.Empty(section.QuerySelectorAll(".deskgrid, .note"));
-        Assert.Contains("unofficial and undocumented", section.QuerySelector(":scope > .wgroup + .wgroup__foot")!.TextContent);
+        Assert.Contains("unofficial and undocumented", section.QuerySelector(":scope > .wgroup > .wgroup__tail > .wgroup__foot")!.TextContent);
     }
 
     [Fact]
@@ -400,7 +400,7 @@ public class OperationsWindowsTests : DeskTestContext
         var card = Card(panel, "The Odds API key");
         Assert.Equal("Key", card.QuerySelector(".wgroup__label")!.TextContent.Trim());
         Assert.NotNull(card.QuerySelector("input[type=password][aria-label='The Odds API key']"));
-        Assert.Contains("the-odds-api.com", card.QuerySelector(":scope > .wgroup + .wgroup__foot")!.TextContent);
+        Assert.Contains("the-odds-api.com", card.QuerySelector(":scope > .wgroup > .wgroup__tail > .wgroup__foot")!.TextContent);
         Assert.Contains(Tooltips(panel), t => t.Contains("500 credits a month") && t.Contains("scores two a league") && t.Contains("fixtures nothing"));
     }
 
@@ -528,9 +528,9 @@ public class OperationsWindowsTests : DeskTestContext
         Assert.NotNull(Card(panel, "Timeline").QuerySelector(".wgroup input[aria-label='New timeline note']"));
     }
 
-    /// <summary>A note that would not save is said under the timeline card, never inside it.</summary>
+    /// <summary>A note that would not save is said inside the timeline card, under its rows.</summary>
     [Fact]
-    public void A_note_that_fails_is_said_under_the_timeline_card()
+    public void A_note_that_fails_is_said_inside_the_timeline_card()
     {
         var panel = RenderIncident(Incident(4, IncidentStatus.Open));
 
@@ -540,8 +540,7 @@ public class OperationsWindowsTests : DeskTestContext
         panel.WaitForAssertion(() =>
         {
             var timeline = Card(panel, "Timeline");
-            Assert.NotNull(timeline.QuerySelector(":scope > .wgroup + .note"));
-            Assert.Empty(timeline.QuerySelectorAll(".wgroup .note"));
+            Assert.NotNull(timeline.QuerySelector(":scope > .wgroup > .wgroup__tail > .note"));
         });
     }
 
@@ -673,7 +672,7 @@ public class OperationsWindowsTests : DeskTestContext
         var run = Card(panel, "Run");
         var labels = run.QuerySelectorAll(".wgroup__label").Select(l => l.TextContent.Trim()).ToList();
         Assert.Equal(["Past days", "Held days", "Sports", "Dates", "Range"], labels);
-        Assert.Contains("re-resolved onto themselves", run.QuerySelector(".wgroup + .wgroup__foot")!.TextContent);
+        Assert.Contains("re-resolved onto themselves", run.QuerySelector(".wgroup > .wgroup__tail > .wgroup__foot")!.TextContent);
 
         panel.FindAll("button").Single(b => b.TextContent.Trim() == "Re-walk…").Click();
 
@@ -698,8 +697,8 @@ public class OperationsWindowsTests : DeskTestContext
         var note = Card(panel, "Run").QuerySelector(".note")!;
         Assert.Contains("The walk did not start. Try again.", note.TextContent);
         Assert.Contains("note--warn", note.ClassName);
-        // Under the card, never inside it.
-        Assert.Empty(Card(panel, "Run").QuerySelectorAll(".wgroup .note"));
+        // Inside the card, under its rows.
+        Assert.NotNull(Card(panel, "Run").QuerySelector(":scope > .wgroup > .wgroup__tail > .note"));
 
         // The keys are back, and the record the window holds is still on it.
         Assert.Contains(panel.FindAll("button"), b => b.TextContent.Trim() == "Re-walk…");

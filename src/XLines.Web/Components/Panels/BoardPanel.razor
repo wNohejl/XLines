@@ -82,8 +82,8 @@
            Board as this toolbar's own used to. *@
 
         @* One of the two keys here that spend (Date range is the other), and a menu, so Tinted with
-           a chevron rather than Filled: the spend is the entry chosen from it. The rest of this
-           toolbar reads. *@
+           a chevron rather than Filled: the spend is the entry chosen from it. Place wager opens a
+           window, and the rest of this toolbar reads. *@
         <DeskJobMenu @ref="_pull" Label="Pull data" Icon="@DeskIcons.CloudDownload" OnRan="LoadAsync" OnBusyChanged="OnPullBusy" />
 
         @* A range of days is its own task, so its own key: a popover anchored here asks the league
@@ -94,6 +94,15 @@
             <RangePullKey Leagues="Ranges.LeaguesAsync" Pull="Ranges.RunAsync"
                           InitialLeague="@(_sport.Length == 0 ? null : _sport)"
                           OnRan="LoadAsync" OnBusyChanged="OnPullBusy" />
+
+            @* A bet can start here without opening its row first: the wager window on its game
+               search, as the Journal's key opens it. The open row's own Place wager starts from
+               that row's price instead. Last, where the Journal has it, and Tinted, not Filled:
+               it opens a window rather than committing anything here. A visitor has no wager to
+               log (ADR 0018). In the narrowest Board the bolt stands alone (xlines.css). *@
+            <WagerKey Kind="WagerKind.Place" Class="board-wager"
+                      Title="Find the game and log the bet in the wager window"
+                      OnClick="OpenWager" />
         }
     </Actions>
 </PanelToolbar>

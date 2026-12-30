@@ -536,13 +536,51 @@ public sealed class GamecastHandoverTests : DeskTestContext
         Assert.Equal(2, field.Chosen);
         Assert.Equal("true", cut.FindAll(".gamecastdeck__seg")[0].GetAttribute("aria-current"));
 
-        // The drive keys: the drive before, whole; and from the last drive, Next drive is live.
-        cut.FindAll("button").First(b => b.TextContent.Trim() == "Prev drive").Click();
+        // The drive keys. On the drive in progress there is no drive after it: Next drive is
+        // greyed, and the way back to live is the card's own key.
+        Assert.True(Key(cut, "Next drive").HasAttribute("disabled"));
+        Assert.False(Key(cut, "Back to live").HasAttribute("disabled"));
+
+        // The drive before, whole; from it Next drive is the drive in progress, which is live, and says so.
+        Key(cut, "Prev drive").Click();
         cut.WaitForAssertion(() => Assert.Equal(1, cut.FindComponent<FieldGraphic>().Instance.Drive));
-        cut.FindAll("button").First(b => b.TextContent.Trim() == "Next drive").Click();
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponent<FieldGraphic>().Instance.Drive));
-        cut.FindAll("button").First(b => b.TextContent.Trim() == "Next drive").Click();
+        Assert.True(Key(cut, "Prev drive").HasAttribute("disabled"));
+        Assert.Equal("Next drive: back to live", Key(cut, "Next drive").GetAttribute("title"));
+        Key(cut, "Next drive").Click();
         cut.WaitForAssertion(() => Assert.Equal("live", Mode(cut)));
+        Assert.Equal(2, cut.FindComponent<FieldGraphic>().Instance.Drive);
+        Assert.True(Key(cut, "Next drive").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void On_the_games_first_drive_neither_drive_key_has_anywhere_to_go()
+    {
+        // Owner, 2026-12-20 (CIN at CAR, Q1): the first drive reviewed, and Next drive was a key.
+        PhiDriving();
+        var cut = Window();
+
+        cut.Find("button[title='Previous play']").Click();
+        cut.WaitForAssertion(() => Assert.Equal("reviewing", Mode(cut)));
+        Assert.True(Key(cut, "Prev drive").HasAttribute("disabled"));
+        Assert.True(Key(cut, "Next drive").HasAttribute("disabled"));
+        Assert.Equal("This drive", cut.Find(".gc__fielddrive .gc__fieldnote").TextContent.Trim());
+
+        // Next play still walks on to the newest, and from there to live.
+        Assert.False(cut.Find("button[title^='Next play']").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_drive_its_own_last_play_closed_is_reviewed_as_an_earlier_drive_with_its_end()
+    {
+        // The touchdown is in and the kickoff is not: ESPN still calls the drive current.
+        PhiDriving();
+        Score();
+        var cut = Window();
+
+        cut.Find("button[title='Previous play']").Click();
+        cut.WaitForAssertion(() => Assert.Equal("reviewing", Mode(cut)));
+        Assert.Equal("Earlier drive", cut.Find(".gc__fielddrive .gc__fieldnote").TextContent.Trim());
+        Assert.True(Key(cut, "Next drive").HasAttribute("disabled"));
     }
 
     [Fact]

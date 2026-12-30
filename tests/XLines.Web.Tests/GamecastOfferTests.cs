@@ -102,6 +102,7 @@ public class GamecastOfferTests : DeskTestContext
     public void Opened_from_the_game_window_on_a_full_desk_the_gamecast_goes_beside_it()
     {
         Desk.Settings.MaxConcurrentWindows = 2;
+        Desk.Settings.PrimaryWindowKey = null;
         var board = Desk.Open(Desk.Catalog.Find(WindowCatalog.Board)!);
         var game = OpenWindow(WindowCatalog.Game, 41);
         Desk.Focus(game.Id);
@@ -111,7 +112,7 @@ public class GamecastOfferTests : DeskTestContext
 
         var gamecast = Assert.Single(Desk.Windows, w => w.Definition.Key == WindowCatalog.Gamecast);
 
-        // In the Board's column, in front; the Game window still showing in its own.
+        // With no primary window: in the other column, in front; the Game window still showing in its own.
         Assert.Equal(board.ColumnId, gamecast.ColumnId);
         Assert.NotEqual(game.ColumnId, gamecast.ColumnId);
         Assert.True(Desk.IsShowing(game));
@@ -119,9 +120,54 @@ public class GamecastOfferTests : DeskTestContext
     }
 
     [Fact]
+    public void The_primary_window_in_view_is_never_covered_the_gamecast_is_a_tab_over_the_window_it_came_from()
+    {
+        // Owner, 2026-12-20: the Board, a game chosen from it, Gamecast pressed on the game — and the Board was covered.
+        Desk.Settings.MaxConcurrentWindows = 2;
+        Desk.Settings.PrimaryWindowKey = WindowCatalog.Board;
+        var board = Desk.Open(Desk.Catalog.Find(WindowCatalog.Board)!);
+        var game = OpenWindow(WindowCatalog.Game, 41);
+        Desk.Focus(game.Id);
+
+        Desk.OpenGamecast(41, "Dallas Cowboys at Seattle Seahawks", game.Id);
+
+        var gamecast = Assert.Single(Desk.Windows, w => w.Definition.Key == WindowCatalog.Gamecast);
+        Assert.Equal(game.ColumnId, gamecast.ColumnId);
+        Assert.True(Desk.IsShowing(board));
+        Assert.True(Desk.IsShowing(gamecast));
+
+        // Pressed again from the game: it stays where it is, and the Board stays in view.
+        Desk.Focus(game.Id);
+        Desk.OpenGamecast(41, "Dallas Cowboys at Seattle Seahawks", game.Id);
+        Assert.Equal(game.ColumnId, gamecast.ColumnId);
+        Assert.True(Desk.IsShowing(board));
+        Assert.True(Desk.IsShowing(gamecast));
+    }
+
+    [Fact]
+    public void With_a_third_column_the_gamecast_goes_to_it_and_both_the_primary_window_and_the_game_stay_in_view()
+    {
+        Desk.Settings.MaxConcurrentWindows = 3;
+        Desk.Settings.PrimaryWindowKey = WindowCatalog.Board;
+        var board = Desk.Open(Desk.Catalog.Find(WindowCatalog.Board)!);
+        var journal = Desk.Open(Desk.Catalog.Find(WindowCatalog.Journal)!);
+        var game = OpenWindow(WindowCatalog.Game, 41);
+        Desk.Focus(game.Id);
+        Assert.True(Desk.AtCapacity);
+
+        Desk.OpenGamecast(41, "Dallas Cowboys at Seattle Seahawks", game.Id);
+
+        var gamecast = Assert.Single(Desk.Windows, w => w.Definition.Key == WindowCatalog.Gamecast);
+        Assert.Equal(journal.ColumnId, gamecast.ColumnId);
+        Assert.True(Desk.IsShowing(board));
+        Assert.True(Desk.IsShowing(game));
+    }
+
+    [Fact]
     public void A_gamecast_already_a_tab_behind_the_game_window_moves_beside_it()
     {
         Desk.Settings.MaxConcurrentWindows = 2;
+        Desk.Settings.PrimaryWindowKey = null;
         Desk.Open(Desk.Catalog.Find(WindowCatalog.Board)!);
         var game = OpenWindow(WindowCatalog.Game, 41);
         Desk.Focus(game.Id);
@@ -155,5 +201,41 @@ public class GamecastOfferTests : DeskTestContext
         Desk.OpenGamecast(41, "Dallas Cowboys at Seattle Seahawks", game.Id);
         gamecast = Assert.Single(Desk.Windows, w => w.Definition.Key == WindowCatalog.Gamecast);
         Assert.Equal(game.ColumnId, gamecast.ColumnId);
+    }
+
+    [Fact]
+    public void Pressed_on_another_games_window_the_gamecast_on_the_desk_turns_to_that_game_and_no_window_is_added()
+    {
+        // Owner, 2026-12-20: Gamecast pressed on a second Game window added a tab over the first Gamecast.
+        var first = OpenWindow(WindowCatalog.Game, 41);
+        Desk.OpenGamecast(41, "Dallas Cowboys at Seattle Seahawks", first.Id);
+        var gamecast = Assert.Single(Desk.Windows, w => w.Definition.Key == WindowCatalog.Gamecast);
+
+        var second = OpenWindow(WindowCatalog.Game, 42);
+        var windows = Desk.Windows.Count;
+        Desk.OpenGamecast(42, "Miami Dolphins at Green Bay Packers", second.Id);
+
+        Assert.Equal(windows, Desk.Windows.Count);
+        Assert.Same(gamecast, Assert.Single(Desk.Windows, w => w.Definition.Key == WindowCatalog.Gamecast));
+        Assert.Equal(42, gamecast.Parameters["GameId"]);
+        Assert.Equal("Gamecast · Miami Dolphins at Green Bay Packers", gamecast.TitleOverride);
+        Assert.True(Desk.IsShowing(gamecast));
+
+        // Its own Back key returns to the game it showed.
+        Assert.True(Desk.PageBack(gamecast.Id));
+        Assert.Equal(41, gamecast.Parameters["GameId"]);
+    }
+
+    [Fact]
+    public void Asked_for_with_no_window_named_a_second_game_has_a_gamecast_of_its_own_and_a_game_already_shown_is_brought_forward()
+    {
+        Desk.OpenGamecast(41, "Dallas Cowboys at Seattle Seahawks");
+        Desk.OpenGamecast(42, "Miami Dolphins at Green Bay Packers");
+        Assert.Equal(2, Desk.Windows.Count(w => w.Definition.Key == WindowCatalog.Gamecast));
+
+        // A game one of them already shows is that window, from a window or not: neither is turned.
+        var game = OpenWindow(WindowCatalog.Game, 41);
+        Desk.OpenGamecast(41, "Dallas Cowboys at Seattle Seahawks", game.Id);
+        Assert.Equal(new[] { 41, 42 }, Desk.Windows.Where(w => w.Definition.Key == WindowCatalog.Gamecast).Select(w => (int)w.Parameters["GameId"]).Order());
     }
 }

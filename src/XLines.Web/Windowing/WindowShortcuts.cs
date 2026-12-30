@@ -130,9 +130,19 @@ public static class WindowShortcuts
     /// window last selected (<see cref="WindowManager.NextTabTarget"/>) — the one the key was
     /// pressed in — so the Gamecast hid the Game window it came from. Opened beside, it goes to
     /// another column instead, as Line watch keeps Line movement beside the Board (ADR 0029): the
-    /// column the desk's own rule would choose with the source avoided (<see cref="RowLayout.Pick"/>).
+    /// column the desk's own rule would choose with the source avoided (<see cref="RowLayout.Pick"/>),
+    /// and never one showing the primary window (<see cref="ColumnBeside"/> has the order).
     /// A Gamecast already on the desk for the game, in the source's column, moves out of it the same
     /// way. On a desk of one column there is nowhere else, and it is a tab as before.
+    /// </para>
+    ///
+    /// <para>
+    /// Pressed in a window while a Gamecast is already on the desk for another game, that Gamecast
+    /// turns to this game where it stands (owner, 2026-12-20: Gamecast pressed on a second Game
+    /// window added a tab over the first Gamecast, and a third and fourth after it). A Gamecast in view before one behind a tab, then the one last
+    /// selected is the one turned; its own Back key returns to the game it showed. Two games side by
+    /// side are still had by opening the second from the search, which passes no window and so
+    /// opens a window of its own.
     /// </para>
     /// </summary>
     /// <param name="beside">The id of the window the key sits in; null to open as any window opens.</param>
@@ -148,20 +158,49 @@ public static class WindowShortcuts
         // A new window joins the selected window's column: select the column beside first, so it
         // lands there in one step that Back takes back whole.
         var open = manager.Windows.Any(w => w.Definition.Key == definition.Key && Equals(w.Parameters.GetValueOrDefault("GameId"), gameId));
+        var title = name is null ? null : $"Gamecast · {name}";
+
+        // A Gamecast on another game, and the key pressed in a window: that one is turned to this game.
+        if (!open && from is not null
+            && manager.Windows.Where(w => w != from && w.Definition.Key == definition.Key && w.FollowsInPlace)
+                              .OrderByDescending(w => manager.IsShowing(w)).ThenByDescending(w => w.LastFocusedAt).FirstOrDefault() is { } showing)
+        {
+            var turned = manager.Follow(showing.Id, definition, parameters, title);
+            manager.Focus(turned.Id);
+            return;
+        }
         if (!open && elsewhere is not null && manager.AtCapacity && manager.NextTabTarget?.Id == manager.ColumnOf(from!.Id)?.Id)
             manager.Focus(elsewhere.Showing.Id);
 
-        var gamecast = manager.Open(definition, parameters, name is null ? null : $"Gamecast · {name}");
+        var gamecast = manager.Open(definition, parameters, title);
 
         if (from is not null && gamecast != from && manager.ColumnOf(gamecast.Id)?.Tabs.Contains(from) == true
             && ColumnBeside(manager, from) is { } other)
             manager.MoveIntoColumn(gamecast.Id, other.Showing.Id);
     }
 
-    /// <summary>The column a window opened beside <paramref name="from"/> goes to, or null on a desk of one column.</summary>
+    /// <summary>
+    /// The column a window opened beside <paramref name="from"/> goes to, or null when there is
+    /// none it may cover. The order of precedence for a window opened from another on a full desk
+    /// (owner, 2026-12-20: a Gamecast pressed on a game chosen from the Board covered the Board):
+    ///
+    /// <list type="number">
+    /// <item>a free column, which the desk gives it before this is asked;</item>
+    /// <item>a column that shows neither the window it was opened from nor the primary window;</item>
+    /// <item>the column it was opened from, as a tab over that window (null here).</item>
+    /// </list>
+    ///
+    /// The primary window in view (the Board) is never covered by a window opened from another
+    /// column: it is what the operator started from and goes on choosing from, and it stays until
+    /// they open something from it or over it themselves. A primary window already behind a tab
+    /// is not in view, and its column is taken as any other.
+    /// </summary>
     private static WindowColumn? ColumnBeside(WindowManager manager, WindowInstance from)
     {
-        var others = manager.Columns.Where(c => !c.Tabs.Contains(from)).ToList();
+        var primary = manager.Settings.PrimaryWindowKey;
+        var others = manager.Columns
+            .Where(c => !c.Tabs.Contains(from) && (primary is null || c.Showing.Definition.Key != primary))
+            .ToList();
 
         return others.Count == 0 ? null : RowLayout.Pick(others, avoid: null, manager.Settings.PrimaryWindowKey);
     }

@@ -1,0 +1,24 @@
+/* The two sides are the Board's (.board__sides); the score takes the starter's column, so both
+   scores stand under each other however long the names are. */
+.replays__score {
+    grid-column: 3;
+    margin-left: var(--space-3);
+    text-align: end;
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+}
+
+.replays__why {
+    display: block;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+}
+
+.replays__fact { white-space: nowrap; }
+
+.replays__keys {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    white-space: nowrap;
+}

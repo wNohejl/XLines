@@ -45,7 +45,7 @@ public class WindowManagerControlsTests : DeskTestContext
         cut.FindAll("[aria-label='Show themes'] .gate__opt").Single(o => o.TextContent.Trim() == DeskThemeGroups.Vivid).Click();
         Assert.Equal(DeskThemeFamilies.Catalog.Where(f => f.Group == DeskThemeGroups.Vivid).Select(f => f.Name),
             cut.FindAll(".themes [role=radio]").Select(r => r.TextContent.Trim()));
-        Assert.Contains($"Showing {DeskThemeFamilies.Name(DeskThemeFamily.Standard)}", cut.Find(".wm > .wsection--rest > p.wgroup__foot").TextContent);
+        Assert.Contains($"Showing {DeskThemeFamilies.Name(DeskThemeFamily.Standard)}", cut.Find(".wm > .wsection--rest > .wgroup > .wgroup__tail > p.wgroup__foot").TextContent);
 
         // All: every family a tile, in the catalogue's reading order, named by the family it offers
         // and painted by its own block.
@@ -70,7 +70,7 @@ public class WindowManagerControlsTests : DeskTestContext
         });
 
         // The footer names the theme showing, which a filter may hide.
-        Assert.Contains($"Showing {DeskThemeFamilies.Name(DeskThemeFamily.Standard)}", card.QuerySelector(":scope > p.wgroup__foot")!.TextContent);
+        Assert.Contains($"Showing {DeskThemeFamilies.Name(DeskThemeFamily.Standard)}", card.QuerySelector(":scope > .wgroup > .wgroup__tail > p.wgroup__foot")!.TextContent);
     }
 
     /// <summary>
@@ -517,7 +517,7 @@ public class WindowManagerControlsTests : DeskTestContext
         Assert.All(sections, s =>
         {
             Assert.Single(s.QuerySelectorAll(":scope > .wgroup"));
-            Assert.NotNull(s.QuerySelector(":scope > p.wgroup__foot"));
+            Assert.NotNull(s.QuerySelector(":scope > .wgroup > .wgroup__tail > p.wgroup__foot"));
         });
 
         Assert.Contains("wflow", cut.Find(".wm").ClassList);

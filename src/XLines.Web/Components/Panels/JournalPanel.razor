@@ -59,21 +59,16 @@ else
             </DeskSelect>
         </div>
     </Overflow>
-    @* Secondary: the last thing to fold, into the top of More, when even the pickers there
-       leave the row too wide. Place wager, the key this window is for, never leaves it. *@
-    <SecondaryActions>
-        @* Parlays are logged from the slip (spec §5.4), the tab beside this one. Build parlay
-           fills it leg by leg, from the same wager window Place wager opens. *@
-        <DeskButton Icon="@DeskIcons.Gavel" OnClick="SettleAsync" Busy="@_busy">
-            Settle finished games
-        </DeskButton>
-        <DeskButton Icon="@DeskIcons.Link"
-                    Title="Find each leg's game and add it to the slip as a parlay leg"
-                    OnClick="BuildParlay">
-            Build parlay
-        </DeskButton>
-    </SecondaryActions>
     <Actions>
+        @* Settle stays on the row beside Place wager (owner, 2026-12-20): in the secondary slot it
+           folded into the filter menu with the pickers, a command filed among filters. Tinted, as
+           Place wager is: the two are the window's commands, a pair. A parlay has
+           no key of its own: it is built in Place wager's own window, by its Straight bet ·
+           Parlay leg switch, and logged from the slip (spec §5.4), the tab beside this one. *@
+        <DeskButton Emphasis="DeskEmphasis.Tinted" Icon="@DeskIcons.Gavel" OnClick="SettleAsync" Busy="@_busy"
+                    Title="Grade every pending bet whose game has finished">
+            Settle
+        </DeskButton>
         @* The same window the Board's Place wager opens, here on a game search: one form records
            a bet, whichever door it is reached by, so the door has the one name and glyph every
            window gives it (WagerKey). Tinted, not Filled: it opens a window rather than
@@ -204,7 +199,7 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
     <EmptyState Kind="@(Filtered ? EmptyStateKind.Filtered : EmptyStateKind.New)">
         @(Filtered
             ? "No entries match these filters."
-            : "No entries logged yet. Place wager finds the game and records the bet; Build parlay adds legs to the slip, where the parlay is logged.")
+            : "No entries logged yet. Place wager finds the game and records the bet, or adds it to the slip as a parlay leg, where the parlay is logged.")
     </EmptyState>
 }
 

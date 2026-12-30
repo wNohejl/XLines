@@ -55,7 +55,7 @@ public partial class BoardWager
     private bool[] Done =>
     [
         _offer is not null,
-        BuildParlay || _stake > 0,
+        Parlaying || _stake > 0,
         false
     ];
 
@@ -216,9 +216,20 @@ public partial class BoardWager
     }
 
     /// <summary>
-    /// Into a typed price starting from the number on screen, so changing -166 to -160 is one edit
-    /// rather than three fields; back out to the fetched price, untouched.
+    /// A book chosen from the pop-up beside a typed price: the typed number goes and the price is
+    /// that book's. On a game that has started the book's number is its close, which could not
+    /// have been taken, so it is typed over again from that book's close (TypeOverClose), the
+    /// book's name and number already in the fields.
     /// </summary>
+    private void ChooseBookOverTyped(string book, bool keepStake)
+    {
+        _manual = false;
+        _fromClose = false;
+        _keptClose = false;
+        ChooseBook(book, keepStake);
+        TypeOverClose();
+    }
+
     /// <summary>
     /// A game that has started has only its close to show, and a close could not have been
     /// taken: the window refused it and pointed at the pencil, so a parlay of Sunday's bets,

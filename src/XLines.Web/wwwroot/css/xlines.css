@@ -608,13 +608,13 @@
 }
 
 /* ---- Date range key (RangePullKey) and its popover (RangePullPopover). The key folds to its
-   symbol in a narrow toolbar — a Board beside other windows. Measured: More (28), Refresh (28),
-   Pull data (120) and Date range with its word (113) need 313px with their gaps, and a 300px
-   window's row is 272. At 400px, the width the Desk stacks a narrow group's rows at, the search has
-   already folded into More, so the word goes there too and the row keeps its margin. The symbol
-   stays, with the name as the key's title and accessible name. It is the key's own fold, not the
-   row's: More's folding is toolbar.js's, and none of it moves here. */
-@container ptoolbar (max-width: 400px) {
+   symbol in a narrow toolbar — a Board beside other windows. Measured: the search at its floor,
+   the sport switch with its counts (386), Pull data (119), Date range with its word (125) and
+   Place wager (121) need 927px with their gaps, so at 940px the word goes, which leaves the search
+   on the row down to 830. The symbol stays, with the name as the key's title and accessible name.
+   It is the key's own fold, not the row's: More's folding is toolbar.js's, and none of it moves
+   here. */
+@container ptoolbar (max-width: 940px) {
     /* Out of sight, not out of the page: the word is also the live region that says how far a
        pull has got, and a hidden live region says nothing. */
     .range-key__word {
@@ -624,6 +624,14 @@
     }
     /* The key itself, not the popover's keys: Anchor draws it straight inside the popover root. */
     .range-key > .desk-btn { padding: 0; width: var(--control-h); }
+}
+
+/* The Board toolbar's Place wager, last on the row and so the key a full row would cut off. With
+   the search folded and Date range down to its symbol the row still needs 726px, and the Board's
+   narrowest, 680, leaves its toolbar 652. At 740px the key is its bolt alone, the wager's mark on
+   the desk, and the row needs 632. The words stay in the page, so they are still its name. */
+@container ptoolbar (max-width: 740px) {
+    .desk-btn.board-wager { padding: 0; width: var(--control-h); gap: 0; font-size: 0; }
 }
 
 /* The popover hangs from the key's trailing edge, wide enough for League's segments and the two
@@ -638,6 +646,7 @@
 /* Its title sits in the group's bar (FormGroup draws every title there); the popover's material is
    the edge, so the bar keeps no fill and no threshold hairline of its own. */
 .range-pop .wgroup__bar { padding: 0 var(--space-2); background: none; border-bottom: 0; }
+.range-pop .wgroup__tail { padding: 0 var(--space-2); border-top: 0; }
 .range-pop .wgroup__foot,
 .range-pop .wgroup__row { padding-left: var(--space-2); padding-right: var(--space-2); }
 .range-pop .wgroup__row + .wgroup__row::before { left: var(--space-2); }

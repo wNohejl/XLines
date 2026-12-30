@@ -20,7 +20,8 @@
                 aria-label="@NextTitle" Disabled="@(Moves is { } next ? !next.Next : !CanNext)" OnClick="OnNext" />
     @if (Moves is { } after)
     {
-        <DeskButton Size="DeskKeySize.Small" Title="@($"Show the {Group} after this one")"
+        var onward = after.DriveNextIsLive ? $"Next {Group}: back to live" : $"Show the {Group} after this one";
+        <DeskButton Size="DeskKeySize.Small" Title="@onward"
                     Disabled="@(!after.DriveNext)" OnClick="@(() => OnGroupBy.InvokeAsync(1))">Next @Group</DeskButton>
     }
     @if (Stepper)

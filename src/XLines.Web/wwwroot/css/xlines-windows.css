@@ -253,6 +253,14 @@
     border-radius: var(--radius-panel);
 }
 
+/* The kind of bet, at the head of the steps card: a straight bet or a parlay leg, chosen before
+   the side, since it decides whether a stake is asked for at all. Inset as the steps are, and
+   divided from them by the card's hairline. */
+.wkind {
+    padding: var(--space-2) var(--space-4) var(--space-3);
+    border-bottom: 1px solid var(--separator);
+}
+
 /* ---- The logged line: one status line above the steps once a bet is logged, the wizard
    already back on its first step beneath it. The bet in the primary ink, the two keys
    trailing: a result noted in passing, not a page of its own. */
@@ -483,6 +491,7 @@ button.gamelines__cell { align-items: stretch; }
 .wcard .wgroup__row--form { padding: calc(var(--space-1) * 1.5) 0; min-height: var(--row-h); }
 .wcard .wgroup__row + .wgroup__row::before { left: 0; border-top-color: var(--separator); }
 .wcard .wgroup__foot, .wcard .wreview { padding: 0; }
+.wcard .wgroup__tail { padding: var(--space-2) 0 0; border-top: 0; }
 .wcard .note:not(.note--warn) { padding: 0; background: none; }
 .wsteps .wgroup { max-width: none; }
 
@@ -686,9 +695,6 @@ button.gamelines__cell { align-items: stretch; }
     color: var(--text-secondary);
 }
 .opsfoot + .opsfoot { margin-top: var(--space-1); }
-/* A card's footer keeps the footnote's reading width under a card that spans two tracks or the
-   row: under Odds feeds in a maximised Ops window the scanning prose ran 1500px a line. */
-:is(.opsflow, .histflow, .incflow, .perf-flow, .journal-lists) > :is(.wsection--span, .wsection--pair, .wsection--rest) > .wgroup__foot { max-width: 80ch; }
 .opsfoot strong { color: var(--text-primary); font-weight: var(--weight-semibold); }
 /* Under tiles it is theirs: the air the tiles keep beneath them is halved for it. */
 .metrics + .opsfoot { margin-top: calc(-1 * var(--space-2)); }

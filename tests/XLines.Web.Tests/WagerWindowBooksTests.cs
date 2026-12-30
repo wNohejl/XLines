@@ -2,6 +2,7 @@ using AngleSharp.Dom;
 using Bunit;
 using XLines.Core.Entities;
 using XLines.Data.CrossReference;
+using XLines.Web.Components.Desk;
 using XLines.Web.Components.Panels;
 using XLines.Web.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -151,6 +152,71 @@ public class WagerWindowBooksTests : WagerTestContext
         {
             Assert.Empty(Books(cut));
             Assert.Equal("false", cut.Find(PricePickers.Key).GetAttribute("aria-expanded"));
+        });
+    }
+
+    /// <summary>
+    /// Typing a price does not take the books away (owner, 2026-12-28): the pop-up stays beside the
+    /// typed fields, reading Custom price, and a book chosen from it is that book's price again.
+    /// </summary>
+    [Fact]
+    public async Task A_typed_price_keeps_the_book_menu_and_a_book_chosen_from_it_is_that_books_price()
+    {
+        var cut = Render(Markets.Moneyline, BoardRows.Home);
+        await OpenPriceAsync(cut);
+        await TypePriceAsync(cut);
+
+        Eventually(cut, () =>
+        {
+            Assert.False(PricePickers.Shown(cut));
+            Assert.NotEmpty(cut.FindAll("input[placeholder='-110']"));
+            Assert.All(cut.FindAll(PricePickers.TypedKey), k => Assert.Contains(PricePicker.CustomChosen, k.TextContent));
+            Assert.NotEmpty(cut.FindAll(".wbet " + PricePickers.TypedKey));
+        });
+
+        await cut.Find(".wbet " + PricePickers.TypedKey).ClickAsync(new());
+        Eventually(cut, () => Assert.Equal(2, Books(cut).Count));
+        await BookAsync(cut, "FanDuel");
+
+        Eventually(cut, () =>
+        {
+            Assert.Empty(cut.FindAll(PricePickers.TypedKey));
+            Assert.Empty(cut.FindAll("input[placeholder='-110']"));
+            Assert.Contains("-135", cut.Markup);
+        });
+
+        await OpenPriceAsync(cut);
+        Eventually(cut, () => Assert.Contains("FanDuel", cut.Find(PricePickers.Key).TextContent));
+    }
+
+    /// <summary>
+    /// A started game's price is typed from its close, and the books are still offered, in the Bet
+    /// step and beside the stake. A book's number there is its close, which could not have been
+    /// taken, so choosing one types the price over again from that book's close.
+    /// </summary>
+    [Fact]
+    public async Task A_started_game_still_offers_the_books_and_a_book_chosen_types_from_its_close()
+    {
+        Data.Row = BoardRows.Row(closing: true, startsAt: DateTimeOffset.UtcNow.AddMinutes(-42));
+        var cut = Render(Markets.Moneyline, BoardRows.Home);
+
+        Eventually(cut, () =>
+        {
+            Assert.Equal("-128", cut.Find("input[placeholder='-110']").GetAttribute("value"));
+            Assert.NotEmpty(cut.FindAll(".wbet " + PricePickers.TypedKey));
+            Assert.NotEmpty(cut.FindAll(".wstake " + PricePickers.TypedKey));
+        });
+
+        await cut.Find(".wstake " + PricePickers.TypedKey).ClickAsync(new());
+        Eventually(cut, () => Assert.Equal(2, Books(cut).Count));
+        await BookAsync(cut, "FanDuel");
+
+        Eventually(cut, () =>
+        {
+            Assert.False(PricePickers.Shown(cut));
+            Assert.Equal("-135", cut.Find("input[placeholder='-110']").GetAttribute("value"));
+            Assert.Equal("FanDuel", cut.Find("input[aria-label='Book']").GetAttribute("value"));
+            Assert.NotEmpty(cut.FindAll(".wcard + .wstatus--warning"));
         });
     }
 

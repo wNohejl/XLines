@@ -190,8 +190,10 @@ public partial class GamecastPanel
     }
 
     /// <summary>
-    /// The drive before (-1) or after (+1) the one on the field, shown whole. Past the last drive
-    /// of a live game is back to live.
+    /// The drive before (-1) or after (+1) the one on the field, shown whole. Onto the drive in
+    /// progress of a live game is back to live; past the last drive there is nothing, live or not
+    /// (owner, 2026-12-20: on the game's first drive Next drive led nowhere and was a key all the
+    /// same) — "Back to live" in the card's bar is the way back from there.
     /// </summary>
     private void StepDrive(int delta)
     {
@@ -201,16 +203,14 @@ public partial class GamecastPanel
 
         var at = DriveIn(drives);
         var to = at + delta;
-        if (to < 0)
+        if (to < 0 || to >= drives.Count)
             return;
 
-        // Past the last drive, or onto the drive in progress shown whole (still open, not one its own
-        // last play has closed), is following the game.
-        if (to >= drives.Count
-            || (_game?.Status == GameStatus.Live && drives[to].Sequence == CurrentDrive?.Sequence && ClosingPlay(drives[to]) is null))
+        // Onto the drive in progress shown whole (still open, not one its own last play has
+        // closed) is following the game.
+        if (InProgress(drives[to]))
         {
-            if (_game?.Status == GameStatus.Live)
-                FollowLiveDrive();
+            FollowLiveDrive();
             return;
         }
 
@@ -220,6 +220,16 @@ public partial class GamecastPanel
         _fieldChosen = true;
         _fieldDrive = drives[to].Sequence;
     }
+
+    /// <summary>
+    /// Whether a drive is the one a live game is on: the drive ESPN calls current, with no result,
+    /// not closed by its own last play and not one the header has taken the ball from. A drive that
+    /// has ended is an earlier drive from then on, though the next has no play yet.
+    /// </summary>
+    private bool InProgress(GamecastDrive drive)
+        => _game?.Status == GameStatus.Live && drive.Sequence == CurrentDrive?.Sequence
+           && string.IsNullOrWhiteSpace(drive.Result) && ClosingPlay(drive) is null
+           && PassedDrive()?.Drive.Sequence != drive.Sequence;
 
     /// <summary>Where the field stands among <paramref name="drives"/>: the drive on it, else just past them while it draws nothing.</summary>
     private int DriveIn(List<GamecastDrive> drives)
@@ -232,7 +242,11 @@ public partial class GamecastPanel
         return at < 0 ? drives.Count - 1 : at;
     }
 
-    /// <summary>Which of the transport's four moves have somewhere to go, and whether Next leaves for live.</summary>
+    /// <summary>
+    /// Which of the transport's four moves have somewhere to go, and whether Next or Next drive
+    /// leaves for live. Next drive goes only to a drive that is there: on the last one held it is
+    /// greyed, the game on or not.
+    /// </summary>
     private FieldSteps StepsNow()
     {
         var plays = Steppable();
@@ -249,8 +263,9 @@ public partial class GamecastPanel
             Back: at > 0,
             Next: !following && (at < plays.Count - 1 || live),
             DriveBack: drive > 0,
-            DriveNext: !following && (drive < drives.Count - 1 || live),
-            NextIsLive: live && !following && at >= plays.Count - 1);
+            DriveNext: !following && drive < drives.Count - 1,
+            NextIsLive: live && !following && at >= plays.Count - 1,
+            DriveNextIsLive: !following && drive < drives.Count - 1 && InProgress(drives[drive + 1]));
     }
 
     /// <summary>Whether Replay on a cleared field has a play to put back: the last drawable play, under a drive of a side.</summary>

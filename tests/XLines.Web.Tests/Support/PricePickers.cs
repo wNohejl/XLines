@@ -10,7 +10,12 @@ namespace XLines.Web.Tests.Support;
 /// </summary>
 public static class PricePickers
 {
-    public const string Key = ".price-picker .popup__key";
+    // The picker on a fetched price. The one beside a typed price (--typed) is not it: Shown is
+    // how a test asks whether the price is a book's or the operator's own.
+    public const string Key = ".price-picker:not(.price-picker--typed) .popup__key";
+
+    /// <summary>The picker beside a typed price, reading Custom price.</summary>
+    public const string TypedKey = ".price-picker--typed .popup__key";
 
     public static bool Shown(IRenderedFragment cut) => cut.FindAll(Key).Count > 0;
 

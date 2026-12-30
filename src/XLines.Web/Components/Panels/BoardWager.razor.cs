@@ -115,11 +115,48 @@ public partial class BoardWager : PanelBase
     [Parameter] public string? Described { get; set; }
 
     /// <summary>
-    /// The Journal's Build parlay door: every bet picked here is a leg on the slip rather than a
-    /// bet of its own. No stake step, no Log; Add leg banks it and, on the game search, clears
-    /// the game for the next one. The parlay is logged from the Slip tab.
+    /// Opens the window building a parlay (<see cref="Parlaying"/>): a door that asks for it. The
+    /// window's own Straight bet · Parlay leg switch is the usual way in (owner, 2026-12-20: the
+    /// Journal's Build parlay key was a second door to this same window).
     /// </summary>
     [Parameter] public bool BuildParlay { get; set; }
+
+    /// <summary>
+    /// Building a parlay: every bet picked here is a leg on the slip rather than a bet of its own.
+    /// No stake step, no Log; Add leg banks it and, on the game search, clears the game for the
+    /// next one. The parlay is logged from the Slip tab. Set by the switch at the head of the
+    /// steps, or by a door that asks for it (<see cref="BuildParlay"/>).
+    /// </summary>
+    private bool Parlaying => _parlaying;
+
+    private bool _parlaying;
+
+    /// <summary>The switch at the head of the steps: a straight bet, or a leg of the slip's parlay.</summary>
+    private static readonly IReadOnlyList<DeskSwitchOption<bool>> Kinds =
+    [
+        new(false, "Straight bet", "Log this bet on its own"),
+        new(true, "Parlay leg", "Add this bet to the slip as a leg of one parlay")
+    ];
+
+    /// <summary>
+    /// The switch turned: building a parlay turns the slip to parlay mode, so the legs read as one
+    /// bet there, and a bet on no game — which no leg can be — goes back to the game search.
+    /// </summary>
+    private void SetParlaying(bool parlaying)
+    {
+        if (parlaying == _parlaying)
+            return;
+
+        _parlaying = parlaying;
+        _error = null;
+
+        if (!parlaying)
+            return;
+
+        Slip.SetMode(SlipMode.Parlay);
+        if (_noGame)
+            SetNoGame(false);
+    }
 
     /// <summary>
     /// Hosted inside another window on the same game — the Gamecast's side card — rather than as a
@@ -279,6 +316,9 @@ public partial class BoardWager : PanelBase
 
         // A new door is a new bet: whatever was logged through the last one has been seen.
         _receipt = null;
+        _parlaying = BuildParlay && EntryId is null;
+        if (_parlaying)
+            Slip.SetMode(SlipMode.Parlay);
 
         // A first read shows the skeleton; a door re-aiming a loaded window does not flash it.
         _loading = Row is null && (GameId ?? kept?.GameId) is not null;

@@ -91,7 +91,7 @@ else
     var (tickerDrive, tickerDriveName) = TickerDrive(tickerPlays);
     var lastPlay = tickerPlays.Count == 0 && justIn is null ? PlayState.LastPlay(game) : null;
     var feedReading = Data.Feed(GameId);
-    var feedState = StateOf(game.Status, feedReading, QuietFor(game, feedAt), GamecastText.IsBreak(game));
+    var feedState = StateOf(game.Status, feedReading, QuietFor(game, feedAt), GamecastText.IsBreak(game), OnStoppage());
     var delta = isLive ? _delta : null;
     var close = CloseCaption(header);
     var freshness = isLive && covered ? Freshness(feedState, feedAt, feedReading) : null;
@@ -184,6 +184,10 @@ else
                     <WagerKey Kind="WagerKind.Place"
                               Title="@(covered ? "Log a bet on this game here, beside the gamecast" : "Log a bet on this game in the Place wager window")"
                               OnClick="() => PlaceWager(game)" />
+                }
+                @if (covered)
+                {
+                    <SaveGameKey GameId="GameId" Name="@WindowShortcuts.Describe(game)" />
                 }
             </DeskRow>
         </Keys>
@@ -350,7 +354,9 @@ else
                 {
                     var plays = PlaysOf(replay.Sequence);
                     // A play of the drive still running, pinned: it has no end or result to mark yet.
-                    var inProgress = isLive && replay.Sequence == CurrentDrive?.Sequence;
+                    // Not the drive ESPN still calls current once it is over (downs, a score) and
+                    // the next has no play: that one has its end and its result (InProgress).
+                    var inProgress = InProgress(replay);
                     @* Keyed on the game the plays are of, as the live field is: another game's drive
                        is a fresh field. Each key names its branch too, or the diff would match the
                        two fields by key and carry one into the other's place. *@

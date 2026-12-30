@@ -23,6 +23,7 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
     public DbSet<GameDrive> GameDrives => Set<GameDrive>();
     public DbSet<GamecastBackportMiss> GamecastBackportMisses => Set<GamecastBackportMiss>();
     public DbSet<Gamecast.GamecastInterest> GamecastInterests => Set<Gamecast.GamecastInterest>();
+    public DbSet<Gamecast.SavedGame> SavedGames => Set<Gamecast.SavedGame>();
     public DbSet<GameContext> GameContexts => Set<GameContext>();
     public DbSet<GameOfficial> GameOfficials => Set<GameOfficial>();
 
@@ -346,6 +347,16 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.Property(x => x.Holder).HasMaxLength(Gamecast.GamecastInterest.HolderLength);
 
             e.HasOne(x => x.Game).WithMany().HasForeignKey(x => x.GameId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A game the operator keeps for review, keyed by the game: the key is what makes two desks
+        // saving it at once one row. Deleting the game takes it.
+        b.Entity<Gamecast.SavedGame>(e =>
+        {
+            e.HasKey(x => x.GameId);
+
+            e.HasOne(x => x.Game).WithOne().HasForeignKey<Gamecast.SavedGame>(x => x.GameId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

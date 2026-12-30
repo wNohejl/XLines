@@ -138,17 +138,20 @@ public class JournalPanelTests : WagerTestContext
     }
 
     /// <summary>
-    /// A parlay is built in the same wager window Log entry opens, in its parlay mode, and logged
-    /// from the slip: not a second parlay form here.
+    /// A parlay is built in Place wager's own window, by its kind switch, and logged from the slip:
+    /// the Journal has no Build parlay door, and Settle is a key on the row, not an entry in the
+    /// filter menu (owner, 2026-12-20).
     /// </summary>
     [Fact]
-    public void Build_parlay_opens_the_wager_window_building_legs_onto_a_parlay_slip()
+    public void Settle_is_a_key_beside_Place_wager_and_there_is_no_Build_parlay_door()
     {
         var source = Source();
 
-        Assert.Contains("Build parlay", source);
-        Assert.Contains("[\"BuildParlay\"] = true", source);
-        Assert.Contains("Slip.SetMode(SlipMode.Parlay)", source);
+        Assert.DoesNotContain("Build parlay", source);
+        Assert.DoesNotContain("<SecondaryActions>", source);
+        var actions = source[source.IndexOf("<Actions>", StringComparison.Ordinal)..source.IndexOf("</Actions>", StringComparison.Ordinal)];
+        Assert.Contains("OnClick=\"SettleAsync\"", actions);
+        Assert.Contains("<WagerKey Kind=\"WagerKind.Place\"", actions);
     }
 
     [Fact]
@@ -358,7 +361,7 @@ public class JournalPanelTests : WagerTestContext
         var cut = RenderComponent<JournalParlayTests.JournalUnderTest>(p => p.AddCascadingValue("WindowId", window.Id));
         cut.WaitForAssertion(() => Assert.NotEmpty(JournalParlayTests.ActionsKeys(cut)));
 
-        var foot = cut.Find("section[data-section-key=straight] > p.wgroup__foot:not(.journal-folded)");
+        var foot = cut.Find("section[data-section-key=straight] > .wgroup > .wgroup__tail > p.wgroup__foot:not(.journal-folded)");
         Assert.Equal("2 bets · $100 staked · 2 pending", foot.TextContent.Trim());
     }
 
@@ -422,17 +425,13 @@ public class JournalPanelTests : WagerTestContext
         Assert.Equal("$12.50", row.QuerySelectorAll("td")[headers.IndexOf("Stake")].TextContent.Trim());
     }
 
-    /// <summary>Settle and Build parlay fold last; Log entry, the window's own key, never leaves the row.</summary>
+    /// <summary>Settle and Place wager are both on the row, in the slot that never folds into More.</summary>
     [Fact]
-    public void Journal_side_keys_fold_and_log_entry_stays()
+    public void Journal_keys_stay_on_the_row()
     {
-        var source = Source();
-        var secondary = BoardToolbarTests.Slot(source, "SecondaryActions");
-        var actions = BoardToolbarTests.Slot(source, "Actions");
+        var actions = BoardToolbarTests.Slot(Source(), "Actions");
 
-        Assert.Contains("Settle finished games", secondary);
-        Assert.Contains("Build parlay", secondary);
-        Assert.DoesNotContain("OnClick=\"OpenWager\"", secondary);
+        Assert.Contains("OnClick=\"SettleAsync\"", actions);
         Assert.Contains("OnClick=\"OpenWager\"", actions);
     }
 

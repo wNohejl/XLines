@@ -5,8 +5,9 @@
    card does not change height as the pointer crosses the graphic; the stepper at its trailing edge. */
 .gamecastdeck__now {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-1) var(--space-3);
     min-width: 0;
     margin-top: var(--space-2);
 }
@@ -18,8 +19,10 @@
     color: var(--text-secondary);
 }
 
+/* The words keep a readable measure; the keys that do not fit beside it go to a line of their own
+   whole, where they were squeezed until "Prev drive" and "Next drive" lost their ends. */
 .gamecastdeck__words {
-    flex: 1 1 auto;
+    flex: 1 1 14rem;
     min-width: 0;
     min-height: calc(var(--text-subheadline) * var(--leading-body));
     margin: 0;
@@ -75,6 +78,8 @@
 
 .gamecastdeck__seg {
     flex: 1 1 0;
+    display: flex;
+    align-items: center;
     min-width: 0;
     height: var(--space-5);
     padding: 0;
@@ -84,9 +89,11 @@
     --seg-ink: var(--text-secondary);
 }
 
+/* The bar takes the segment's width itself: the desk's buttons are flex boxes, and an empty item
+   in one is no wider than its content, which is nothing (the strip drew no bar at all, 2026-12-20). */
 .gamecastdeck__seg::before {
     content: "";
-    display: block;
+    flex: 1 1 auto;
     height: var(--space-1);
     border-radius: var(--radius-sm);
     background: var(--seg-ink);

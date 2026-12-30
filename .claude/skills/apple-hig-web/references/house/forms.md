@@ -18,7 +18,7 @@ One quiet detail line
 │ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ │
 │ Label          [ field  ]  ◦ ◦                   │
 └──────────────────────────────────────────────────┘
-Footer: one or two sentences of explanation, under the card, secondary.
+Footer: one or two sentences of explanation, in the card under its rows, secondary.
 
                       ← space, not a line, between cards
 ┌──────────────────────────────────────────────────┐
@@ -48,16 +48,18 @@ Rules that make it read as a form and not a stack of boxes:
    genuinely leads a control; it is never a heading over loose controls.
 4. **Fields share widths inside a group and match the expected input.** A stake field is
    short; a note field runs to the trailing edge.
-5. **Headers name, inside the card; footers explain, under it.** The section's name is in a
+5. **Headers name, inside the card; footers explain, inside it too, under the rows.** The section's name is in a
    **header bar at the top of the card** — headline style (semibold, primary ink), sentence
    case — divided from the rows by one **full-width** hairline: the bar is the card's
    threshold, not a row, so its divider is not inset. Its fill sits half a step between the
    card's and the body's, so it reads as the card's head and not its first row. The bar trails
    **at most one** quiet thing: a small Plain or Tinted key, a count, or a 2–5 segment filter over
    the card's rows — never the window's prominent key. The sentence that explains what a group
-   will do ("It returns $210 if it wins.") is the group's footer, under the card, secondary
-   colour — not a box of its own, and never inside the card. A warning about the group's state
-   is a note between the card and its footer, never inside the card. (Until November 2026 the
+   will do ("It returns $210 if it wins.") is the group's footer, secondary
+   colour, not a box of its own. A warning about the group's state is a note before the footer,
+   and the keys that act on the card come after it. All three sit inside the card, past a
+   full-width hairline (`.wgroup__tail`), and fold away with it: a card leaves no text or key on
+   the page below it (user report, 2026-12-22). (Until November 2026 the
    name was a quiet grey line *above* the group, the iOS grouped-list header; on a window of
    several sections each name sat nearer the box before it than the one it named, and the
    sections ran together.)

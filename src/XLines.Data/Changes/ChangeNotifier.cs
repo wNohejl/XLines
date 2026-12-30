@@ -58,7 +58,7 @@ public static class DataTopics
     {
         nameof(Game) or nameof(PlayerGameStat) or nameof(StatSnapshot) or nameof(Player) => Games,
         nameof(OddsSnapshot) or nameof(ClosingLine) => Odds,
-        nameof(JournalEntry) or nameof(Parlay) or nameof(AppSetting) => Journal,
+        nameof(JournalEntry) or nameof(Parlay) or nameof(AppSetting) or nameof(Gamecast.SavedGame) => Journal,
         nameof(Alert) or nameof(Incident) => Alerts,
         nameof(IngestionRun) or nameof(BackfillCheckpoint) => Runs,
         nameof(GamePlay) or nameof(GameDrive) => Plays,
@@ -108,6 +108,13 @@ public static class DataTopics
 /// </summary>
 public sealed class ChangeNotifier(ILogger<ChangeNotifier> logger) : SaveChangesInterceptor
 {
+    /// <summary>
+    /// How long a notice may take to send. Its own bound rather than the save's token: the rows
+    /// are committed by the time it is sent, so the caller giving up then must neither fail the
+    /// save nor cost the notice (the next write of the same rows saves nothing, and says nothing).
+    /// </summary>
+    internal static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);
+
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DbContext, List<(string Topic, object Row)>> _pending = new();
 
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
@@ -126,13 +133,13 @@ public sealed class ChangeNotifier(ILogger<ChangeNotifier> logger) : SaveChanges
     public override async ValueTask<int> SavedChangesAsync(
         SaveChangesCompletedEventData eventData, int result, CancellationToken ct = default)
     {
-        await AnnounceAsync(eventData.Context, ct);
+        await AnnounceAsync(eventData.Context);
         return await base.SavedChangesAsync(eventData, result, ct);
     }
 
     public override int SavedChanges(SaveChangesCompletedEventData eventData, int result)
     {
-        AnnounceAsync(eventData.Context, CancellationToken.None).GetAwaiter().GetResult();
+        AnnounceAsync(eventData.Context).GetAwaiter().GetResult();
         return base.SavedChanges(eventData, result);
     }
 
@@ -178,7 +185,7 @@ public sealed class ChangeNotifier(ILogger<ChangeNotifier> logger) : SaveChanges
         return string.Join(',', tokens);
     }
 
-    private async Task AnnounceAsync(DbContext? context, CancellationToken ct)
+    private async Task AnnounceAsync(DbContext? context)
     {
         if (context is null || !_pending.TryGetValue(context, out var rows))
             return;
@@ -190,6 +197,9 @@ public sealed class ChangeNotifier(ILogger<ChangeNotifier> logger) : SaveChanges
         // a second EF operation on the same context here would trip its concurrency guard.
         var connection = context.Database.GetDbConnection();
         var opened = false;
+
+        using var timeout = new CancellationTokenSource(SendTimeout);
+        var ct = timeout.Token;
 
         try
         {
@@ -209,8 +219,9 @@ public sealed class ChangeNotifier(ILogger<ChangeNotifier> logger) : SaveChanges
 
             await command.ExecuteNonQueryAsync(ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
+            // Every failure, the timeout's cancellation included: the save has already happened.
             logger.LogDebug(ex, "Change notice for {Topics} not sent", topics);
         }
         finally

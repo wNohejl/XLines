@@ -55,13 +55,21 @@ public partial class GamecastPanel
     /// break and nothing explains it, when the feed here is backing off the game, or when it is
     /// here and reads the game in no lane at all.
     /// </para>
+    ///
+    /// <para>
+    /// <paramref name="stoppage"/>: the newest play is one a stoppage follows (<see cref="OnStoppage"/>),
+    /// and nothing is due for <see cref="StoppageGrace"/> longer.
+    /// </para>
     /// </summary>
-    public static FeedState StateOf(GameStatus status, GamecastFeedReading feed, TimeSpan sinceNewest, bool isBreak)
+    public static FeedState StateOf(GameStatus status, GamecastFeedReading feed, TimeSpan sinceNewest, bool isBreak, bool stoppage = false)
     {
         if (status == GameStatus.Final)
             return FeedState.Final;
         if (status != GameStatus.Live)
             return FeedState.NotStarted;
+
+        if (stoppage)
+            sinceNewest -= StoppageGrace;
 
         var stale = !isBreak && sinceNewest >= QuietAfter;
 
@@ -83,6 +91,24 @@ public partial class GamecastPanel
     /// </summary>
     public static TimeSpan SlowQuietAfter(GamecastFeedReading feed)
         => QuietAfter + (feed.SlowEvery ?? TimeSpan.Zero) * 2;
+
+    /// <summary>
+    /// How much longer than <see cref="QuietAfter"/> a game may go without a play after one a
+    /// stoppage follows: a television timeout runs to three minutes and more, and the warning said
+    /// "Plays are not arriving" through each of them (CIN at CAR, 2026-12-20, an official timeout
+    /// after a turnover on downs).
+    /// </summary>
+    public static readonly TimeSpan StoppageGrace = TimeSpan.FromMinutes(2.5);
+
+    /// <summary>
+    /// Whether the game's newest play is one a stoppage follows, so the next is not due yet: a
+    /// timeout, the two-minute warning, and on the field a play that ends a drive (a score, a kick,
+    /// the ball given away), after which the broadcast goes to a break.
+    /// </summary>
+    private bool OnStoppage()
+        => _playsOf == GameId && _plays.Count > 0 && _plays[^1] is var newest
+           && (GamecastTelemetry.IsTimeout(newest) || Says(newest.Type, "Two-minute warning")
+               || (Shape.HasDrives && EndsDrive(newest)));
 
     /// <summary>How long since the newest play, or since the kickoff while there is none.</summary>
     private TimeSpan QuietFor(Game game, DateTimeOffset now)

@@ -52,11 +52,10 @@ public class FormGroupTests : DeskTestContext
         // No name floating outside the card any more.
         Assert.Empty(section.QuerySelectorAll(".wgroup__head"));
 
-        // The footer after the card and outside it.
-        var foot = section.QuerySelector(":scope > p.wgroup__foot")!;
+        // The footer inside the card, under its rows.
+        var foot = section.QuerySelector(":scope > .wgroup > .wgroup__tail > p.wgroup__foot")!;
         Assert.Equal("Arrives in two days.", foot.TextContent);
-        Assert.Null(group.QuerySelector(".wgroup__foot"));
-        Assert.True(group.CompareDocumentPosition(foot).HasFlag(AngleSharp.Dom.DocumentPositions.Following));
+        Assert.Same(group.LastElementChild, foot.ParentElement);
     }
 
     [Fact]
@@ -130,15 +129,15 @@ public class FormGroupTests : DeskTestContext
             Assert.Equal(modifier, Assert.Single(modifiers));
     }
 
-    /// <summary>A note is a box of its own, so it sits under the card, before the footer — never inside it.</summary>
+    /// <summary>A note sits inside the card, under its rows and before the footer.</summary>
     [Fact]
-    public void A_notice_sits_between_the_card_and_its_footer()
+    public void A_notice_sits_inside_the_card_before_its_footer()
     {
         var section = Group(notice: "<div class=\"note note--warn\">Over the limit.</div>").Find("section.wsection");
 
-        var children = section.Children.Select(c => c.ClassName).ToList();
-        Assert.Equal(["wgroup", "note note--warn", "wgroup__foot"], children.Select(c => c!.Trim()));
-        Assert.Empty(section.QuerySelectorAll(".wgroup .note"));
+        Assert.Equal("wgroup", Assert.Single(section.Children).ClassName!.Trim());
+        var tail = section.QuerySelector(":scope > .wgroup > .wgroup__tail")!;
+        Assert.Equal(["note note--warn", "wgroup__foot"], tail.Children.Select(c => c.ClassName!.Trim()));
     }
 }
 

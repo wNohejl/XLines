@@ -118,7 +118,7 @@ $pgEnv = "PGPASSWORD=$pgPassword"
 # listed and refused if it holds a row from any of them anyway: the journal has its own way out
 # (publish-journal.ps1), and this is the one place a bet log could leave the machine unasked. The journal's deletions and its audit
 # (ADR 0025) are the journal's own and go where it goes.
-$personal = @('JournalEntries', 'Parlays', 'AppSettings', 'JournalTombstones', 'JournalAudit')
+$personal = @('JournalEntries', 'Parlays', 'AppSettings', 'JournalTombstones', 'JournalAudit', 'SavedGames')
 $exclude = if ($IncludePersonal) { '' } else {
     ($personal | ForEach-Object { "--exclude-table-data='`"$_`"'" }) -join ' '
 }

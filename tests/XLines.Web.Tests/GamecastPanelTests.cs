@@ -1158,9 +1158,9 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.DoesNotContain("Ingestion:", note.TextContent.Replace(keys.TextContent, ""));
         Assert.Null(note.GetAttribute("title"));
 
-        // It is the field card's notice: under the card, never inside it.
-        Assert.Empty(cut.FindAll(".gc__fieldcard .wgroup .gc__quiet"));
-        Assert.Single(cut.FindAll(".gc__fieldcard > .gc__quiet"));
+        // It is the field card's notice: inside the card, under the field.
+        Assert.Single(cut.FindAll(".gc__quiet"));
+        Assert.Single(cut.FindAll(".gc__fieldcard > .wgroup > .wgroup__tail > .gc__quiet"));
     }
 
     // ---- How the plays are arriving --------------------------------------------------------
@@ -1223,6 +1223,16 @@ public partial class GamecastPanelTests : DeskTestContext
         GameStatus status, string reading, int seconds, bool isBreak, GamecastPanel.FeedState expected)
         => Assert.Equal(expected, GamecastPanel.StateOf(status, Readings[reading], TimeSpan.FromSeconds(seconds), isBreak));
 
+    [Theory]
+    [InlineData("fast", 150, GamecastPanel.FeedState.Live)]
+    [InlineData("fast", 269, GamecastPanel.FeedState.Live)]
+    [InlineData("fast", 270, GamecastPanel.FeedState.Quiet)]
+    [InlineData("slow", 300, GamecastPanel.FeedState.Slow)]
+    [InlineData("backedoff", 5, GamecastPanel.FeedState.Quiet)]
+    public void After_a_play_a_stoppage_follows_the_feed_is_quiet_only_once_the_stoppage_has_had_its_time(
+        string reading, int seconds, GamecastPanel.FeedState expected)
+        => Assert.Equal(expected, GamecastPanel.StateOf(GameStatus.Live, Readings[reading], TimeSpan.FromSeconds(seconds), isBreak: false, stoppage: true));
+
     [Fact]
     public void A_game_in_turn_is_read_every_ceiling_of_the_games_in_turn_over_the_games_a_poll()
     {
@@ -1245,7 +1255,7 @@ public partial class GamecastPanelTests : DeskTestContext
     {
         var cut = RenderFresh(Here(GamecastLane.Slow, promoted: true));
 
-        var foot = cut.Find(".gc__fieldcard > .wgroup__foot");
+        var foot = cut.Find(".gc__fieldcard > .wgroup > .wgroup__tail > .wgroup__foot");
         Assert.Equal("7 games are on. This one is read about every 45 seconds; with this window open it moves to every 15 seconds.",
             foot.TextContent.Trim());
         Assert.Empty(cut.FindAll(".gc__quiet"));
@@ -1257,7 +1267,7 @@ public partial class GamecastPanelTests : DeskTestContext
         var cut = RenderFresh(Here(GamecastLane.Slow, inPlay: 12, slow: 8, promoted: false));
 
         Assert.Equal("12 games are on. This one is read about every 2 minutes.",
-            cut.Find(".gc__fieldcard > .wgroup__foot").TextContent.Trim());
+            cut.Find(".gc__fieldcard > .wgroup > .wgroup__tail > .wgroup__foot").TextContent.Trim());
     }
 
     [Theory]

@@ -271,6 +271,19 @@ public partial class BoardPanel
         Manager.Open(definition, new Dictionary<string, object> { ["GameId"] = id }, $"{definition.Title} · {name}");
     }
 
+    /// <summary>
+    /// The toolbar's Place wager: the wager window on its game search, as the Journal's key opens
+    /// it. No game is chosen yet, so it is a window of its own and not a row's follow-up; the open
+    /// row's key is <see cref="PlaceWager"/>.
+    /// </summary>
+    private void OpenWager()
+    {
+        if (Manager.Catalog.Find(WindowCatalog.Wager) is not { } definition)
+            return;
+
+        Manager.Open(definition);
+    }
+
     private Task Launch(string key, string parameter, int id, string name, string width = "640px")
     {
         _followUps.Launch(Manager, key, parameter, id, name, width);

@@ -320,37 +320,38 @@ else
                         Both are needed to resolve. An incident without a cause and a fix teaches
                         nothing later.
                     </Footer>
-                </FormGroup>
-
-                @if (_error is not null)
-                {
-                    <Note State="DeskState.Warning">@_error</Note>
-                }
-            </ChildContent>
-            <Footer>
-                @* Mark mitigated takes Cancel's place: the way out of the form that is not
-                   the primary.
-
-                   Two different reasons Resolve is grey, and the operator cannot tell them
-                   apart by looking: the RCA is short of a field, or the incident is already
-                   resolved and there is nothing left to do. The card's footer states the rule;
-                   the sentence before the key states which of the two is true right now. *@
-                <KeyRow Reason="@ResolveHint">
-                    <Secondary>
-                        @if (_selected.Status == IncidentStatus.Open)
+                    <Notice>
+                        @if (_error is not null)
                         {
-                            <DeskButton OnClick="MitigateAsync">Mark mitigated</DeskButton>
+                            <Note State="DeskState.Warning">@_error</Note>
                         }
-                    </Secondary>
-                    <Primary Context="why">
-                        <DeskButton Emphasis="DeskEmphasis.Filled" Icon="@DeskIcons.TaskAlt"
-                                    OnClick="ResolveAsync" Disabled="@(!CanResolve)"
-                                    aria-describedby="@why">
-                            Resolve incident
-                        </DeskButton>
-                    </Primary>
-                </KeyRow>
-            </Footer>
+                    </Notice>
+                    <After>
+                        @* Mark mitigated takes Cancel's place: the way out of the form that is not
+                           the primary.
+
+                           Two different reasons Resolve is grey, and the operator cannot tell them
+                           apart by looking: the RCA is short of a field, or the incident is already
+                           resolved and there is nothing left to do. The card's footer states the rule;
+                           the sentence before the key states which of the two is true right now. *@
+                        <KeyRow Justify="DeskJustify.Start" Reason="@ResolveHint">
+                            <Secondary>
+                                @if (_selected.Status == IncidentStatus.Open)
+                                {
+                                    <DeskButton OnClick="MitigateAsync">Mark mitigated</DeskButton>
+                                }
+                            </Secondary>
+                            <Primary Context="why">
+                                <DeskButton Emphasis="DeskEmphasis.Filled" Icon="@DeskIcons.TaskAlt"
+                                            OnClick="ResolveAsync" Disabled="@(!CanResolve)"
+                                            aria-describedby="@why">
+                                    Resolve incident
+                                </DeskButton>
+                            </Primary>
+                        </KeyRow>
+                    </After>
+                </FormGroup>
+            </ChildContent>
         </PanelForm>
     }
     </div>

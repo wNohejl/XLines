@@ -78,13 +78,13 @@ else
         @if (Searching)
         {
             @* A leg is graded from its game, so building a parlay offers no No game. *@
-            <GamePicker Value="_gameId" Selected="Row?.Game" OfferNoGame="@(!BuildParlay)"
+            <GamePicker Value="_gameId" Selected="Row?.Game" OfferNoGame="@(!Parlaying)"
                         NoGame="_noGame" NoGameChanged="SetNoGame"
                         SelectedChanged="PickGameAsync" />
             @if (Row is null && !_noGame)
             {
                 <p class="whead__hint">
-                    @if (BuildParlay)
+                    @if (Parlaying)
                     {
                         <text>
                             Find each leg's game: type a team, like Steelers, or two for the matchup. A side and a
@@ -209,7 +209,15 @@ else
        the rail inside; the review step becomes its own card beside the form when the window is
        wide enough for two columns (CSS, .wcard and .wstep--review). *@
     <div class="wcard">
-    <DeskSteps Label="@(BuildParlay ? "Add a parlay leg" : Editing ? "Edit a wager" : "Log a wager")">
+    @if (!Editing && !Embedded)
+    {
+        @* What the bet is, before anything else: logged on its own, or a leg of the slip's parlay.
+           The one window builds both (owner, 2026-12-20), so a parlay has no door of its own. *@
+        <div class="wkind">
+            <DeskSwitch Options="Kinds" Label="Kind of bet" Value="Parlaying" ValueChanged="@((bool p) => SetParlaying(p))" />
+        </div>
+    }
+    <DeskSteps Label="@(Parlaying ? "Add a parlay leg" : Editing ? "Edit a wager" : "Log a wager")">
         @* ---- 1 · Bet: the side, and the price on it ---------------------------------
            One step and one outlined group, in two sections: the board of sides above a rule,
            the chosen side's price and book beneath it. A bet is a side at a price; asking for
@@ -289,6 +297,7 @@ else
                             <TypedPriceFields Model="_typed" Market="@_market" HasLine="HasLine"
                                               SideEcho="@(_noGame ? null : TypedEcho)" KnownBooks="_knownBooks"
                                               CanUseFetched="@(Side?.Offer is not null)" OnUseFetched="ToggleManual"
+                                              BookTrailing="@TypedBooks(keepStake: false)"
                                               OnChanged="Reprice" />
                         }
                         else if (_offer is { } offer && Side?.Offer is { } quoted)
@@ -368,7 +377,7 @@ else
         @* ---- 2 · Stake ----------------------------------------------------------------- *@
         @* A leg has no stake of its own — the parlay holds the money — so building a parlay
            skips the step rather than asking for a number it would throw away. *@
-        @if (!BuildParlay)
+        @if (!Parlaying)
         {
         <DeskStep Number="2" Title="Stake" State="@StateOf(StakeStep)" Open="@IsOpen(StakeStep)"
                   OnOpen="() => OpenStep(StakeStep)"
@@ -405,8 +414,10 @@ else
                         {
                             @* A typed price — your own number, or an edited bet's price as it was
                                taken — keeps its number, and its book is the typed price's own field
-                               in the Bet step; Change book opens it there. Use a book's price goes back
-                               to the books' list and the picker above. *@
+                               in the Bet step; Change book opens it there. The book pop-up stays
+                               beside it (owner, 2026-12-28: a typed price had taken the list of books
+                               away), reading Custom price, and a book chosen from it is that book's
+                               price again. *@
                             <FormRow Label="Book">
                                 <span class="wstake__typed">
                                     <span><span class="num">@Price(typedAt.PriceAmerican)</span> at @BookNames.Display(typedAt.Book), your own price</span>
@@ -414,13 +425,7 @@ else
                                                 Title="Open the price, where the book a typed price was taken at is set">
                                         Change book
                                     </DeskButton>
-                                    @if (Side?.Offer is not null)
-                                    {
-                                        <DeskButton Size="DeskKeySize.Small" OnClick="ToggleManual"
-                                                    Title="Go back to the books' prices on this side and pick one">
-                                            Use a book's price
-                                        </DeskButton>
-                                    }
+                                    @TypedBooks(keepStake: true)
                                 </span>
                             </FormRow>
                         }
@@ -445,10 +450,10 @@ else
         }
 
         @* ---- 3 · Review and log -------------------------------------------------------- *@
-        <DeskStep Number="@(BuildParlay ? 2 : 3)" Title="@(BuildParlay ? "Review and add" : Editing ? "Review and save" : "Review and log")"
+        <DeskStep Number="@(Parlaying ? 2 : 3)" Title="@(Parlaying ? "Review and add" : Editing ? "Review and save" : "Review and log")"
                   State="@StateOf(ReviewStep)" Open="@IsOpen(ReviewStep)" Class="wstep--review"
                   Waiting="@(_offer is null ? "The bet and its price come first." : "A stake comes first.")"
-                  Hint="@(BuildParlay
+                  Hint="@(Parlaying
                       ? "Check anything flagged, then add it. The parlay's stake, price and book are set on the Slip tab, where it is logged."
                       : Editing
                           ? "Check anything flagged, then save. The journal entry is changed in place; nothing is sent to a sportsbook."
@@ -458,7 +463,7 @@ else
                 <CheckList Items="Strip" Title="Before you log" ShowTitle="false" />
             }
 
-            @if (BuildParlay && _offer is { } leg)
+            @if (Parlaying && _offer is { } leg)
             {
                 <p class="wreview">
                     You are adding <strong>@leg.Label at @Price(leg.PriceAmerican)</strong> with @leg.BookName@(leg.Manual ? ", your own price" : "")
@@ -512,7 +517,7 @@ else
                    A bet on no game has no slip card. *@
                 <KeyRow Reason="@KeyReason">
                     <Secondary>
-                        @if (!BuildParlay && !Editing)
+                        @if (!Parlaying && !Editing)
                         {
                             @* A leg needs no stake — the parlay holds it — so this key does not wait
                                for one the way Add to slip does. *@
@@ -530,7 +535,7 @@ else
                         }
                     </Secondary>
                     <Primary Context="why">
-                        @if (BuildParlay)
+                        @if (Parlaying)
                         {
                             @* Building a parlay, the one Filled key adds the leg: nothing is logged
                                here, and the parlay is logged from the Slip tab once it is whole. *@
@@ -570,7 +575,7 @@ else
            to do about it. *@
         <p class="wstatus wstatus--warning" role="status">
             <span class="wstatus__mark" aria-hidden="true"><Glyph Icon="@DeskIcons.Warning" /></span>
-            <span class="wstatus__text">This is the closing line, so it cannot be @(BuildParlay ? "a leg" : "logged"): Custom price… on the book records the one you got.</span>
+            <span class="wstatus__text">This is the closing line, so it cannot be @(Parlaying ? "a leg" : "logged"): Custom price… on the book records the one you got.</span>
         </p>
     }
     else if (_receipt is null && _fromClose && Typing)
@@ -580,13 +585,30 @@ else
            record is the one they got. *@
         <p class="wstatus wstatus--warning" role="status">
             <span class="wstatus__mark" aria-hidden="true"><Glyph Icon="@DeskIcons.Edit" /></span>
-            <span class="wstatus__text">The game has started, so the price starts from its closing line. Change it to the one you got before you @(BuildParlay ? "add the leg" : "log it").</span>
+            <span class="wstatus__text">The game has started, so the price starts from its closing line. Change it to the one you got before you @(Parlaying ? "add the leg" : "log it").</span>
         </p>
     }
 }
 </DeskTabs>
 
 @code {
+    /// <summary>
+    /// The book pop-up beside a typed price, in the Bet step and the Stake step alike: every book
+    /// quoting the side, the key reading Custom price while the number is the operator's own.
+    /// Null where no book quotes the side (or the bet is on no game), so nothing is drawn.
+    /// </summary>
+    private RenderFragment? TypedBooks(bool keepStake)
+    {
+        if (_noGame || _market is null || Side?.Offer is not { } quoted)
+            return null;
+
+        var books = WagerOffer.Books(_market, quoted);
+
+        return @<PricePicker Books="books" Typed="true"
+                             OnChoose="@((string book) => ChooseBookOverTyped(book, keepStake))"
+                             Align="DeskPopoverAlign.End" />;
+    }
+
     private RenderFragment ValueLine(WagerOffer offer) => @<text>
         @if (offer.Ev is { } ev)
         {

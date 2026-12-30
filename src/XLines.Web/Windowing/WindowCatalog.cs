@@ -19,6 +19,9 @@ public static class WindowCatalog
     public const string Teams = "teams";
     public const string Journal = "journal";
     public const string Performance = "performance";
+
+    /// <summary>The games held to watch back in the Gamecast (ADR 0036).</summary>
+    public const string Replays = "replays";
     public const string Ops = "ops";
     public const string Incidents = "incidents";
     public const string Runs = "runs";
@@ -95,7 +98,7 @@ public static class WindowCatalog
             Key = Wager,
             OperatorOnly = true,
             RequiresSubject = true,
-            ReachedBy = "Open a row on the Board and press Place wager.",
+            ReachedBy = "Press Place wager on the Board's toolbar, or on an open row.",
             Title = "Place wager",
             Icon = DeskIcons.Bolt,
             Group = "Data",
@@ -269,6 +272,17 @@ public static class WindowCatalog
         },
         new()
         {
+            Key = Replays,
+            Title = "Replays",
+            Icon = DeskIcons.Replay,
+            Group = "Analytics",
+            ComponentType = typeof(ReplaysPanel),
+            Description = "Games you saved or have a wager on, to replay in the Gamecast.",
+            DefaultWeight = 1.3,
+            MinWidth = 460
+        },
+        new()
+        {
             Key = Ops,
             Title = "Ops",
             Icon = DeskIcons.MonitorHeart,
@@ -377,6 +391,11 @@ public static class WindowCatalog
             "Settled entries against the numbers they produced.",
             [Journal, Performance],
             Icon: DeskIcons.MenuBook),
+        new(
+            "Replay",
+            "Saved games and the ones you bet, replayed play by play.",
+            [Replays, Journal],
+            Icon: DeskIcons.Replay),
         new(
             "Bet a game",
             "The board to find it, the journal to log it, the numbers it adds to.",

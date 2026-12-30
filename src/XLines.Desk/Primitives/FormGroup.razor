@@ -11,8 +11,11 @@
     at its top: the title in the headline style (semibold, the primary ink) and, trailing, an
     optional key, count or segmented filter (Keys). A full-width hairline divides the bar from
     the rows, and the rows inside are divided by inset hairlines; nothing inside draws another
-    box. The sentence that explains the group is its footer, under the card — the HIG's grouped
-    list, drawn the way macOS draws a grouped form (apple-hig-web, house/forms.md).
+    box. What closes the card is inside it too, under its rows past a hairline (.wgroup__tail): a
+    caution (Notice), the sentence that explains it (Footer), then its keys (After). They stood
+    on the page under the card until December 2026, where a card's text and keys read as nobody's
+    (user report, Dec 22). A section of cards (Cards) has no fill to hold them, so there they
+    follow the cards. Folded, all of it goes with the rows.
 
     The name used to be a quiet grey line floating above the group, and on a window of several
     sections the sections ran together: a header attached to nothing, a gap, a box (user report,
@@ -72,6 +75,11 @@
                 @Body
             }
         </div>
+
+        @if (!Folded)
+        {
+            @Tail
+        }
     }
     else
     {
@@ -81,19 +89,11 @@
             {
                 @Body
             }
+            @if (!Folded && (Notice is not null || Footer is not null || After is not null))
+            {
+                <div class="wgroup__tail">@Tail</div>
+            }
         </div>
-    }
-
-    @Notice
-
-    @if (!Folded)
-    {
-        @if (Footer is not null)
-        {
-            <p class="wgroup__foot">@Footer</p>
-        }
-
-        @After
     }
 </section>
 
@@ -114,17 +114,17 @@
     [Parameter] public RenderFragment? Keys { get; set; }
 
     /// <summary>
-    /// A Note about the group's state — a cost worth knowing — under the card and before its footer:
-    /// a box of its own, so never inside the card. It stays when the card is folded: a warning about
-    /// the card is worth reading without unfolding it.
+    /// A Note about the group's state — a cost worth knowing — under the rows and before the footer,
+    /// inside the card. It folds away with the card; what a folded card must still say is its
+    /// <see cref="Summary"/>.
     /// </summary>
     [Parameter] public RenderFragment? Notice { get; set; }
 
-    /// <summary>The sentence that explains the group, under the card: what it will do, what it returns.</summary>
+    /// <summary>The sentence that explains the group, under its rows: what it will do, what it returns.</summary>
     [Parameter] public RenderFragment? Footer { get; set; }
 
     /// <summary>
-    /// What follows the footer under the card, for a card whose explanation is more than one
+    /// What follows the footer inside the card, for a card whose explanation is more than one
     /// sentence: further footer paragraphs (<c>p.wgroup__foot</c>), what the last run did, or the
     /// key row that acts on the card. Drawn only while the card is unfolded, as the footer is.
     /// </summary>
@@ -319,6 +319,17 @@
         <CascadingValue Value="@State">
             @ChildContent
         </CascadingValue>
+    };
+
+    /// <summary>What closes the card: its caution, its sentence, its keys.</summary>
+    private RenderFragment Tail => __builder =>
+    {
+        @Notice
+        @if (Footer is not null)
+        {
+            <p class="wgroup__foot">@Footer</p>
+        }
+        @After
     };
 
     private RenderFragment Bar => __builder =>

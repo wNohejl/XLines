@@ -489,6 +489,34 @@ public partial class GamecastPanelTests
     }
 
     [Fact]
+    public void An_injury_read_that_fails_says_so_once_and_is_asked_again_only_when_chosen_again()
+    {
+        _data.InjuriesError = new InvalidOperationException("the database is away");
+        var cut = Render();
+
+        Read(cut, "Injuries");
+        cut.WaitForAssertion(() => Assert.Contains("did not load", cut.Find(".gc__injuries").TextContent));
+
+        // No tables, so no club said to have nobody hurt, and no count on the switch.
+        Assert.Empty(cut.FindComponents<InjuryList>());
+        Assert.Null(Details(cut)["Injuries"]);
+
+        // Plays landing re-render the window; the failed read is not asked again for them.
+        Signal("plays", Id);
+        cut.WaitForAssertion(() => Assert.True(_data.RowReads > 1), TimeSpan.FromSeconds(5));
+        Assert.Equal(1, _data.InjuryReads);
+
+        // Chosen again, it is asked again, and a read that lands then is shown.
+        _data.InjuriesError = null;
+        _data.Injuries = new GameInjuries([Hurt(21, "A.J. Brown", "Questionable")], []);
+        Read(cut, "Play by play");
+        Read(cut, "Injuries");
+
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponents<InjuryList>().Count));
+        Assert.Equal(2, _data.InjuryReads);
+    }
+
+    [Fact]
     public void A_reader_not_served_the_injury_report_is_offered_no_injuries()
     {
         _data.InjuriesServed = false;
