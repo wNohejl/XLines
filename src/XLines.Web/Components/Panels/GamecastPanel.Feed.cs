@@ -282,6 +282,9 @@ public partial class GamecastPanel
     protected override void OnDispose()
     {
         _released = true;
+        Cue.Asked -= OnReplayAsked;
+        // Nothing is put up on a window that is gone.
+        _run?.Dispose();
         Release();
     }
 }

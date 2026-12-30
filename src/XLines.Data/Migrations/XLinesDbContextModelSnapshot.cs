@@ -1075,6 +1075,12 @@ namespace XLines.Data.Migrations
                     b.Property<int?>("GameId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("KeptMoments")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<decimal?>("LineTaken")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");

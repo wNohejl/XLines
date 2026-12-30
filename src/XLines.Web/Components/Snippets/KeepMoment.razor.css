@@ -1,0 +1,14 @@
+/* The key that keeps a play in the journal, in the view card's own row, with what came of it beside it. */
+.keepmoment {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1) var(--space-2);
+    min-width: 0;
+}
+
+.keepmoment__said {
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+}

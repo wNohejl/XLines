@@ -90,7 +90,7 @@ public partial class GamecastPanel
 
                 replaced[play.Id] = play;
             }
-            else if (play.Sequence > tail.Sequence && added.TrueForAll(a => a.Id != play.Id))
+            else if (play.Sequence > tail.Sequence && added.TrueForAll(a => a.Id != play.Id && a.Sequence != play.Sequence))
             {
                 added.Add(play);
             }
@@ -100,8 +100,12 @@ public partial class GamecastPanel
             }
         }
 
-        // The drives: the held ones in their places, a new one only after the last.
+        // The drives: the held ones in their places, a new one only after the last. Fewer than were
+        // held is one renumbered onto another's number, which only one of the two keeps.
         var drives = MergeDrives(heldDrives, changes.Drives);
+        if (drives.Count < heldDrives.Count)
+            return false;
+
         var lastHeld = heldDrives.Count == 0 ? (int?)null : heldDrives[^1].Sequence;
         for (var i = 0; i < drives.Count; i++)
         {
@@ -109,14 +113,10 @@ public partial class GamecastPanel
                 return false;
         }
 
-        var bySequence = new Dictionary<int, GamecastDrive>(drives.Count);
-        foreach (var drive in drives)
-            bySequence.TryAdd(drive.Sequence, drive);
+        var bySequence = drives.ToDictionary(d => d.Sequence);
 
         // Every play added is filed under a drive read, or there are none to file it under.
         if (drives.Count > 0 && !added.TrueForAll(p => p.DriveSeq is { } seq && bySequence.ContainsKey(seq)))
-            return false;
-        if (drives.Count == 0 && heldDrives.Count > 0)
             return false;
 
         if (added.Count == 0 && replaced.Count == 0 && changes.Drives.Count == 0)

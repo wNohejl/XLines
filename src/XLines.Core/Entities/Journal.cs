@@ -136,6 +136,14 @@ public class JournalEntry
     public string? Note { get; set; }
 
     /// <summary>
+    /// The plays of the entry's game kept against it on the Gamecast, in play order. A column of
+    /// the entry (jsonb) and not a table of its own, so that they are part of the row: keeping or
+    /// letting go of one stamps <see cref="UpdatedAtUtc"/> and is audited like any other edit, and
+    /// they travel and merge with the entry (ADR 0025).
+    /// </summary>
+    public List<KeptMoment> KeptMoments { get; set; } = [];
+
+    /// <summary>
     /// The parlay this entry is a leg of. Null for a straight bet. A leg carries no money of its
     /// own — its stake is zero and the parlay holds the stake and the payout — but it is graded,
     /// and priced against the close, like any other selection.
@@ -165,6 +173,52 @@ public class JournalEntry
     /// it as staked would dilute the return on the bets that were.
     /// </summary>
     public bool IsGraded => Result is EntryResult.Win or EntryResult.Loss or EntryResult.Push;
+}
+
+/// <summary>
+/// A play kept against a bet: which it was, and what was said of it when it was kept.
+///
+/// <para>
+/// <see cref="Sequence"/> is the provider's own order of play within the entry's game
+/// (<see cref="GamePlay.Sequence"/>), so it names the play on every machine, as a row id would not.
+/// The rest is a copy, so the journal can say the moment on a machine that has not pulled the plays.
+/// </para>
+/// </summary>
+public sealed record KeptMoment
+{
+    /// <summary>The most of a play's sentence that is kept.</summary>
+    public const int WordsLength = 400;
+
+    public long Sequence { get; init; }
+    public int? Period { get; init; }
+    public string? Clock { get; init; }
+
+    /// <summary>The play in the provider's sentence, else its type.</summary>
+    public string Words { get; init; } = string.Empty;
+
+    /// <summary>The score the play left; null where the provider stated none.</summary>
+    public int? AwayScore { get; init; }
+    public int? HomeScore { get; init; }
+
+    public DateTimeOffset KeptAt { get; init; }
+
+    public static KeptMoment Of(GamePlay play, DateTimeOffset keptAt)
+    {
+        ArgumentNullException.ThrowIfNull(play);
+
+        var words = (string.IsNullOrWhiteSpace(play.Text) ? play.Type : play.Text)?.Trim() ?? string.Empty;
+
+        return new()
+        {
+            Sequence = play.Sequence,
+            Period = play.Period,
+            Clock = string.IsNullOrWhiteSpace(play.Clock) ? null : play.Clock.Trim(),
+            Words = words.Length <= WordsLength ? words : words[..(WordsLength - 1)].TrimEnd() + "…",
+            AwayScore = play.AwayScore,
+            HomeScore = play.HomeScore,
+            KeptAt = keptAt.ToUniversalTime()
+        };
+    }
 }
 
 /// <summary>

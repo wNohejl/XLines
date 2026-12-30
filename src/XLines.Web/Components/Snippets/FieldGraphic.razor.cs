@@ -374,7 +374,7 @@ public partial class FieldGraphic
     private int _moversWaited;
 
     /// <summary>Whether a finished drive is playing back by itself.</summary>
-    private bool Playing => Autoplay.Playing;
+    private bool Playing => Transport?.Playing ?? Autoplay.Playing;
 
     protected override void OnParametersSet()
     {
@@ -446,7 +446,16 @@ public partial class FieldGraphic
 
         // The window's cursor: a finished drive steps to the play it is pinned to, and the play
         // flies; a play already under the stepper, or one this drive does not draw, moves nothing.
-        if (Chosen != _chosenSeen)
+        // Put up by the window's replay, it flies wherever the stepper stood: the drive's last play
+        // on a drive just come to, and the play already stood on, are played out as any other.
+        var put = TakeRaised();
+        if (put && Replay && ChosenIndex is { } up)
+        {
+            _chosenSeen = Chosen;
+            _step = up >= _all.Count - 1 ? null : up;
+            Fly(_all[up].Sequence);
+        }
+        else if (Chosen != _chosenSeen)
         {
             _chosenSeen = Chosen;
             if (Replay && ChosenIndex is { } pinned && (pinned != Value || _step is null && pinned < _all.Count - 1))
@@ -608,6 +617,8 @@ public partial class FieldGraphic
         if (Shown is { Count: > 0 } shown)
         {
             PauseWatching();
+            if (Transport is { Playing: true })
+                await OnTransport.InvokeAsync(new ReplayAsk(Pause: true));
             Fly(shown[^1].Sequence);
         }
         else if (ReplayLast.HasDelegate)
@@ -624,13 +635,19 @@ public partial class FieldGraphic
     /// (<see cref="GraphicScrubber.StartWatching"/>); a pause by hand just holds, the play shown
     /// standing as it is.
     /// </summary>
-    private void TogglePlay()
+    private async Task TogglePlay()
     {
-        if (Playing)
+        // The window's replay runs on past this drive; the field alone plays back the drive it has.
+        if (Transport is not null)
+            await OnTransport.InvokeAsync(new ReplayAsk());
+        else if (Playing)
             PauseWatching();
         else
             StartWatching(_all.Count, Value);
     }
+
+    /// <summary>Watched unspoiled the drive drawn ends at the play stood on: the one after it is the window's to give.</summary>
+    protected override Task PastEndAsync() => Transport is { Unspoiled: true } ? NextAsync() : Task.CompletedTask;
 
     /// <summary>A step of the drive playing back: the stepper to that play, which flies.</summary>
     protected override void ShowStep(int index) => MoveTo(index);

@@ -1,0 +1,14 @@
+/* The Save game key on the scoreboard, with why the game is kept beside it. */
+.savegame {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1) var(--space-2);
+    min-width: 0;
+}
+
+.savegame__why {
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+}

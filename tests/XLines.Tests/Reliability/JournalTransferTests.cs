@@ -111,6 +111,117 @@ public class JournalTransferTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task Moments_kept_travel_with_their_bet_and_an_older_file_that_knows_of_none_erases_none()
+    {
+        var desktop = await NewDatabaseAsync();
+        var laptop = await NewDatabaseAsync();
+        var onDesktop = await SeedGameAsync(desktop, fillers: 0);
+        await SeedGameAsync(laptop, fillers: 5);
+
+        int id;
+        await using (var db = Open(desktop))
+        {
+            var source = new Source { Key = "kept", Name = "TEST" };
+            db.Sources.Add(source);
+            await db.SaveChangesAsync();
+            db.GamePlays.Add(new GamePlay { GameId = onDesktop, SourceId = source.Id, SourcePlayId = "a", Sequence = 40, Period = 4, Clock = "0:02", Text = "The winning kick", HomeScore = 41, AwayScore = 40 });
+            await db.SaveChangesAsync();
+            id = (await Journal(db).SaveEntryAsync(Bet(onDesktop))).Id;
+        }
+        await ImportAsync(laptop, await ExportAsync(desktop));
+
+        // Kept on the desktop after the laptop took the bet: the stamp makes the desktop's the newer copy.
+        await using (var db = Open(desktop))
+            Assert.Equal(MomentKept.Kept, (await Journal(db).KeepMomentAsync(id, 40)).Outcome);
+        var file = JournalFile.Parse((await ExportAsync(desktop)).Serialize());
+        Assert.Equal(1, (await ImportAsync(laptop, file)).Entries.Updated);
+        Assert.Equal(1, (await ImportAsync(laptop, file)).Entries.Unchanged);
+
+        // The laptop holds no plays at all, and still says the moment.
+        await using (var db = Open(laptop))
+        {
+            var moment = Assert.Single((await db.JournalEntries.AsNoTracking().SingleAsync()).KeptMoments);
+            Assert.Equal((40L, (int?)4, "0:02", "The winning kick", (int?)41, (int?)40),
+                (moment.Sequence, moment.Period, moment.Clock, moment.Words, moment.HomeScore, moment.AwayScore));
+        }
+
+        // A newer edit from a build that wrote no moments: its note is taken, the moment stays.
+        var older = file with
+        {
+            Entries = [.. file.Entries.Select(e => e with { KeptMoments = null, Note = "from the old build", UpdatedAtUtc = e.UpdatedAtUtc.AddHours(1) })]
+        };
+        Assert.Equal(1, (await ImportAsync(laptop, older)).Entries.Updated);
+        await using (var db = Open(laptop))
+        {
+            var entry = await db.JournalEntries.AsNoTracking().SingleAsync();
+            Assert.Equal("from the old build", entry.Note);
+            Assert.Single(entry.KeptMoments);
+        }
+
+        // Let go on the laptop, then taken back: a list with nothing in it is a word, and not silence.
+        await using (var db = Open(laptop))
+        {
+            var entry = await db.JournalEntries.SingleAsync();
+            Assert.True(await Journal(db).DropMomentAsync(entry.Id, 40));
+            entry.UpdatedAtUtc = older.Entries[0].UpdatedAtUtc.AddHours(1);
+            db.ImportingJournal = true;
+            await db.SaveChangesAsync();
+        }
+        await ImportAsync(desktop, await ExportAsync(laptop));
+        await using (var db = Open(desktop))
+            Assert.Empty((await db.JournalEntries.AsNoTracking().SingleAsync()).KeptMoments);
+    }
+
+    [Fact]
+    public async Task A_play_kept_while_a_file_is_merged_is_not_written_over_by_it()
+    {
+        var cs = await NewDatabaseAsync();
+        var gameId = await SeedGameAsync(cs, fillers: 0);
+
+        int id;
+        await using (var db = Open(cs))
+        {
+            var source = new Source { Key = "race", Name = "TEST" };
+            db.Sources.Add(source);
+            await db.SaveChangesAsync();
+            db.GamePlays.Add(new GamePlay { GameId = gameId, SourceId = source.Id, SourcePlayId = "a", Sequence = 20, Type = "Kickoff" });
+            await db.SaveChangesAsync();
+            id = (await Journal(db).SaveEntryAsync(Bet(gameId))).Id;
+        }
+
+        // A copy a moment newer than the bet here, with a play of its own: read now, it wins.
+        var exported = await ExportAsync(cs);
+        var file = exported with
+        {
+            Entries = [.. exported.Entries.Select(e => e with
+            {
+                Note = "from the file",
+                KeptMoments = [new KeptMoment { Sequence = 40, Words = "The winning kick" }],
+                UpdatedAtUtc = e.UpdatedAtUtc.AddMilliseconds(1)
+            })]
+        };
+        await Task.Delay(50);
+
+        // A desk is keeping a play as the import starts. Its write is the newest of the three.
+        await using var desk = Open(cs);
+        await using (var held = await desk.Database.BeginTransactionAsync())
+        {
+            Assert.Equal(MomentKept.Kept, (await Journal(desk).KeepMomentAsync(id, 20)).Outcome);
+            var import = ImportAsync(cs, file);
+            await Task.Delay(1000);
+            Assert.False(import.IsCompleted, "the import waits for the desk");
+
+            await held.CommitAsync();
+            Assert.Equal(0, (await import).Entries.Updated);
+        }
+
+        await using var read = Open(cs);
+        var entry = await read.JournalEntries.AsNoTracking().SingleAsync();
+        Assert.Equal(20, Assert.Single(entry.KeptMoments).Sequence);
+        Assert.Null(entry.Note);
+    }
+
+    [Fact]
     public async Task A_game_is_found_by_its_provider_id_where_the_other_database_numbers_it_differently()
     {
         var desktop = await NewDatabaseAsync();

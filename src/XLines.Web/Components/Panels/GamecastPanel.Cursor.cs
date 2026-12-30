@@ -78,6 +78,8 @@ public partial class GamecastPanel
     {
         // Every render asks (the transport's keys), and a step asks again: the list is built once
         // per index of plays by drive, which every change to the plays or the drives replaces.
+        if (_whole is { } whole)
+            return whole.Steppable;
         if (_steppable is { } kept && ReferenceEquals(_steppableOf, _byDrive))
             return kept;
 
@@ -116,14 +118,23 @@ public partial class GamecastPanel
 
         _chosenPlay = sequence;
 
+        // Watched unspoiled the game is cut to the play, and the play, drawn for the first time, flies.
+        if (Unspoiled)
+        {
+            _take++;
+            Cut();
+        }
+
         if (drive is { } held)
             PinDrive(held);
+        if (Unspoiled)
+            ReportStanding();
     }
 
     /// <summary>The drive the field would put a play on: its drive, when the window holds it; null for a play it does not hold or a drive it does not.</summary>
     private int? HeldDriveOf(long sequence)
-        => _plays.FirstOrDefault(p => p.Sequence == sequence) is { } play && DriveKeyOf(play) is var drive
-           && _driveBySequence.ContainsKey(drive)
+        => WholePlays.FirstOrDefault(p => p.Sequence == sequence) is { } play && WholeDriveOf(play) is var drive
+           && WholeDrives.ContainsKey(drive)
             ? drive
             : null;
 
@@ -143,7 +154,7 @@ public partial class GamecastPanel
 
         if (_chosenPlay is { } chosen)
         {
-            var at = plays.FindIndex(p => p.Sequence == chosen);
+            var at = Unspoiled ? plays.FindLastIndex(p => p.Sequence <= chosen) : plays.FindIndex(p => p.Sequence == chosen);
             if (at >= 0)
                 return at;
         }
@@ -164,6 +175,8 @@ public partial class GamecastPanel
     /// </summary>
     private void StepPlay(int delta)
     {
+        Replay.Pause();
+
         var plays = Steppable();
         if (plays.Count == 0)
             return;
@@ -185,6 +198,9 @@ public partial class GamecastPanel
     /// <summary>The drives that hold a play the field draws, in order: what the drive keys walk.</summary>
     private List<GamecastDrive> SteppableDrives()
     {
+        if (_whole is { } whole)
+            return whole.SteppableDrives;
+
         Steppable();
         return _steppableDrives ??= _drives.Where(d => PlaysOf(d.Sequence).Any(GamecastTelemetry.Draws)).ToList();
     }
@@ -197,6 +213,8 @@ public partial class GamecastPanel
     /// </summary>
     private void StepDrive(int delta)
     {
+        Replay.Pause();
+
         var drives = SteppableDrives();
         if (drives.Count == 0)
             return;
@@ -205,6 +223,12 @@ public partial class GamecastPanel
         var to = at + delta;
         if (to < 0 || to >= drives.Count)
             return;
+
+        if (Unspoiled)
+        {
+            OpenDriveAt(drives[to].Sequence);
+            return;
+        }
 
         // Onto the drive in progress shown whole (still open, not one its own last play has
         // closed) is following the game.

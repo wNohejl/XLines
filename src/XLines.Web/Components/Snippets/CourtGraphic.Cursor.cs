@@ -70,6 +70,7 @@ public partial class CourtGraphic
             _outcome = ShotFilter.All;
             StopReplay();
             Filter();
+            _ = InvokeAsync(TellFilterAsync);
             at = IndexShown(sequence);
         }
 
@@ -80,6 +81,12 @@ public partial class CourtGraphic
         Cursor = at;
         _pinnedSequence = sequence;
     }
+
+    /// <summary>A key past the last shot, in a game watched unspoiled.</summary>
+    protected override Task PastEndAsync() => Transport is { Unspoiled: true } ? OnStepPast.InvokeAsync() : Task.CompletedTask;
+
+    /// <summary>The window's replay runs over the shots the filters keep, so it is told what they are.</summary>
+    private Task TellFilterAsync() => OnFilter.InvokeAsync(new CourtFilter(_period, _outcome));
 
     private int IndexShown(long sequence)
     {
@@ -115,7 +122,7 @@ public partial class CourtGraphic
 
         return new FieldSteps(
             Back: at > 0,
-            Next: at < last || leaves,
+            Next: at < last || leaves || Transport is { Unspoiled: true, More: true },
             DriveBack: period > 0,
             DriveNext: period < walk.Count - 1,
             NextIsLive: leaves && at >= last);
@@ -137,7 +144,11 @@ public partial class CourtGraphic
 
         if (to >= _shown.Count)
         {
-            await UnpinAsync();
+            // Watched unspoiled the shots end at the one stood on: the next is the window's to give.
+            if (Transport is { Unspoiled: true })
+                await OnStepPast.InvokeAsync();
+            else
+                await UnpinAsync();
             return;
         }
 

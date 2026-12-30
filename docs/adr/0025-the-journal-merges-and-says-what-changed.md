@@ -1,6 +1,6 @@
 # ADR 0025 — The journal merges, and says what changed
 
-**Status:** Accepted. Built 2026-11-15 and merged into `LineX_Development`; the journal has travelled through the private repository since 2026-11-17.
+**Status:** Accepted. Built 2026-11-15 and merged into `LineX_Development`; the journal has travelled through the private repository since 2026-11-17. Amended 2026-12-23 (below).
 
 **Builds on:** [ADR 0018](0018-an-operator-and-visitors.md), whose operator is the one person the
 journal belongs to, and [ADR 0023](0023-one-database-two-desks.md), whose "separate development"
@@ -118,6 +118,11 @@ instruction to export again from the machine that has the journal.
   the same entry later, the desktop's copy wins and the note is lost. Settlement is a write and
   is stamped. A field-level merge would fix this. It is not worth its complexity for a journal of
   hundreds of rows edited by one person, and the audit holds the lost note.
+- The plays kept against a bet (`KeptMoments`, a jsonb column of the entry) are part of its row:
+  keeping or letting go of one stamps and audits the entry, and the list travels and merges with
+  it, whole. Each names its play by the provider's sequence within the entry's game and carries
+  its own words and score, so the other machine can say it without having pulled the plays. A
+  file written before the column says nothing of moments and erases none.
 - Order is by each machine's clock. A laptop clock running minutes behind can lose an edit it
   made last. Both machines sync time from the network, and a tie is reported, not resolved.
 - Settings carry no tombstones: a setting removed on one machine is not removed on the other.
@@ -130,3 +135,19 @@ instruction to export again from the machine that has the journal.
   it, are later work.
 - Bulk `ExecuteUpdate` and `ExecuteDelete` bypass the interceptor. Nothing uses them on the
   journal today, and a change that does must write its own audit and tombstones.
+
+## Amendment, 2026-12-23: one writer at a time, and what the file leaves out
+
+Two desks now write one database ([ADR 0023](0023-one-database-two-desks.md), amended the same day), and
+the kept plays are a list written whole, so two writers that each read it and wrote it back would keep
+only the second one's play.
+
+- **An edit, and keeping or letting go of a play, hold the entry's row lock.**
+  `JournalService.WithEntryLockedAsync` takes the row `FOR UPDATE` before it reads it, so the second
+  writer waits and reads what the first wrote. An edit that moves a bet to another game empties its
+  kept plays, since they were plays of the first.
+- **An import locks every entry, in id order, before it plans.** `JournalTransfer` writes whole rows
+  from what it read; a play kept while it worked would otherwise be written over.
+- **The games saved for replay are not in the file.** `SavedGames` is the operator's but not the
+  journal's: a save has no `SyncId` and leaves no tombstone. It stays on the database it was made on
+  ([ADR 0036](0036-a-replay-is-the-gamecast-and-holding-a-game-deletes-nothing.md)).

@@ -73,7 +73,8 @@ public partial class GamecastPanel
     /// <summary>
     /// The plays held with those read merged in by id: a play already held is replaced (its row
     /// keeps its key, so only its text changes, or it moves if its sequence did); one not held is
-    /// added. The result is in sequence order, ties by id, and holds each id once.
+    /// added. The result is in sequence order and holds each id once, and each sequence once
+    /// (<see cref="NewestOfEach"/>): a play ESPN withdrew stays stored beside the one that replaced it.
     /// </summary>
     public static List<GamecastPlay> Merge(IReadOnlyList<GamecastPlay> held, IEnumerable<GamecastPlay> read)
     {
@@ -84,13 +85,15 @@ public partial class GamecastPanel
         foreach (var play in read)
             byId[play.Id] = play;
 
-        return byId.Values.OrderBy(p => p.Sequence).ThenBy(p => p.Id).ToList();
+        return NewestOfEach(byId.Values.OrderBy(p => p.Sequence).ThenBy(p => p.Id), p => p.Sequence);
     }
 
     /// <summary>
     /// The drives held with those read merged in by their row's id (a drive built without one, by
     /// its sequence): a drive the provider changed — its result, its flag, its number — replaces
-    /// its old self, and a new one is added. In sequence order, ties by id. The spans are left as
+    /// its old self, and a new one is added. In sequence order, each sequence once
+    /// (<see cref="NewestOfEach"/>): drives are numbered by their place in the payload, so one ESPN
+    /// dropped or re-issued stays stored under a number a newer drive now has. The spans are left as
     /// they come; <see cref="GamecastDrives.WithSpans(IReadOnlyList{GamecastDrive}, IEnumerable{GamecastPlay})"/> sets them.
     /// </summary>
     public static List<GamecastDrive> MergeDrives(IReadOnlyList<GamecastDrive> held, IEnumerable<GamecastDrive> read)
@@ -102,9 +105,31 @@ public partial class GamecastPanel
         foreach (var drive in read)
             byId[DriveKey(drive)] = drive;
 
-        return byId.Values.OrderBy(d => d.Sequence).ThenBy(d => d.Id).ToList();
+        return NewestOfEach(byId.Values.OrderBy(d => d.Sequence).ThenBy(d => d.Id), d => d.Sequence);
 
         static long DriveKey(GamecastDrive d) => d.Id != 0 ? d.Id : -1L - d.Sequence;
+    }
+
+    /// <summary>
+    /// The rows, in order of sequence then id, with one row to a sequence: the one with the highest
+    /// id. Nothing stored keeps a sequence unique, and the writer never deletes, so a row ESPN no
+    /// longer lists can share its number with the row that took its place, which was stored later.
+    /// Everything downstream is keyed by sequence — the log's folds, the graphics' marks — and two
+    /// siblings with one key end the render. The Vue desk keeps the same row (rows.js, newestOfEach).
+    /// </summary>
+    private static List<T> NewestOfEach<T>(IEnumerable<T> ordered, Func<T, long> sequence)
+    {
+        var kept = new List<T>();
+
+        foreach (var row in ordered)
+        {
+            if (kept.Count > 0 && sequence(kept[^1]) == sequence(row))
+                kept[^1] = row;
+            else
+                kept.Add(row);
+        }
+
+        return kept;
     }
 
     // ---- The indexes, built once a load or an append -------------------------------------
@@ -115,7 +140,7 @@ public partial class GamecastPanel
     /// <summary>Each drive's plays held, in sequence order, keyed as <see cref="_driveOf"/> answers (<see cref="OtherPlays"/> included).</summary>
     private Dictionary<int, List<GamecastPlay>> _byDrive = [];
 
-    /// <summary>The drives held, by sequence; the first listed wins a number listed twice.</summary>
+    /// <summary>The drives held, by sequence; each number once, the newest row's (<see cref="MergeDrives"/>).</summary>
     private Dictionary<int, GamecastDrive> _driveBySequence = [];
 
     /// <summary>
@@ -125,9 +150,7 @@ public partial class GamecastPanel
     /// </summary>
     private void Reindex()
     {
-        var bySequence = new Dictionary<int, GamecastDrive>(_drives.Count);
-        foreach (var drive in _drives)
-            bySequence.TryAdd(drive.Sequence, drive);
+        var bySequence = _drives.ToDictionary(d => d.Sequence);
 
         var driveOf = new Dictionary<long, int>(_plays.Count);
         var byDrive = new Dictionary<int, List<GamecastPlay>>();

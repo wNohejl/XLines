@@ -101,7 +101,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     private Game? _game;
 
     /// <summary>
-    /// The plays drawn, in sequence order (ties by id), each id once. Never changed in place: a
+    /// The plays drawn, in sequence order, each id and each sequence once. Never changed in place: a
     /// load or an append builds the next list aside and swaps it in (see <see cref="Merge"/>).
     /// </summary>
     private List<GamecastPlay> _plays = [];
@@ -133,7 +133,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     /// </summary>
     private IReadOnlyList<JournalEntry> _bets = [];
 
-    /// <summary>The bets still to settle, for the title's line.</summary>
+    /// <summary>The bets still to settle, for the title's line; every one while the game is watched unspoiled.</summary>
     private int OpenBets => _bets.Count(b => b.Result == EntryResult.Pending);
 
     /// <summary>A full load is in flight. An append asked for meanwhile waits for it, then runs.</summary>
@@ -180,6 +180,18 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 if (generation == _loads && headerRead == _headerReads)
                 {
                     _close = header?.Close;
+
+                    // One to be watched unspoiled says nothing of how it ended, from its first word.
+                    if (OpensUnspoiled(header))
+                    {
+                        if (_whole?.Header.GameId != header!.GameId)
+                            _whole = new WholeGame(header);
+                    }
+                    else
+                    {
+                        _whole = null;
+                    }
+
                     SetHeader(header);
                     Follow(renew: false);
                 }
@@ -201,7 +213,8 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                     // on it reads no play or drive at all.
                     var rows = await Data.SnapshotAsync(GameId, settled: header.Status == GameStatus.Final);
                     plays = Merge([], rows.Plays);
-                    drives = GamecastDrives.WithSpans(rows.Drives, plays);
+                    // Both through the merges, as stored rows: one to a sequence, as an append keeps them.
+                    drives = GamecastDrives.WithSpans(MergeDrives([], rows.Drives), plays);
                     watermark = rows.Watermark;
                     boxAt = Now;
                     box = await Data.BoxScoreAsync(GameId);
@@ -222,7 +235,9 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 // quarter the operator opened, so the new game's log opens on its latest.
                 if (_playsOf != gameId)
                 {
-                    FollowLiveDrive();
+                    Replay.Stop();
+                    _courtFilter = CourtFilter.None;
+                    ResetCursor();
                     _periodFold.Reset();
                     _pinnedAt = 0;
                 }
@@ -239,6 +254,13 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 _box = box;
                 _boxReadAt = boxAt;
                 RebuildComparison();
+
+                if (_whole is { } whole)
+                {
+                    PutAside(whole.Header);
+                    Cut();
+                }
+
                 TakeCue();
             }
             finally
@@ -263,7 +285,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
             }
         },
         settle: () => _game is null ? PulseState.Idle : PulseState.Healthy,
-        status: () => _game is null ? "not found" : Pulse(_game));
+        status: () => _game is null ? "not found" : Standing());
     }
 
     /// <summary>
@@ -344,7 +366,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
                 if (closeRead == _closeReads && _header is not null)
                 {
                     _close = close;
-                    SetHeader(_header with { Close = close });
+                    SetHeader(WholeHeader! with { Close = close });
                 }
             }
             catch (Exception ex)
@@ -383,7 +405,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
         if (failed.Count > 0)
             Report(PulseState.Warn, failed.Count > 1 ? "refresh failed" : $"{failed[0]} did not refresh");
         else if (_game is not null)
-            Report(moved ? PulseState.Active : PulseState.Healthy, Pulse(_game));
+            Report(moved ? PulseState.Active : PulseState.Healthy, Standing());
     }
 
     /// <summary>Whether a notice names the topic bare (the fallback poll) or addressed to this game.</summary>
@@ -411,7 +433,14 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
             return;
 
         _boxReadAt = now;
-        _box = await Data.BoxScoreAsync(GameId);
+        var box = await Data.BoxScoreAsync(GameId);
+        if (_whole is { } whole)
+        {
+            whole.Box = box;
+            return;
+        }
+
+        _box = box;
         RebuildComparison();
     }
 
@@ -454,6 +483,19 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
         if (generation != _appends || loads != _loads)
             return false;
 
+        if (_whole is { } whole)
+        {
+            MergeAside(whole, changes);
+            _watermark = Later(_watermark, changes.Watermark);
+            return false;
+        }
+
+        // Turned to the whole game, or away from it, while the changes were read: they are read again.
+        if (!ReferenceEquals(held, _plays))
+            return await AppendAsync();
+
+        var listed = Shape.HasDrives || Replay.Kind is null ? [] : ReplayItems();
+
         // Extended where the read only added plays after the last, laid out again otherwise
         // (GamecastPanel.Append.cs); the chart is built when its tab is drawn (EnsureChart).
         Apply(held, heldDrives, changes);
@@ -466,6 +508,7 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
             _driveFold.Reset();
 
         RebuildComparison();
+        HoldCourtList(listed);
 
         var added = _plays.Count > held.Count;
         if (added)
@@ -486,6 +529,14 @@ public partial class GamecastPanel : PanelBase, IAsyncDisposable
     private DateTimeOffset? _watermark;
     private void SetHeader(GamecastHeader? header)
     {
+        // Watched unspoiled the header is put aside with the rest, and read as of the play stood on.
+        if (_whole is { } whole && header is not null)
+        {
+            whole.Header = header;
+            var cut = _playsOf == header.GameId && _chosenPlay is not null ? _plays : [];
+            header = UnspoiledGame.HeaderAsOf(header, cut, GamecastAsOf.Of(cut, long.MaxValue, header.SportKey));
+        }
+
         _header = header;
         _game = header is null ? null : AsGame(header);
 

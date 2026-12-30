@@ -143,6 +143,34 @@ public abstract partial class GraphicScrubber : ComponentBase, IDisposable
     /// <summary>The slider's place among the plays: the keyboard's, else the last.</summary>
     protected virtual int Value => Math.Max(0, Cursor ?? Steps - 1);
 
+    /// <summary>
+    /// The window's replay, which runs its lists of plays on this graphic and on the next it puts here;
+    /// null where the graphic stands alone and plays back by itself (<see cref="Autoplay"/>).
+    /// </summary>
+    [Parameter] public ReplayTransport? Transport { get; set; }
+
+    /// <summary>Something asked of <see cref="Transport"/>.</summary>
+    [Parameter] public EventCallback<ReplayAsk> OnTransport { get; set; }
+
+    private int? _takeSeen;
+
+    /// <summary>
+    /// Whether the window has put a play up to be played out since this was last asked. A graphic built
+    /// under a replay takes the play it is built on; one built at rest shows it as it stands.
+    /// </summary>
+    protected bool TakeRaised()
+    {
+        if (Transport is not { } transport)
+            return false;
+
+        var raised = _takeSeen is { } seen ? seen != transport.Take : transport.Playing;
+        _takeSeen = transport.Take;
+        return raised;
+    }
+
+    /// <summary>A key asked for the play after the last the slider holds: nothing, but for a game watched unspoiled, where the window has it.</summary>
+    protected virtual Task PastEndAsync() => Task.CompletedTask;
+
     /// <summary>The keyboard moved the slider to <paramref name="index"/>; by default its place is all that moves.</summary>
     protected virtual void Slide(int index) => Cursor = index;
 
@@ -234,8 +262,15 @@ public abstract partial class GraphicScrubber : ComponentBase, IDisposable
             return;
         }
 
-        if (SliderStep(current, count, e.Key) is not { } next || next == current)
+        if (SliderStep(current, count, e.Key) is not { } next)
             return;
+
+        if (next == current)
+        {
+            if (e.Key is "ArrowRight" or "ArrowUp")
+                await PastEndAsync();
+            return;
+        }
 
         Slide(next);
         Keyed = SequenceAt(next);

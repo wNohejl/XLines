@@ -46,7 +46,9 @@
     var value = Value;
     var pointedIndex = Pointed.Sequence is { } p && _index.TryGetValue(p, out var at) ? at : (int?)null;
     Lit = pointedIndex is { } pi ? points[pi].Sequence : null;
-    var mark = pointedIndex ?? Cursor;
+    var mark = pointedIndex ?? Cursor ?? _standing;
+    // Stood on a play before anyone had scored: the last change is not what the score was.
+    var unscored = mark is null && AsOf && Chosen is not null && interactive;
 }
 
 <div class="gameflow">
@@ -138,7 +140,7 @@
         }
     </svg>
 
-    <p class="gameflow__words">@(mark is { } w && w < points.Count ? PointWords(points[w]) : null)</p>
+    <p class="gameflow__words">@(mark is { } w && w < points.Count ? PointWords(points[w]) : unscored ? "No score yet at this play" : null)</p>
 
     @if (interactive)
     {
@@ -178,6 +180,34 @@
     [Parameter] public string HomeAbbrev { get; set; } = "HOME";
 
     [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
+
+    /// <summary>The play the window's cursor is on: the change of score it left is marked while nothing is pointed at.</summary>
+    [Parameter] public long? Chosen { get; set; }
+
+    /// <summary>The window shows the game as it stood at <see cref="Chosen"/>: a play that changed no score marks the change before it.</summary>
+    [Parameter] public bool AsOf { get; set; }
+
+    /// <summary>The change of score the play chosen stands on; null for none.</summary>
+    private int? _standing;
+
+    protected override int Value => Math.Max(0, Cursor ?? _standing ?? Steps - 1);
+
+    private void Stand()
+    {
+        _standing = null;
+        if (Chosen is not { } chosen)
+            return;
+
+        for (var i = _flow.Points.Count - 1; i >= 0; i--)
+        {
+            if (_flow.Points[i].Sequence > chosen)
+                continue;
+
+            if (AsOf || _flow.Points[i].Sequence == chosen)
+                _standing = i;
+            return;
+        }
+    }
 
     private static int _instances;
 
@@ -242,6 +272,7 @@
 
         if (Cursor >= _flow.Points.Count)
             Cursor = null;
+        Stand();
     }
 
     // ---- The slider (GraphicScrubber) -------------------------------------------------------------

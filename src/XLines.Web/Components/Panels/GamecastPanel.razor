@@ -82,6 +82,7 @@ else
     var game = _game;
     var header = _header;
     var isLive = game.Status == GameStatus.Live;
+    var asOf = AsOf;
     var situation = PlayState.Situation(game);
     var feedAt = Now;
     var justIn = JustInPlay(feedAt);
@@ -113,7 +114,7 @@ else
             @* The score whose side just scored carries a pulse; the score is the header's, or the
                newest play's when it is ahead of a scoreboard pass (GamecastText.LeadScore). *@
             <span class="gc__scoreline @(delta is not null ? "gc__scoreline--moved" : null)" @key="@($"score-{delta?.Key ?? 0}")">
-                <Scoreboard Game="game"
+                <Scoreboard Game="ScoreboardGame(game, asOf)"
                             OnTeam="@((int teamId) => Manager.OpenTeam(teamId, teamId == game.AwayTeamId ? game.AwayTeam?.Name : game.HomeTeam?.Name, WindowId))" />
             </span>
         </ChildContent>
@@ -123,6 +124,18 @@ else
                (the close, the open bets) — and the window's two keys at the trailing edge, level
                with the score. Laid out by gc__board's grid. *@
             <span class="gc__status">
+                @if (asOf is not null || Unspoiled)
+                {
+                    @* The score beside this is as it stood at the play stood on, and says so. A game that is
+                       on goes back to live from the view card's bar; a final has its way back here. *@
+                    <span role="@(Replay.Playing ? null : "status")"><Tag State="DeskState.Info" Class="gc__asof">@(asOf?.Words ?? (_playsOf == GameId ? NothingToWatch : "Unspoiled"))</Tag></span>
+                    @if (!isLive)
+                    {
+                        <DeskButton Size="DeskKeySize.Small" Class="gc__release" Title="Leave this play and show the final score" OnClick="ShowFinal">Show the final</DeskButton>
+                    }
+                }
+                else
+                {
                 @if (isLive && period is not null)
                 {
                     @* The window's one Live tag: the period, pulsing, in the Board's live colour. *@
@@ -138,8 +151,15 @@ else
                 {
                     <Tag State="@BoardCells.StatusState(game.Status)">@Phase(game)</Tag>
                 }
+                }
             </span>
             <span class="gc__now">
+                @if (asOf is not null || Unspoiled)
+                {
+                    @* The next snap and the last play are the game's as it is now. *@
+                }
+                else
+                {
                 @if (situation is not null)
                 {
                     @* The next snap, named as such: the ticker under the score leads with the last play,
@@ -158,13 +178,14 @@ else
                 {
                     <span>@Starts(game.StartsAt)</span>
                 }
+                }
             </span>
             <span class="gc__facts">
                 @if (close is not null)
                 {
                     <span class="gc__close">@close</span>
                 }
-                @if (OpenBets is > 0 and var open)
+                @if ((Unspoiled ? _bets.Count : OpenBets) is > 0 and var open)
                 {
                     <span class="gc__bets">@(open == 1 ? "1 open bet" : $"{open} open bets")</span>
                 }
@@ -187,7 +208,8 @@ else
                 }
                 @if (covered)
                 {
-                    <SaveGameKey GameId="GameId" Name="@WindowShortcuts.Describe(game)" />
+                    @* Keeps the game in the Replays window; the operator's alone, as it says itself. *@
+                    <SaveGameKey GameId="GameId" />
                 }
             </DeskRow>
         </Keys>
@@ -249,11 +271,19 @@ else
             <FormGroup Title="@reading.Label" Key="@Sections.Side" Collapsible="false" Cards="true" Enlargeable="true"
                        Class="gc__sidecard" data-reading="@reading.Key"
                        Keys="@ReadingSwitch(readings, reading)">
-                @if (reading.Key != Sections.Wager)
+                @if (HeldBack(reading.Key) is { } heldBack)
+                {
+                    @* A reading of the whole game, which would say how it ended. *@
+                    <div class="gc__heldback">
+                        <Note State="DeskState.Info">@heldBack</Note>
+                        <DeskButton Size="DeskKeySize.Small" OnClick="ShowFinal">Show the final</DeskButton>
+                    </div>
+                }
+                else if (reading.Key != Sections.Wager)
                 {
                     @RenderReading(reading.Key, game, header, isLive, state, now, close, hasLinescore, compared)
                 }
-                @if (_wagerOpened && Manager.Access.CanOperate)
+                @if (_wagerOpened && !Unspoiled && Manager.Access.CanOperate)
                 {
                     @* The one wager form (BoardWager), embedded: kept once opened and hidden behind
                        another reading, so a bet half made survives a look at the log. *@
@@ -308,7 +338,8 @@ else
         @if (reviewing)
         {
             var news = NewSincePinned;
-            <span role="status"><Tag State="DeskState.Neutral">@(PinnedWhen() is { } when ? $"Reviewing · {when}" : "Reviewing")</Tag></span>
+            @* Silent while a replay runs, or it would speak at every play. *@
+            <span role="@(Replay.Playing ? null : "status")"><Tag State="DeskState.Neutral">@(PinnedWhen() is { } when ? $"Reviewing · {when}" : "Reviewing")</Tag></span>
             <DeskButton Icon="@DeskIcons.Replay" Size="DeskKeySize.Small" Class="gc__backlive"
                         Title="@Shape.BackToLiveTitle"
                         OnClick="FollowLiveDrive">@(news > 0 ? $"Back to live · {news} new" : "Back to live")</DeskButton>
@@ -369,7 +400,8 @@ else
                                   DriveEndYardLine="@(inProgress ? null : replay.EndYardLine)"
                                   DriveResult="@(inProgress ? null : replay.Result)"
                                   Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay" Chosen="_chosenPlay"
-                                  OnCursor="PinPlay" OnStepBy="StepPlay" OnDriveBy="StepDrive" Moves="@StepsNow()"
+                                  OnCursor="MoveTo" OnStepBy="StepPlay" OnDriveBy="StepDrive" Moves="@StepsNow()"
+                                  Transport="@Transport()" OnTransport="OnTransport"
                                   Broadcast="@(!_overhead)" OnView="SetView"
                                   Version="@GamecastLists.Stamp(plays, _swings)" />
                     <p class="gc__fielddrive">
@@ -414,7 +446,8 @@ else
                                   Takeaway="@(shown is null ? taken : null)"
                                   Newest="@(shown is null ? FieldNewest : null)" NewestWords="@(shown is null ? FieldNewestWords : null)"
                                   Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay"
-                                  OnCursor="PinPlay" OnStepBy="StepPlay" OnDriveBy="StepDrive" Moves="@StepsNow()"
+                                  OnCursor="MoveTo" OnStepBy="StepPlay" OnDriveBy="StepDrive" Moves="@StepsNow()"
+                                  Transport="@Transport()" OnTransport="OnTransport"
                                   Again="_replays"
                                   ReplayLast="@(held is null && CanReplayLast() ? EventCallback.Factory.Create(this, ReplayLastPlay) : default)"
                                   Broadcast="@(!_overhead)" OnView="SetView"
@@ -491,7 +524,8 @@ else
                               HomeColor="@_header.Home.Color" AwayColor="@_header.Away.Color"
                               Live="isLive" Final="@(game.Status == GameStatus.Final)"
                               Swings="_swings" Pointer="_pointer" OnPlay="ChoosePlay"
-                              Chosen="_chosenPlay" OnCursor="PinPlay" OnLive="FollowLiveDrive"
+                              Chosen="_chosenPlay" OnCursor="MoveTo" OnLive="FollowLiveDrive"
+                              Transport="@Transport()" OnTransport="OnTransport" OnFilter="OnCourtFilter" OnStepPast="StepPastShot"
                               Version="@GamecastLists.Stamp(_plays, _swings)" />
                 @RenderLastPlayers(isLive)
     </text>;
@@ -508,10 +542,47 @@ else
                    Keys="@(isLive ? ModeKey(reviewing) : null)"
                    Notice="@(state == FeedState.Quiet ? QuietNote(feed, now) : null)"
                    Footer="@(state == FeedState.Slow ? Words(SlowLine(feed)) : null)">
-            <div class="gc__cardbody gc__view">
+            <div class="gc__cardbody gc__view" @ref="_viewEl" data-viewkeys="@ViewKeys()">
                 @body
+                @RenderWholeGame()
             </div>
         </FormGroup>
+    </text>;
+
+    /// <summary>
+    /// Under the graphic, the whole game: the strip of every play it can stand on (GameTimeline), and the
+    /// operator's own row: the switch that watches a final unspoiled, and the key that keeps the play
+    /// stood on in the journal, against a bet on the game.
+    /// </summary>
+    private RenderFragment RenderWholeGame() => @<text>
+        @{
+            var items = TimelineItems();
+            var final = _game?.Status == GameStatus.Final;
+            var own = OwnBets();
+        }
+        @if (items.Count > 0 && _playsOf == GameId)
+        {
+            <GameTimeline @key="@($"timeline-{_playsOf}")" Items="items" Known="@TimelineKnown(items)" Own="OwnMarks()" At="@TimelineAt(items)"
+                          Sport="@_header!.SportKey" Unit="@(Shape.HasDrives ? "play" : "shot")" WordsOf="TimelineWords"
+                          Pointer="_pointer" OnSeek="OnTimeline" OnChoose="ChoosePlay" />
+        }
+        @if ((final && items.Count > 0) || own.Count > 0)
+        {
+            <div class="gc__ownrow">
+                @if (final && items.Count > 0)
+                {
+                    <DeskToggle Label="Watch unspoiled" Checked="Unspoiled" CheckedChanged="WatchUnspoiled"
+                                Title="Watch from the first play, with nothing later shown until you reach it" />
+                }
+                @if (own.Count > 0)
+                {
+                    <span class="gc__keep">
+                        <KeepMoment Bets="own" HomeAbbrev="@_header!.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev" Play="KeepablePlay"
+                                    OnKept="OnMomentKept" OnStale="RereadBetsAsync" />
+                    </span>
+                }
+            </div>
+        }
     </text>;
 
     /// <summary>The players on the last play, under the field or the court: the same row in both, by the header's league.</summary>
@@ -557,7 +628,8 @@ else
     private RenderFragment RenderGameFlow(Game game) => @<text>
         <FormGroup Class="gc__flowcard">
             <div class="gc__cardbody">
-                <GameFlow Plays="_plays" Final="@(game.Status == GameStatus.Final)"
+                <GameFlow Plays="_plays" Final="@(game.Status == GameStatus.Final && !Unspoiled)"
+                          Chosen="_chosenPlay" AsOf="@(AsOf is not null)"
                           HomeAbbrev="@_header!.Home.Abbrev" AwayAbbrev="@_header.Away.Abbrev"
                           Pointer="_pointer" OnPlay="ChoosePlay" Version="@GamecastLists.Stamp(_plays)" />
             </div>
@@ -572,7 +644,7 @@ else
     /// </summary>
     private RenderFragment RenderBets(Game game, bool isLive) => @<text>
         <FormGroup Class="gamebets gc__betscard" Footer="@JournalFoot">
-            <GameBetRows Bets="_bets" Live="@(isLive ? game : null)" />
+            <GameBetRows Bets="BetsShown()" Live="@(Unspoiled ? ScoreboardGame(game, AsOf) : isLive ? game : null)" />
         </FormGroup>
     </text>;
 
@@ -668,7 +740,8 @@ else
 
             @if (compared)
             {
-                <FormGroup Title="Team comparison" HeadingLevel="4" Class="gc__comparecard">
+                <FormGroup Title="Team comparison" HeadingLevel="4" Class="gc__comparecard"
+                           Footer="@(Unspoiled && Shape.HasDrives ? Words("Yards and possession are of the drives that are over.") : null)">
                     <div class="gc__cardbody">
                         <TeamComparison Rows="_comparison" AwayAbbrev="@header.Away.Abbrev" HomeAbbrev="@header.Home.Abbrev"
                                         Sport="@header.SportKey" />

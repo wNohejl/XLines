@@ -6,6 +6,30 @@ using Microsoft.EntityFrameworkCore;
 
 namespace XLines.Ingestion.Services;
 
+/// <summary>What came of keeping a play against a bet.</summary>
+public enum MomentKept
+{
+    Kept,
+
+    /// <summary>The bet holds that play already.</summary>
+    Already,
+
+    /// <summary>The bet is on no game the desk holds, so it has no plays to keep.</summary>
+    NoGame,
+
+    /// <summary>The bet's game holds no such play.</summary>
+    NoPlay,
+
+    /// <summary>There is no such bet.</summary>
+    NoEntry
+}
+
+/// <summary>What came of it, and every play the bet then holds, in play order; none where nothing was kept.</summary>
+public sealed record MomentKeeping(MomentKept Outcome, IReadOnlyList<KeptMoment> Moments)
+{
+    public static MomentKeeping Refused(MomentKept why) => new(why, []);
+}
+
 /// <summary>
 /// The journal's reads and writes: logging, editing and deleting entries and parlays, and the
 /// lists the form picks from.
@@ -184,29 +208,39 @@ public class JournalService(XLinesDbContext db, SettlementService settlement, Ti
     public Task<JournalEntry?> EntryAsync(int id, CancellationToken ct = default)
         => db.JournalEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
 
-    /// <summary>Logs a straight bet, or edits one when <paramref name="id"/> is given.</summary>
+    /// <summary>
+    /// Logs a straight bet, or edits one when <paramref name="id"/> is given. An edit reads and
+    /// writes the entry under its row lock: one that moves the bet to another game empties its kept
+    /// plays, and has to see a play another desk is keeping at that moment to empty it too.
+    /// </summary>
     public async Task<JournalEntry> SaveEntryAsync(EntryDraft draft, int? id = null, CancellationToken ct = default)
     {
         JournalEntry entry;
+        var regrade = false;
 
         if (id is { } existingId)
         {
-            entry = await db.JournalEntries.FirstAsync(e => e.Id == existingId, ct);
+            (entry, regrade) = await WithEntryLockedAsync(existingId, async held =>
+            {
+                if (held is null)
+                    throw new InvalidOperationException($"There is no journal entry {existingId}.");
 
-            if (entry.IsParlayLeg)
-                throw new InvalidOperationException("A parlay leg is edited with its parlay.");
+                if (held.IsParlayLeg)
+                    throw new InvalidOperationException("A parlay leg is edited with its parlay.");
+
+                var changed = Apply(held, draft);
+                await db.SaveChangesAsync(ct);
+                return (held, changed);
+            }, ct);
         }
         else
         {
             entry = new JournalEntry { PlacedAt = clock.GetUtcNow(), Result = EntryResult.Pending };
             db.JournalEntries.Add(entry);
+            Apply(entry, draft);
+            await db.SaveChangesAsync(ct);
         }
 
-        // Apply first, always: a new entry needs the draft written as much as an edit does.
-        var changed = Apply(entry, draft);
-        var regrade = id is not null && changed;
-
-        await db.SaveChangesAsync(ct);
         ForgetBooks();
 
         if (regrade)
@@ -291,6 +325,93 @@ public class JournalService(XLinesDbContext db, SettlementService settlement, Ti
                         && e.Outcome.ToLower() == side)
             .OrderByDescending(e => e.PlacedAt)
             .FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>
+    /// Keeps a play of the entry's game against it, a straight bet or a leg. What is said of the
+    /// play is read here from the plays held, never taken from the caller.
+    /// </summary>
+    public Task<MomentKeeping> KeepMomentAsync(int id, long sequence, CancellationToken ct = default)
+        => WithEntryLockedAsync(id, async entry =>
+        {
+            if (entry is null)
+                return MomentKeeping.Refused(MomentKept.NoEntry);
+
+            if (entry.KeptMoments.Any(m => m.Sequence == sequence))
+                return MomentKeeping.Refused(MomentKept.Already);
+
+            if (entry.GameId is not { } gameId)
+                return MomentKeeping.Refused(MomentKept.NoGame);
+
+            // Two rows can share a sequence (one the provider no longer lists); the later is the play,
+            // as the Gamecast page draws it.
+            var play = await db.GamePlays.AsNoTracking()
+                .Where(p => p.GameId == gameId && p.Sequence == sequence)
+                .OrderByDescending(p => p.Id)
+                .FirstOrDefaultAsync(ct);
+            if (play is null)
+                return MomentKeeping.Refused(MomentKept.NoPlay);
+
+            entry.KeptMoments = [.. entry.KeptMoments.Append(KeptMoment.Of(play, clock.GetUtcNow())).OrderBy(m => m.Sequence)];
+            await db.SaveChangesAsync(ct);
+            return new MomentKeeping(MomentKept.Kept, entry.KeptMoments);
+        }, ct);
+
+    /// <summary>Lets a kept play go; false when the entry is gone or does not hold it.</summary>
+    public Task<bool> DropMomentAsync(int id, long sequence, CancellationToken ct = default)
+        => WithEntryLockedAsync(id, async entry =>
+        {
+            if (entry is null || entry.KeptMoments.All(m => m.Sequence != sequence))
+                return false;
+
+            entry.KeptMoments = [.. entry.KeptMoments.Where(m => m.Sequence != sequence)];
+            await db.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+
+    /// <summary>
+    /// Reads an entry with its row locked, changes it, and commits: one writer at a time.
+    ///
+    /// <para>
+    /// The kept plays are one jsonb list, written whole. Two desks on the same database (the Blazor
+    /// desk and the Vue one, or two windows of either) that each read the list and wrote it back
+    /// would leave only the second writer's play. <c>FOR UPDATE</c> makes the second wait for the
+    /// first and read what it wrote. An entry the context already held from before the lock is read
+    /// again; one it did not is read once, after it.
+    /// </para>
+    ///
+    /// <para>
+    /// Inside a caller's transaction the lock joins it and nothing is committed here. Otherwise the
+    /// transaction runs under the execution strategy, which a retrying connection requires.
+    /// </para>
+    /// </summary>
+    private Task<T> WithEntryLockedAsync<T>(int id, Func<JournalEntry?, Task<T>> change, CancellationToken ct)
+        => InTransactionAsync(async () =>
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"""SELECT 1 FROM "JournalEntries" WHERE "Id" = {id} FOR UPDATE""", ct);
+
+            if (db.JournalEntries.Local.FindEntry(id) is not { } tracked)
+                return await change(await db.JournalEntries.FirstOrDefaultAsync(e => e.Id == id, ct));
+
+            // A reload of a row that is gone lets go of the entity.
+            await tracked.ReloadAsync(ct);
+            return await change(tracked.State == EntityState.Detached ? null : tracked.Entity);
+        }, ct);
+
+    /// <summary>Runs work that takes row locks in the caller's transaction, or in one of its own.</summary>
+    private async Task<T> InTransactionAsync<T>(Func<Task<T>> locked, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is not null)
+            return await locked();
+
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var result = await locked();
+            await transaction.CommitAsync(ct);
+            return result;
+        });
     }
 
     /// <summary>Deletes a straight entry. A leg goes with its parlay, not on its own.</summary>
@@ -510,6 +631,11 @@ public class JournalService(XLinesDbContext db, SettlementService settlement, Ti
                            || entry.LineTaken != draft.LineTaken
                            || entry.PriceTaken != draft.PriceTaken
                            || entry.Stake != draft.Stake;
+
+        // A kept play is a play of the game the bet was on: moved to another, the bet holds none. One
+        // imported before its game was here keeps them as it is given that game.
+        if (entry.GameId is not null && entry.GameId != draft.GameId)
+            entry.KeptMoments = [];
 
         entry.GameId = draft.GameId;
         entry.Market = market;

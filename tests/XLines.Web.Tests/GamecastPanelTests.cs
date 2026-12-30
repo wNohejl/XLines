@@ -247,20 +247,21 @@ public partial class GamecastPanelTests : DeskTestContext
 
     /// <summary>
     /// The correction read takes the drive in progress again from its first play. A play in it
-    /// the window did not hold — inserted late, at or below the last sequence held — is added
-    /// in its place rather than skipped because its sequence is not new.
+    /// the window did not hold — inserted late, below the last sequence held — is added in its
+    /// place rather than skipped because its sequence is not past the last.
     /// </summary>
     [Fact]
-    public void A_correction_read_adds_a_play_at_or_below_the_last_sequence_it_did_not_hold()
+    public void A_correction_read_adds_a_play_below_the_last_sequence_it_did_not_hold()
     {
         TwoDrives();
+        _data.Plays.Add(FakeGamecastData.Play(6, 2, "S.Barkley run for 11 yards"));
         var cut = Render(reading: "Play by play");
 
-        _data.Plays.Add(FakeGamecastData.Play(3, 2, "Timeout PHI, inserted late", id: 2000));
+        _data.Plays.Add(FakeGamecastData.Play(5, 2, "Timeout PHI, inserted late", id: 2000));
         Signal("plays", Id);
 
         cut.WaitForAssertion(() => Assert.Contains("inserted late", cut.Markup), TimeSpan.FromSeconds(5));
-        Assert.Equal(new string?[] { "4", "3", "3" }, Seqs(cut, ".gc__plays .gc__play"));
+        Assert.Equal(new string?[] { "6", "5", "4", "3" }, Seqs(cut, ".gc__plays .gc__play"));
     }
 
     [Fact]

@@ -1,28 +1,27 @@
-@using XLines.Data.Gamecast
-@using XLines.Web.Components.Snippets
-@using XLines.Web.Services
 @inherits PanelBase
 
 @*
-    The games held to watch back (ADR 0036): the ones the operator saved, and for seven days from its
-    start any game with a wager on it. Replay opens the Gamecast beside the list at the first play; the
-    Gamecast is the only player there is. A game with nothing to replay stays on the list and says why.
+    The games held for review, and the way into the Gamecast's replay of each. The Vue desk's window
+    of the same name (web/src/views/replays/ReplaysView.vue), kept saying and doing the same.
 
-    A visitor is told of no wager (ADR 0018): the list is the saved games, with no Kept switch, no
-    Wagers column and no key that writes.
+    Hide scores leaves every result off the list, for someone about to watch one unspoiled; a final
+    opened from here then gives nothing away in the Gamecast either.
 *@
 <div class="wmeasure replays">
 <PanelToolbar Message="@Message">
     <ChildContent>
+        @* A visitor is told of no wager, so all they see is saved and there is nothing to choose. *@
         @if (Operator)
         {
-            <DeskSwitch Options="KeptOptions" Label="Kept" Value="_kept" ValueChanged="@((KeptBy k) => _kept = k)" />
+            <DeskSwitch Options="KeptOptions" Label="Kept" Value="_kept" ValueChanged="@((Kept k) => Filter(() => _kept = k))" />
         }
-        <DeskToggle Label="Hide scores" @bind-Checked="_hideScores"
-                    Title="Leave the scores off this list. The Gamecast still shows the final score" />
     </ChildContent>
     <Overflow>
-        <SportPicker Sports="Sports" Value="@_sport" ValueChanged="@((string s) => _sport = s)" />
+        <SportPicker Sports="_leagues" Value="@_sport" ValueChanged="@((string s) => Filter(() => _sport = s))" />
+        <div class="ptoolbar__item">
+            <DeskToggle Label="Hide scores" Title="Leave the results off this list, to watch a game unspoiled"
+                        Checked="_scoresHidden" CheckedChanged="@((bool on) => Filter(() => _scoresHidden = on))" />
+        </div>
     </Overflow>
 </PanelToolbar>
 
@@ -35,168 +34,205 @@
 {
     @if (!Failed)
     {
-        <DeskSkeleton Lines="6" />
+        <DeskGrid T="Row" Items="_rows" Loading="true" LoadingLabel="Fetching the saved games" />
     }
 }
 else if (_games.Count == 0)
 {
     <EmptyState Kind="EmptyStateKind.New">
-        <ChildContent>
-            @if (Operator)
-            {
-                <text>Nothing saved. Save a game from its Gamecast window; games you have a wager on stay here for @HeldDays days.</text>
-            }
-            else
-            {
-                <text>Nothing saved. Games saved for replay are listed here.</text>
-            }
-        </ChildContent>
-        <Action>
-            <DeskButton Size="DeskKeySize.Small" Emphasis="DeskEmphasis.Tinted" Icon="@DeskIcons.Leaderboard"
-                        OnClick="OpenBoard">Open the Board</DeskButton>
-        </Action>
+        @(Operator
+            ? "Nothing saved. Save a game from its Gamecast window; games you have a wager on stay here for 7 days."
+            : "Nothing saved. Games saved for replay are listed here.")
     </EmptyState>
 }
-else if (Shown.Count == 0)
+else if (_rows.Count == 0)
 {
     <EmptyState Kind="EmptyStateKind.Filtered">
         <ChildContent>No game here matches these filters.</ChildContent>
         <Action>
-            <DeskButton Size="DeskKeySize.Small" Icon="@DeskIcons.FilterAltOff" OnClick="ShowEvery">Show every game</DeskButton>
+            <DeskButton Size="DeskKeySize.Small" Icon="@DeskIcons.FilterAltOff" OnClick="ShowEveryGame">Show every game</DeskButton>
         </Action>
     </EmptyState>
 }
 else
 {
-    <DeskGrid T="ReplayGame" Items="Shown" EmptyText="No game here matches these filters.">
-        <DeskColumn T="ReplayGame" TProperty="string" Property="r => r.Game.HomeTeam!.Name" Title="Matchup">
+<div class="wflow">
+<FormGroup Title="Games to replay" Span="DeskCardSpan.Row">
+    <ChildContent>
+    <DeskGrid T="Row" Items="_rows" Class="deskgrid--clickable"
+              RowClassFunc="@((row, _) => row.Playable ? string.Empty : "replays__still")"
+              OnRowClick="@(e => Open(e.Item, e.Item.Unspoiled))">
+        <DeskTemplateColumn T="Row" Title="Matchup" Sortable="true" SortBy="@(r => r.Matchup)">
             <CellTemplate>
-                @{
-                    var game = context.Item.Game;
-                    var why = NoReplay(context.Item);
-                }
-                @if (why is null)
+                @if (context.Item.Playable)
                 {
-                    <DeskLink Destination="gamecast" Class="board__matchup-link" Tooltip="@($"{Verb(game)} {WindowShortcuts.Describe(game)} in the Gamecast")"
-                              OnClick="() => Watch(game)">@Sides(game)</DeskLink>
+                    <DeskLink Destination="gamecast" Class="replays__link" Tooltip="@($"Open {context.Item.Matchup} in the Gamecast")"
+                              OnClick="() => Open(context.Item, context.Item.Unspoiled)">@Sides(context.Item)</DeskLink>
                 }
                 else
                 {
-                    @Sides(game)
+                    @Sides(context.Item)
+                }
+                @* What the folded columns said, one line for each lot that has folded. *@
+                <span class="replays__more replays__more--extra">@context.Item.Extras</span>
+                <span class="replays__more replays__more--fact">
+                    @Played(context.Item)
+                    @if (context.Item.Kept is { } kept)
+                    {
+                        <span>@kept</span>
+                    }
+                </span>
+                @if (context.Item.Why is { } why)
+                {
                     <span class="replays__why">@why</span>
                 }
             </CellTemplate>
-        </DeskColumn>
+        </DeskTemplateColumn>
 
-        <DeskColumn T="ReplayGame" TProperty="string" Property="r => r.Game.Sport!.Key" Title="Sport"
-                    HeaderClass="col--wider" CellClass="col--wider">
-            <CellTemplate><span class="quiet">@context.Item.Game.Sport?.Key.ToUpperInvariant()</span></CellTemplate>
-        </DeskColumn>
+        <DeskTemplateColumn T="Row" Title="Sport" Sortable="true" SortBy="@(r => r.Game.Sport?.Name ?? string.Empty)"
+                            HeaderClass="@Extra" CellClass="@Extra">
+            <CellTemplate><span class="dim">@context.Item.Game.Sport?.Name</span></CellTemplate>
+        </DeskTemplateColumn>
 
-        <DeskColumn T="ReplayGame" TProperty="DateTimeOffset" Property="r => r.Game.StartsAt" Title="@($"Played ({DisplayTime.Label})")"
-                    InitialDirection="SortDirection.Descending" HeaderClass="col--wide" CellClass="col--wide">
+        <DeskTemplateColumn T="Row" Title="Played" Sortable="true" SortBy="@(r => r.Game.StartsAt)"
+                            HeaderClass="@Fact" CellClass="@Fact">
+            <CellTemplate>@Played(context.Item)</CellTemplate>
+        </DeskTemplateColumn>
+
+        <DeskTemplateColumn T="Row" Title="Plays" Sortable="true" SortBy="@(r => r.Replay.Plays)" Align="Align.Right"
+                            HeaderClass="@Extra" CellClass="@Extra">
+            <CellTemplate>@CountOf(context.Item.Replay.Plays)</CellTemplate>
+        </DeskTemplateColumn>
+
+        @if (Operator)
+        {
+            <DeskTemplateColumn T="Row" Title="Wagers" Sortable="true" SortBy="@(r => r.Replay.Wagers)" Align="Align.Right"
+                                HeaderClass="@Extra" CellClass="@Extra">
+                <CellTemplate>@CountOf(context.Item.Replay.Wagers)</CellTemplate>
+            </DeskTemplateColumn>
+        }
+
+        <DeskTemplateColumn T="Row" Title="Kept" Sortable="true" SortBy="@(r => r.Kept ?? string.Empty)"
+                            HeaderClass="@Fact" CellClass="@Fact">
             <CellTemplate>
-                @if (context.Item.Game.Status == GameStatus.Live)
+                @if (context.Item.Replay.SavedAt is { } saved)
                 {
-                    <Tag State="@BoardCells.StatusState(GameStatus.Live)" Live="true">Live</Tag>
+                    <DeskTooltip Text="@($"Saved {Starts(saved)}")">
+                        <span tabindex="0"><Tag>Saved</Tag></span>
+                    </DeskTooltip>
                 }
                 else
                 {
-                    <span class="quiet replays__fact">@Starts(context.Item.Game.StartsAt)</span>
+                    <span class="dim">@(context.Item.Kept ?? "—")</span>
                 }
             </CellTemplate>
-        </DeskColumn>
+        </DeskTemplateColumn>
 
-        <DeskColumn T="ReplayGame" TProperty="int" Property="r => r.Plays" Title="Plays" Align="Align.Right"
-                    HeaderClass="col--wider" CellClass="col--wider">
-            <CellTemplate><span class="quiet">@Count(context.Item.Plays)</span></CellTemplate>
-        </DeskColumn>
-
-        <DeskColumn T="ReplayGame" TProperty="int" Property="r => r.Wagers" Title="Wagers" Align="Align.Right" Hidden="@(!Operator)"
-                    HeaderClass="col--wider" CellClass="col--wider">
-            <CellTemplate><span class="quiet">@Count(context.Item.Wagers)</span></CellTemplate>
-        </DeskColumn>
-
-        <DeskColumn T="ReplayGame" TProperty="bool" Property="r => r.Saved" Title="Kept" HeaderClass="col--wide" CellClass="col--wide">
+        <DeskTemplateColumn T="Row" Title="Watch" HeaderClass="ops-col--fit col--pin" CellClass="ops-col--fit col--pin">
             <CellTemplate>
-                @if (context.Item.Saved)
-                {
-                    <Tag>Saved</Tag>
-                }
-                else if (context.Item.HeldUntil is { } until)
-                {
-                    <span class="quiet replays__fact">Wager · until @Day(until)</span>
-                }
-            </CellTemplate>
-        </DeskColumn>
-
-        <DeskTemplateColumn T="ReplayGame" Title="Watch" Sortable="false">
-            <CellTemplate>
-                @{
-                    var item = context.Item;
-                    var name = WindowShortcuts.Describe(item.Game);
-                }
-                <span class="replays__keys">
-                    @if (NoReplay(item) is null)
-                    {
-                        <DeskButton Size="DeskKeySize.Small" Emphasis="DeskEmphasis.Tinted" Icon="@DeskIcons.PlayArrow"
-                                    aria-label="@($"{Verb(item.Game)} {name}")"
-                                    Title="@(item.Game.Status == GameStatus.Live ? "Follow this game in the Gamecast" : "Open the Gamecast at the first play")"
-                                    OnClick="() => Watch(item.Game)">@Verb(item.Game)</DeskButton>
-                    }
-                    @if (Operator && item.Saved)
-                    {
-                        <DeskButton Size="DeskKeySize.Small" Icon="@DeskIcons.Bookmark" Class="replays__remove"
-                                    aria-label="@($"Remove {name} from your saved games")"
-                                    Title="Saved. Press to remove it from your saved games"
-                                    Busy="@(_writing == item.Game.Id)" OnClick="() => RemoveAsync(item.Game)" />
-                    }
-                    else if (Operator)
-                    {
-                        <DeskButton Size="DeskKeySize.Small" Icon="@DeskIcons.BookmarkAdd" Class="replays__save"
-                                    aria-label="@($"Save {name}")" Title="Save this game, to keep it past its date"
-                                    Busy="@(_writing == item.Game.Id)" OnClick="() => SaveAsync(item.Game)">Save</DeskButton>
-                    }
-                </span>
+                @* A press between the keys is a press on nothing, never one on the row. *@
+                <div class="replays__keys" @onclick="() => { }" @onclick:stopPropagation="true">
+                    @Keys(context.Item)
+                </div>
             </CellTemplate>
         </DeskTemplateColumn>
     </DeskGrid>
-
-    <p class="opsfoot">
+    </ChildContent>
+    <Footer>
         @(Operator
-            ? $"A saved game stays until you remove it. A game you have a wager on stays for {HeldDays} days from its start without being saved."
+            ? "A saved game stays until you remove it. A game you have a wager on stays for 7 days from its start without being saved."
             : "A saved game stays here until it is removed.")
-    </p>
+    </Footer>
+</FormGroup>
+</div>
 }
 </div>
 
 @code {
-    /// <summary>The two sides as the Board stacks them, each with its score unless scores are hidden.</summary>
-    private RenderFragment Sides(Game game) => __builder =>
-    {
-        var fight = FightSports.IsFight(game.Sport?.Key);
-        var leader = _hideScores ? ScoreLeader.None : BoardCells.FinalLeader(game);
-
-        <span class="board__sides">
-            @* A fight is billed red corner first (ADR 0021). *@
-            @Side(game, home: fight, leader)
-            <span class="sr-only">@(fight ? " vs " : " at ")</span>
-            @Side(game, home: !fight, leader)
-        </span>
-    };
-
-    private RenderFragment Side(Game game, bool home, ScoreLeader leader) => __builder =>
-    {
-        var team = home ? game.HomeTeam : game.AwayTeam;
-        var score = _hideScores ? null : home ? game.HomeScore : game.AwayScore;
-
-        <span class="board__side@(leader == (home ? ScoreLeader.Away : ScoreLeader.Home) ? " board__team--loser" : "")">
-            <TeamMark Sport="@game.Sport?.Key" Abbrev="@team?.Abbrev" />
-            <span class="board__team">@TeamNames.Short(team, Scoreline.Abbrev(team, home ? "Home" : "Away"))</span>
-            @if (score is { } points)
+    /// <summary>The two sides on one grid, so their scores stand in one column.</summary>
+    private RenderFragment Sides(Row row) =>
+        @<span class="replays__sides">
+            @foreach (var (line, index) in row.Lines.Select((l, i) => (l, i)))
             {
-                <span class="replays__score">@points</span>
+                @if (index == 1)
+                {
+                    <span class="sr-only">@($" {ReplayText.JoinOf(row.Game)} ")</span>
+                }
+                <span class="replays__side @(line.Lost ? "replays__side--lost" : null)">
+                    <span class="replays__mark"><TeamMark Sport="@row.Game.Sport?.Key" Abbrev="@line.Side.Team?.Abbrev" /></span>
+                    <span class="replays__team">@line.Side.Short</span>
+                    @if (line.Score is { } score)
+                    {
+                        <span class="replays__score num">@score</span>
+                    }
+                </span>
             }
-        </span>
+        </span>;
+
+    private RenderFragment Played(Row row) =>
+        @<text>@if (row.Live)
+        {
+            <Tag State="DeskState.Warning" Live="true">Live</Tag>
+        }
+        else
+        {
+            <span class="num dim">@Starts(row.Game.StartsAt)</span>
+        }</text>;
+
+    private static string CountOf(int count) => count > 0 ? count.ToString("N0") : "—";
+
+    /// <summary>
+    /// The keys that watch a game, and for the operator the one that saves it or lets it go, which
+    /// asks first. A key whose word folds away in a narrow list keeps its glyph or a shorter word,
+    /// and its whole name always.
+    /// </summary>
+    private RenderFragment Keys(Row row) => __builder =>
+    {
+        if (Operator && _asking == row.Game.Id)
+        {
+            <InlineConfirm ConfirmLabel="Remove" Destructive="true" Busy="@(_writing == row.Game.Id)" Class="replays__confirm"
+                           OnCancel="() => _asking = null" OnConfirm="() => LetGoAsync(row)">
+                Remove @row.Matchup from your saved games?
+            </InlineConfirm>
+            return;
+        }
+
+        if (row.Playable)
+        {
+            <DeskButton Size="DeskKeySize.Small" Icon="@DeskIcons.PlayArrow" Title="@row.Opens"
+                        aria-label="@($"{row.Verb} {row.Matchup}")" OnClick="() => Open(row, row.Unspoiled)">
+                <span class="replays__word">@row.Verb</span>
+            </DeskButton>
+
+            if (row.Final)
+            {
+                <DeskButton Size="DeskKeySize.Small" Title="Watch from the first play, with nothing later shown until you reach it"
+                            aria-label="@($"Watch unspoiled: {row.Matchup}")" OnClick="() => Open(row, unspoiled: true)">
+                    <span class="replays__word">Watch unspoiled</span><span class="replays__short">Unspoiled</span>
+                </DeskButton>
+            }
+        }
+
+        if (!Operator)
+            return;
+
+        if (row.Replay.Saved)
+        {
+            <DeskButton Size="DeskKeySize.Small" Icon="@DeskIcons.Bookmark" Title="Saved. Press to remove it from your saved games"
+                        aria-label="@($"Remove {row.Matchup} from your saved games")" Disabled="@(_writing is not null)"
+                        OnClick="() => _asking = row.Game.Id" />
+        }
+        else
+        {
+            <DeskButton Size="DeskKeySize.Small" Icon="@DeskIcons.BookmarkAdd" Title="@SaveTitle(row)"
+                        aria-label="@($"Save {row.Matchup}")" Busy="@(_writing == row.Game.Id)" Disabled="@(_writing is not null)"
+                        OnClick="() => SaveAsync(row)">
+                <span class="replays__word">Save</span>
+            </DeskButton>
+        }
     };
+
+    private static string SaveTitle(Row row) => ReplayText.UntilText(row.Replay) is { } until
+        ? $"Save this game, to keep it past its date ({until})"
+        : "Save this game, to keep it";
 }

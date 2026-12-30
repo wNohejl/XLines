@@ -72,6 +72,18 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             v => JsonSerializer.Deserialize<Dictionary<string, string>>(
                      JsonSerializer.Serialize(v, jsonOptions), jsonOptions) ?? new());
 
+        // Plays kept against a bet: part of its row, so a list's change is the entry's change. The
+        // comparer reads what the list holds, so adding to it is seen and reading it is not a write.
+        var momentsConverter = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<
+            List<KeptMoment>, string>(
+            v => JsonSerializer.Serialize(v, jsonOptions),
+            v => JsonSerializer.Deserialize<List<KeptMoment>>(v, jsonOptions) ?? new());
+
+        var momentsComparer = new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<KeptMoment>>(
+            (a, c) => a == null ? c == null : c != null && a.SequenceEqual(c),
+            v => v == null ? 0 : v.Aggregate(0, (hash, m) => HashCode.Combine(hash, m)),
+            v => v.ToList());
+
         b.Entity<Sport>(e =>
         {
             e.HasIndex(x => x.Key).IsUnique();
@@ -435,6 +447,9 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             e.Property(x => x.SyncId).HasDefaultValueSql("gen_random_uuid()");
             e.HasIndex(x => x.SyncId).IsUnique();
             e.Property(x => x.UpdatedAtUtc).HasDefaultValueSql("now()");
+            e.Property(x => x.KeptMoments).HasColumnType("jsonb")
+                .HasConversion(momentsConverter, momentsComparer)
+                .HasDefaultValueSql("'[]'::jsonb");
             e.HasOne(x => x.Game).WithMany().HasForeignKey(x => x.GameId)
                 .OnDelete(DeleteBehavior.SetNull);
             e.Ignore(x => x.NetReturn);

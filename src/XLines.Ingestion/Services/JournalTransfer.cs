@@ -288,7 +288,8 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
         ClosingBook = e.ClosingBook,
         ClosingFairProbability = e.ClosingFairProbability,
         ClosingFairBasis = e.ClosingFairBasis,
-        Note = e.Note
+        Note = e.Note,
+        KeptMoments = [.. e.KeptMoments]
     };
 
     private static TeamReference Team(Team t) => new(t.Name, t.Abbrev, new Dictionary<string, string>(t.ExternalIds));
@@ -343,6 +344,11 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
         {
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            // The plan writes whole rows from what it read, the kept plays' list among them. A play
+            // kept on either desk while it is worked out would be written over, so the entries are
+            // held first, in id order; a writer of one waits for the import and reads what it left.
+            await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "JournalEntries" ORDER BY "Id" FOR UPDATE""", ct);
 
             var plan = await PlanAsync(file, ct);
 

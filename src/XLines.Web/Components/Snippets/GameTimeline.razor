@@ -1,0 +1,321 @@
+@using System.Globalization
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@*
+    The whole game on one strip under the graphic and its deck, the Vue desk's GameTimeline.vue: every
+    play that can be replayed, in play order, with the periods marked off, the scores, the turnovers
+    and the penalties standing out of the rail, and the cursor on the play stood on. The deck's own
+    segments are one drive; this is the way across the game.
+
+    One slider, as the field and the court are: one Tab stop, Right and Up to the next play, Left and
+    Down to the one before, Home and End to the ends. A press goes to the play nearest it (OnSeek), and
+    Enter or Space finds the play stood on in the log (OnChoose). Over the strip, where the operator has
+    bets on the game, a lane of diamonds says which plays turned one (hollow) and which were kept (filled).
+
+    A game holds some hundred and fifty of these, so none is an element of its own: the marks are a path
+    a kind, and moving the cursor moves one line. The pointer is read in the browser (gamecastview.js),
+    which tells this only as it reaches another play.
+*@
+
+<div class="gametrack">
+    <div @ref="_slider" class="gametrack__slider" data-count="@Count(Items.Count)"
+         @attributes="@SliderAria.For(true, "Game timeline", tabStop: true, Items.Count, At, Say(At))"
+         @onkeydown="OnKeyAsync">
+        @if (_ownPlaces.Count > 0)
+        {
+            <div class="gametrack__lane" aria-hidden="true">
+                @foreach (var (kept, place) in _ownPlaces)
+                {
+                    <span class="gametrack__own @(kept ? "gametrack__own--kept" : "gametrack__own--moment")"
+                          data-own="@(kept ? "kept" : "moment")" style="left: @GameTimelineModel.Percent(place)"></span>
+                }
+            </div>
+        }
+        <div class="gametrack__strip" aria-hidden="true">
+            <svg class="gametrack__svg" viewBox="0 0 @N(GameTimelineModel.Width) @N(GameTimelineModel.Height)" preserveAspectRatio="none">
+                <path class="gametrack__bounds" d="@_bounds" />
+                <path class="gametrack__rail" d="M 0 @N(GameTimelineModel.Rail) H @N(GameTimelineModel.Width)" />
+                <path class="gametrack__rail gametrack__rail--played" d="M 0 @N(GameTimelineModel.Rail) H @N(Place(At) * GameTimelineModel.Width)" />
+                <path class="gametrack__plays" d="@_plays" />
+                @foreach (var (mark, path) in _marks)
+                {
+                    <path class="gametrack__mark gametrack__mark--@Name(mark)" data-mark="@Name(mark)" d="@path" />
+                }
+            </svg>
+            @if (Lit is >= 0 and var lit)
+            {
+                <span class="gametrack__pointed" style="left: @GameTimelineModel.Percent(Place(lit))"></span>
+            }
+            <span class="gametrack__cursor" data-sequence="@(At >= 0 && At < Items.Count ? Items[At].Sequence : null)"
+                  style="left: @GameTimelineModel.Percent(Place(At))"></span>
+        </div>
+        <div class="gametrack__periods" data-periods aria-hidden="true">
+            @foreach (var period in GameTimelineModel.RoomyLabels(_periods, _ems))
+            {
+                <span class="gametrack__period" style="left: @GameTimelineModel.Percent(period.Start); width: @GameTimelineModel.Percent(period.Width)">@period.Label</span>
+            }
+        </div>
+    </div>
+
+    @* The slider says its play itself; this is the same to the eye, and what the marks are. *@
+    <div class="gametrack__foot" aria-hidden="true">
+        <p class="gametrack__told">@Say(Lit >= 0 ? Lit : At)</p>
+        @if (_marks.Count > 0 || _ownPlaces.Count > 0)
+        {
+            <ul class="gametrack__keys">
+                @foreach (var (mark, _) in _marks)
+                {
+                    var (top, bottom) = GameTimelineModel.Reach(mark);
+                    <li class="gametrack__key">
+                        <svg class="gametrack__swatch" viewBox="0 0 8 @N(GameTimelineModel.Height)">
+                            <path class="gametrack__rail" d="M 0 @N(GameTimelineModel.Rail) H 8" />
+                            <path class="gametrack__mark gametrack__mark--@Name(mark)" d="M 4 @N(top) V @N(bottom)" />
+                        </svg>@KeyWords(mark)
+                    </li>
+                }
+                @if (_ownPlaces.Any(o => !o.Kept))
+                {
+                    <li class="gametrack__key"><span class="gametrack__own gametrack__own--key gametrack__own--moment"></span>Turned a bet</li>
+                }
+                @if (_ownPlaces.Any(o => o.Kept))
+                {
+                    <li class="gametrack__key"><span class="gametrack__own gametrack__own--key gametrack__own--kept"></span>Kept</li>
+                }
+            </ul>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Every play that can be stood on, in play order: the same list until one changes.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<TimelineItem> Items { get; set; } = [];
+
+    /// <summary>How many of them, from the first, are marked and have their periods named; null for all.</summary>
+    [Parameter] public int? Known { get; set; }
+
+    /// <summary>The operator's own marks by sequence: true for a play kept, false for one that turned a bet.</summary>
+    [Parameter] public IReadOnlyDictionary<long, bool>? Own { get; set; }
+
+    /// <summary>Where the cursor stands, from 0.</summary>
+    [Parameter] public int At { get; set; }
+
+    [Parameter] public string? Sport { get; set; }
+
+    /// <summary>"play" on the field, "shot" on the court.</summary>
+    [Parameter] public string Unit { get; set; } = "play";
+
+    /// <summary>A play in words, by sequence: asked only for the one stood on and the one pointed at.</summary>
+    [Parameter, EditorRequired] public Func<long, string?> WordsOf { get; set; } = static _ => null;
+
+    /// <summary>The play pointed at, shared with the graphics and the log.</summary>
+    [Parameter] public PlayPointer? Pointer { get; set; }
+
+    /// <summary>A press or a step on the strip, with the play's sequence and whether it is the latest.</summary>
+    [Parameter] public EventCallback<(long Sequence, bool Latest)> OnSeek { get; set; }
+
+    /// <summary>Enter or Space on the play stood on.</summary>
+    [Parameter] public EventCallback<long> OnChoose { get; set; }
+
+    private ElementReference _slider;
+    private PlayPointer? _listening;
+    private object? _read;
+    private int? _readKnown;
+    private object? _readOwn;
+    private IReadOnlyList<TimelinePeriod> _periods = [];
+    private IReadOnlyList<(TimelineMark Mark, string Path)> _marks = [];
+    private IReadOnlyList<(bool Kept, double Place)> _ownPlaces = [];
+    private string _bounds = string.Empty;
+    private string _plays = string.Empty;
+    private double? _ems;
+    private long? _hovered;
+    private int _lit = -1;
+    private DotNetObjectReference<GameTimeline>? _self;
+    private IJSObjectReference? _watching;
+    private bool _gone;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_listening, Pointer))
+        {
+            if (_listening is not null)
+                _listening.Changed -= OnPointed;
+            if (Pointer is not null)
+                Pointer.Changed += OnPointed;
+            _listening = Pointer;
+        }
+
+        // The strip is laid out again only for other plays, or as far as the game has come: a step
+        // moves the cursor and nothing else.
+        var items = !ReferenceEquals(_read, Items);
+        if (items)
+            _plays = GameTimelineModel.TicksPath(Enumerable.Range(0, Items.Count).Select(Place), GameTimelineModel.Rail - 2, GameTimelineModel.Rail + 2);
+
+        if (items || _readKnown != Known)
+        {
+            _periods = GameTimelineModel.Periods(Items, Sport, Known);
+            _bounds = GameTimelineModel.TicksPath(_periods.Skip(1).Select(p => p.Start), 0, GameTimelineModel.Height);
+            _marks = GameTimelineModel.MarkPaths(Items, Known);
+        }
+
+        if (items || !ReferenceEquals(_readOwn, Own))
+        {
+            _ownPlaces = Own is { Count: > 0 } own
+                ? Items.Select((item, i) => (item, i)).Where(x => own.ContainsKey(x.item.Sequence))
+                       .Select(x => (own[x.item.Sequence], Place(x.i))).ToList()
+                : [];
+        }
+
+        (_read, _readKnown, _readOwn) = (Items, Known, Own);
+        _lit = Pointer?.Sequence is { } sequence ? IndexOf(sequence) : -1;
+    }
+
+    private int Lit => _lit < Items.Count ? _lit : -1;
+
+    private double Place(int index) => GameTimelineModel.PlaceOf(index, Items.Count);
+
+    private int IndexOf(long sequence)
+    {
+        for (var i = 0; i < Items.Count; i++)
+        {
+            if (Items[i].Sequence == sequence)
+                return i;
+        }
+
+        return -1;
+    }
+
+    private string Say(int index)
+        => index < 0 || index >= Items.Count ? string.Empty
+            : SliderAria.ValueText(Unit == "shot" ? "Shot" : "Play", index, Items.Count, WordsOf(Items[index].Sequence));
+
+    private static string Name(TimelineMark mark) => mark.ToString().ToLowerInvariant();
+
+    private string KeyWords(TimelineMark mark) => mark == TimelineMark.Score && Unit == "shot" ? "Made shot" : mark.ToString();
+
+    private void OnPointed() => _ = InvokeAsync(() =>
+    {
+        var now = Pointer?.Sequence is { } sequence ? IndexOf(sequence) : -1;
+        if (_gone || now == _lit)
+            return;
+
+        _lit = now;
+        StateHasChanged();
+    });
+
+    // ---- What the browser tells ----------------------------------------------------------------
+
+    /// <summary>The pointer reached another play, by index; -1 as it leaves.</summary>
+    [JSInvokable]
+    public void PointAt(int index)
+    {
+        long? sequence = index >= 0 && index < Items.Count ? Items[index].Sequence : null;
+        if (sequence is { } at)
+            Pointer?.Point(at);
+        else if (_hovered is { } was)
+            Pointer?.Leave(was);
+        _hovered = sequence;
+    }
+
+    /// <summary>The strip was pressed at a play.</summary>
+    [JSInvokable]
+    public Task PressAt(int index) => index >= 0 && index < Items.Count ? SeekAsync(index) : Task.CompletedTask;
+
+    /// <summary>The period row's breadth, in ems of its own type.</summary>
+    [JSInvokable]
+    public void MeasuredAt(double ems)
+    {
+        _ems = ems;
+        StateHasChanged();
+    }
+
+    // ---- The slider ----------------------------------------------------------------------------
+
+    private Task SeekAsync(int index) => OnSeek.InvokeAsync((Items[index].Sequence, index == Items.Count - 1));
+
+    private async Task OnKeyAsync(KeyboardEventArgs e)
+    {
+        if (Items.Count == 0 || At < 0 || Roving.IsShortcut(e) || e.ShiftKey)
+            return;
+
+        if (e.Key is "Enter" or " ")
+            await OnChoose.InvokeAsync(Items[At].Sequence);
+        else if (GraphicScrubber.SliderStep(At, Items.Count, e.Key) is { } next && next != At)
+            await SeekAsync(next);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await TryAsync(async () =>
+        {
+            var keys = await JS.InvokeAsync<IJSObjectReference>("import", GraphicScrubber.KeysModule);
+            if (keys is not null)
+            {
+                await using (keys)
+                    await keys.InvokeVoidAsync("holdKeys", _slider);
+            }
+
+            var module = await JS.InvokeAsync<IJSObjectReference>("import", GamecastViewModule.Path);
+            if (module is null || _gone)
+                return;
+
+            await using (module)
+            {
+                _self = DotNetObjectReference.Create(this);
+                _watching = await module.InvokeAsync<IJSObjectReference>("watchTimeline", _slider, _self);
+            }
+
+            if (_gone)
+                await StopAsync();
+        });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _gone = true;
+        if (_listening is not null)
+            _listening.Changed -= OnPointed;
+
+        // Gone while a play is pointed at, its row would stay lit.
+        if (_hovered is { } hovered)
+            Pointer?.Leave(hovered);
+
+        await StopAsync();
+    }
+
+    private async Task StopAsync()
+    {
+        var (watching, self) = (_watching, _self);
+        (_watching, _self) = (null, null);
+        if (watching is not null)
+        {
+            await TryAsync(async () =>
+            {
+                await using (watching)
+                    await watching.InvokeVoidAsync("stop");
+            });
+        }
+
+        self?.Dispose();
+    }
+
+    /// <summary>A page that is not there, or a module that will not load, leaves the keyboard's slider as it is.</summary>
+    private static async Task TryAsync(Func<Task> call)
+    {
+        try
+        {
+            await call();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+        }
+    }
+
+    private static string Count(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string N(double value) => GameTimelineModel.N(value);
+}

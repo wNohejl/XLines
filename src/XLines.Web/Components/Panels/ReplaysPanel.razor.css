@@ -1,11 +1,51 @@
-/* The two sides are the Board's (.board__sides); the score takes the starter's column, so both
-   scores stand under each other however long the names are. */
+/* The Replays list (web/src/views/replays/ReplaysView.vue draws the same). */
+.replays {
+    --wmeasure: 1280px;
+}
+
+.replays ::deep .replays__fact {
+    white-space: nowrap;
+}
+
+/* A row with nothing to open is not drawn as one to press. */
+.replays ::deep .deskgrid--clickable .mud-table-body .mud-table-row.replays__still {
+    cursor: default;
+}
+
+/* The two sides on one grid, so their scores stand in one column. */
+.replays__sides {
+    display: inline-grid;
+    grid-template-columns: auto auto auto;
+    align-items: center;
+    column-gap: var(--space-2);
+}
+
+.replays__side {
+    display: contents;
+}
+
+/* A club with no crest leaves its place empty rather than moving its name. */
+.replays__mark {
+    display: inline-flex;
+    grid-column: 1;
+    justify-content: center;
+    width: 18px;
+}
+
+.replays__team {
+    grid-column: 2;
+    text-align: start;
+}
+
 .replays__score {
     grid-column: 3;
-    margin-left: var(--space-3);
-    text-align: end;
     font-weight: var(--weight-semibold);
-    font-variant-numeric: tabular-nums;
+    text-align: end;
+}
+
+.replays__side--lost > :is(.replays__team, .replays__score) {
+    color: var(--text-secondary);
+    font-weight: var(--weight-regular);
 }
 
 .replays__why {
@@ -14,11 +54,63 @@
     color: var(--text-secondary);
 }
 
-.replays__fact { white-space: nowrap; }
+.replays__more {
+    display: none;
+    font-size: var(--text-footnote);
+    color: var(--text-secondary);
+}
 
+/* Broken between its facts, never inside one. */
+.replays__more--fact {
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-2);
+    white-space: nowrap;
+}
+
+/* One line, so the keys never make a row taller; a question asked in their place may take two. */
 .replays__keys {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
     white-space: nowrap;
+    cursor: default;
+}
+
+.replays ::deep .replays__confirm {
+    min-width: 12rem;
+    white-space: normal;
+}
+
+.replays__short {
+    display: none;
+}
+
+/* Of the list's own width, which is its window's (the grid's container, mud-bridge.css). Under the
+   first, the extras go under the matchup and the keys to their glyphs; under the second, all but the
+   matchup and the keys. */
+@container deskgrid (max-width: 1180px) {
+    .replays ::deep .deskgrid .mud-table-cell.replays__extra,
+    .replays ::deep .replays__link > .desklink__shortcut,
+    .replays__word {
+        display: none;
+    }
+
+    .replays__short {
+        display: inline;
+    }
+
+    .replays__more--extra {
+        display: block;
+    }
+}
+
+@container deskgrid (max-width: 760px) {
+    .replays ::deep .deskgrid .mud-table-cell.replays__fact {
+        display: none;
+    }
+
+    .replays__more--fact {
+        display: flex;
+    }
 }

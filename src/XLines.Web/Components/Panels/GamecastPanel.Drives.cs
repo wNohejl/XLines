@@ -273,6 +273,13 @@ public partial class GamecastPanel
     /// </summary>
     private void SelectDrive(int sequence)
     {
+        Replay.Pause();
+        if (Unspoiled)
+        {
+            OpenDriveAt(sequence);
+            return;
+        }
+
         NotePin();
         _chosenPlay = null;
         _driveFold.Choose(sequence);
@@ -285,6 +292,17 @@ public partial class GamecastPanel
 
     /// <summary>Back to the drive in progress: the field follows it again, and the log opens it again.</summary>
     private void FollowLiveDrive()
+    {
+        // Watched unspoiled there is no game to go back to that does not show how it ended.
+        if (Unspoiled)
+            return;
+
+        Replay.Stop();
+        ResetCursor();
+    }
+
+    /// <summary>The cursor on nothing: the field on its own drive, the log as it opens.</summary>
+    private void ResetCursor()
     {
         _chosenPlay = null;
         _fieldChosen = false;
@@ -309,6 +327,8 @@ public partial class GamecastPanel
     /// </summary>
     private void ChoosePlay(long sequence)
     {
+        Replay.Pause();
+
         // The cursor goes to the play (GamecastPanel.Cursor.cs): its drive is on the field.
         PinPlay(sequence);
         _view = View.Plays;
@@ -387,7 +407,8 @@ public partial class GamecastPanel
     /// </summary>
     private void ToggleDrive(int sequence)
     {
-        if (sequence == OtherPlays || OpenDrive == sequence)
+        // Watched unspoiled a line only folds: going to its drive would move the game on.
+        if (sequence == OtherPlays || OpenDrive == sequence || Unspoiled)
         {
             _driveFold.Toggle(sequence, CurrentDrive?.Sequence);
 

@@ -114,7 +114,8 @@
     var flight = _flight;
     var call = _call;
     var moment = Moment();
-    var playable = Playable;
+    var playable = Transport?.Ready ?? Playable;
+    var running = ReplayLine();
 }
 
 <div class="court">
@@ -185,7 +186,7 @@
                     var shot = shown[i];
                     var hands = Hands(shot.Sequence);
                     var landing = _landing == shot.Sequence && flight is not null;
-                    <g class="court__shot court__shot--@(shot.Home ? "home" : "away") @(shot.Made ? "court__shot--made" : "court__shot--missed") @(pointed == shot.Sequence ? "court__shot--pointed" : null) @(Autoplay.Ahead(i) ? "court__shot--ahead" : null) @(landing ? "court__shot--landing" : null)"
+                    <g class="court__shot court__shot--@(shot.Home ? "home" : "away") @(shot.Made ? "court__shot--made" : "court__shot--missed") @(pointed == shot.Sequence ? "court__shot--pointed" : null) @(Ahead(i) ? "court__shot--ahead" : null) @(landing ? "court__shot--landing" : null)"
                        style="@(landing ? $"--land: {flight!.LandMs.ToString(CultureInfo.InvariantCulture)}ms" : null)"
                        data-sequence="@shot.Sequence" data-made="@(shot.Made ? "true" : "false")"
                        @key="shot.Sequence"
@@ -260,11 +261,12 @@
                       Words="@(words ?? (interactive ? null : "No shots match what is shown."))" Before="@before"
                       CanReplay="Live" ReplayDisabled="@(LatestTold() is null)" ReplayTitle="Play the latest play out again"
                       OnReplay="ReplayLatest"
-                      Stepper="playable" Playing="Autoplay.Playing" OnToggle="TogglePlay"
+                      Stepper="playable" Playing="@(Transport?.Playing ?? Autoplay.Playing)" OnToggle="TogglePlay"
+                      Transport="Transport" OnTransport="OnTransport"
                       PlayTitle="Watch the shots shown again, one at a time" PauseTitle="Hold on this shot"
                       Moves="@StepsNow()" OnGroupBy="StepPeriod"
                       OnBack="@(() => StepShotAsync(-1))" OnNext="@(() => StepShotAsync(1))"
-                      Value="value" Steps="@(interactive && !Autoplay.Active ? shown.Count : 0)" Running="@ReplayLine()" />
+                      Value="value" Steps="@(interactive && running is null ? shown.Count : 0)" Running="@running" />
 
         <div class="court__foot">
             <dl class="court__totals">

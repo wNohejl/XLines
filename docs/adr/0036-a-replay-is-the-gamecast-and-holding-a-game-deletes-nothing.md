@@ -1,8 +1,7 @@
 # ADR 0036 — A replay is the Gamecast, and holding a game deletes nothing
 
-**Status:** Accepted, 2026-12-23, and built first in the Vue desk (`vue-migration`). The Blazor desk has
-the Replays window, the Gamecast's Save key and opening at the first play since 2026-12-29; the
-replay's own controls (a playlist, a speed, unspoiled) are the Vue desk's alone.
+**Status:** Accepted, 2026-12-23, and built first in the Vue desk (`vue-migration`). The Blazor desk
+has the Replays window and the Gamecast's replay controls since 2026-12-29.
 
 **Builds on:** [ADR 0018](0018-an-operator-and-visitors.md) (the bets are the operator's), [ADR 0024](0024-data-tiered-by-licence.md) (which plays a visitor may see),
 [ADR 0023](0023-one-database-two-desks.md) (two desks, one database) and [ADR 0025](0025-the-journal-merges-and-says-what-changed.md) (what travels between machines, and how).
@@ -36,7 +35,8 @@ been reached. A replay is thus a link: Back, a saved workspace and a copied addr
 
 In the Blazor desk a window has no address and is one per subject, so the first play is not a parameter
 of the Gamecast: Replays leaves a cue (`GamecastCue`) that the Gamecast takes once, when it holds the
-plays. A desk reopened later is therefore not taken back to the start.
+plays. A desk reopened later is therefore not taken back to the start: the game opens as it ended. The list,
+the speed and whether it is watched unspoiled are the window's own state, and go when it closes.
 
 **The bets stay the operator's.** For a visitor the journal is not read: the list is the saved games,
 and none says it has a wager. Saving and letting go are the operator's writes. The count of plays is

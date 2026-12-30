@@ -53,6 +53,12 @@ public partial class CourtGraphic
     /// <summary>Called when the court lets its pinned shot go — Next past the newest of a live game, or a change of filter.</summary>
     [Parameter] public EventCallback OnLive { get; set; }
 
+    /// <summary>Called with the two filters as they change.</summary>
+    [Parameter] public EventCallback<CourtFilter> OnFilter { get; set; }
+
+    /// <summary>Called for the shot after the last held, in a game watched unspoiled.</summary>
+    [Parameter] public EventCallback OnStepPast { get; set; }
+
     /// <summary>A mark's radius in feet; a narrow card sets it larger in the sheet, so a mark stays a mark.</summary>
     public const double MarkRadius = 0.75;
 
@@ -144,6 +150,7 @@ public partial class CourtGraphic
             Reread();
 
         ReadChosen();
+        PlayPutUp();
     }
 
     /// <summary>The plays are new: the shots are placed again, and what has just landed is played out.</summary>
@@ -162,7 +169,10 @@ public partial class CourtGraphic
 
         _periodOptions = CourtTelemetry.PeriodOptions(Plays).Select(o => new DeskSwitchOption<int>(o.Value, o.Label, o.Title)).ToList();
         if (!_periodOptions.Any(o => o.Value == _period))
+        {
             _period = CourtTelemetry.AllPeriods;
+            _ = InvokeAsync(TellFilterAsync);
+        }
 
         _flow = GameFlowModel.Build(Plays, final: false);
         _latestPeriod = Plays.Count > 0 ? Plays.Max(p => p.Period ?? 0) : 0;
@@ -280,6 +290,7 @@ public partial class CourtGraphic
         StopReplay();
         Cursor = null;
         Filter();
+        await TellFilterAsync();
         await UnpinAsync();
     }
 
@@ -289,6 +300,7 @@ public partial class CourtGraphic
         StopReplay();
         Cursor = null;
         Filter();
+        await TellFilterAsync();
         await UnpinAsync();
     }
 

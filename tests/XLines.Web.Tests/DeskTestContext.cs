@@ -21,8 +21,11 @@ public abstract class DeskTestContext : XLines.Desk.Testing.DeskTestContext
         Services.AddSingleton<XLines.Core.Contracts.IDataTier>(XLines.Core.Contracts.FullDataTier.Instance);
         // The windows' data services, over whichever IDbContextFactory a test registers.
         XLines.Web.Services.PanelDataRegistration.AddXLinesPanelData(Services);
-        // The Gamecast's Save key reads whether its game is saved; with no database behind it, none is.
-        Services.AddSingleton<XLines.Data.Gamecast.IReplays, XLines.Web.Tests.Support.FakeReplays>();
+        // What the Gamecast's operator keys ask for (SaveGameKey, KeepMoment): no game saved, somewhere to
+        // say so, and no database behind the journal until a test brings one.
+        Services.AddSingleton<XLines.Data.Gamecast.IReplays>(new Support.FakeReplays());
+        Services.AddScoped<XLines.Desk.Primitives.DeskToasts>();
+        Services.AddSingleton<Microsoft.EntityFrameworkCore.IDbContextFactory<XLines.Data.XLinesDbContext>>(new Support.UnreachableFactory());
         // Line movement's, as Program.cs registers it; a test that hands the window its own replaces it.
         Services.AddScoped<XLines.Web.Services.ILineMovementData, XLines.Web.Services.LineMovementData>();
     }

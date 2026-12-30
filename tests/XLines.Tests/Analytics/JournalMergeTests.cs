@@ -103,6 +103,20 @@ public class JournalMergeTests
         Assert.Equal(MergeAction.Unchanged, JournalMerge.Row<string>(new(T0, "100"), null, new(T0.AddHours(1), "100")));
     }
 
+    private static KeptMoments Kept(params long[] sequences)
+        => KeptMoments.Of(sequences.Select(s => new KeptMoment { Sequence = s, Words = $"Play {s}" }));
+
+    [Fact]
+    public void Kept_moments_are_content_whatever_order_they_are_listed_in()
+    {
+        Assert.Equal(Content() with { Moments = Kept(1, 2) }, Content() with { Moments = Kept(2, 1) });
+        Assert.Equal((Content() with { Moments = Kept(1, 2) }).GetHashCode(), (Content() with { Moments = Kept(2, 1) }).GetHashCode());
+
+        var here = V(T0, Content() with { Moments = Kept(1) });
+        Assert.Equal(MergeAction.Update, JournalMerge.Entry(here, null, V(T0.AddHours(1), Content() with { Moments = Kept(1, 2) })));
+        Assert.Equal(MergeAction.Conflict, JournalMerge.Entry(here, null, V(T0, Content() with { Moments = Kept(2) })));
+    }
+
     [Fact]
     public void A_file_of_another_format_is_refused()
     {

@@ -433,8 +433,8 @@
                   CanReplay="@(Replay ? latest is not null && (!whole || Moves is not null) : latest is not null || ReplayLast.HasDelegate)"
                   ReplayTitle="@(Replay ? "Replay this play" : "Replay the last play")"
                   Moves="Moves" OnGroupBy="OnDriveBy"
-                  Segments="@(Moves is not null ? Segments() : null)" OnSeek="SeekAsync" Stepper="@(Replay && _all.Count > 1)"
-                  Playing="Playing" Value="value" Steps="_all.Count"
+                  Segments="@(Moves is not null ? Segments() : null)" OnSeek="SeekAsync" Stepper="@(Replay && (Transport?.Ready ?? _all.Count > 1))"
+                  Playing="Playing" Value="value" Steps="_all.Count" Running="@Transport?.Running" Transport="Transport" OnTransport="OnTransport"
                   OnReplay="ReplayLatest" OnToggle="TogglePlay" OnBack="BackAsync" OnNext="NextAsync" />
 
     @if (!string.IsNullOrWhiteSpace(Situation) || !string.IsNullOrWhiteSpace(LastPlay))

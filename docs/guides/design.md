@@ -361,7 +361,7 @@ behind it *together*; a page-based UI can only ever show one. Pages fought the p
   A panel subscribes to `DeskSignals` topics and reloads when the data under it changes.
 - **Workspaces** are named lists of window keys in row order — "Morning triage" (ops,
   incidents, runs), "Line watch" (the board beside a movement chart), "Review" (journal beside
-  performance), "Bet a game" (board, journal, performance). `ApplyWorkspace` opens them at
+  performance), "Bet a game" (board, journal, performance), "Replay" (the games held for replay, beside the journal). `ApplyWorkspace` opens them at
   their default widths, so a workspace fits any screen; `SaveWorkspace` records the operator's
   own from the windows that open on nothing.
 - **The desk survives a reload.** `DeskLayout` — open windows, order, widths as fractions of

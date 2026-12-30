@@ -1,3 +1,4 @@
+@using XLines.Data.Changes
 @using XLines.Data.Gamecast
 @implements IDisposable
 @inject IReplays Replays
@@ -7,32 +8,47 @@
 @inject ILogger<SaveGameKey> Log
 
 @*
-    The Gamecast's Save key: keeps the game on the Replays list until it is let go. Once saved it says
-    so and is the way to let go, with Undo on the notice rather than a question first (HIG, Undo and
-    redo). The operator's alone (ADR 0018): a visitor is drawn no key, and the press refuses one.
+    The scoreboard's key that keeps this game in the Replays window. Its plays stay either way: being
+    held decides only what that list offers (ADR 0036). Once saved the key says so, and
+    asks before it lets the game go. Beside it, why a game nobody saved is kept and until when: a wager
+    holds it for a week. The operator's alone (ADR 0018). The Vue desk's SaveGame.vue.
 
-    Nothing is drawn until the game's save has been read, so the key never offers what is already done.
+    Nothing is drawn until the game's holding has been read, so the key never offers what is already done.
 *@
 
-@if (Manager.Access.CanOperate && _saved is { } saved)
+@if (Manager.Access.CanOperate && _game is { } game)
 {
-    <DeskButton Icon="@(saved ? DeskIcons.Bookmark : DeskIcons.BookmarkAdd)" Class="savegame"
-                Title="@(saved ? "Saved in Replays. Press to remove it" : "Keep this game in Replays, to watch again")"
-                aria-label="@(saved ? $"Remove {Name} from your saved games" : $"Save {Name}")"
-                Busy="_busy" OnClick="@(() => SetAsync(!saved))">
-        @(saved ? "Saved" : "Save game")
-    </DeskButton>
+    <span class="savegame">
+        @if (_asking)
+        {
+            <InlineConfirm ConfirmLabel="Remove" Destructive="true" Busy="_busy"
+                           OnConfirm="() => SetAsync(false)" OnCancel="() => _asking = false">Remove this game from your saved games?</InlineConfirm>
+        }
+        else
+        {
+            @if (!game.Saved && ReplayText.UntilText(game) is { } until)
+            {
+                <span class="savegame__why" title="@HeldTitle">Kept @until<span class="sr-only">. @HeldTitle</span></span>
+            }
+            <DeskButton Class="savegame__key" Icon="@(game.Saved ? DeskIcons.Bookmark : DeskIcons.BookmarkAdd)" Busy="_busy"
+                        Title="@(game.SavedAt is { } at ? $"Saved {DisplayTime.Format(at, "ddd, MMM d")}. Press to remove it from your saved games" : "Save this game, to replay it from the Replays window")"
+                        OnClick="@(() => game.Saved ? AskAsync() : SetAsync(true))">
+                @(game.Saved ? "Saved" : "Save game")
+            </DeskButton>
+        }
+    </span>
 }
 
 @code {
+    private const string HeldTitle = "Games you have a wager on are kept for 7 days from their start";
+
     [Parameter, EditorRequired] public int GameId { get; set; }
 
-    /// <summary>The game in full, for the key's name.</summary>
-    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
-
-    private bool? _saved;
+    private ReplayGame? _game;
     private int? _of;
+    private int _reads;
     private bool _busy;
+    private bool _asking;
     private bool _gone;
 
     protected override void OnInitialized() => Signals.Changed += OnSignal;
@@ -42,18 +58,19 @@
         if (_of == GameId)
             return;
 
-        (_of, _saved) = (GameId, null);
+        (_of, _game, _asking) = (GameId, null, false);
         await ReadAsync();
     }
 
-    // Saved or let go in the Replays window, or on the other desk: a journal notice (DataTopics.For).
+    // Saved or let go in the Replays window or on the other desk, or a wager logged: a journal notice.
     private void OnSignal(IReadOnlySet<string> tokens)
     {
         if (tokens.Contains(DataTopics.Journal))
             _ = InvokeAsync(async () =>
             {
                 await ReadAsync();
-                StateHasChanged();
+                if (!_gone)
+                    StateHasChanged();
             });
     }
 
@@ -62,70 +79,65 @@
         if (_gone || !Manager.Access.CanOperate)
             return;
 
-        var gameId = GameId;
+        var read = ++_reads;
         try
         {
-            var game = await Replays.GameAsync(gameId, withWagers: false);
-            if (!_gone && gameId == GameId)
-                _saved = game?.Saved;
+            var game = await Replays.GameAsync(GameId, withWagers: true);
+            if (!_gone && read == _reads)
+                _game = game;
         }
         catch (Exception ex)
         {
-            // The Gamecast is the window; its Save key failing to read leaves what it last said.
-            Log.LogWarning(ex, "Whether game {GameId} is saved was not read", gameId);
+            // The Gamecast is the window; its key failing to read leaves what it last said.
+            Log.LogWarning(ex, "Whether game {GameId} is saved was not read", GameId);
         }
+    }
+
+    private Task AskAsync()
+    {
+        _asking = true;
+        return Task.CompletedTask;
     }
 
     private async Task SetAsync(bool save)
     {
-        if (_busy || !Manager.Access.CanOperate)
+        if (_busy || !Manager.Access.CanOperate || _game is not { } was)
             return;
 
         var gameId = GameId;
         _busy = true;
         try
         {
-            if (save)
+            if (!save)
             {
-                if (await Replays.SaveAsync(gameId))
-                    Toasts.Success("Game saved. It is in Replays, under Analytics.");
-                else
-                    Toasts.Fail($"{Name} was not saved: the game is no longer held.");
+                await Replays.UnsaveAsync(gameId);
+                // Read again first: only once it is let go does the game say that a wager keeps it still.
+                await ReadAsync();
+                Toasts.Success(ReplayText.UnsavedText(_game ?? was));
+                return;
+            }
+            else if (!await Replays.SaveAsync(gameId))
+            {
+                Toasts.Fail("The game was not saved.");
             }
             else
             {
-                await Replays.UnsaveAsync(gameId);
-                Toasts.Removed($"{Name} is no longer saved.", () => _ = InvokeAsync(() => UndoAsync(gameId)));
+                Toasts.Success(was.Game.Status == GameStatus.Scheduled
+                    ? "Game saved. It joins Replays once it starts."
+                    : "Game saved. It is in Replays.");
             }
         }
         catch (Exception ex)
         {
             Log.LogError(ex, "Saving game {GameId} did not go through", gameId);
-            Toasts.Fail(save ? $"{Name} was not saved." : $"{Name} is still saved.");
+            Toasts.Fail(save ? "The game was not saved." : "The game is still saved.");
         }
         finally
         {
-            _busy = false;
+            (_busy, _asking) = (false, false);
         }
 
         await ReadAsync();
-    }
-
-    private async Task UndoAsync(int gameId)
-    {
-        try
-        {
-            await Replays.SaveAsync(gameId);
-        }
-        catch (Exception ex)
-        {
-            Log.LogError(ex, "Saving game {GameId} again did not go through", gameId);
-            Toasts.Fail("The game was not saved again.");
-        }
-
-        await ReadAsync();
-        if (!_gone)
-            StateHasChanged();
     }
 
     public void Dispose()

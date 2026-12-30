@@ -90,8 +90,8 @@ public partial class CourtGraphic
     /// </summary>
     private FlowMoment? Moment()
     {
-        if (Autoplay.Active && Autoplay.Index >= 0 && Autoplay.Index < _shown.Count)
-            return _flow.Moment(_shown[Autoplay.Index].Sequence);
+        if (WatchedAt is { } at)
+            return _flow.Moment(_shown[at].Sequence);
         return Live ? _flow.Moment() : null;
     }
 
@@ -108,6 +108,33 @@ public partial class CourtGraphic
     }
 
     // ---- Replay and watching back --------------------------------------------------------------
+
+    /// <summary>
+    /// The shot a replay is on, by its place among those shown: the window's while the cursor is where
+    /// its list was left, else the court's own; null while nothing is watched back.
+    /// </summary>
+    private int? WatchedAt
+    {
+        get
+        {
+            int? at = Transport is not null ? (Transport is { At: not null } ? Cursor : null)
+                : Autoplay.Active ? Autoplay.Index : null;
+            return at is >= 0 && at < _shown.Count ? at : null;
+        }
+    }
+
+    /// <summary>Whether the shot at <paramref name="index"/> is still to come in the shots watched back.</summary>
+    private bool Ahead(int index) => Transport is null ? Autoplay.Ahead(index) : WatchedAt is { } at && index > at;
+
+    /// <summary>The play the window's replay has just put up flies, whether or not the court stood on it already.</summary>
+    private void PlayPutUp()
+    {
+        if (!TakeRaised() || Chosen is not { } sequence || IndexShown(sequence) is not (>= 0 and var at))
+            return;
+
+        StepTo(at);
+        _pinnedSequence = sequence;
+    }
 
     /// <summary>
     /// How many of the shots shown can be watched back: a final's, all of them; while the game is
@@ -168,6 +195,12 @@ public partial class CourtGraphic
     /// </summary>
     private async Task TogglePlay()
     {
+        if (Transport is not null)
+        {
+            await OnTransport.InvokeAsync(new ReplayAsk());
+            return;
+        }
+
         if (Autoplay.Playing)
         {
             PauseWatching();
@@ -207,12 +240,16 @@ public partial class CourtGraphic
     /// <summary>The score the shot being watched left, and where it is: "PHI 54–50 WSH · shot 12 of 40".</summary>
     private string? ReplayLine()
     {
-        if (!Autoplay.Active || Autoplay.Index < 0 || Autoplay.Index >= _shown.Count)
+        if (WatchedAt is not { } index)
             return null;
 
-        var at = $"shot {Count(Autoplay.Index + 1)} of {Count(Autoplay.Count)}";
-        return _bySequence.TryGetValue(_shown[Autoplay.Index].Sequence, out var play) && play.AwayScore is { } a && play.HomeScore is { } h
-            ? $"{AwayAbbrev} {Count(a)}–{Count(h)} {HomeAbbrev} · {at}"
+        // The window's list may be of fewer shots than the court shows (the made ones), and says its own.
+        var at = Transport is null ? $"shot {Count(index + 1)} of {Count(Autoplay.Count)}" : Transport.Value.Running;
+        if (at is null)
+            return null;
+
+        return _bySequence.TryGetValue(_shown[index].Sequence, out var play) && play.AwayScore is { } a && play.HomeScore is { } h
+            ? $"{AwayAbbrev} {Count(a)}–{Count(h)} {HomeAbbrev} · {char.ToLowerInvariant(at[0]) + at[1..]}"
             : char.ToUpperInvariant(at[0]) + at[1..];
     }
 

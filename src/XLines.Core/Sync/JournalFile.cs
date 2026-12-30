@@ -147,6 +147,13 @@ public sealed record JournalFileEntry
     public string? ClosingFairBasis { get; init; }
     public string? Note { get; init; }
 
+    /// <summary>
+    /// The plays kept against the bet, each by the provider's sequence within <see cref="Game"/>.
+    /// Null in a file from a build that did not keep any: that file says nothing of them, which is
+    /// not the same as saying there are none.
+    /// </summary>
+    public List<KeptMoment>? KeptMoments { get; init; }
+
     /// <summary>How a report names the bet: its game or market, the side and the book.</summary>
     public string Describe()
         => $"{(Game?.ToString() ?? FreeTextMarket ?? Market)}: {Outcome} at {Book}, placed {PlacedAt.UtcDateTime:yyyy-MM-dd}";

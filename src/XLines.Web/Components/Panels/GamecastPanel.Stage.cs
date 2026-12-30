@@ -64,12 +64,13 @@ public partial class GamecastPanel
             list.Add(new(Sections.Wager, WagerKey.PlaceLabel, "Log a bet on this game, beside the gamecast"));
 
         if (Manager.Access.CanOperate && _bets.Count > 0)
-            list.Add(new(Sections.Bets, "Your bets", GameBetsCard.SummaryOf(_bets, game.Status == GameStatus.Live ? game : null)));
+            list.Add(new(Sections.Bets, "Your bets", GameBetsCard.SummaryOf(BetsShown(), game.Status == GameStatus.Live ? game : null)));
 
         if (Data.ShowsInjuries(header.SportKey))
-            list.Add(new(Sections.Injuries, "Injuries", InjuriesDetail(header)));
+            list.Add(new(Sections.Injuries, "Injuries", Unspoiled ? null : InjuriesDetail(header)));
 
-        if (_box is { IsEmpty: false })
+        // Offered while the game is watched unspoiled too, where it waits behind "Show the final".
+        if ((_whole is { } whole ? whole.Box : _box) is { IsEmpty: false })
             list.Add(new(Sections.Box, "Box score"));
 
         return list;
