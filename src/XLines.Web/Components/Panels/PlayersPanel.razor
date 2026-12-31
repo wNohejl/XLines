@@ -166,6 +166,7 @@ else
         _search = value ?? string.Empty;
 
         _pending?.Cancel();
+        _pending?.Dispose();
         _pending = new CancellationTokenSource();
 
         try

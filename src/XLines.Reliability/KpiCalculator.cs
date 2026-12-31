@@ -131,7 +131,6 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
     public async Task<SourceHealth> GetHealthAsync(
         Source source, TimeSpan successWindow, int baselineDays, CancellationToken ct = default)
     {
-        var freshness = await GetFreshnessMinutesAsync(source.Id, ct);
         var (rate, count) = await GetSuccessRateAsync(source.Id, successWindow, ct);
         var volumeRatio = await GetVolumeRatioAsync(source.Id, baselineDays, ct);
 
@@ -140,6 +139,8 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
             .OrderByDescending(r => r.StartedAt)
             .Select(r => (DateTimeOffset?)r.StartedAt)
             .FirstOrDefaultAsync(ct);
+
+        double? freshness = lastSuccess is null ? null : (_clock.GetUtcNow() - lastSuccess.Value).TotalMinutes;
 
         var lastRun = await db.IngestionRuns
             .Where(r => r.SourceId == source.Id)

@@ -51,4 +51,17 @@ public static class TestDatabases
 
         return connection;
     }
+    /// <summary>
+    /// A moment roughly <paramref name="ago"/> in the past, but never earlier than the first of
+    /// the month: credit budgets reset monthly, so spend seeded at "now minus a while" lands in
+    /// last month when the suite runs just after a reset, reads as zero, and the test fails on a
+    /// date rather than on a behaviour.
+    /// </summary>
+    public static DateTimeOffset EarlierThisMonth(TimeSpan ago)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var monthStart = XLines.Data.MonthlyCredits.MonthStart(now);
+
+        return now - ago < monthStart ? monthStart : now - ago;
+    }
 }

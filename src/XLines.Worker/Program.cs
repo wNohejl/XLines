@@ -99,7 +99,9 @@ if (job is null)
     builder.Services.AddXLinesReliabilityEvaluator();
 }
 
-var host = builder.Build();
+// Disposed on every way out: a single job returns without RunAsync, and its last log lines and
+// telemetry are flushed only when the host is.
+using var host = builder.Build();
 
 // A single `--job` runs outside the host's lifetime (no RunAsync), so nothing stopped it on Ctrl+C
 // or `docker stop` but killing the process mid-write. Both cancel this token instead, which every

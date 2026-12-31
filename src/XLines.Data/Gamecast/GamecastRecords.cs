@@ -165,8 +165,8 @@ public sealed record GamecastDrive(
 /// <summary>
 /// What the window reads in one go: plays in order (ties by id), drives in order, and the newest
 /// <see cref="GamePlay.UpdatedAt"/>/<see cref="GameDrive.UpdatedAt"/> among the rows read — the
-/// database's own clock, never the reader's — as the watermark for the next read. Null when no row
-/// has been read. Immutable: one snapshot may be handed to every window open on the game.
+/// writers' clock (see <c>GamecastService.ChangeOverlap</c>), never the reader's — as the watermark
+/// for the next read. Null when no row has been read. Immutable: one snapshot may be handed to every window open on the game.
 /// </summary>
 public sealed record GamecastRows(
     IReadOnlyList<GamecastPlay> Plays,

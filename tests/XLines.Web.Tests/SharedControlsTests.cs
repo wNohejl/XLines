@@ -163,7 +163,6 @@ public class SharedControlsTests : DeskTestContext
 
         // A door that names no side lands on none: the operator chooses the bet.
         Assert.Null(SelectionChoice.Land(row, null, null, null));
-        Assert.Equal(-128, SelectionChoice.MostValue(row)!.PriceAmerican);
 
         Assert.Equal(-105, SelectionChoice.Land(row, Markets.Spread, BoardRows.Away, null)!.PriceAmerican);
         Assert.Equal(-135, SelectionChoice.Land(row, Markets.Moneyline, BoardRows.Home, "fanduel")!.PriceAmerican);

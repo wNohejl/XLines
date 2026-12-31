@@ -19,7 +19,6 @@ public class DeskGridTests : DeskTestContext
 
     internal static IReadOnlyList<Row> AllRows => Rows;
 
-    internal static IReadOnlyList<Row> Row2Hidden => [Rows[0], Rows[2]];
 
     private static RenderFragment Columns => b =>
     {

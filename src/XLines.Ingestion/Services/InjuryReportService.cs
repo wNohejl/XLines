@@ -29,7 +29,7 @@ namespace XLines.Ingestion.Services;
 /// weeks ago falls off the bottom as Active entries push him out — his absence says the list is
 /// full, not that he is well. Instead a status ages: the Board reads one the report has not
 /// repeated within <see cref="Player.InjuryStatusLife"/> as no status
-/// (<c>BoardService.CurrentInjuries</c>).
+/// (<c>BoardComposer.CurrentInjuries</c>).
 /// </para>
 /// </summary>
 public class InjuryReportService(
@@ -69,7 +69,7 @@ public class InjuryReportService(
         {
             report = await source.FetchInjuriesAsync(sportKey, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "{Source}/{Sport}: injury report unavailable", source.Key, sportKey);
 

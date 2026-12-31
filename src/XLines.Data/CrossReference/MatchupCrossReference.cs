@@ -191,7 +191,8 @@ public class MatchupCrossReference(XLinesDbContext db, IDataTier? tier = null, T
                 Status: g.Status);
         }).ToList();
 
-        var roster = await RosterFormAsync(teamId, since, now, maxPlayers, seasonYear, ct);
+        // A caller after the record alone asks for no players: the season's stat lines are not read for none.
+        IReadOnlyList<PlayerForm> roster = maxPlayers <= 0 ? [] : await RosterFormAsync(teamId, since, now, maxPlayers, seasonYear, ct);
 
         return new TeamForm(team, recent, roster);
     }

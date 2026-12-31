@@ -98,12 +98,7 @@ public static class StandingsMath
         => gamesBack <= 0 ? "-" : gamesBack % 1 == 0 ? $"{gamesBack:0}" : $"{gamesBack:0.0}";
 
     /// <summary>1st, 2nd, 3rd, 4th ... 11th, 12th, 13th, 21st.</summary>
-    public static string Ordinal(int n)
-    {
-        var teen = n % 100 is >= 11 and <= 13;
-
-        return n + (teen ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
-    }
+    public static string Ordinal(int n) => Periods.Ordinal(n);
 
     /// <summary>
     /// A club's place in a field by a value, 1 being the highest (or lowest, with

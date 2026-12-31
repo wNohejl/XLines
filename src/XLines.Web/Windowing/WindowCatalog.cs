@@ -1,7 +1,6 @@
 using XLines.Desk;
 using XLines.Desk.Windowing;
 using XLines.Web.Components.Panels;
-using MudBlazor;
 
 namespace XLines.Web.Windowing;
 
@@ -62,7 +61,7 @@ public static class WindowCatalog
     public const string Player = "player";
     public const string HeadToHead = "h2h";
 
-    /// <summary>One game play by play while it is on (spec 2026-10-24 §6.1). NFL only for now.</summary>
+    /// <summary>One game play by play while it is on (spec 2026-10-24 §6.1): the NFL and the NBA.</summary>
     public const string Gamecast = "gamecast";
 
     public static readonly IReadOnlyList<WindowDefinition> All =
@@ -155,12 +154,12 @@ public static class WindowCatalog
         {
             Key = Gamecast,
             RequiresSubject = true,
-            ReachedBy = "Press Gamecast on an NFL game, or on a live NFL row on the Board.",
+            ReachedBy = "Press Gamecast wherever a started NFL or NBA game is named, or find the game in search.",
             Title = "Gamecast",
             Icon = DeskIcons.SportsFootball,
             Group = "Data",
             ComponentType = typeof(GamecastPanel),
-            Description = "One NFL game play by play: the field, the drives, the win probability and the scoring.",
+            Description = "One NFL or NBA game play by play: the field or the court, the drives, the win probability and the scoring.",
             // A drive log and a chart read at a little under the Game window's width.
             DefaultWeight = 1.4,
             MinWidth = 480,

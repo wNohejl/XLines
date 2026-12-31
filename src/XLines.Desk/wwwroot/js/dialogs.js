@@ -218,9 +218,6 @@ export function place(dialog, index) {
     }
 }
 
-/// Kept for callers that still say cascade: the same placement.
-export const cascade = place;
-
 /// Stops watching a dialog that is closing.
 export function release(dialog) {
     placed.get(dialog)?.disconnect();

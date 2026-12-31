@@ -74,7 +74,7 @@ public partial class EspnStatsAdapter
                 bouts = ParseFightCenter(center.RootElement, sportKey, card.Rounds,
                     withResults ? players : null, withResults ? stats : null).ToList();
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 // The scoreboard has already read the card once. Without the fight center a bout
                 // loses its method and its place on the card, not its fighters or its result.
@@ -97,7 +97,7 @@ public partial class EspnStatsAdapter
                         new ClosingLineRequest(bout.SourceGameId, bout.HomeTeamName, bout.AwayTeamName, bout.StartsAt, card.EventId), ct));
                     requests++;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     // A line is a reference; its absence must not cost the card.
                     logger.LogDebug(ex, "{Source}: no closing odds for bout {GameId}", SourceKey, bout.SourceGameId);

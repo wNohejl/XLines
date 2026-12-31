@@ -93,7 +93,7 @@ public abstract partial class GraphicScrubber : ComponentBase, IDisposable
     /// <summary>Set when a step disabled the button pressed: focus goes to the slider once the render reaches the browser.</summary>
     protected bool FocusSliderAfterRender { get; set; }
 
-    private bool _held;
+    private string? _heldId;
 
     /// <summary>Each mark's handlers, made once a play rather than three lambdas a play a render.</summary>
     private readonly Dictionary<long, MarkHands> _hands = [];
@@ -291,9 +291,11 @@ public abstract partial class GraphicScrubber : ComponentBase, IDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_held && SliderDrawn)
+        // Per element, not once: a slider drawn again (a court emptied and refilled) is a new
+        // element, and its keys would otherwise scroll the window too.
+        if (SliderDrawn && Slider.Id != _heldId)
         {
-            _held = true;
+            _heldId = Slider.Id;
             await CallAsync(KeysModule, "holdKeys", Slider);
         }
 

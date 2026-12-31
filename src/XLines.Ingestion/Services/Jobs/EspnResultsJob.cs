@@ -57,7 +57,7 @@ internal sealed class EspnResultsJob(
         // Nothing outstanding still means yesterday, so pressing the button by hand does
         // something sensible on a desk that is already up to date.
         if (owed.Count == 0)
-            owed = [LeagueClock.Today().AddDays(-1)];
+            owed = [LeagueClock.Today(clock).AddDays(-1)];
 
         // A date that has been swept and is still owed is one a sweep does not heal — a game
         // ESPN never lists as final, or one whose event has moved to another date. Walking it

@@ -105,8 +105,8 @@ public class UnattendedLineReserveTests(PostgresFixture fixture)
             {
                 SourceId = await db.Sources.Where(s => s.Key == SourceAccounts.TheOddsApi).Select(s => s.Id).SingleAsync(),
                 JobKey = "odds:lines",
-                StartedAt = DateTimeOffset.UtcNow.AddHours(-3),
-                FinishedAt = DateTimeOffset.UtcNow.AddHours(-3),
+                StartedAt = TestDatabases.EarlierThisMonth(TimeSpan.FromHours(3)),
+                FinishedAt = TestDatabases.EarlierThisMonth(TimeSpan.FromHours(3)),
                 Status = RunStatus.Success,
                 RequestsMade = 1,
                 CreditsSpent = spent

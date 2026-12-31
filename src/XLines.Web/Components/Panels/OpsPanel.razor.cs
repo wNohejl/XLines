@@ -473,6 +473,7 @@ public partial class OpsPanel : PanelBase
             if (sport is null)
             {
                 Toasts.Warn("Drill skipped — no league is configured to scan.");
+                Report(PulseState.Healthy);
                 return;
             }
 

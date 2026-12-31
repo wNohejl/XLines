@@ -78,7 +78,7 @@ public partial class EspnStatsAdapter(HttpClient http, ILogger<EspnStatsAdapter>
         var url = $"{path}/scoreboard?dates={date:yyyyMMdd}";
 
         using var doc = await GetJsonAsync(url, ct);
-        var games = ParseScoreboard(doc.RootElement, sportKey, clock.GetUtcNow()).ToList();
+        var games = ParseScoreboard(doc.RootElement, sportKey).ToList();
 
         logger.LogInformation("{Source}: {Sport} {Date} -> {Count} games",
             SourceKey, sportKey, date, games.Count);
@@ -209,7 +209,7 @@ public partial class EspnStatsAdapter(HttpClient http, ILogger<EspnStatsAdapter>
                         new ClosingLineRequest(game.SourceGameId, game.HomeTeamName, game.AwayTeamName, game.StartsAt), ct));
                     requests++;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     // A line is a reference; its absence must not cost the box score.
                     logger.LogDebug(ex, "{Source}: no closing odds for {GameId}", SourceKey, game.SourceGameId);

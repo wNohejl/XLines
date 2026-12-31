@@ -138,8 +138,8 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
         {
             SourceId = await SourceIdAsync(db, SourceAccounts.TheOddsApi),
             JobKey = "odds:lines:mlb",
-            StartedAt = DateTimeOffset.UtcNow.AddMinutes(-30),
-            FinishedAt = DateTimeOffset.UtcNow.AddMinutes(-30),
+            StartedAt = TestDatabases.EarlierThisMonth(TimeSpan.FromMinutes(30)),
+            FinishedAt = TestDatabases.EarlierThisMonth(TimeSpan.FromMinutes(30)),
             Status = RunStatus.Success,
             RequestsMade = 1,
             CreditsSpent = credits

@@ -222,11 +222,4 @@ public class AlertEngine(
             .OrderByDescending(a => a.Severity)
             .ThenByDescending(a => a.TriggeredAt)
             .ToListAsync(ct);
-
-    public async Task<IReadOnlyList<Alert>> GetRecentAlertsAsync(int take = 50, CancellationToken ct = default)
-        => await db.Alerts
-            .Include(a => a.Source)
-            .OrderByDescending(a => a.TriggeredAt)
-            .Take(take)
-            .ToListAsync(ct);
 }

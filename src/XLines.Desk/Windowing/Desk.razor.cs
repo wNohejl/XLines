@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
+using XLines.Desk.Primitives;
 
 namespace XLines.Desk.Windowing;
 
@@ -11,6 +12,7 @@ public partial class Desk
     [Inject] private DeskFollowUps FollowUps { get; set; } = default!;
     [Inject] private DeskBrand Brand { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IDeskAlerts Alerts { get; set; } = default!;
 
     private IJSObjectReference? _module;
     private DotNetObjectReference<Desk>? _self;
@@ -216,11 +218,25 @@ public partial class Desk
     /// road, so a window holding unsaved input asks first.
     /// </summary>
     [JSInvokable]
-    public void OnCloseRequested(string? id)
+    public async Task OnCloseRequested(string? id)
     {
-        if ((id ?? Manager.FocusedId) is { } target)
-            Manager.TryClose(target);
+        if (_askingToClose || (id ?? Manager.FocusedId) is not { } target || Manager.Find(target) is not { } window)
+            return;
+
+        _askingToClose = true;
+
+        try
+        {
+            await WindowClosing.CloseAsync(Manager, Alerts, window);
+        }
+        finally
+        {
+            _askingToClose = false;
+        }
     }
+
+    /// <summary>One question at a time: a second Alt+W while the alert is up does not stack another.</summary>
+    private bool _askingToClose;
 
     /// <summary>
     /// Ctrl+Shift+] and Ctrl+Shift+[ outside a field: the focused column's next tab, or the one

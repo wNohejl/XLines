@@ -148,6 +148,7 @@ public class GamePresentationTests
     [InlineData("Boston Red Sox", "Red Sox")]
     [InlineData("Chicago White Sox", "White Sox")]
     [InlineData("Toronto Blue Jays", "Blue Jays")]
+    [InlineData("Portland Trail Blazers", "Trail Blazers")]
     [InlineData("Athletics", "Athletics")]
     [InlineData("  Kansas City Chiefs ", "Chiefs")]
     public void ATeamReadsByItsNickname(string name, string expected)

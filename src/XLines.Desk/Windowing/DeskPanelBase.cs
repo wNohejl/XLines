@@ -288,8 +288,10 @@ public abstract class DeskPanelBase : ComponentBase, IDisposable
                 StateHasChanged();
             });
         }
-        catch (Exception) when (!_disposed)
+        catch (Exception ex) when (!_disposed)
         {
+            Log.LogError(ex, "{Panel} did not refresh", GetType().Name);
+
             // A refresh nobody asked for must not take the circuit down; the pulse says it
             // failed, and the next change or a click tries again.
             Report(PulseState.Warn, "refresh failed");

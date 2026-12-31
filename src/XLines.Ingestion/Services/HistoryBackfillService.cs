@@ -183,14 +183,6 @@ public class HistoryBackfillService(
     }
 
     /// <summary>
-    /// Walks the configured window, newest day first.
-    ///
-    /// Newest-first is deliberate. A backfill is long and can be stopped at any point, so the
-    /// order decides what you are left holding when it is: recent history is what the
-    /// analytics actually read, and finishing "last month" beats getting a third of the way
-    /// through a year that starts eleven months ago.
-    /// </summary>
-    /// <summary>
     /// Forgets which days have been walked, so the next run fetches them again.
     ///
     /// <para>
@@ -229,6 +221,14 @@ public class HistoryBackfillService(
         return count;
     }
 
+    /// <summary>
+    /// Walks the configured window, newest day first.
+    ///
+    /// Newest-first is deliberate. A backfill is long and can be stopped at any point, so the
+    /// order decides what you are left holding when it is: recent history is what the
+    /// analytics actually read, and finishing "last month" beats getting a third of the way
+    /// through a year that starts eleven months ago.
+    /// </summary>
     public async Task<BackfillReport> RunAsync(
         IProgress<BackfillProgress>? progress,
         CancellationToken ct,
@@ -475,7 +475,7 @@ public class HistoryBackfillService(
             // runs, which is what makes a stalled backfill visible on the Ops dashboard.
             result = await stats.IngestAsync(source, sport.Key, JobKey, date, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             result = new IngestionOutcome(0, RunStatus.Failed, 0, RunRecord.Describe(ex));
         }
@@ -486,8 +486,9 @@ public class HistoryBackfillService(
 
         var error = result.Status == RunStatus.Success ? null : result.Error ?? "Run did not succeed.";
 
-        var dayStart = new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var dayEnd = dayStart.AddDays(1);
+        // The league's day, as it was fetched: a night game starts after midnight UTC.
+        var dayStart = LeagueClock.StartOf(date);
+        var dayEnd = LeagueClock.StartOf(date.AddDays(1));
 
         var checkpoint = existing ?? new BackfillCheckpoint
         {

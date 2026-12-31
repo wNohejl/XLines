@@ -25,6 +25,8 @@ public abstract class DeskTestContext : XLines.Desk.Testing.DeskTestContext
         // say so, and no database behind the journal until a test brings one.
         Services.AddSingleton<XLines.Data.Gamecast.IReplays>(new Support.FakeReplays());
         Services.AddScoped<XLines.Desk.Primitives.DeskToasts>();
+        // The wager form asks before a pull that spends credits; the answer is yes unless a test says otherwise.
+        Services.AddSingleton<XLines.Desk.Primitives.IDeskAlerts>(new XLines.Desk.Testing.FakeAlerts());
         Services.AddSingleton<Microsoft.EntityFrameworkCore.IDbContextFactory<XLines.Data.XLinesDbContext>>(new Support.UnreachableFactory());
         // Line movement's, as Program.cs registers it; a test that hands the window its own replaces it.
         Services.AddScoped<XLines.Web.Services.ILineMovementData, XLines.Web.Services.LineMovementData>();

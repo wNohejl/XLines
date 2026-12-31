@@ -62,7 +62,7 @@ public class ReliabilityEvaluator(
             await alerts.EvaluateAsync(ct);
             await AutoOpenIncidentsAsync(scope.ServiceProvider, ct);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogError(ex, "Reliability evaluation failed; will retry next interval");
         }

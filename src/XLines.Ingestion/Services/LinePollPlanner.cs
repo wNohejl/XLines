@@ -444,14 +444,6 @@ public class LinePollPlanner(
 
         return await ScoresPlanAsync(now, ct) is { Automatic: true } plan ? plan.ToMonthEnd : 0;
     }
-
-    /// <summary>
-    /// Whether a scan is worth making at all: something in a priced league has to be starting
-    /// soon enough for its price to still be moving. A quiet slate should spend nothing. It used
-    /// to ask of every game in the database, so a league nobody prices kept the scans going.
-    /// </summary>
-    public async Task<bool> HasWatchableGamesAsync(CancellationToken ct = default)
-        => (await NextStartsAsync(clock.GetUtcNow(), ct)).Count > 0;
 }
 
 /// <summary>The chosen cadence, and enough context to explain it on screen.</summary>

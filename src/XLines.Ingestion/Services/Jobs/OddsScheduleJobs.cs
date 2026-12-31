@@ -63,7 +63,7 @@ internal sealed class OddsFixturesJob(
                 return new JobOutcome(JobKeys.OddsFixtures, false, 0, 0, JobSupport.NoScheduleSource(registry));
 
             var outcome = await scope.ServiceProvider.GetRequiredService<StatsIngestionService>()
-                .IngestFixturesAsync(source, sportKey, JobKeys.OddsFixtures, LeagueClock.Today(), ct);
+                .IngestFixturesAsync(source, sportKey, JobKeys.OddsFixtures, LeagueClock.Today(scope.ServiceProvider.GetRequiredService<TimeProvider>()), ct);
 
             rows += outcome.RowsIngested;
             leagues++;

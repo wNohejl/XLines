@@ -144,7 +144,7 @@ public class FighterProfileService(
                     written++;
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 // One fighter ESPN cannot describe must not cost the rest of the card.
                 failures++;

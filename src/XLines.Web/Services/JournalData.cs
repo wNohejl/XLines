@@ -150,8 +150,10 @@ public sealed class JournalData(IDbContextFactory<XLinesDbContext> dbFactory, IS
     {
         await using var db = await dbFactory.CreateDbContextAsync();
 
+        // The sport with it: a window is titled by it, a fight "Red vs Blue" and a game "Away at Home".
         return await db.Games
-            .Include(g => g.HomeTeam).Include(g => g.AwayTeam)
+            .AsNoTracking()
+            .Include(g => g.Sport).Include(g => g.HomeTeam).Include(g => g.AwayTeam)
             .FirstOrDefaultAsync(g => g.Id == gameId);
     }
 }

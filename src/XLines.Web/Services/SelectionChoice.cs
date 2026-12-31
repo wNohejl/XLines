@@ -55,7 +55,6 @@ public sealed record SelectionChoice(string Market, string Outcome, BestOffer? O
     /// question, every side offered and none chosen. It used to land on the side with the most
     /// value, so the window opened with a bet already made that the operator had not made, its
     /// step folded and the stake asked for next; a bet is the operator's to choose.
-    /// <see cref="MostValue"/> is the ranking that used, kept for a hint.
     /// </summary>
     public static WagerOffer? Land(BoardRow? row, string? market, string? outcome, string? book)
     {
@@ -70,16 +69,4 @@ public sealed record SelectionChoice(string Market, string Outcome, BestOffer? O
             : (book is not null ? WagerOffer.AtBook(asked.Market, asked.Offer!, book) : null)
               ?? WagerOffer.Best(asked.Market, asked.Offer!);
     }
-
-    /// <summary>
-    /// The side with the most value against the fair price; where nothing can be scored, the
-    /// widest spread between books — they disagree, which is the next best reason to look.
-    /// A suggestion to name, never a choice to make for the operator.
-    /// </summary>
-    public static WagerOffer? MostValue(BoardRow? row)
-        => All(row).Where(c => c.Offer is not null)
-            .OrderByDescending(c => c.Offer!.Ev ?? double.MinValue)
-            .ThenByDescending(c => c.Offer!.EdgePoints ?? 0)
-            .Select(c => WagerOffer.Best(c.Market, c.Offer!))
-            .FirstOrDefault();
 }

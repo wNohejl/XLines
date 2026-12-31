@@ -201,12 +201,9 @@ public class FightService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
         var redIds = red.History.Where(f => f.Opponent is not null).GroupBy(Key).ToDictionary(g => g.Key, g => g.ToList());
         var blueIds = blue.History.Where(f => f.Opponent is not null).GroupBy(Key).ToDictionary(g => g.Key, g => g.ToList());
 
-        // Each other is not a common opponent; that is head to head.
-        var redId = red.Team.ExternalIds.GetValueOrDefault("espn");
-        var blueId = blue.Team.ExternalIds.GetValueOrDefault("espn");
-
+        // Each other is never among them: a fighter is not in his own history as an opponent, so
+        // two who have met hold one another on opposite sides and the intersection drops both.
         return redIds.Keys.Intersect(blueIds.Keys)
-            .Where(k => k != redId && k != blueId)
             .Select(k => new CommonOpponent(redIds[k][0].Opponent!, redIds[k], blueIds[k]))
             .OrderByDescending(c => c.Home.Concat(c.Away).Max(f => f.Date ?? DateTimeOffset.MinValue))
             .ToList();

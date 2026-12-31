@@ -13,7 +13,7 @@ namespace XLines.Ingestion.Adapters;
 /// </summary>
 public partial class EspnStatsAdapter
 {
-    internal static IEnumerable<CanonicalGame> ParseScoreboard(JsonElement root, string sportKey, DateTimeOffset now)
+    internal static IEnumerable<CanonicalGame> ParseScoreboard(JsonElement root, string sportKey)
     {
         if (!root.TryGetProperty("events", out var events) || events.ValueKind != JsonValueKind.Array)
             yield break;
@@ -76,12 +76,13 @@ public partial class EspnStatsAdapter
             if (home is null || away is null)
                 continue;
 
-            var startsAt = e.TryGetProperty("date", out var d)
-                           && DateTimeOffset.TryParse(d.GetString(), CultureInfo.InvariantCulture,
-                               DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                               out var parsedDate)
-                ? parsedDate
-                : now;
+            // No readable start, no game: ESPN is a schedule authority, so a made-up start would
+            // move a game the desk already holds.
+            if (!e.TryGetProperty("date", out var d)
+                || !DateTimeOffset.TryParse(d.GetString(), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                    out var startsAt))
+                continue;
 
             yield return new CanonicalGame(
                 SourceGameId: id,

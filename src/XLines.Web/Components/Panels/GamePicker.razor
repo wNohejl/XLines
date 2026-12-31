@@ -227,6 +227,7 @@
 
         // A query per keystroke was the Players window's mistake; this waits for a pause.
         _pending?.Cancel();
+        _pending?.Dispose();
         _pending = new CancellationTokenSource();
         var token = _pending.Token;
 

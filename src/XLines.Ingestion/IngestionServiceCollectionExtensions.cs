@@ -457,8 +457,4 @@ public static class IngestionServiceCollectionExtensions
 
         return services;
     }
-
-    /// <summary>Resolves the effective ingestion options without needing a scope.</summary>
-    public static IngestionOptions GetIngestionOptions(this IServiceProvider provider)
-        => provider.GetRequiredService<IOptions<IngestionOptions>>().Value;
 }

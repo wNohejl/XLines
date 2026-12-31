@@ -112,8 +112,8 @@ public enum ScoreLeader
 /// </summary>
 public static class TeamNames
 {
-    /// <summary>Nicknames of more than one word, among the MLB and NFL clubs the desk covers.</summary>
-    private static readonly string[] TwoWordNicknames = ["Red Sox", "White Sox", "Blue Jays"];
+    /// <summary>Nicknames of more than one word, among the MLB, NBA and NFL clubs the desk covers.</summary>
+    private static readonly string[] TwoWordNicknames = ["Red Sox", "White Sox", "Blue Jays", "Trail Blazers"];
 
     public static string Short(Team? team, string fallback)
     {

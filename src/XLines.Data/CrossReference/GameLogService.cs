@@ -126,9 +126,14 @@ public class GameLogService(XLinesDbContext db, IDataTier? tier = null, TimeProv
         var home = game.HomeTeamId;
         var away = game.AwayTeamId;
 
+        var now = Clock.GetUtcNow();
+
+        // Before this game and already started: the earlier games of a series still to be played
+        // are not previous meetings.
         var meetings = await db.Games
             .Where(g => g.Id != gameId
                         && g.StartsAt < game.StartsAt
+                        && g.StartsAt <= now
                         && ((g.HomeTeamId == home && g.AwayTeamId == away)
                             || (g.HomeTeamId == away && g.AwayTeamId == home)))
             .OrderByDescending(g => g.StartsAt)

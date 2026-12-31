@@ -218,11 +218,16 @@ public class StandingsService(XLinesDbContext db, IDataTier? tier = null, TimePr
     /// </summary>
     private async Task<IReadOnlyList<InjuredPlayer>> InjuriesAsync(int teamId, DateTimeOffset now, CancellationToken ct)
     {
+        // The injury report is ESPN's (ADR 0024): a visitor is shown none, as the board reads none.
+        if (!Tier.CanSeePersonalUseSources)
+            return [];
+
         var since = now - Player.InjuryStatusLife;
 
         var players = await db.Players.AsNoTracking()
             .Where(p => p.TeamId == teamId && p.InjuryStatus != null && p.InjuryUpdatedAt >= since)
             .OrderBy(p => p.FullName)
+            .Select(p => new { p.Id, p.FullName, p.Position, p.InjuryStatus, p.InjuryNote, p.InjuryUpdatedAt })
             .ToListAsync(ct);
 
         return [.. players

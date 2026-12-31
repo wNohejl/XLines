@@ -179,14 +179,6 @@ public partial class IngestionJobs
         => RunAsync(key, closingScanDay: null, ct);
 
     /// <summary>
-    /// One league's line scan, <c>odds:lines:{sport}</c>, taken as its closing scan: the same job
-    /// a press runs, with its run rows stamped with the league day the scan counts against, which
-    /// is where the daily cap is counted from (<see cref="LinePollPlanner.ClosingScansDueAsync"/>).
-    /// </summary>
-    public Task<JobOutcome> RunClosingScanAsync(string sport, DateOnly leagueDay, CancellationToken ct = default)
-        => RunAsync(OddsLinesPrefix + sport, leagueDay, ct);
-
-    /// <summary>
     /// One league's line scan as the scheduler takes it, paced (<paramref name="closingScanDay"/>
     /// null) or as its closing scan: the same job a press runs, but only when the operator chose
     /// automatic scanning and only while the month affords it above the reserve held for pulls on
@@ -253,18 +245,12 @@ public partial class IngestionJobs
 
             return outcome;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogError(ex, "Job {Job} failed", key);
             return new JobOutcome(key, false, 0, 1, RunRecord.Describe(ex));
         }
     }
-
-    /// <summary>
-    /// "0 closing lines written; 0 of 3 games asked got a close; 520 set aside until their retry date."
-    /// </summary>
-    internal static string ClosingLinesSentence(int rows, int asked, int closed, OwedCloses after)
-        => EspnClosingLinesJob.Sentence(rows, asked, closed, after);
 
     /// <inheritdoc cref="OddsScoresJob.ScoresOwedAsync"/>
     public static Task<ScoresOwed> ScoresOwedAsync(

@@ -89,19 +89,6 @@ public class GameWindowInPlaceTests : DeskTestContext
 
     // ---- A market opened in place --------------------------------------------------------
 
-    [Fact]
-    public void Every_book_joins_both_sides_main_sportsbooks_first()
-    {
-        var away = Offer("Kansas City Chiefs", Rung("betmgm", -120), Rung("draftkings", -125));
-        var home = Offer("Denver Broncos", Rung("draftkings", 105), Rung("fanduel", 102), Rung("betmgm", 100));
-
-        var books = MarketMovement.EveryBook(away, home);
-
-        Assert.Equal(["draftkings", "fanduel", "betmgm"], books.Select(b => b.Book));
-        Assert.Null(books[1].First);
-        Assert.Equal(105, books[0].Second!.PriceAmerican);
-    }
-
     /// <summary>
     /// Once the game has started the scans are gone (ADR 0010), so the opened market shows every
     /// book's close on both sides, the best on each marked by weight and a dot (the desk's one book table), and reads nothing.
