@@ -33,3 +33,7 @@ data/personal/
 /lineops-journal/
 # A database snapshot never enters this public repository: it lives in data/personal/snapshots.
 data/snapshots/
+# Nor a dump written anywhere else in the checkout (publish-data.ps1 -OutDir).
+*.dump
+*.dump.json
+*.dump.partial

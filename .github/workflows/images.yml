@@ -20,16 +20,20 @@ permissions:
 
 jobs:
   publish:
-    # A manual run always builds; a CI-triggered run only when CI passed on a push to this
+    # A manual run builds only from main, since what it builds is pushed as `main`; a CI-triggered run only when CI passed on a push to this
     # repository. The branches filter above is not enough: it matches the name of the branch CI ran
     # for, and a pull request from a fork's own main has that name too. Without these two checks its
     # code would be built here with a token that can publish packages.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    # One at a time per image, in order: an older build finishing last would put its code under `main`.
+    concurrency:
+      group: images-${{ matrix.image.name }}
+      cancel-in-progress: false
     strategy:
       matrix:
         image:

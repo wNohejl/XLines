@@ -19,3 +19,9 @@ docs/
 **/appsettings.Local.json
 **/appsettings.*.Local.json
 **/.env
+# Nor the private journal clone (its signing key, the journal, the snapshot) or a certificate:
+# no Dockerfile copies them, and none should be able to.
+data/
+lineops-journal/
+*.dump
+*.pfx

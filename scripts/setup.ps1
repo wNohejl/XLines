@@ -156,6 +156,7 @@ else {
     # Export only. The private key stays on this machine and the PFX is mounted read-only
     # into the container; it is never copied into an image layer.
     dotnet dev-certs https -ep $certFile -p $certPassword | Out-Null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $certFile)) { throw "dotnet dev-certs could not export the development certificate to $certFile (exit $LASTEXITCODE)" }
     Write-Host "Exported development certificate to $certFile" -ForegroundColor Green
 }
 
@@ -171,6 +172,6 @@ else {
 
 Write-Host ""
 Write-Host "Next:" -ForegroundColor Cyan
-Write-Host "    .\scripts\data\restore-data.ps1          (optional: load the committed dataset)" -ForegroundColor White
+Write-Host "    .\scripts\data\restore-data.ps1          (owner only: load the private snapshot)" -ForegroundColor White
 Write-Host "    docker compose -f docker-compose.yml -f compose/dev.yml up -d --build" -ForegroundColor White
 Write-Host "    https://localhost:$(if ($env:HTTPS_PORT) { $env:HTTPS_PORT } else { '9443' })" -ForegroundColor White

@@ -86,6 +86,9 @@ if (-not $tailscale) {
 
 function Invoke-Tailscale {
     param([string[]]$Arguments)
+    # tailscale reports failure by exit code; Windows PowerShell 5.1 would end the script on its
+    # first stderr line while the preference is Stop, before the message below could say why.
+    $ErrorActionPreference = 'Continue'
     $output = & $tailscale.Source @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) {
         throw "tailscale $($Arguments -join ' ') failed ($LASTEXITCODE):`n$($output -join "`n")"

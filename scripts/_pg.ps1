@@ -1,5 +1,5 @@
 <#
-    Dot-sourced by publish-data.ps1 and restore-data.ps1: runs Postgres's own tools in a
+    Dot-sourced by the data and journal scripts: runs Postgres's own tools in a
     throwaway container beside the database, the same way on Windows, macOS and Linux.
 
     Why a sidecar rather than `docker exec` on the database container:
@@ -17,6 +17,11 @@
     The sidecar joins the database container's network namespace, so the server is at
     127.0.0.1:5432 whether or not compose/dev.yml publishes it.
 #>
+
+# docker and psql write progress and notices to stderr, which Windows PowerShell 5.1 turns
+# into a terminating error while $ErrorActionPreference is Stop. They report failure by exit
+# code, so native calls run with Continue and the callers check $LASTEXITCODE or the output.
+function Invoke-Native([scriptblock]$Block) { $ErrorActionPreference = "Continue"; & $Block }
 
 function Invoke-PgSidecar {
     param(

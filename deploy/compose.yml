@@ -1,4 +1,4 @@
-# The hosted desk: one VM, four containers, one published pair of ports. See ADR 0019 and
+# The hosted desk: one VM, five containers and a one-shot db-role, one published pair of ports. See ADR 0019 and
 # deploy/README.md; the plan behind it is docs/work/specs/2026-09-27-going-public-plan.md.
 #
 #   Internet :443 ─► caddy ─► web :8080 (the desk, no scheduler)
