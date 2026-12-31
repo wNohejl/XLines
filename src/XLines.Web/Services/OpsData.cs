@@ -58,7 +58,8 @@ public sealed record OpsRead(
     IReadOnlyList<Alert> Alerts,
     int OpenIncidents,
     long RowsToday,
-    IReadOnlyList<Source> Injectable);
+    IReadOnlyList<Source> Injectable,
+    JournalAhead? JournalAhead);
 
 /// <summary>The window's reads and writes, a scope per call, exactly as the window made them before.</summary>
 public sealed class OpsData(
@@ -114,8 +115,10 @@ public sealed class OpsData(
 
         var injectable = await db.Sources.Where(s => keys.Contains(s.Key)).OrderBy(s => s.Name).ToListAsync(ct);
 
+        var journalAhead = await JournalAhead.ReadAsync(db, ct);
+
         return new OpsRead(feeds, oddsKey, pollingSetHere, unattended, plan, marketsBySport, registry.Port,
-            scores, allowance, health, alerts, openIncidents, rowsToday, injectable);
+            scores, allowance, health, alerts, openIncidents, rowsToday, injectable, journalAhead);
     }
 
     public async Task SetLinePollingAsync(bool automatic)

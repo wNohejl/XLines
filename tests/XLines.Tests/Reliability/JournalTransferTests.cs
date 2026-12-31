@@ -109,6 +109,75 @@ public class JournalTransferTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task The_journal_is_ahead_by_what_changed_here_since_its_last_export_and_not_by_what_an_import_brought()
+    {
+        var desktop = await NewDatabaseAsync();
+        var laptop = await NewDatabaseAsync();
+        var dir = Directory.CreateTempSubdirectory("journal-ahead-").FullName;
+        var path = Path.Combine(dir, "journal.json");
+
+        async Task<JournalAhead?> AheadAsync(string cs)
+        {
+            await using var db = TestDatabases.Context(cs);
+            return await JournalAhead.ReadAsync(db);
+        }
+
+        async Task Export(string cs)
+        {
+            await using var db = TestDatabases.Context(cs);
+            await new JournalTransfer(db).ExportAsync(path);
+        }
+
+        try
+        {
+            int kept, dropped;
+            await using (var db = TestDatabases.Context(desktop))
+            {
+                kept = (await Journal(db).SaveEntryAsync(Bet(null) with { FreeTextMarket = "one" })).Id;
+                dropped = (await Journal(db).SaveEntryAsync(Bet(null) with { FreeTextMarket = "two" })).Id;
+            }
+
+            // A desk whose journal has never travelled has nothing to be behind.
+            Assert.Null(await AheadAsync(desktop));
+
+            await Export(desktop);
+            Assert.Null(await AheadAsync(desktop));
+
+            // A new bet, a deletion, and a parlay with its two legs; a bet changed twice is one bet.
+            await using (var db = TestDatabases.Context(desktop))
+            {
+                var journal = Journal(db);
+                await journal.DeleteEntryAsync(dropped);
+                await journal.SaveEntryAsync(Bet(null, "first note") with { FreeTextMarket = "one" }, kept);
+                await journal.SaveEntryAsync(Bet(null, "second note") with { FreeTextMarket = "one" }, kept);
+                await journal.SaveParlayAsync(new ParlayDraft("fanduel", 20m, 450m, null,
+                    [Bet(null) with { FreeTextMarket = "a" }, Bet(null) with { FreeTextMarket = "b" }]));
+            }
+
+            var ahead = await AheadAsync(desktop);
+            Assert.Equal((4, 1), (ahead!.Bets, ahead.Parlays));
+            Assert.True(ahead.OldestChangeUtc >= ahead.ExportedAtUtc);
+
+            await Export(desktop);
+            Assert.Null(await AheadAsync(desktop));
+
+            // The laptop takes the file and is ahead of nothing, though it has never exported; then a bet of its own.
+            await using (var db = TestDatabases.Context(laptop))
+                await new JournalTransfer(db).ImportAsync(path, dryRun: false);
+            Assert.Null(await AheadAsync(laptop));
+
+            await using (var db = TestDatabases.Context(laptop))
+                await Journal(db).SaveEntryAsync(Bet(null) with { FreeTextMarket = "three" });
+            var onLaptop = await AheadAsync(laptop);
+            Assert.Equal((1, 0, (DateTime?)null), (onLaptop!.Bets, onLaptop.Parlays, onLaptop.ExportedAtUtc));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Moments_kept_travel_with_their_bet_and_an_older_file_that_knows_of_none_erases_none()
     {
         var desktop = await NewDatabaseAsync();

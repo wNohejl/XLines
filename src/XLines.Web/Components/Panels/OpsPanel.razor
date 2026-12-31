@@ -86,6 +86,12 @@ else
    It was one long column of bare rules over tables and prose, which ran together. *@
 <div class="wflow opsflow">
 
+@* The operator's own bets, and a command only they can run: a visitor is not told of either. *@
+@if (Manager.Access.CanOperate && _journalAhead is { } ahead)
+{
+    <OpsJournalAhead Ahead="ahead" OldestAge="@Age((Clock.GetUtcNow() - ahead.OldestChangeUtc).TotalMinutes)" />
+}
+
 @* The stats source and its notice, first in the flow (OpsStatsSource). *@
 <OpsStatsSource Uid="@_uid" Port="_port" ScoresCredits="ScoresCredits" EspnEnabled="Ingestion.Value.Espn.Enabled" />
 

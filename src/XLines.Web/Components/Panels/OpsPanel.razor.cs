@@ -34,7 +34,7 @@ public partial class OpsPanel : PanelBase
     /// <summary>The window's clock: how long each open alert has stood.</summary>
     [Inject] private TimeProvider Clock { get; set; } = default!;
 
-    protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Runs, DataTopics.Alerts };
+    protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Runs, DataTopics.Alerts, DataTopics.Journal };
 
     protected override Task RefreshAsync() => LoadAsync();
 
@@ -309,6 +309,10 @@ public partial class OpsPanel : PanelBase
     private int _criticals;
     private int _openIncidents;
     private long _rowsToday;
+
+    /// <summary>What the journal holds that its last export does not; null when nothing is.</summary>
+    private JournalAhead? _journalAhead;
+
     private bool _busy;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
@@ -376,6 +380,7 @@ public partial class OpsPanel : PanelBase
         _openIncidents = read.OpenIncidents;
         _rowsToday = read.RowsToday;
         _injectable = [.. read.Injectable];
+        _journalAhead = read.JournalAhead;
     }
 
     // Identity, not arithmetic. The same EvaluateAsync pass that opens an alert also

@@ -101,6 +101,10 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
 
     public async Task<JournalFile> ReadAsync(CancellationToken ct = default)
     {
+        // The moment before the first read, so a bet logged while the file is read is later than it
+        // and still counts as not exported (JournalAhead).
+        var exportedAt = JournalAuditInterceptor.At(_clock.GetUtcNow());
+
         var entries = await db.JournalEntries.AsNoTracking()
             .Include(e => e.Game).ThenInclude(g => g!.Sport)
             .Include(e => e.Game).ThenInclude(g => g!.HomeTeam)
@@ -117,7 +121,7 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
 
         return new JournalFile
         {
-            ExportedAtUtc = JournalAuditInterceptor.At(_clock.GetUtcNow()),
+            ExportedAtUtc = exportedAt,
             Machine = Environment.MachineName,
             Entries = entries.Select(ToFile).ToList(),
             Parlays = parlays.Select(p => new JournalFileParlay
@@ -177,7 +181,7 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
             parlays = file.Parlays.Count,
             tombstones = file.Tombstones.Count,
             settings = file.Settings.Count
-        }));
+        }, file.ExportedAtUtc));
         await db.SaveChangesAsync(ct);
 
         return $"Journal written: {full}. {file.Entries.Count} entries, {file.Parlays.Count} parlays, "
@@ -625,10 +629,10 @@ public class JournalTransfer(XLinesDbContext db, TimeProvider? clock = null)
     private static object Tally(MergeTally t)
         => new { @new = t.New, updated = t.Updated, deleted = t.Deleted, unchanged = t.Unchanged, conflicts = t.Conflicts, unresolved = t.Unresolved };
 
-    private DataTransfer Transfer(DataTransferKind kind, object detail) => new()
+    private DataTransfer Transfer(DataTransferKind kind, object detail, DateTime? at = null) => new()
     {
         Kind = kind,
-        AtUtc = JournalAuditInterceptor.At(_clock.GetUtcNow()),
+        AtUtc = at ?? JournalAuditInterceptor.At(_clock.GetUtcNow()),
         Machine = Environment.MachineName,
         Detail = JsonSerializer.Serialize(detail, JournalFile.Json)
     };

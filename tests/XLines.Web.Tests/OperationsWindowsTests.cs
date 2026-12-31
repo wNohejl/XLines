@@ -95,6 +95,28 @@ public class OperationsWindowsTests : DeskTestContext
     }
 
     [Fact]
+    public void Ops_says_first_when_the_journal_is_ahead_of_its_export_and_nothing_when_it_is_not()
+    {
+        var panel = RenderOps();
+        Assert.DoesNotContain("Journal", CardTitles(panel));
+
+        var changed = DateTime.UtcNow.AddDays(-2);
+        Set(panel.Instance, "_journalAhead", new JournalAhead(3, 1, changed, changed.AddDays(-1)));
+        panel.Render();
+
+        Assert.Equal("Journal", CardTitles(panel)[0]);
+        var text = Words(Card(panel, "Journal").TextContent);
+        Assert.Contains("4 not exported", text);
+        Assert.Contains("3 bets and 1 parlay changed since the last export, the oldest 2.0d ago.", text);
+        Assert.Contains("publish-journal.ps1 -Commit", text);
+
+        Set(panel.Instance, "_journalAhead", new JournalAhead(1, 0, DateTime.UtcNow, null));
+        panel.Render();
+        Assert.Contains("1 bet changed here, the oldest just now, and no export has been made from this database.",
+            Words(Card(panel, "Journal").TextContent));
+    }
+
+    [Fact]
     public void Ops_with_no_open_alerts_says_so_without_an_empty_table()
     {
         var panel = RenderOps();
