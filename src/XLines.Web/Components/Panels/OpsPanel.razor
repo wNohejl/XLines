@@ -67,7 +67,7 @@ else
 @if (Manager.Access.CanOperate)
 {
     <KeyRow Class="opsact" Justify="DeskJustify.Start"
-            Reason="Rolls today's figures up and runs the alert rules again.">
+            Reason="Runs the alert rules again.">
         <Primary Context="why">
             <DeskButton Emphasis="DeskEmphasis.Filled" Icon="@DeskIcons.Refresh"
                         OnClick="EvaluateAsync" Busy="@_busy" aria-describedby="@why">
