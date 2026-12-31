@@ -1312,19 +1312,6 @@ body.splitting, body.splitting * { cursor: col-resize !important; }
 .launcher__item svg { width: 17px; height: 17px; color: var(--text-secondary); margin-top: 1px; flex: 0 0 auto; }
 .launcher__desc { display: block; color: var(--text-secondary); font-size: var(--text-footnote); margin-top: 2px; line-height: 1.4; }
 
-.launcher__note {
-    padding: var(--space-2) var(--space-3);
-    margin: var(--space-1) 0 0;
-    border-top: 1px solid var(--separator);
-    color: var(--state-warning-ink);
-    font-size: var(--text-footnote);
-    line-height: 1.45;
-}
-
-/* Refused by the ceiling — dimmed and inert, with the reason stated below the list. */
-.launcher__item--blocked { opacity: .38; cursor: not-allowed; }
-.launcher__item--blocked:hover { background: none; }
-
 /* --------------------------------------------------- panel typography ---- */
 
 /* A section header: sentence case ("Recent orders"), subheadline, semibold, --text-secondary,

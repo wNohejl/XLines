@@ -64,7 +64,7 @@ public sealed record BoardRead(
 /// <summary>The Board's reads, exactly as the window made them before.</summary>
 public sealed class BoardData(
     IDbContextFactory<XLinesDbContext> dbFactory,
-    IServiceScopeFactory scopeFactory,
+    DeskScopes scopeFactory,
     IDataTier tier,
     TimeProvider clock) : IBoardData
 {

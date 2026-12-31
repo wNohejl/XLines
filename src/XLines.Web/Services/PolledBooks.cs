@@ -25,9 +25,9 @@ namespace XLines.Web.Services;
 public static class PolledBooks
 {
     /// <summary>The polled books' keys, or empty when no odds provider is live.</summary>
-    public static IReadOnlyList<string> Read(IServiceScopeFactory scopes)
+    public static IReadOnlyList<string> Read(DeskScopes scopes)
     {
-        using var scope = scopes.CreateScope();
+        using var scope = scopes.CreateAsyncScope();
         return Read(scope.ServiceProvider);
     }
 

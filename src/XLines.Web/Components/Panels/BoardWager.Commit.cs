@@ -95,10 +95,7 @@ public partial class BoardWager
             if (_linesJob is not { Available: true } job || Row?.Game.Sport is not { } sport)
                 return null;
 
-            var league = sport.Key.ToUpperInvariant();
-            return job.EstimatedCredits > 0
-                ? $"Pull {league} lines · {job.EstimatedCredits} {(job.EstimatedCredits == 1 ? "credit" : "credits")}"
-                : $"Pull {league} lines";
+            return Checks.PullLabel(job, sport.Key);
         }
     }
 

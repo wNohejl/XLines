@@ -68,15 +68,20 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
     }
 
     /// <summary>
-    /// Today's row count over the trailing median. A ratio well below 1 means the feed is
+    /// The last day's row count over the trailing median. A ratio well below 1 means the feed is
     /// returning far less than usual — the failure mode that returns HTTP 200 and no data.
     /// Null when there is not enough history to judge.
+    ///
+    /// <para>
+    /// A day here is twenty-four hours back from now, and the days before it likewise. Counted
+    /// by the calendar, the day so far was set against whole days: every source with a daily
+    /// cadence read as empty at midnight UTC and warned until it had run half a day's worth.
+    /// </para>
     /// </summary>
     public async Task<double?> GetVolumeRatioAsync(
         int sourceId, int baselineDays, CancellationToken ct = default)
     {
         var now = _clock.GetUtcNow();
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
         var since = now.AddDays(-baselineDays - 1);
 
         var runs = await db.IngestionRuns
@@ -84,12 +89,13 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
             .Select(r => new { r.StartedAt, r.RowsIngested })
             .ToListAsync(ct);
 
+        // Days ago, 0 being the twenty-four hours just gone.
         var byDay = runs
-            .GroupBy(r => DateOnly.FromDateTime(r.StartedAt.UtcDateTime))
+            .GroupBy(r => Math.Max(0, (int)Math.Floor((now - r.StartedAt).TotalDays)))
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RowsIngested));
 
         var baseline = byDay
-            .Where(kv => kv.Key < today)
+            .Where(kv => kv.Key >= 1)
             .Select(kv => kv.Value)
             .OrderBy(v => v)
             .ToList();
@@ -112,8 +118,8 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
         if (median == 0)
             return null;
 
-        var todayRows = byDay.GetValueOrDefault(today, 0);
-        return todayRows / (double)median;
+        var lastDayRows = byDay.GetValueOrDefault(0, 0);
+        return lastDayRows / (double)median;
     }
 
     public async Task<IReadOnlyList<SourceHealth>> GetAllHealthAsync(
@@ -200,7 +206,11 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
                 existing.RequestsMade = runs.Sum(r => r.RequestsMade);
                 existing.ApiCreditsUsed = runs.Sum(r => r.CreditsSpent);
                 existing.SuccessRate = completed == 0 ? 1.0 : successes / (double)completed;
-                existing.FreshnessMinutes = await GetFreshnessMinutesAsync(source.Id, ct) ?? 0;
+
+                // Freshness is a reading of now, so it is today's alone: written to yesterday's
+                // row too, a day's figure was whatever it stood at on the next day's last tick.
+                if (day == today)
+                    existing.FreshnessMinutes = await GetFreshnessMinutesAsync(source.Id, ct) ?? 0;
 
                 if (isNew)
                     db.KpiDailies.Add(existing);

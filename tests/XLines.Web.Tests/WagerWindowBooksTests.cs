@@ -70,13 +70,6 @@ public class WagerWindowBooksTests : WagerTestContext
     private static Task BookAsync(IRenderedFragment cut, string book)
         => Books(cut).First(r => r.TextContent.Contains(book)).ClickAsync(new());
 
-    /// <summary>Opens the price list and chooses Custom price…, each press awaited.</summary>
-    private static async Task TypePriceAsync(IRenderedFragment cut)
-    {
-        await cut.Find(PricePickers.Key).ClickAsync(new());
-        await cut.FindAll(".price-picker [role=menuitem]").First(b => b.TextContent.Contains("Custom price")).ClickAsync(new());
-    }
-
     private static void Eventually(IRenderedFragment cut, Action assertion) => cut.WaitForAssertion(assertion, Settle);
 
     /// <summary>
@@ -164,7 +157,7 @@ public class WagerWindowBooksTests : WagerTestContext
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
         await OpenPriceAsync(cut);
-        await TypePriceAsync(cut);
+        await PricePickers.TypePriceAsync(cut);
 
         Eventually(cut, () =>
         {
@@ -416,7 +409,7 @@ public class WagerWindowBooksTests : WagerTestContext
         var cut = Render(Markets.Spread, BoardRows.Home);
         await OpenPriceAsync(cut);
 
-        await TypePriceAsync(cut);
+        await PricePickers.TypePriceAsync(cut);
 
         Eventually(cut, () =>
         {
@@ -445,7 +438,7 @@ public class WagerWindowBooksTests : WagerTestContext
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
         await OpenPriceAsync(cut);
-        await TypePriceAsync(cut);
+        await PricePickers.TypePriceAsync(cut);
         cut.WaitForElement("input[placeholder='-110']", Settle);
         cut.Find("input[placeholder='-110']").Input("-120");
 

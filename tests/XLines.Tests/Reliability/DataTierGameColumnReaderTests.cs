@@ -2,6 +2,7 @@ using XLines.Core.Contracts;
 using XLines.Core.Entities;
 using XLines.Data;
 using XLines.Data.CrossReference;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 
 namespace XLines.Tests.Reliability;
@@ -15,11 +16,6 @@ namespace XLines.Tests.Reliability;
 [Collection(PostgresCollection.Name)]
 public class DataTierGameColumnReaderTests(PostgresFixture fixture)
 {
-    private sealed class Visitor : IDataTier
-    {
-        public bool CanSeePersonalUseSources => false;
-    }
-
     private static readonly IDataTier Operator = FullDataTier.Instance;
     private static readonly IDataTier Guest = new Visitor();
 

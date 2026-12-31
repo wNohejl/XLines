@@ -545,8 +545,7 @@ public class WindowManagerControlsTests : DeskTestContext
 
         var cut = RenderComponent<WindowManagerPanel>();
 
-        if (Manager.RecommendedCapacity >= 12)
-            return;
+        Assert.True(Manager.RecommendedCapacity < 12);
 
         var windows = cut.FindAll(".wm > .wsection")[3];
         Assert.NotNull(windows.QuerySelector(".note--warn"));

@@ -98,32 +98,6 @@ public partial class EntityResolver
         };
     }
 
-    /// <summary>The linescore column's json — <c>{"home":[10,7],"away":[3,0]}</c> — or null when ESPN sent neither side.</summary>
-    private static string? Linescore(CanonicalLive live)
-        => live.HomeLinescore is null && live.AwayLinescore is null
-            ? null
-            : System.Text.Json.JsonSerializer.Serialize(new { home = live.HomeLinescore ?? [], away = live.AwayLinescore ?? [] });
-
-    /// <summary>Whether two jsonb values say the same thing, whatever their spacing and key order.</summary>
-    private static bool SameJson(string? a, string? b)
-    {
-        if (a is null || b is null)
-            return a == b;
-
-        if (a == b)
-            return true;
-
-        try
-        {
-            return System.Text.Json.Nodes.JsonNode.DeepEquals(
-                System.Text.Json.Nodes.JsonNode.Parse(a), System.Text.Json.Nodes.JsonNode.Parse(b));
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return false;
-        }
-    }
-
     /// <summary>
     /// Whether this row is already spoken for by a different fixture from the same provider.
     ///

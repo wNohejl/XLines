@@ -62,7 +62,7 @@ public sealed record OpsRead(
 
 /// <summary>The window's reads and writes, a scope per call, exactly as the window made them before.</summary>
 public sealed class OpsData(
-    IServiceScopeFactory scopeFactory,
+    DeskScopes scopeFactory,
     IOptions<ReliabilityOptions> options,
     IOptions<IngestionOptions> ingestion,
     TimeProvider clock) : IOpsData

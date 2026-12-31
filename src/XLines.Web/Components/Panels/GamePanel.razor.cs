@@ -20,7 +20,7 @@ namespace XLines.Web.Components.Panels;
 public partial class GamePanel : PanelBase
 {
     [Inject] private XLines.Web.Services.IGameWindowData Data { get; set; } = default!;
-    [Inject] private IServiceScopeFactory ScopeFactory { get; set; } = default!;
+    [Inject] private XLines.Web.Services.DeskScopes ScopeFactory { get; set; } = default!;
 
     protected override string LoadSubject => "The game";
 
@@ -67,6 +67,7 @@ public partial class GamePanel : PanelBase
             return;
         }
 
+        var asked = GameId;
         var wasFinal = _row.Game.Status == GameStatus.Final;
         var prices = heard.Contains(DataTopics.Odds)
                      || heard.Contains(DataTopics.Address(DataTopics.Odds, _gameKey));
@@ -81,6 +82,10 @@ public partial class GamePanel : PanelBase
         // row alone.
         var boxOwed = row?.Game.Status == GameStatus.Final && !HasBox
                       && heard.Contains(DataTopics.Address(DataTopics.Games, _gameKey));
+
+        // The window was aimed at another game while this was read: that game's load has the row.
+        if (GameId != asked)
+            return;
 
         if (row is null || (!wasFinal && row.Game.Status == GameStatus.Final) || boxOwed)
         {

@@ -25,7 +25,6 @@ public class MeteredPullMenuTests : DeskTestContext
 
     public MeteredPullMenuTests()
     {
-        Services.AddScoped<DeskToasts>();
         Services.AddScoped<DeskJobRunner>();
     }
 

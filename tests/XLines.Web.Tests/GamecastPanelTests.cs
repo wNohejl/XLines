@@ -54,10 +54,9 @@ public partial class GamecastPanelTests : DeskTestContext
         Services.AddSingleton<IGamecastData>(_data);
         Services.AddSingleton<IGameWindowData>(_window);
 
-        // The wager form the side card embeds (GamecastPanelWagerTests): its data seam, the slip and the toasts.
+        // The wager form the side card embeds (GamecastPanelWagerTests): its data seam and the slip.
         Services.AddSingleton<XLines.Web.Services.IWagerData>(_wagers);
         Services.AddScoped<XLines.Web.Services.WagerSlip>();
-        Services.AddScoped<XLines.Desk.Primitives.DeskToasts>();
 
         // The window hands the clock to the browser only once it is interactive; this bench is.
         SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));

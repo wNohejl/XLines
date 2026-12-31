@@ -21,6 +21,16 @@ public sealed record CheckActions(string? PullLabel = null, Func<Task>? Pull = n
 /// </summary>
 public static class Checks
 {
+    /// <summary>"Pull NFL lines · 2 credits": a league's lines pull as a key names it, at the cost the job menu quotes.</summary>
+    public static string PullLabel(XLines.Ingestion.Services.IngestionJob job, string sportKey)
+    {
+        var league = sportKey.ToUpperInvariant();
+
+        return job.EstimatedCredits > 0
+            ? $"Pull {league} lines · {job.EstimatedCredits} {(job.EstimatedCredits == 1 ? "credit" : "credits")}"
+            : $"Pull {league} lines";
+    }
+
     /// <summary>
     /// When a price stops being fresh. A line scan costs credits and is run by hand; half an hour
     /// is the shortest interval at which spending two credits is a reasonable thing to suggest.

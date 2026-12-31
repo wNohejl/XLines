@@ -497,6 +497,7 @@ public partial class Desk
         {
             try
             {
+                await _module.InvokeVoidAsync("dispose");
                 await _module.DisposeAsync();
             }
             catch (JSDisconnectedException)

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using XLines.Ingestion;
 using XLines.Ingestion.Configuration;
+using XLines.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -13,17 +14,6 @@ namespace XLines.Tests.Reliability;
 /// </summary>
 public class IngestionOptionsValidatorTests
 {
-    private static string Root()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "XLines.slnx")))
-                return dir.FullName;
-        }
-
-        throw new InvalidOperationException("XLines.slnx not found above " + AppContext.BaseDirectory);
-    }
-
     /// <summary>
     /// A JSON settings file as the configuration keys its JSON provider makes of it (<c>A:B:0</c>):
     /// this project carries no JSON configuration provider, and the binder reads the keys alike.
@@ -94,7 +84,7 @@ public class IngestionOptionsValidatorTests
     public void TheShippedConfigurationPasses(string file)
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(Flatten(File.ReadAllText(Path.Combine(Root(), file))))
+            .AddInMemoryCollection(Flatten(File.ReadAllText(Path.Combine(Repo.Root(), file))))
             .Build();
 
         // Bound as the host binds it: the section, its normalising pass, then the validator.
@@ -129,7 +119,7 @@ public class IngestionOptionsValidatorTests
     public void AHostOnTheShippedConfigurationStarts(string file)
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(Flatten(File.ReadAllText(Path.Combine(Root(), file))))
+            .AddInMemoryCollection(Flatten(File.ReadAllText(Path.Combine(Repo.Root(), file))))
             .Build();
 
         using var provider = Provider(configuration);

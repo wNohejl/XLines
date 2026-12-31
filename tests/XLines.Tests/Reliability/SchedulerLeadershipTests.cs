@@ -1,6 +1,7 @@
 using XLines.Core.Entities;
 using XLines.Data;
 using XLines.Ingestion.Services;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,13 +17,6 @@ namespace XLines.Tests.Reliability;
 [Collection(PostgresCollection.Name)]
 public class SchedulerLeadershipTests(PostgresFixture fixture)
 {
-    private sealed class ManualClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     private static readonly DateTimeOffset Start
         = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
@@ -67,7 +61,7 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
     public async Task The_first_host_to_ask_leads_and_a_second_stands_by_until_it_stops()
     {
         await NobodyLeadsAsync();
-        var clock = new ManualClock(Start);
+        var clock = new PinnedClock(Start);
         await using var first = Host(clock);
         await using var second = Host(clock);
 
@@ -94,7 +88,7 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
     public async Task Each_role_is_its_own_lock()
     {
         await NobodyLeadsAsync();
-        var clock = new ManualClock(Start);
+        var clock = new PinnedClock(Start);
         await using var desk = Host(clock);
         await using var worker = Host(clock);
 
@@ -109,7 +103,7 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
     public async Task A_leader_whose_session_is_killed_loses_the_lead_and_takes_it_again_on_a_new_one()
     {
         await NobodyLeadsAsync();
-        var clock = new ManualClock(Start);
+        var clock = new PinnedClock(Start);
         await using var host = Host(clock);
         Assert.True(await host.LeadsAsync(LeaderRole.GamecastFeed, CancellationToken.None));
 
@@ -169,7 +163,7 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
     public async Task A_watch_on_a_host_without_the_feed_is_a_lease_row_renewed_at_the_lease_cadence_and_taken_back()
     {
         var gameId = await GameAsync();
-        var clock = new ManualClock(Start);
+        var clock = new PinnedClock(Start);
         var lanes = new GamecastLanes();
         var leases = new GamecastLeases(lanes, Scopes(), clock, NullLogger<GamecastLeases>.Instance);
 
@@ -199,7 +193,7 @@ public class SchedulerLeadershipTests(PostgresFixture fixture)
     public async Task A_watch_on_the_host_whose_feed_leads_writes_no_row()
     {
         var gameId = await GameAsync();
-        var clock = new ManualClock(Start);
+        var clock = new PinnedClock(Start);
         var lanes = new GamecastLanes();
         lanes.FeedLeads(true);
         var leases = new GamecastLeases(lanes, Scopes(), clock, NullLogger<GamecastLeases>.Instance);

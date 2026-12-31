@@ -17,7 +17,7 @@ namespace XLines.Web.Components.Panels;
 /// </summary>
 public partial class IncidentsPanel : PanelBase
 {
-    [Inject] private IServiceScopeFactory ScopeFactory { get; set; } = default!;
+    [Inject] private XLines.Web.Services.DeskScopes ScopeFactory { get; set; } = default!;
     [Inject] private DeskToasts Toasts { get; set; } = default!;
 
     protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Alerts };

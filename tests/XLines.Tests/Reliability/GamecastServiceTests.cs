@@ -1,6 +1,7 @@
 using XLines.Core.Entities;
 using XLines.Data;
 using XLines.Data.Gamecast;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 
 namespace XLines.Tests.Reliability;
@@ -15,13 +16,7 @@ namespace XLines.Tests.Reliability;
 [Collection(PostgresCollection.Name)]
 public class GamecastServiceTests(PostgresFixture fixture)
 {
-    /// <summary>A context per operation, the way the web host's factory hands them out.</summary>
-    private sealed class Factory(PostgresFixture fixture) : IDbContextFactory<XLinesDbContext>
-    {
-        public XLinesDbContext CreateDbContext() => fixture.CreateContext();
-    }
-
-    private GamecastService Service() => new(new Factory(fixture));
+    private GamecastService Service() => new(new FixtureContexts(fixture));
 
     private sealed record Seeded(int GameId, int HomeTeamId, int AwayTeamId, int StatsSourceId, int OddsSourceId, string HomeName);
 
@@ -372,7 +367,7 @@ public class GamecastServiceTests(PostgresFixture fixture)
 
         Assert.Empty(await Service().PlayersAsync(s.GameId, []));
         Assert.Empty(await Service().PlayersAsync(int.MaxValue, ["9100011"]));
-        Assert.Empty(await new GamecastService(new Factory(fixture), new NoPersonalUse()).PlayersAsync(s.GameId, ["9100011"]));
+        Assert.Empty(await new GamecastService(new FixtureContexts(fixture), new NoPersonalUse()).PlayersAsync(s.GameId, ["9100011"]));
     }
 
     /// <summary>A visitor to a shared desk (ADR 0024): no personal-use source is visible.</summary>
@@ -702,6 +697,6 @@ public class GamecastServiceTests(PostgresFixture fixture)
         }
 
         Assert.Equal("003594", (await Service().StateAsync(s.GameId))!.Home.Color);
-        Assert.Null((await new GamecastService(new Factory(fixture), new NoPersonalUse()).StateAsync(s.GameId))!.Home.Color);
+        Assert.Null((await new GamecastService(new FixtureContexts(fixture), new NoPersonalUse()).StateAsync(s.GameId))!.Home.Color);
     }
 }

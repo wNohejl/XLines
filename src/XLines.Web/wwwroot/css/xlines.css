@@ -730,46 +730,7 @@
 
 /* ---- Two-stage disclosure: this app's snippets ---------------------------------
    The snippet, its bar and its body are the Desk's (desk.css, "Two-stage disclosure"); the
-   answers inside them here are this app's: a game's odds and each side's form. */
-
-/* Odds snippet: three markets side by side, wrapping on a narrow window. */
-.snippet__markets { display: flex; gap: var(--space-5); flex-wrap: wrap; }
-
-.snippet__market-name {
-    font-size: var(--text-footnote);
-    color: var(--text-secondary);
-    margin-bottom: var(--space-1);
-}
-
-.snippet__sides { display: flex; flex-direction: column; gap: 3px; }
-
-.snippet__side {
-    display: flex;
-    align-items: baseline;
-    gap: calc(var(--space-1) * 1.5);
-    font-size: var(--text-subheadline);
-}
-
-.snippet__side--empty { color: var(--text-tertiary); }
-/* The side's own gap already sets the crest off its name. */
-.snippet__side > .teammark { margin-right: 0; }
-.snippet__sel { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.snippet__line { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.snippet__price { color: var(--text-primary); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
-.snippet__book { font-size: var(--text-caption); }
-
-/* Form snippet: one run of results per side. */
-.snippet__form { display: flex; gap: var(--space-5); flex-wrap: wrap; }
-.snippet__formside { display: flex; flex-direction: column; gap: 3px; }
-
-.snippet__formname {
-    font-size: var(--text-subheadline);
-    font-weight: var(--weight-semibold);
-    color: var(--text-primary);
-    max-width: 22ch;
-}
-
-.snippet__formrun { display: flex; gap: 3px; }
+   answers inside them here are this app's. */
 
 /* A form run: oldest on the left, newest on the right, like every other time axis here.
    The newest tag is ringed in the desk's interactive hue rather than recoloured — the

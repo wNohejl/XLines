@@ -41,7 +41,7 @@ public class GamecastNowTests : DeskTestContext
     // ---- The model ---------------------------------------------------------------------------------
 
     [Fact]
-    public void The_newest_play_and_the_newest_drawn_are_told_apart_and_only_a_later_drawn_play_is_owed()
+    public void The_newest_play_and_the_newest_drawn_are_told_apart()
     {
         var plays = new[] { Snap(1, 75, 71), Snap(2, 71, 60), Timeout(3, 60) };
 
@@ -50,11 +50,6 @@ public class GamecastNowTests : DeskTestContext
         Assert.Equal(3, now.Newest!.Sequence);
         Assert.Equal(2, now.NewestDrawn!.Sequence);
         Assert.Same(plays[2], now.Undrawn);
-
-        // A first sight owes nothing; a field that last played the first play owes the second only.
-        Assert.False(now.Owed(null));
-        Assert.True(now.Owed(1));
-        Assert.False(now.Owed(2));
     }
 
     [Fact]

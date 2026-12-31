@@ -67,7 +67,7 @@ public sealed record GameWindowDetail(
 /// The seam over the real services. A scope per call, as the window did before it, so it never
 /// holds a DbContext across renders.
 /// </summary>
-public sealed class GameWindowData(IServiceScopeFactory scopes) : IGameWindowData
+public sealed class GameWindowData(DeskScopes scopes) : IGameWindowData
 {
     /// <summary>Wide on purpose: only reached when there is no season to bound by.</summary>
     private static readonly TimeSpan FallbackWindow = TimeSpan.FromDays(365);

@@ -21,7 +21,6 @@ public class BoardStatsSourceTests : WagerTestContext
 {
     public BoardStatsSourceTests()
     {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
         Services.AddSingleton<RangePull>();
         Services.AddScoped<XLines.Desk.DeskJobRunner>();
     }

@@ -205,6 +205,17 @@
             return;
 
         await SelectAsync(next);
-        await _refs[next].FocusAsync();
+
+        // The owner may have redrawn the gate with fewer positions, or the circuit gone.
+        if (next >= _refs.Length)
+            return;
+
+        try
+        {
+            await _refs[next].FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+        }
     }
 }

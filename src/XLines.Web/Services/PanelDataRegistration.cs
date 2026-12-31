@@ -21,6 +21,8 @@ public static class PanelDataRegistration
         services.AddScoped<IBoardData, BoardData>();
         services.AddScoped<IJournalData, JournalData>();
         services.AddScoped<GamecastCue>();
+        services.TryAddScoped<DataTierSeat>();
+        services.TryAddScoped<DeskScopes>();
 
         // The windows' and their services' one clock (architecture review §4): the system's, unless
         // a host or a test registered one first. AddXLinesData registers the same for the web host;

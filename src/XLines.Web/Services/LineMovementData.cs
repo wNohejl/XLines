@@ -44,7 +44,7 @@ public interface ILineMovementData
 /// <summary>The seam over the database, a context per read as the panel's own reads were.</summary>
 public sealed class LineMovementData(
     IDbContextFactory<XLinesDbContext> dbFactory,
-    IServiceScopeFactory scopes,
+    DeskScopes scopes,
     IDataTier tier,
     IOptions<IngestionOptions> ingestion,
     TimeProvider clock) : ILineMovementData

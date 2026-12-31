@@ -45,7 +45,7 @@ public interface IWagerData
 /// never holds a DbContext across renders. Every write goes through <see cref="JournalService"/>,
 /// whose saves the change notifier announces to every open window.
 /// </summary>
-public sealed class WagerData(IServiceScopeFactory scopes, IngestionJobs jobs) : IWagerData
+public sealed class WagerData(DeskScopes scopes, IngestionJobs jobs) : IWagerData
 {
     public Task<BoardRow?> RowAsync(int gameId, CancellationToken ct = default)
         => scopes.InScopeAsync<BoardService, BoardRow?>(board => board.GetRowAsync(gameId, ct));

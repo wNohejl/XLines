@@ -3,6 +3,7 @@ using XLines.Core.Entities;
 using XLines.Data;
 using XLines.Data.CrossReference;
 using XLines.Data.Gamecast;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 
 namespace XLines.Tests.Reliability;
@@ -23,18 +24,8 @@ namespace XLines.Tests.Reliability;
 [Collection(PostgresCollection.Name)]
 public class DataTierRemainingReaderTests(PostgresFixture fixture)
 {
-    private sealed class Visitor : IDataTier
-    {
-        public bool CanSeePersonalUseSources => false;
-    }
-
     private static readonly IDataTier Operator = FullDataTier.Instance;
     private static readonly IDataTier Guest = new Visitor();
-
-    private sealed class Contexts(PostgresFixture fixture) : IDbContextFactory<XLinesDbContext>
-    {
-        public XLinesDbContext CreateDbContext() => fixture.CreateContext();
-    }
 
     private sealed record Scaffold(Sport Sport, Team Home, Team Away, Game Game, Source Market, Source Espn);
 
@@ -141,7 +132,7 @@ public class DataTierRemainingReaderTests(PostgresFixture fixture)
             Play(s, 1002, scoring: true));
         await db.SaveChangesAsync();
 
-        var contexts = new Contexts(fixture);
+        var contexts = new FixtureContexts(fixture);
         var operatorCast = new GamecastService(contexts, Operator);
         var visitorCast = new GamecastService(contexts, Guest);
 
@@ -219,7 +210,7 @@ public class DataTierRemainingReaderTests(PostgresFixture fixture)
     {
         await using var db = fixture.CreateContext();
         var s = await SeedAsync(db);
-        var contexts = new Contexts(fixture);
+        var contexts = new FixtureContexts(fixture);
 
         (s.Home.Color, s.Home.AlternateColor) = ("003594", "ffd100");
         (s.Away.Color, s.Away.AlternateColor) = ("0080c6", "ffc20e");

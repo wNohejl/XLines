@@ -21,7 +21,7 @@ namespace XLines.Web.Components.Panels;
 /// </summary>
 public partial class PerformancePanel : PanelBase
 {
-    [Inject] private IServiceScopeFactory ScopeFactory { get; set; } = default!;
+    [Inject] private XLines.Web.Services.DeskScopes ScopeFactory { get; set; } = default!;
 
     /// <summary>The window's clock: the settled-within cut and whether a span leaves this year.</summary>
     [Inject] private TimeProvider Clock { get; set; } = default!;

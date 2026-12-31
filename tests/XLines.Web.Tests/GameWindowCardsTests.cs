@@ -325,7 +325,6 @@ public class GameWindowCardsTests : DeskTestContext
     [Fact]
     public async Task An_opened_market_keeps_view_more_across_closing_and_reopening()
     {
-        Services.AddSingleton<Microsoft.EntityFrameworkCore.IDbContextFactory<XLines.Data.XLinesDbContext>>(new JournalParlayTests.NoDatabase());
         string[] ten = ["betmgm", "bovada", "caesars", "draftkings", "espnbet", "fanduel", "fanatics", "hardrock", "pinnacle", "wynnbet"];
         BestOffer Side(string outcome, int price)
             => new(outcome, ten[0], price, null, DateTimeOffset.UtcNow, null, false, true,

@@ -204,7 +204,7 @@ public class ReplaysPanelTests : DeskTestContext
     [InlineData("nfl", "NFL", GameStatus.Final, "No replay: no plays are held for this game")]
     [InlineData("nfl", "NFL", GameStatus.Scheduled, "No replay yet: the game has not started")]
     [InlineData("mlb", "MLB", GameStatus.Final, "No replay: the Gamecast does not draw MLB games")]
-    public void A_game_that_cannot_be_replayed_says_why_and_opens_nothing(string sport, string name, GameStatus status, string why)
+    public async Task A_game_that_cannot_be_replayed_says_why_and_opens_nothing(string sport, string name, GameStatus status, string why)
     {
         var game = Played(7, sport, name, ("PHI", "Philadelphia Phillies"), 4, ("WSH", "Washington Nationals"), 1, status);
         var cut = Open(new ReplayGame(game, sport == "mlb" ? 300 : 0, At(21, 15), 0, null));
@@ -213,7 +213,7 @@ public class ReplaysPanelTests : DeskTestContext
         Assert.Empty(cut.FindAll(".desklink"));
         Assert.Contains("replays__still", Rows(cut)[0].ClassName);
 
-        Rows(cut)[0].Click();
+        await Rows(cut)[0].ClickAsync(new());
         Assert.DoesNotContain(Desk.Windows, w => w.Definition.Key == WindowCatalog.Gamecast);
 
         // It can still be let go of.
@@ -233,22 +233,22 @@ public class ReplaysPanelTests : DeskTestContext
     // ---- Filters -------------------------------------------------------------------------------
 
     [Fact]
-    public void It_narrows_by_why_a_game_is_kept_and_by_league()
+    public async Task It_narrows_by_why_a_game_is_kept_and_by_league()
     {
         var cut = Open();
 
-        Worded(cut, "Wagered").Click();
-        Assert.Contains("Knicks", Assert.Single(Rows(cut)).TextContent);
+        await Worded(cut, "Wagered").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Contains("Knicks", Assert.Single(Rows(cut)).TextContent));
         Assert.Contains("1 of 2 games", cut.Markup);
 
-        Worded(cut, "NFL").Click();
-        Assert.Contains("No game here matches these filters.", cut.Markup);
+        await Worded(cut, "NFL").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Contains("No game here matches these filters.", cut.Markup));
 
-        Worded(cut, "Show every game").Click();
-        Assert.Equal(2, Rows(cut).Count);
+        await Worded(cut, "Show every game").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
 
-        Worded(cut, "Saved").Click();
-        Assert.Contains("Eagles", Assert.Single(Rows(cut)).TextContent);
+        await Worded(cut, "Saved").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Contains("Eagles", Assert.Single(Rows(cut)).TextContent));
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public class ReplaysPanelTests : DeskTestContext
     }
 
     [Fact]
-    public void A_live_game_is_followed_with_nothing_to_spoil()
+    public async Task A_live_game_is_followed_with_nothing_to_spoil()
     {
         var cut = Open(Saved(GameStatus.Live));
 
@@ -302,14 +302,14 @@ public class ReplaysPanelTests : DeskTestContext
         Assert.DoesNotContain("Watch unspoiled", cut.Markup);
 
         cut.Find("input[type=checkbox]").Change(true);
-        Key(cut, "Follow PHI at WSH").Click();
+        await Key(cut, "Follow PHI at WSH").ClickAsync(new());
         Assert.Equal(OnGame7, Gamecast.Parameters);
         Assert.Null(Cue.Waiting(7));
     }
 
     /// <summary>A window is one per game: the Gamecast already on it is brought forward, and hears the cue.</summary>
     [Fact]
-    public void A_gamecast_already_on_the_game_is_asked_to_replay_in_that_window()
+    public async Task A_gamecast_already_on_the_game_is_asked_to_replay_in_that_window()
     {
         var cut = Open();
         Desk.OpenGamecast(7, "Philadelphia Eagles at Washington Commanders");
@@ -318,7 +318,7 @@ public class ReplaysPanelTests : DeskTestContext
         Cue.Asked += asked.Add;
 
         Key(cut, "Replay PHI at WSH").Click();
-        Key(cut, "Replay PHI at WSH").Click();
+        await Key(cut, "Replay PHI at WSH").ClickAsync(new());
 
         Assert.Same(gamecast, Gamecast);
         Assert.Equal(OnGame7, gamecast.Parameters);
@@ -326,13 +326,13 @@ public class ReplaysPanelTests : DeskTestContext
     }
 
     [Fact]
-    public void A_full_desk_that_opens_no_gamecast_leaves_no_cue_waiting()
+    public async Task A_full_desk_that_opens_no_gamecast_leaves_no_cue_waiting()
     {
         var cut = Open();
         for (var id = 100; Desk.Windows.Count < DeskSettings.MaxOpenWindows; id++)
             Desk.Open(WindowCatalog.Find(WindowCatalog.Game)!, new Dictionary<string, object> { ["GameId"] = id });
 
-        Key(cut, "Replay PHI at WSH").Click();
+        await Key(cut, "Replay PHI at WSH").ClickAsync(new());
 
         Assert.DoesNotContain(Desk.Windows, w => w.Definition.Key == WindowCatalog.Gamecast);
         Assert.Null(Cue.Waiting(7));
@@ -341,18 +341,18 @@ public class ReplaysPanelTests : DeskTestContext
     // ---- Saving and letting go -------------------------------------------------------------------
 
     [Fact]
-    public void A_saved_game_is_let_go_only_once_asked_again_and_a_wager_may_keep_it()
+    public async Task A_saved_game_is_let_go_only_once_asked_again_and_a_wager_may_keep_it()
     {
         var cut = Open(Saved(wagers: 1));
         const string remove = "Remove PHI at WSH from your saved games";
 
-        Key(cut, remove).Click();
-        Assert.Contains("Remove PHI at WSH from your saved games?", Words(cut.Find(".confirm")));
-        Worded(cut, "Cancel").Click();
+        await Key(cut, remove).ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Contains("Remove PHI at WSH from your saved games?", Words(cut.Find(".confirm"))));
+        await Worded(cut, "Cancel").ClickAsync(new());
         Assert.Empty(_replays.Writes);
 
         Key(cut, remove).Click();
-        Worded(cut, "Remove").Click();
+        await Worded(cut, "Remove").ClickAsync(new());
 
         Assert.Equal(["let go 7"], _replays.Writes);
         Assert.Contains("Wager · until Sun, Dec 27", Rows(cut)[0].TextContent);
@@ -364,28 +364,28 @@ public class ReplaysPanelTests : DeskTestContext
     }
 
     [Fact]
-    public void A_game_nothing_holds_leaves_the_list()
+    public async Task A_game_nothing_holds_leaves_the_list()
     {
         var cut = Open(Saved());
 
         Key(cut, "Remove PHI at WSH from your saved games").Click();
-        Worded(cut, "Remove").Click();
+        await Worded(cut, "Remove").ClickAsync(new());
 
-        Assert.Contains("Nothing saved.", cut.Markup);
+        cut.WaitForAssertion(() => Assert.Contains("Nothing saved.", cut.Markup));
         Assert.Equal((PulseState.Idle, "nothing saved"), (_window!.Pulse, _window.StatusText));
     }
 
     [Fact]
-    public void A_game_a_wager_holds_can_be_saved_and_a_save_that_failed_says_so()
+    public async Task A_game_a_wager_holds_can_be_saved_and_a_save_that_failed_says_so()
     {
         var cut = Open(Wagered());
 
         _replays.WriteFails = new InvalidOperationException("No answer.");
-        Key(cut, "Save NYK at BOS").Click();
+        await Key(cut, "Save NYK at BOS").ClickAsync(new());
         Assert.Equal("NYK at BOS was not saved. Try again.", Toasts.Last!.Message);
 
         _replays.WriteFails = null;
-        Key(cut, "Save NYK at BOS").Click();
+        await Key(cut, "Save NYK at BOS").ClickAsync(new());
         Assert.Equal("NYK at BOS is saved.", Toasts.Last!.Message);
         Assert.NotNull(Key(cut, "Remove NYK at BOS from your saved games"));
     }
@@ -459,7 +459,7 @@ public class ReplaysPanelTests : DeskTestContext
     }
 
     [Fact]
-    public void A_failed_read_is_said_and_offered_again()
+    public async Task A_failed_read_is_said_and_offered_again()
     {
         _replays.ReadFails = new InvalidOperationException("No answer.");
         var cut = Open();
@@ -469,12 +469,12 @@ public class ReplaysPanelTests : DeskTestContext
         Assert.Equal((PulseState.Critical, "load failed"), (_window!.Pulse, _window.StatusText));
 
         _replays.ReadFails = null;
-        Worded(cut, "Try again").Click();
-        Assert.Equal(2, Rows(cut).Count);
+        await Worded(cut, "Try again").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
     }
 
     [Fact]
-    public void A_failed_refresh_keeps_the_rows_and_one_games_own_answer_does_not_hide_it()
+    public async Task A_failed_refresh_keeps_the_rows_and_one_games_own_answer_does_not_hide_it()
     {
         var cut = Open();
         _replays.ReadFails = new InvalidOperationException("No answer.");
@@ -482,8 +482,8 @@ public class ReplaysPanelTests : DeskTestContext
         cut.WaitForAssertion(() => Assert.Contains("The saved games did not load.", cut.Markup));
         Assert.Equal(2, Rows(cut).Count);
 
-        Key(cut, "Save NYK at BOS").Click();
-        Assert.NotNull(Key(cut, "Remove NYK at BOS from your saved games"));
+        await Key(cut, "Save NYK at BOS").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.NotNull(Key(cut, "Remove NYK at BOS from your saved games")));
         Assert.Contains("The saved games did not load.", cut.Markup);
         Assert.Equal("load failed", _window!.StatusText);
     }

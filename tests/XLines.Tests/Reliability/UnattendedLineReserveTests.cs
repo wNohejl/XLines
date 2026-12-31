@@ -48,9 +48,6 @@ public class UnattendedLineReserveTests(PostgresFixture fixture)
     private Task<string> FreshDatabaseAsync()
         => TestDatabases.FreshAsync(fixture.ConnectionString, "linereserve");
 
-    private static XLinesDbContext Context(string connection)
-        => new(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(connection).Options);
-
     private static ServiceProvider Host(string connection, Wire wire)
     {
         var configuration = new ConfigurationBuilder().AddSeasonStarts().AddInMemoryCollection(new Dictionary<string, string?>
@@ -81,7 +78,7 @@ public class UnattendedLineReserveTests(PostgresFixture fixture)
     private async Task<string> SeedAsync(int spent, bool automatic = true)
     {
         var connection = await FreshDatabaseAsync();
-        await using var db = Context(connection);
+        await using var db = TestDatabases.Context(connection);
 
         var mlb = await db.Sports.SingleAsync(s => s.Key == "mlb");
         var home = new Team { SportId = mlb.Id, Name = "Texas Rangers", Abbrev = "TEX" };
@@ -121,7 +118,7 @@ public class UnattendedLineReserveTests(PostgresFixture fixture)
 
     private static async Task<int> LineRunsAsync(string connection)
     {
-        await using var db = Context(connection);
+        await using var db = TestDatabases.Context(connection);
         return await db.IngestionRuns.CountAsync(r => r.JobKey == MlbLines);
     }
 

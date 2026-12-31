@@ -78,9 +78,9 @@ public class QuickTakeTests : WagerTestContext
         var cut = Render();
 
         Stake25(cut);
-        Key(cut, "Log $25").Click();
+        await Key(cut, "Log $25").ClickAsync(new());
 
-        Assert.Contains("Log $25 on", cut.Find(".confirm__ask").TextContent);
+        cut.WaitForAssertion(() => Assert.Contains("Log $25 on", cut.Find(".confirm__ask").TextContent), Settle);
         Assert.Empty(Data.Straights);
 
         await cut.InvokeAsync(() => Key(cut, "Log wager").Click());
@@ -92,16 +92,16 @@ public class QuickTakeTests : WagerTestContext
     }
 
     [Fact]
-    public void Cancel_puts_the_question_away_and_logs_nothing()
+    public async Task Cancel_puts_the_question_away_and_logs_nothing()
     {
         using var dollars = new UsDollars();
         var cut = Render();
 
         Stake25(cut);
         Key(cut, "Log $25").Click();
-        Key(cut, "Cancel").Click();
+        await Key(cut, "Cancel").ClickAsync(new());
 
-        Assert.Empty(cut.FindAll(".confirm"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".confirm")), Settle);
         Assert.Empty(Data.Straights);
         Assert.NotNull(Key(cut, "Log $25"));
     }
@@ -125,13 +125,13 @@ public class QuickTakeTests : WagerTestContext
     }
 
     [Fact]
-    public void Add_to_slip_banks_the_stake_at_the_chosen_book()
+    public async Task Add_to_slip_banks_the_stake_at_the_chosen_book()
     {
         using var dollars = new UsDollars();
         var cut = Render(book: "fanduel");
 
         Stake25(cut);
-        Key(cut, "Add to slip").Click();
+        await Key(cut, "Add to slip").ClickAsync(new());
 
         var card = Assert.Single(Slip.Items);
         Assert.Equal(("fanduel", -135m, 25m), (card.Book, card.PriceAmerican, card.Stake));
@@ -175,14 +175,14 @@ public class QuickTakeTests : WagerTestContext
     }
 
     [Fact]
-    public void The_full_form_carries_the_book_and_the_stake()
+    public async Task The_full_form_carries_the_book_and_the_stake()
     {
         using var dollars = new UsDollars();
         (string Book, decimal Stake)? opened = null;
         var cut = Render(book: "fanduel", onOpenForm: f => opened = f);
 
         Stake25(cut);
-        cut.Find(".snippet__open").Click();
+        await cut.Find(".snippet__open").ClickAsync(new());
 
         Assert.Equal(("fanduel", 25m), opened);
     }
@@ -352,16 +352,16 @@ public class QuickTakeTests : WagerTestContext
     }
 
     [Fact]
-    public void Use_the_fetched_price_restores_the_picker_on_the_best_book()
+    public async Task Use_the_fetched_price_restores_the_picker_on_the_best_book()
     {
         var cut = RenderTyped(book: "fanduel");
         Assert.Equal("-135", cut.Find(".qtake__price").TextContent.Trim());
 
         PricePickers.TypePrice(cut);
         Field(cut, "Price").Input("-140");
-        Key(cut, TypedPriceFields.UseFetchedLabel).Click();
+        await Key(cut, TypedPriceFields.UseFetchedLabel).ClickAsync(new());
 
-        Assert.True(PricePickers.Shown(cut));
+        cut.WaitForAssertion(() => Assert.True(PricePickers.Shown(cut)), Settle);
         Assert.Empty(cut.FindAll("input[aria-label='Price']"));
         Assert.Equal("-128", cut.Find(".qtake__price").TextContent.Trim());
         Assert.Equal("DraftKings", cut.Find(".qtake__line .popup__label").TextContent.Trim());
@@ -439,7 +439,7 @@ public class QuickTakeTests : WagerTestContext
     }
 
     [Fact]
-    public void A_typed_take_banks_on_the_slip_as_a_manual_price()
+    public async Task A_typed_take_banks_on_the_slip_as_a_manual_price()
     {
         using var dollars = new UsDollars();
         var cut = RenderTyped();
@@ -447,7 +447,7 @@ public class QuickTakeTests : WagerTestContext
         PricePickers.TypePrice(cut);
         Field(cut, "Price").Input("-120");
         Stake25(cut);
-        Key(cut, "Add to slip").Click();
+        await Key(cut, "Add to slip").ClickAsync(new());
 
         var card = Assert.Single(Slip.Items);
         Assert.Equal(("draftkings", -120m, 25m, true), (card.Book, card.PriceAmerican, card.Stake, card.ManualPrice));
@@ -558,8 +558,8 @@ public class QuickTakeTests : WagerTestContext
 
         if (typed is not null) Field(take, "Book").Input(typed);
         Stake25(take);
-        Key(take, "Log").Click();
-        Assert.Contains($"({XLines.Web.Components.Panels.BookNames.Display(recorded)})", take.Find(".confirm__ask").TextContent);
+        await Key(take, "Log").ClickAsync(new());
+        take.WaitForAssertion(() => Assert.Contains($"({XLines.Web.Components.Panels.BookNames.Display(recorded)})", take.Find(".confirm__ask").TextContent), Settle);
         await take.InvokeAsync(() => Key(take, "Log wager").Click());
 
         Assert.Equal(recorded, Assert.Single(Data.Straights).Book);
@@ -621,7 +621,7 @@ public class QuickTakeTests : WagerTestContext
 
     /// <summary>Full wager form, pressed with a price typed: the form opens typed as it is, not on the fetched number.</summary>
     [Fact]
-    public void The_full_form_from_a_typed_take_carries_the_typed_price()
+    public async Task The_full_form_from_a_typed_take_carries_the_typed_price()
     {
         using var dollars = new UsDollars();
         TypedTake? typed = null;
@@ -631,7 +631,7 @@ public class QuickTakeTests : WagerTestContext
         Field(cut, "Price").Input("-112");
         Field(cut, "Line").Input("3");
         Stake25(cut);
-        cut.Find(".snippet__open").Click();
+        await cut.Find(".snippet__open").ClickAsync(new());
 
         Assert.Equal(new TypedTake("fanduel", 25m, -112m, 3m), typed);
     }
@@ -641,7 +641,7 @@ public class QuickTakeTests : WagerTestContext
     /// is still wrong — rather than the form opening on the fetched number with the typing dropped.
     /// </summary>
     [Fact]
-    public void The_full_form_from_a_partly_typed_take_carries_what_was_typed()
+    public async Task The_full_form_from_a_partly_typed_take_carries_what_was_typed()
     {
         using var dollars = new UsDollars();
         TypedTake? typed = null;
@@ -652,7 +652,7 @@ public class QuickTakeTests : WagerTestContext
         Field(cut, "Price").Input("50");
         Field(cut, "Line").Input("3");
         Stake25(cut);
-        cut.Find(".snippet__open").Click();
+        await cut.Find(".snippet__open").ClickAsync(new());
 
         Assert.Null(plain);
         Assert.Equal(new TypedTake("fanduel", 25m, 50m, 3m), typed);
@@ -671,7 +671,7 @@ public class QuickTakeTests : WagerTestContext
 
     /// <summary>A refresh that drops the side leaves a typed price as it was: it needs nothing fetched.</summary>
     [Fact]
-    public void A_typed_price_stays_usable_when_the_side_stops_being_quoted()
+    public async Task A_typed_price_stays_usable_when_the_side_stops_being_quoted()
     {
         using var dollars = new UsDollars();
         var cut = RenderTyped();
@@ -689,7 +689,7 @@ public class QuickTakeTests : WagerTestContext
         // Nothing fetched to go back to.
         Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Trim() == TypedPriceFields.UseFetchedLabel);
 
-        Key(cut, "Add to slip").Click();
+        await Key(cut, "Add to slip").ClickAsync(new());
         Assert.Equal(("fanatics", -121m, true), (Slip.Items[0].Book, Slip.Items[0].PriceAmerican, Slip.Items[0].ManualPrice));
     }
 

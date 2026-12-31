@@ -1,6 +1,7 @@
 using XLines.Core.Contracts;
 using XLines.Core.Entities;
 using XLines.Ingestion.Services;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 
 namespace XLines.Tests.Reliability;

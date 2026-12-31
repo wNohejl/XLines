@@ -2,7 +2,7 @@
 @using XLines.Core.Contracts
 @using XLines.Data.CrossReference
 @using XLines.Ingestion.Services
-@inject IServiceScopeFactory ScopeFactory
+@inject XLines.Web.Services.DeskScopes ScopeFactory
 @inject DeskJobRunner Runner
 @inject IDeskAccess Access
 @implements IDisposable

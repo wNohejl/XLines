@@ -58,7 +58,7 @@
 
     <div class="fact">
         <div class="fact__label">Closing total</div>
-        <div class="fact__value mono">@(Row.ClosingTotal is { } t ? t.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "—")</div>
+        <div class="fact__value mono">@(Row.ClosingTotal is { } t ? OddsText.Total(t) : "—")</div>
     </div>
 
     <div class="fact">

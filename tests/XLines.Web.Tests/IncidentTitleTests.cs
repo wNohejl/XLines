@@ -19,8 +19,6 @@ namespace XLines.Web.Tests;
 /// </summary>
 public class IncidentTitleTests : DeskTestContext
 {
-    public IncidentTitleTests() => Services.AddScoped<DeskToasts>();
-
     private IRenderedComponent<IncidentsPanel> RenderSelected(Incident incident)
     {
         var panel = RenderComponent<IncidentsPanel>();

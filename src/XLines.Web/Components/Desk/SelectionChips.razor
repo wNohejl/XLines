@@ -30,14 +30,14 @@
         var market = group.Key;
         var refs = RefsFor(market, cells.Count);
 
-        <FormRow Label="@MarketTitle(group.Key)" Class="selection-group">
+        <FormRow Label="@SelectionText.MarketWord(group.Key)" Class="selection-group">
             @* One Tab stop per market, as DeskSwitch's gate is: Tab lands on the chosen side (or
                the first), the arrows travel inside the row. They move focus only — choosing a side
                folds the step, so an arrow that chose would fold the row out from under the key;
                Space or Enter chooses, as a press does. *@
             <div class="marble-row gate gate--lg selection-gate"
                  role="radiogroup"
-                 aria-label="@MarketTitle(group.Key)"
+                 aria-label="@SelectionText.MarketWord(group.Key)"
                  @onkeydown="e => MoveAsync(e, market, on, refs)"
                  style="--n:@cells.Count; --i:@on">
                 @if (on >= 0)
@@ -151,14 +151,6 @@
         return cells.OrderBy(c => string.Equals(c.Outcome, lead, StringComparison.OrdinalIgnoreCase) ? 0 : 1);
     }
 
-    private static string MarketTitle(string market) => market switch
-    {
-        Markets.Moneyline => "Moneyline",
-        Markets.Spread => "Spread",
-        Markets.Total => "Total",
-        _ => market
-    };
-
     private static string MarketHelp(string market) => market switch
     {
         Markets.Moneyline => "Moneyline: the side you pick wins the game, by any margin.",
@@ -169,14 +161,7 @@
 
     /// <summary>The club a segment is for, by its outcome's name, as ESPN abbreviates it; null for a total.</summary>
     private string? ClubAbbrev(SelectionChoice choice)
-    {
-        if (choice.Market == Markets.Total || Row?.Game is not { } game)
-            return null;
-
-        return string.Equals(choice.Outcome, game.AwayTeam?.Name, StringComparison.OrdinalIgnoreCase) ? game.AwayTeam?.Abbrev
-            : string.Equals(choice.Outcome, game.HomeTeam?.Name, StringComparison.OrdinalIgnoreCase) ? game.HomeTeam?.Abbrev
-            : null;
-    }
+        => choice.Market == Markets.Total || Row?.Game is not { } game ? null : SlipItem.ClubAbbrev(game, choice.Outcome);
 
     /// <summary>The team a segment is, said short ("Chiefs"); a total's segments say Over or Under in <see cref="Side"/>.</summary>
     private static string Team(SelectionChoice choice)

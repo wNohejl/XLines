@@ -25,7 +25,6 @@ public class OperationsWindowsTests : DeskTestContext
 {
     public OperationsWindowsTests()
     {
-        Services.AddScoped<DeskToasts>();
         Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new HangingDbFactory());
         Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton<HistoryBackfillService>();

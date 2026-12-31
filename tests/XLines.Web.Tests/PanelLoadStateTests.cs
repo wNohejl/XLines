@@ -137,7 +137,6 @@ public class PanelLoadStateTests : DeskTestContext
     {
         Services.AddSingleton<XLines.Web.Services.IWagerData>(data);
         Services.AddScoped<XLines.Web.Services.WagerSlip>();
-        Services.AddScoped<XLines.Desk.Primitives.DeskToasts>();
     }
 
     [Fact]

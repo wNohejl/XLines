@@ -20,7 +20,6 @@ public class MainCoverageTests : WagerTestContext
 {
     public MainCoverageTests()
     {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
         Services.AddSingleton<RangePull>();
         Services.AddScoped<XLines.Desk.DeskJobRunner>();
     }

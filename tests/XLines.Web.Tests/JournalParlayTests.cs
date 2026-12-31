@@ -71,18 +71,11 @@ public class JournalParlayTests : WagerTestContext
         }
     }
 
-    /// <summary>Registered because the Journal asks for a factory; the seams above mean it is never called.</summary>
-    internal sealed class NoDatabase : IDbContextFactory<XLinesDbContext>
-    {
-        public XLinesDbContext CreateDbContext() => throw new NotSupportedException("No database in a render test.");
-    }
-
     private readonly JournalOnHand _journal = new();
 
     public JournalParlayTests()
     {
         Services.AddSingleton(_journal);
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new NoDatabase());
     }
 
     private static Game Game(int id, string away, string home, DateTimeOffset startsAt) => new()

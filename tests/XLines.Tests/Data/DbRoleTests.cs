@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Testcontainers.PostgreSql;
 using XLines.Data;
+using XLines.Tests.Support;
 
 namespace XLines.Tests.Data;
 
@@ -36,7 +37,7 @@ public class DbRoleTests : IAsyncLifetime
     {
         await RunScriptAsync();
 
-        await using var db = Context(AppConnection);
+        await using var db = TestDatabases.Context(AppConnection);
         await Initialise(db);
 
         Assert.NotEmpty(await db.Sources.ToListAsync());
@@ -45,13 +46,13 @@ public class DbRoleTests : IAsyncLifetime
     [Fact]
     public async Task On_a_database_a_superuser_filled_the_role_takes_over_and_is_no_superuser()
     {
-        await using (var super = Context(_container.GetConnectionString()))
+        await using (var super = TestDatabases.Context(_container.GetConnectionString()))
             await Initialise(super);
 
         await RunScriptAsync();
         await RunScriptAsync();
 
-        await using var db = Context(AppConnection);
+        await using var db = TestDatabases.Context(AppConnection);
         await Initialise(db);
         Assert.NotEmpty(await db.Sources.ToListAsync());
 
@@ -76,7 +77,7 @@ public class DbRoleTests : IAsyncLifetime
 
     private async Task RunScriptAsync()
     {
-        var script = await File.ReadAllBytesAsync(Path.Combine(Root(), "deploy", "db-role.sh"));
+        var script = await File.ReadAllBytesAsync(Path.Combine(Repo.Root(), "deploy", "db-role.sh"));
         await _container.CopyAsync(script, "/db-role.sh");
 
         var run = await _container.ExecAsync(["sh", "-c",
@@ -85,9 +86,6 @@ public class DbRoleTests : IAsyncLifetime
         Assert.True(run.ExitCode == 0, run.Stderr);
     }
 
-    private static XLinesDbContext Context(string connection)
-        => new(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(connection).Options);
-
     private static Task Initialise(XLinesDbContext db)
         => new DatabaseInitializer(db, NullLogger<DatabaseInitializer>.Instance).InitialiseAsync();
 
@@ -95,16 +93,5 @@ public class DbRoleTests : IAsyncLifetime
     {
         await using var command = new NpgsqlCommand(sql, connection);
         return await command.ExecuteScalarAsync();
-    }
-
-    private static string Root()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "XLines.slnx")))
-                return dir.FullName;
-        }
-
-        throw new InvalidOperationException("XLines.slnx not found above the test output.");
     }
 }

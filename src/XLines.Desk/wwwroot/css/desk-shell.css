@@ -133,8 +133,6 @@
     flex: 0 0 auto;
 }
 
-.hdr__spacer { flex: 1 1 auto; }
-
 /* ---- The window strip -----------------------------------------------------
    The desk's columns, laid out along the toolbar.
 
@@ -221,21 +219,6 @@
     gap: var(--space-4);
     min-width: 0;
     flex: 0 1 auto;
-}
-
-/* Hairline between the runs, and a quieter one between catalogue groups so a
-   dozen keys read as four short runs rather than one wall. */
-.bar__split {
-    width: 1px;
-    height: 18px;
-    background: var(--separator-strong);
-    flex: 0 0 auto;
-}
-
-.bar__split--quiet {
-    height: 14px;
-    margin: 0 var(--space-1);
-    background: var(--separator);
 }
 
 /* Named by default. A row of unlabelled glyphs is a memory test, and the strip had close to

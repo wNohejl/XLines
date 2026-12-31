@@ -183,7 +183,7 @@ public static class OddsMath
     public static double BreakEvenWinRate(int american) => ImpliedProbability(american);
 
     /// <summary>An American price, always signed. "+150", "-110".</summary>
-    public static string FormatPrice(int american) => american > 0 ? $"+{american}" : american.ToString();
+    public static string FormatPrice(int american) => american.ToString(american > 0 ? "+0" : "0", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// A price taken, always signed, written as a book prints it — to the cent at most, and with
@@ -234,8 +234,11 @@ public static class OddsMath
     /// </summary>
     public static string FormatLine(decimal line, string outcome) => outcome.ToLowerInvariant() switch
     {
-        "over" => $"o{line:0.#}",
-        "under" => $"u{line:0.#}",
-        _ => line > 0 ? $"+{line:0.#}" : $"{line:0.#}"
+        "over" => "o" + Plain(line),
+        "under" => "u" + Plain(line),
+        _ => line > 0 ? "+" + Plain(line) : Plain(line)
     };
+
+    /// <summary>Invariant, so a regional decimal comma never reaches a line.</summary>
+    private static string Plain(decimal line) => line.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 }

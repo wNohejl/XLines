@@ -328,9 +328,7 @@ public partial class OddsPanel
     /// <summary>"Pull NFL lines · 2 credits": the job menu's own entry, at the cost it quotes; null where it cannot run.</summary>
     private string? PullLabel
         => _linesJob is { Available: true } job && _board?.Game.Sport is { } sport
-            ? job.EstimatedCredits > 0
-                ? $"Pull {sport.Key.ToUpperInvariant()} lines · {job.EstimatedCredits} {(job.EstimatedCredits == 1 ? "credit" : "credits")}"
-                : $"Pull {sport.Key.ToUpperInvariant()} lines"
+            ? Checks.PullLabel(job, sport.Key)
             : null;
 
     /// <summary>Why the pull cannot run, in the job's words (no key, the month spent).</summary>

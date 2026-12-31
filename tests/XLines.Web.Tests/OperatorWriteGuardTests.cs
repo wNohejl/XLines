@@ -32,7 +32,6 @@ public class OperatorWriteGuardTests : DeskTestContext
     public OperatorWriteGuardTests()
     {
         Services.AddSingleton<IDeskAccess>(new Visitor());
-        Services.AddScoped<DeskToasts>();
 
         // Every write asks its scope for one of these first; both refuse, and both are counted.
         Services.AddScoped<XLinesDbContext>(_ =>

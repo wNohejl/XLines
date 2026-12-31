@@ -187,7 +187,7 @@ public sealed record GamecastFeedReading(
 public sealed class GamecastData(
     GamecastService gamecast,
     GamecastSnapshots snapshots,
-    IServiceScopeFactory scopes,
+    DeskScopes scopes,
     GamecastLanes lanes,
     IOptions<IngestionOptions> options,
     TimeProvider clock,

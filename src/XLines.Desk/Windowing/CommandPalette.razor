@@ -98,7 +98,18 @@
         if (_focus && _open)
         {
             _focus = false;
-            await _input.FocusAsync();
+
+            // The palette can close, or the circuit drop, between the request and this render:
+            // the field is then gone, and a focus that cannot land is not a fault of the desk.
+            try
+            {
+                await _input.FocusAsync();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+            {
+                return;
+            }
+
             await FollowPointerAsync();
         }
     }

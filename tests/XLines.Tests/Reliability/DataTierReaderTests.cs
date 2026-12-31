@@ -3,6 +3,7 @@ using XLines.Core.Contracts;
 using XLines.Core.Entities;
 using XLines.Data;
 using XLines.Data.CrossReference;
+using XLines.Tests.Support;
 
 namespace XLines.Tests.Reliability;
 
@@ -21,11 +22,6 @@ namespace XLines.Tests.Reliability;
 [Collection(PostgresCollection.Name)]
 public class DataTierReaderTests(PostgresFixture fixture)
 {
-    private sealed class Visitor : IDataTier
-    {
-        public bool CanSeePersonalUseSources => false;
-    }
-
     private static readonly IDataTier Operator = FullDataTier.Instance;
     private static readonly IDataTier Guest = new Visitor();
 
@@ -202,18 +198,13 @@ public class DataTierReaderTests(PostgresFixture fixture)
         db.ClosingLines.Add(Close(s, s.Espn, "espn-bet", Markets.Spread, s.Home.Name, -110, -1.5m));
         await db.SaveChangesAsync();
 
-        var contexts = new Contexts(fixture);
+        var contexts = new FixtureContexts(fixture);
 
         var operatorHeader = await new XLines.Data.Gamecast.GamecastService(contexts, Operator).HeaderAsync(s.Game.Id);
         Assert.Equal(-1.5m, operatorHeader!.Close!.HomeSpread);
 
         var visitorHeader = await new XLines.Data.Gamecast.GamecastService(contexts, Guest).HeaderAsync(s.Game.Id);
         Assert.Null(visitorHeader!.Close);
-    }
-
-    private sealed class Contexts(PostgresFixture fixture) : Microsoft.EntityFrameworkCore.IDbContextFactory<XLinesDbContext>
-    {
-        public XLinesDbContext CreateDbContext() => fixture.CreateContext();
     }
 
     private static OddsSnapshot Scan(Scaffold s, Source source, string book, int american)

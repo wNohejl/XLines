@@ -32,7 +32,6 @@ public class TaleOfTheTapeTests : DeskTestContext
     {
         Services.AddSingleton<FightService>(_fights);
         // A missing profile offers its read in place, through the desk's job runner.
-        Services.AddScoped<XLines.Desk.Primitives.DeskToasts>();
         Services.AddScoped<XLines.Desk.DeskJobRunner>();
     }
 

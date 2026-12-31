@@ -1,5 +1,6 @@
 using XLines.Core.Entities;
 using XLines.Reliability;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -16,11 +17,6 @@ namespace XLines.Tests.Reliability;
 [Collection(PostgresCollection.Name)]
 public class ReliabilityClockTests(PostgresFixture fixture)
 {
-    private sealed class PinnedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
     [Fact]
     public async Task A_stale_source_is_measured_and_alerted_at_the_pinned_instant()
     {

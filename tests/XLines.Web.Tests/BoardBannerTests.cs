@@ -25,7 +25,6 @@ public class BoardBannerTests : WagerTestContext
 {
     public BoardBannerTests()
     {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
         Services.AddSingleton<RangePull>();
         Services.AddScoped<DeskJobRunner>();
     }

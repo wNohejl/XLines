@@ -394,7 +394,14 @@ public partial class BoardWager : PanelBase
 
     private async Task ReadRowAsync()
     {
-        Row = _gameId is { } id ? await Data.RowAsync(id) : null;
+        var asked = _gameId;
+        var row = asked is { } id ? await Data.RowAsync(id) : null;
+
+        // Another game was picked while this one was read: its own read is the one to show.
+        if (_gameId != asked)
+            return;
+
+        Row = row;
         _linesJob = Row?.Game.Sport is { } sport ? await Data.LinesJobAsync(sport.Key) : null;
     }
 
@@ -451,7 +458,14 @@ public partial class BoardWager : PanelBase
 
         try
         {
-            _prior = await Data.LatestOnSideAsync(gameId, market, outcome, Clock.GetUtcNow() - Checks.DuplicateWindow);
+            var prior = await Data.LatestOnSideAsync(gameId, market, outcome, Clock.GetUtcNow() - Checks.DuplicateWindow);
+
+            // The side was changed while the journal was read: this answer is about the last one,
+            // and the read the change started is the one that settles the check.
+            if ((Row?.Game.Id, _market, _outcome) != ((int?)gameId, market, outcome))
+                return;
+
+            _prior = prior;
 
             // The bet being edited is not a duplicate of itself.
             if (_editing is { } self && _prior?.Id == self.Id)

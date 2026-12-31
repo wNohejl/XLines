@@ -18,11 +18,6 @@ namespace XLines.Web.Tests;
 /// </summary>
 public class BookComparisonTests : WagerTestContext
 {
-    public BookComparisonTests()
-    {
-        Services.AddSingleton<Microsoft.EntityFrameworkCore.IDbContextFactory<XLines.Data.XLinesDbContext>>(new JournalParlayTests.NoDatabase());
-    }
-
     // Ten books on a moneyline. The best home price is at WynnBET and the best away price at
     // Bovada — both late in the alphabet and both with the widest holds, so neither a name order
     // nor a hold order alone would show them in the first five.

@@ -206,7 +206,6 @@ public class DeskConventionTests
     [InlineData(".formrun")]
     [InlineData(".game-search")]
     [InlineData(".logrow__opp")]
-    [InlineData(".snippet__market")]
     [InlineData(".wcard")]
     [InlineData(".stake-row")]
     [InlineData(".price-picker")]

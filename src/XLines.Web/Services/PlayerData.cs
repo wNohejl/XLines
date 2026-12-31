@@ -34,7 +34,7 @@ public sealed record PlayerRead(
     IReadOnlyList<PlayerGameRow> Rows);
 
 /// <summary>The window's reads, exactly as the window made them before.</summary>
-public sealed class PlayerData(IDbContextFactory<XLinesDbContext> dbFactory, IServiceScopeFactory scopeFactory) : IPlayerData
+public sealed class PlayerData(IDbContextFactory<XLinesDbContext> dbFactory, DeskScopes scopeFactory) : IPlayerData
 {
     /// <summary>
     /// The check's query: those of the games, by primary key, that the player's current team played

@@ -1,6 +1,7 @@
 using XLines.Core.Contracts;
 using XLines.Desk;
 using XLines.Desk.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace XLines.Web.Services;
@@ -66,7 +67,11 @@ public static class DataSharingRegistration
                 "data to the operator, and an open desk has no one who is not the operator.");
 
         services.Configure<DataSharingOptions>(configuration.GetSection(DataSharingOptions.SectionName));
-        services.AddScoped<IDataTier, DeskDataTier>();
+        // A scope made for one read is seated with its circuit's tier (DeskScopes); the circuit's
+        // own scope has no seat filled and asks who signed in.
+        services.TryAddScoped<DataTierSeat>();
+        services.AddScoped<IDataTier>(sp => sp.GetRequiredService<DataTierSeat>().Inherited
+                                            ?? ActivatorUtilities.CreateInstance<DeskDataTier>(sp));
         return services;
     }
 }

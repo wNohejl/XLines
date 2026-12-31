@@ -24,7 +24,6 @@ public class LineWatchTests : WagerTestContext
 {
     public LineWatchTests()
     {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
         Services.AddSingleton<RangePull>();
         Services.AddScoped<XLines.Desk.DeskJobRunner>();
     }

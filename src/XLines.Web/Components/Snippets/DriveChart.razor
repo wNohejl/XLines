@@ -273,7 +273,26 @@
             return;
 
         _focus = next;
-        await _rows[next].FocusAsync();
+        try
+        {
+            await _rows[next].FocusAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit went with the key: there is no page.
+        }
+        catch (InvalidOperationException)
+        {
+            // Prerendering, or the row went with the component.
+        }
+        catch (JSException)
+        {
+            // The row was not there to focus.
+        }
+        catch (OperationCanceledException)
+        {
+            // The interop call timed out or was called off.
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

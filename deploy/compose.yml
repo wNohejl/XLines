@@ -210,6 +210,9 @@ services:
   backup:
     image: postgres:17-alpine
     restart: unless-stopped
+    # As the user who owns ./backups (deploy.sh creates it as whoever deploys): the image's root,
+    # with every capability dropped below, cannot write another user's directory.
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
     depends_on:
       postgres:
         condition: service_healthy

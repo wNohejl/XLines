@@ -21,11 +21,6 @@ public class GameWindowInPlaceTests : DeskTestContext
 {
     private static readonly DateTimeOffset T0 = new(2026, 10, 1, 17, 0, 0, TimeSpan.Zero);
 
-    public GameWindowInPlaceTests()
-    {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new JournalParlayTests.NoDatabase());
-    }
-
     /// <summary>The Game window's markup, its code-behind and the bet rows split out of it.</summary>
     private static string GamePanelSource() => PanelSource.Of("GamePanel");
 

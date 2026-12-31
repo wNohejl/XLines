@@ -22,11 +22,6 @@ namespace XLines.Web.Tests;
 /// </summary>
 public class PolledBooksTests : WagerTestContext
 {
-    public PolledBooksTests()
-    {
-        Services.AddSingleton<Microsoft.EntityFrameworkCore.IDbContextFactory<XLines.Data.XLinesDbContext>>(new JournalParlayTests.NoDatabase());
-    }
-
     private static readonly string[] Polled =
         ["draftkings", "fanduel", "betmgm", "williamhill_us", "betrivers", "espnbet", "fanatics", "pinnacle", "bovada", "betonlineag"];
 
@@ -261,5 +256,5 @@ public class PolledBooksTests : WagerTestContext
 
     [Fact]
     public void A_host_without_ingestion_has_no_polled_list()
-        => Assert.Empty(PolledBooks.Read(Services.GetRequiredService<IServiceScopeFactory>()));
+        => Assert.Empty(PolledBooks.Read(Services.GetRequiredService<XLines.Web.Services.DeskScopes>()));
 }

@@ -347,14 +347,14 @@ public class GameLogService(XLinesDbContext db, IDataTier? tier = null, TimeProv
                     .GroupBy(c => c.Outcome, StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(
                         s => s.Key,
-                        s => Median(s.Select(x => x.Line!.Value)),
+                        s => MarketFirstClose.Median(s.Select(x => x.Line!.Value)),
                         StringComparer.OrdinalIgnoreCase),
 
                 // A total is one number for the game, whichever side of it a book quoted.
                 Total: g.Where(c => c.Market == Markets.Total && c.Line is not null)
                     .Select(c => c.Line!.Value)
                     .ToList() is { Count: > 0 } totals
-                    ? Median(totals)
+                    ? MarketFirstClose.Median(totals)
                     : null));
     }
 
@@ -438,26 +438,6 @@ public class GameLogService(XLinesDbContext db, IDataTier? tier = null, TimeProv
             TotalResult: overUnder,
             SportKey: game.SportKey,
             OpponentAbbrev: isHome ? game.AwayAbbrev : game.HomeAbbrev);
-    }
-
-    /// <summary>
-    /// The middle value, averaging the two middles on an even count.
-    ///
-    /// Median rather than mean because book disagreement is not symmetrical noise — one book
-    /// hanging a stale number should move the consensus by nothing, and a mean lets it.
-    /// </summary>
-    private static decimal Median(IEnumerable<decimal> values)
-    {
-        var sorted = values.OrderBy(v => v).ToList();
-
-        if (sorted.Count == 0)
-            return 0m;
-
-        var mid = sorted.Count / 2;
-
-        return sorted.Count % 2 == 1
-            ? sorted[mid]
-            : (sorted[mid - 1] + sorted[mid]) / 2m;
     }
 
     /// <summary>

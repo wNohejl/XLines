@@ -258,7 +258,7 @@
                             @* Graded from the over's point of view, so a win is an over and a loss an under. *@
                             @if (g.TotalResult is { } tot && g.ClosingTotal is { } line && ResultTag.Of(tot) is { } over)
                             {
-                                <ResultTag Result="@over">@(tot == EntryResult.Win ? "O" : tot == EntryResult.Loss ? "U" : "P") @line.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)</ResultTag>
+                                <ResultTag Result="@over">@(tot == EntryResult.Win ? "O" : tot == EntryResult.Loss ? "U" : "P") @OddsText.Total(line)</ResultTag>
                             }
                             else
                             {

@@ -171,7 +171,6 @@
 .game-search__opt:focus-visible { outline: none; box-shadow: var(--focus-ring-inset); }
 .game-search__opt--none .game-search__match { color: var(--text-secondary); font-weight: normal; }
 .game-search__chosen { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
-.game-search__text { display: flex; flex-direction: column; min-width: 0; }
 .game-search__match { font-weight: var(--weight-semibold); }
 .game-search__when, .game-search__empty { font-size: var(--text-footnote); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
@@ -236,7 +235,6 @@
 .whead .game-search__match .desklink__label { font-weight: var(--weight-semibold); }
 .whead .desklink:hover .desklink__label { border-bottom-color: var(--accent); }
 .whead__hint { flex-basis: 100%; margin: 0; max-width: 68ch; font-size: var(--text-subheadline); line-height: var(--leading-body); color: var(--text-secondary); }
-.wfield--wide { width: 100%; max-width: 520px; }
 .wstep__summary .wager-offer__price { font-size: inherit; font-weight: var(--weight-semibold); color: var(--text-primary); }
 .wstep__summary .wager-offer__book { font-size: inherit; }
 
@@ -1418,7 +1416,6 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 .mtape__toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
 .mtape__toggle[aria-expanded="true"] { border-bottom-style: solid; }
 .mtape__games { padding: 0 var(--space-1); min-width: 0; }
-.mtape__gamehead { margin: 0; padding: var(--space-1) var(--space-3); font-size: var(--text-footnote); color: var(--text-secondary); }
 .mtape__score { display: inline-flex; align-items: center; gap: var(--space-1); }
 
 /* Every book (BookMatrix): a row a book, two columns a market. Each market's pair of columns is
@@ -1461,9 +1458,6 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 /* Head to head: the winner of a meeting is the heavier name and figure; the loser recedes. */
 .h2h__won { font-weight: var(--weight-semibold); color: var(--text-primary); }
 .h2h__lost { color: var(--text-secondary); }
-.h2h__side { font-size: var(--text-footnote); font-weight: var(--weight-semibold); margin-left: var(--space-1); }
-.h2h__side--win { color: var(--state-positive-ink); }
-.h2h__side--loss { color: var(--state-negative-ink); }
 
 /* Teams standings: figures never wrap ("6-3-1" on two lines read as two records), and the club
    keeps room for its crest and short name. */

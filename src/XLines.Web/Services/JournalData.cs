@@ -53,7 +53,7 @@ public sealed record JournalRead(
     int Pending);
 
 /// <summary>The window's reads and writes, exactly as the window made them before.</summary>
-public sealed class JournalData(IDbContextFactory<XLinesDbContext> dbFactory, IServiceScopeFactory scopeFactory, TimeProvider clock) : IJournalData
+public sealed class JournalData(IDbContextFactory<XLinesDbContext> dbFactory, DeskScopes scopeFactory, TimeProvider clock) : IJournalData
 {
     public async Task<JournalRead> ReadAsync(JournalFilter filter, CancellationToken ct = default)
     {

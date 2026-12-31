@@ -23,7 +23,6 @@ public class OpsLoadTests : DeskTestContext
 
     public OpsLoadTests()
     {
-        Services.AddScoped<DeskToasts>();
         Services.AddScoped(_ => new XLinesDbContext(GatedDatabase.Options(_gate)));
     }
 
@@ -59,7 +58,6 @@ public class IncidentsLoadTests : DeskTestContext
 
     public IncidentsLoadTests()
     {
-        Services.AddScoped<DeskToasts>();
         Services.AddScoped(_ => new XLinesDbContext(GatedDatabase.Options(_gate)));
         Services.AddScoped(sp => new IncidentService(sp.GetRequiredService<XLinesDbContext>(), NullLogger<IncidentService>.Instance));
     }

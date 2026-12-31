@@ -105,6 +105,7 @@ elseif ($me) {
 $pgPassword = Get-PgPassword $root
 $pgEnv = "PGPASSWORD=$pgPassword"
 
+$stopped = @()
 Push-Location $root
 try {
     # The same compose files this machine runs Postgres with (_pg.ps1), so recreating the
@@ -126,6 +127,19 @@ try {
     $existing = Invoke-Native { 'select count(*) from "Games"' | docker exec -i -e $pgEnv $Container psql -U $User -d $Database -X -q -A -t 2>$null }
     if ($existing -and [int]$existing.Trim() -gt 0 -and -not $Force) {
         throw "This database already holds $($existing.Trim()) games. Re-run with -Force to replace them with the snapshot. The journal goes too: run scripts/data/publish-journal.ps1 first, and scripts/data/restore-journal.ps1 after, to keep it."
+    }
+
+    # A desk or worker container left running would write into the half-restored schema, or
+    # fail on tables that are the superuser's until the role script below has run. They are
+    # stopped for the restore and started again on the way out, as deploy/restore.sh does.
+    foreach ($service in 'web', 'worker') {
+        $running = Invoke-Native { docker compose @composeArgs ps -q --status running $service 2>$null }
+        if ($running) { $stopped += $service }
+    }
+    if ($stopped.Count -gt 0) {
+        Write-Host "Stopping $($stopped -join ' and ') for the restore."
+        Invoke-Native { docker compose @composeArgs stop @stopped 2>&1 | Out-Null }
+        if ($LASTEXITCODE -ne 0) { throw "could not stop $($stopped -join ', ') before the restore (exit $LASTEXITCODE)" }
     }
 
     # The schema is dropped and recreated rather than restored with --clean: the odds tables
@@ -162,4 +176,10 @@ pg_restore -U $User -d $Database --no-owner --no-privileges /snapshots/$(Split-P
     Write-Host "Restored. Games by sport:"; Write-Host $games
     Write-Host "Now: dotnet run --project src/XLines.Web --launch-profile http"
 }
-finally { Pop-Location }
+finally {
+    if ($stopped.Count -gt 0) {
+        Invoke-Native { docker compose @composeArgs start @stopped 2>&1 | Out-Null }
+        if ($LASTEXITCODE -ne 0) { Write-Warning "Could not start $($stopped -join ', ') again. Run: $(Format-ComposeCommand $root ('start ' + ($stopped -join ' ')))" }
+    }
+    Pop-Location
+}

@@ -273,9 +273,9 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
         Watch(cut, "Scoring plays");
         Assert.False(_waits.Cancelled(0));
 
-        cut.Find(".gc__drives [aria-expanded='true']").Click();
+        await cut.Find(".gc__drives [aria-expanded='true']").ClickAsync(new());
         Assert.True(_waits.Cancelled(0));
-        Assert.Empty(cut.FindAll(".gc__asof"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".gc__asof")));
     }
 
     [Fact]
@@ -336,13 +336,13 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
         Assert.Equal(_data.Plays[1].Id.ToString(), Lead(cut));
         Assert.DoesNotContain(cut.FindAll(".gc__tick"), t => long.Parse(t.GetAttribute("data-tick")!) > 20);
         Choose(cut, "Play by play");
-        cut.FindAll("[role='tab']").Single(t => t.TextContent.Trim() == "Win probability").Click();
-        Assert.Contains("PHI 65% to win, as of Q1 14:20", cut.Markup);
+        await cut.FindAll("[role='tab']").Single(t => t.TextContent.Trim() == "Win probability").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Contains("PHI 65% to win, as of Q1 14:20", cut.Markup));
         // Nobody has lost yet.
         Assert.Empty(cut.FindAll(".scoreboard__row--loser"));
 
-        cut.Find(".gc__release").Click();
-        Assert.Equal([7, 13], Score(cut));
+        await cut.Find(".gc__release").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Equal([7, 13], Score(cut)));
         Assert.Equal(_data.Plays[^1].Id.ToString(), Lead(cut));
         Assert.Empty(cut.FindAll(".gc__asof"));
         Assert.Single(cut.FindAll(".scoreboard__row--loser"));
@@ -416,6 +416,21 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
         Assert.Single(cut.FindAll("[data-own='kept']"));
     }
 
+    /// <summary>The key on its own, stood on a play the bet's game does not hold: the journal refuses, and the key says why.</summary>
+    [Fact]
+    public async Task A_play_the_bets_game_does_not_hold_is_not_kept_and_the_key_says_why()
+    {
+        Bet();
+        IReadOnlyList<OwnBet> bets = [new OwnBet(_journal.Entries[0], null)];
+        var cut = RenderComponent<KeepMoment>(p => p.Add(k => k.Bets, bets).Add(k => k.Play, (long?)FakeJournalData.NoSuchPlay));
+
+        await cut.Find(".keepmoment__key").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Not kept. That play is not among the plays held for this bet's game.", cut.Find(".keepmoment__said").TextContent));
+        Assert.Equal("Add to journal", cut.Find(".keepmoment__key").TextContent.Trim());
+        Assert.Empty(_journal.Writes);
+    }
+
     [Fact]
     public async Task With_several_bets_the_menu_adds_the_play_to_one_and_removes_it_from_another()
     {
@@ -437,8 +452,8 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
         await cut.InvokeAsync(() => cut.FindComponent<GameTimeline>().Instance.PressAt(4));
 
         Assert.Equal("In journal", cut.Find(".keepmoment [data-popover-return]").TextContent.Trim());
-        cut.Find(".keepmoment [data-popover-return]").Click();
-        Assert.Equal(["Remove from WSH ML", "Add to Over 44.5"], cut.FindAll(".keepmoment [role='menuitem'] .menu__label").Select(l => l.TextContent.Trim()));
+        await cut.Find(".keepmoment [data-popover-return]").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Equal(["Remove from WSH ML", "Add to Over 44.5"], cut.FindAll(".keepmoment [role='menuitem'] .menu__label").Select(l => l.TextContent.Trim())));
 
         cut.FindAll(".keepmoment [role='menuitem']")[0].Click();
         cut.WaitForAssertion(() => Assert.Equal("Removed from WSH ML", cut.Find(".keepmoment__said").TextContent));
@@ -513,7 +528,7 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
             cut.Find(".gamecastdeck__lists [data-popover-return]").Click();
             AssertNothingLater(cut, play.Sequence);
             Assert.Contains("so far", cut.Find(".gamecastdeck__lists").TextContent);
-            cut.Find(".gamecastdeck__lists [data-popover-return]").Click();
+            await cut.Find(".gamecastdeck__lists [data-popover-return]").ClickAsync(new());
 
             // The bet won; nothing says so yet.
             Assert.DoesNotContain(">Win<", cut.Markup);
@@ -546,7 +561,7 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
     [Theory]
     [InlineData("Box score", "how the game ended")]
     [InlineData("Injuries", "later in this game")]
-    public void Unspoiled_what_cannot_be_cut_waits_behind_show_the_final(string reading, string why)
+    public async Task Unspoiled_what_cannot_be_cut_waits_behind_show_the_final(string reading, string why)
     {
         Football();
         _data.Box = new GameBoxScore(GamecastPanel.AsGame(_data.Header!), [new BoxScoreLine(7, "Box Man", "QB", true, new Dictionary<string, string> { ["passingYards"] = "301" })], []);
@@ -555,8 +570,8 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
         Choose(cut, reading);
 
         Assert.Contains(why, cut.Find(".gc__heldback").TextContent);
-        cut.Find(".gc__heldback button").Click();
-        Assert.Empty(cut.FindAll(".gc__heldback"));
+        await cut.Find(".gc__heldback button").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".gc__heldback")));
         Assert.Equal([7, 13], Score(cut));
     }
 
@@ -684,7 +699,7 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
     // ---- The scoreboard's key ------------------------------------------------------------------
 
     [Fact]
-    public void The_game_is_saved_from_the_scoreboard_and_let_go_only_when_confirmed()
+    public async Task The_game_is_saved_from_the_scoreboard_and_let_go_only_when_confirmed()
     {
         Football();
         _replays.Game = new ReplayGame(GamecastPanel.AsGame(_data.Header!), 6, null, 0, null);
@@ -694,8 +709,8 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
         cut.Find(".savegame__key").Click();
         cut.WaitForAssertion(() => Assert.Equal("Saved", cut.Find(".savegame__key").TextContent.Trim()));
 
-        cut.Find(".savegame__key").Click();
-        Assert.Contains("Remove this game from your saved games?", cut.Markup);
+        await cut.Find(".savegame__key").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Contains("Remove this game from your saved games?", cut.Markup));
         Assert.Equal([$"save {BoardRows.GameId}"], _replays.Writes);
         cut.FindAll(".savegame button").Single(b => b.TextContent.Trim() == "Remove").Click();
         cut.WaitForAssertion(() => Assert.Equal([$"save {BoardRows.GameId}", $"let go {BoardRows.GameId}"], _replays.Writes));

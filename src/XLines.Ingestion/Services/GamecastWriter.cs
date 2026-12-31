@@ -464,7 +464,7 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
 
         public void SetJson(string? current, string? value, Action<string?> assign, [CallerArgumentExpression(nameof(current))] string property = "")
         {
-            if (SameJson(current, value))
+            if (JsonColumns.Same(current, value))
                 return;
 
             assign(value);
@@ -473,24 +473,5 @@ public class GamecastWriter(XLinesDbContext db, TimeProvider clock)
 
         /// <summary>The property an expression like <c>row.Text</c> names.</summary>
         private static string Name(string expression) => expression[(expression.LastIndexOf('.') + 1)..];
-
-        /// <summary>Whether two jsonb values say the same thing, whatever their spacing and key order.</summary>
-        private static bool SameJson(string? a, string? b)
-        {
-            if (a is null || b is null)
-                return a == b;
-
-            if (a == b)
-                return true;
-
-            try
-            {
-                return JsonNode.DeepEquals(JsonNode.Parse(a), JsonNode.Parse(b));
-            }
-            catch (JsonException)
-            {
-                return false;
-            }
-        }
     }
 }

@@ -32,6 +32,9 @@ public static class OddsText
     /// </summary>
     public static string Line(decimal value) => value.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture);
 
+    /// <summary>A total as the Board writes the number: "47.5", "47", never "47.50".</summary>
+    public static string Total(decimal value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
     // ---- Money ----------------------------------------------------------------------------
 
     /// <summary>A whole-dollar amount: "$25", "$1,000", "−$20", "$0".</summary>

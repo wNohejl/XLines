@@ -714,19 +714,6 @@
    drawn outside — and the list clips its rows, so an outside ring would be cut off. */
 .logrow > .logrow__head:focus-visible { box-shadow: var(--focus-ring-inset); }
 
-/* A destination window — one that is about an order, a customer or a product. Listed so
-   the view is discoverable, but not openable, because without a subject it has
-   nothing to show. Dimmed rather than hidden, with the route to it in place of
-   the description. */
-.launcher__item--destination {
-    opacity: .55;
-    cursor: default;
-}
-
-.launcher__item--destination:hover { background: transparent; }
-
-.launcher__item--destination .launcher__desc { font-style: italic; }
-
 /* ---- The sparkline --------------------------------------------------------------- */
 /* The sparkline (DeskSparkline). Word-sized and inline, centred on the row's text so a
    20px plot sits in a 28px row without moving it. The path is the secondary ink and the

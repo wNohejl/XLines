@@ -21,6 +21,9 @@ public static class PricePickers
 
     public static void Open(IRenderedFragment cut) => cut.Find(Key).Click();
 
+    /// <summary>Opens the list, the press awaited to the end of its handler.</summary>
+    public static Task OpenAsync(IRenderedFragment cut) => cut.Find(Key).ClickAsync(new());
+
     /// <summary>One radio row per book quoting the side, as drawn while the list is open.</summary>
     public static IReadOnlyList<IElement> Rows(IRenderedFragment cut) => cut.FindAll(".price-picker [role=menuitemradio]");
 
@@ -29,5 +32,12 @@ public static class PricePickers
     {
         Open(cut);
         cut.FindAll(".price-picker [role=menuitem]").First(b => b.TextContent.Contains("Custom price")).Click();
+    }
+
+    /// <summary>Opens the list and chooses Custom price…, each press awaited.</summary>
+    public static async Task TypePriceAsync(IRenderedFragment cut)
+    {
+        await OpenAsync(cut);
+        await cut.FindAll(".price-picker [role=menuitem]").First(b => b.TextContent.Contains("Custom price")).ClickAsync(new());
     }
 }

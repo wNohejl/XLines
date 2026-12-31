@@ -63,7 +63,7 @@
                             SortBy="@(p => p.Summary(key) ?? double.MinValue)">
                 <CellTemplate>
                     @(context.Item.Summary(key) is { } v
-                        ? v.ToString(context.Item.IsCounting(key) ? "#,0.##" : "0.000")
+                        ? v.ToString(context.Item.IsCounting(key) ? "#,0.##" : "0.000", System.Globalization.CultureInfo.InvariantCulture)
                         : "—")
                 </CellTemplate>
             </DeskTemplateColumn>

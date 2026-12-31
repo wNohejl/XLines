@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using XLines.Tests.Support;
 
 namespace XLines.Tests;
 
@@ -9,19 +10,8 @@ namespace XLines.Tests;
 /// </summary>
 public class ProjectShapeTests
 {
-    private static string Root()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "XLines.slnx")))
-                return dir.FullName;
-        }
-
-        throw new InvalidOperationException("XLines.slnx not found above the test output.");
-    }
-
     private static XDocument Project(string name)
-        => XDocument.Load(Path.Combine(Root(), "src", name, name + ".csproj"));
+        => XDocument.Load(Path.Combine(Repo.Root(), "src", name, name + ".csproj"));
 
     private static List<string> References(string name) => Project(name)
         .Descendants("ProjectReference")

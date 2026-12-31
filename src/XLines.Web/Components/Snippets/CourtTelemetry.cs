@@ -18,7 +18,7 @@ public enum ShotFilter { All, Made, Missed }
 /// <summary>
 /// The basketball Gamecast's numbers, from the plays the window already holds and the box score:
 /// the shots placed on the court, the period a filter keeps, each side's shooting, the line under
-/// the court, the big swings named on it, and the two teams compared. Nothing here reads anything.
+/// the court, and the two teams compared. Nothing here reads anything.
 /// </summary>
 public static partial class CourtTelemetry
 {
@@ -229,28 +229,6 @@ public static partial class CourtTelemetry
             parts.Add($"{swing} win");
 
         return string.Join(" · ", parts);
-    }
-
-    /// <summary>
-    /// The swings named on the court: the shots shown whose swing is big (<see cref="GamecastTelemetry.BigSwing"/>
-    /// or more), set by their marks with the field's own layout (<see cref="GamecastTelemetry.PlaceSwingLabels"/>),
-    /// at most three, none on another, inside the court's lines.
-    /// </summary>
-    public static IReadOnlyList<SwingLabel> SwingLabels(
-        IReadOnlyList<CourtShot> shots, IReadOnlyDictionary<long, double> swings, string? homeAbbrev, string? awayAbbrev)
-    {
-        ArgumentNullException.ThrowIfNull(shots);
-        ArgumentNullException.ThrowIfNull(swings);
-
-        var candidates = shots
-            .Where(s => swings.TryGetValue(s.Id, out var swing) && GamecastTelemetry.IsBig(swing))
-            .Select(s => new SwingCandidate(s.Sequence, swings[s.Id], s.X, s.Y));
-
-        var area = new LabelArea(
-            CourtGeometry.X(GamecastTelemetry.SwingInset), CourtGeometry.Y(1.5),
-            CourtGeometry.X(CourtGeometry.Length - GamecastTelemetry.SwingInset), CourtGeometry.Y(CourtGeometry.Breadth - 1.5));
-
-        return GamecastTelemetry.PlaceSwingLabels(candidates, [], homeAbbrev, awayAbbrev, area, sameAlong: 1, sameAcross: 1);
     }
 
     // ---- The two teams compared ------------------------------------------------------------

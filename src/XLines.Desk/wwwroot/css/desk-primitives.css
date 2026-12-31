@@ -1214,12 +1214,6 @@ select.field--sm { background-position: calc(100% - 14px) 10px, calc(100% - 9px)
 
 .wfoot { margin: 0; font-size: var(--text-footnote); line-height: var(--leading-body); color: var(--text-secondary); }
 
-/* ---- A section header with something of its own beside it: a key, or a count. */
-.wsection__head { display: flex; align-items: center; gap: var(--space-2); min-height: 24px; padding: 0 var(--space-1); }
-.wsection__head > .panel-h { margin: 0; }
-.wsection__head > .desk-btn { margin-left: auto; }
-.wsection__aside { margin-left: auto; font-size: var(--text-footnote); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-
 /* A narrow group (a window beside two others, ~300-480px) gives its inset back to its
    controls: the rows, the bar, the split cells, a table, a lone sentence, a confirm and the
    footer under the group take --space-3

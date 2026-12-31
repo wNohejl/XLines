@@ -467,7 +467,7 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock, Game
 
         void SetJson(string? current, string? value, Action<string?> assign)
         {
-            if (SameJson(current, value))
+            if (JsonColumns.Same(current, value))
                 return;
 
             assign(value);
@@ -478,7 +478,7 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock, Game
         Set(game.DisplayClock, live.DisplayClock, v => game.DisplayClock = v);
         Set(game.ClockSeconds, live.ClockSeconds, v => game.ClockSeconds = v);
         Set(game.StatusDetail, live.StatusDetail, v => game.StatusDetail = v);
-        SetJson(game.Linescore, Linescore(live), v => game.Linescore = v);
+        SetJson(game.Linescore, JsonColumns.Linescore(live.HomeLinescore, live.AwayLinescore), v => game.Linescore = v);
 
         var inPlay = game.Status == GameStatus.Live;
 

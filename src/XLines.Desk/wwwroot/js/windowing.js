@@ -38,6 +38,20 @@ export function initialise(dotNetRef) {
     reportViewport();
 }
 
+// The desk component is going (Desk.DisposeAsync): the page keeps living under enhanced
+// navigation, and listeners left on window and document would call into a released .NET
+// reference on the next key or resize.
+export function dispose() {
+    window.removeEventListener('resize', onResize);
+    window.removeEventListener('keydown', deskHotkeys);
+    window.removeEventListener('popstate', onPopState);
+    document.removeEventListener('keydown', holdTabStripKeys);
+    document.removeEventListener('pointerdown', beginTabCarry, true);
+    document.removeEventListener('mousedown', holdMiddlePress);
+    document.removeEventListener('auxclick', closeOnMiddleClick);
+    dotNet = null;
+}
+
 // A tab group's key opens its menu with Down or Up (WindowTabs.razor); the same keys scroll the
 // desk under it when the row overflows. Prevented here, as the divider's are, because Blazor's
 // preventDefault cannot tell these keys from Tab.
