@@ -46,7 +46,7 @@
             @if (Row.AtsResult is { } ats && ResultTag.Of(ats) is { } cover)
             {
                 <ResultTag Result="@cover">
-                    @(ats == EntryResult.Win ? "Covered" : ats == EntryResult.Loss ? "Missed" : "Push")
+                    @OddsText.Cover(ats)
                 </ResultTag>
             }
             else

@@ -86,8 +86,10 @@ public class DbRoleTests : IAsyncLifetime
         Assert.True(run.ExitCode == 0, run.Stderr);
     }
 
+    // Owned, as every other suite's initializer is: run in the SDK container the database is at
+    // host.docker.internal, which the placement guard would otherwise refuse as another machine's.
     private static Task Initialise(XLinesDbContext db)
-        => new DatabaseInitializer(db, NullLogger<DatabaseInitializer>.Instance).InitialiseAsync();
+        => new DatabaseInitializer(db, NullLogger<DatabaseInitializer>.Instance, TestDatabases.Owned).InitialiseAsync();
 
     private static async Task<object?> Scalar(NpgsqlConnection connection, string sql)
     {

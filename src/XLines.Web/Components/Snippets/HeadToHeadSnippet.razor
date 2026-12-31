@@ -81,7 +81,7 @@ else
                     <td class="r">
                         @if (row.AtsResult is { } ats && ResultTag.Of(ats) is { } cover)
                         {
-                            <ResultTag Result="@cover">@(ats == EntryResult.Win ? "Covered" : ats == EntryResult.Loss ? "Missed" : "Push")</ResultTag>
+                            <ResultTag Result="@cover">@OddsText.Cover(ats)</ResultTag>
                         }
                         else
                         {
@@ -92,7 +92,7 @@ else
                         @* Graded from the over's point of view, so a win is an over and a loss an under. *@
                         @if (row.TotalResult is { } total && row.ClosingTotal is { } line && ResultTag.Of(total) is { } over)
                         {
-                            <ResultTag Result="@over">@(total == EntryResult.Win ? "O" : total == EntryResult.Loss ? "U" : "P") @OddsText.Total(line)</ResultTag>
+                            <ResultTag Result="@over">@OddsText.OverUnder(total, line)</ResultTag>
                         }
                         else
                         {

@@ -510,22 +510,22 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
                 break;
 
             // Each of the side card's readings in turn, and the menus, open.
-            cut.Find(".gc__switch .popup__key").Click();
+            await cut.Find(".gc__switch .popup__key").ClickAsync(new());
             var readings = cut.FindAll(".gc__switch [role='menuitemradio'] .menu__label").Select(l => l.TextContent.Trim()).ToArray();
             AssertNothingLater(cut, play.Sequence);
-            cut.Find(".gc__switch .popup__key").Click();
+            await cut.Find(".gc__switch .popup__key").ClickAsync(new());
             foreach (var reading in readings)
             {
                 Choose(cut, reading);
                 AssertNothingLater(cut, play.Sequence);
                 for (var tab = 0; tab < cut.FindAll(".gc__sidecard [role='tab']").Count; tab++)
                 {
-                    cut.FindAll(".gc__sidecard [role='tab']")[tab].Click();
+                    await cut.FindAll(".gc__sidecard [role='tab']")[tab].ClickAsync(new());
                     AssertNothingLater(cut, play.Sequence);
                 }
             }
 
-            cut.Find(".gamecastdeck__lists [data-popover-return]").Click();
+            await cut.Find(".gamecastdeck__lists [data-popover-return]").ClickAsync(new());
             AssertNothingLater(cut, play.Sequence);
             Assert.Contains("so far", cut.Find(".gamecastdeck__lists").TextContent);
             await cut.Find(".gamecastdeck__lists [data-popover-return]").ClickAsync(new());
@@ -717,14 +717,14 @@ public sealed class GamecastReplaySuiteTests : DeskTestContext
     }
 
     [Fact]
-    public void Letting_go_of_a_game_with_a_wager_on_it_says_the_wager_keeps_it()
+    public async Task Letting_go_of_a_game_with_a_wager_on_it_says_the_wager_keeps_it()
     {
         Football();
         _replays.Game = new ReplayGame(GamecastPanel.AsGame(_data.Header!), 6, FakeGamecastData.Epoch, 1, null);
         _replays.WagerUntil = new DateTimeOffset(2026, 12, 30, 20, 0, 0, TimeSpan.Zero);
         var cut = Render();
 
-        cut.WaitForElement(".savegame__key").Click();
+        await cut.WaitForElement(".savegame__key").ClickAsync(new());
         cut.FindAll(".savegame button").Single(b => b.TextContent.Trim() == "Remove").Click();
 
         cut.WaitForAssertion(() => Assert.EndsWith(

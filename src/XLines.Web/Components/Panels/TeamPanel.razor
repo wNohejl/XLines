@@ -180,8 +180,8 @@ else
                             @if (!IsFight && row.AtsResult is { } ats && ResultTag.Of(ats) is { } cover)
                             {
                                 <ResultTag Result="@cover"
-                                           Title="@($"Against a closing spread of {row.ClosingSpread}")">
-                                    @(ats == EntryResult.Win ? "Covered" : ats == EntryResult.Loss ? "Missed" : "Push")
+                                           Title="@(row.ClosingSpread is { } spread ? $"Against a closing spread of {XLines.Core.Analytics.OddsMath.FormatLine(spread, string.Empty)}" : "Against the closing spread")">
+                                    @OddsText.Cover(ats)
                                 </ResultTag>
                             }
                         </Summary>

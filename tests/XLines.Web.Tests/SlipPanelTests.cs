@@ -59,7 +59,7 @@ public class SlipPanelTests : WagerTestContext
     /// multiplication its footer, under the card. No name floats above a group.
     /// </summary>
     [Fact]
-    public void The_wagers_and_the_parlay_are_cards_in_a_flow()
+    public async Task The_wagers_and_the_parlay_are_cards_in_a_flow()
     {
         Slip.Add(Item(-128));
         Slip.Add(Item(-105, outcome: BoardRows.Away, gameId: 8));
@@ -76,7 +76,7 @@ public class SlipPanelTests : WagerTestContext
         Assert.Equal(2, wagers.QuerySelectorAll(".wgroup [role=list] > [role=listitem].slip-card").Length);
         Assert.Equal("Belongs to this desk session, not to a game.", wagers.QuerySelector(".wgroup > .wgroup__tail > .wgroup__foot")!.TextContent.Trim());
 
-        cut.FindAll("button.gate__opt").First(b => b.TextContent.Trim() == "One parlay").Click();
+        await cut.FindAll("button.gate__opt").First(b => b.TextContent.Trim() == "One parlay").ClickAsync(new());
 
         var cards = cut.FindAll(".slip > .wflow > section.wsection");
         Assert.Equal(2, cards.Count);
@@ -113,7 +113,7 @@ public class SlipPanelTests : WagerTestContext
     /// is their product, and the footer writes the multiplication out.
     /// </summary>
     [Fact]
-    public void A_retroactive_parlay_shows_each_legs_odds_and_their_product()
+    public async Task A_retroactive_parlay_shows_each_legs_odds_and_their_product()
     {
         Slip.Add(Item(price: -132, closing: true, gameId: 1));
         Slip.Add(Item(price: -176, closing: true, gameId: 2));
@@ -124,9 +124,9 @@ public class SlipPanelTests : WagerTestContext
         Assert.Contains("Enter the price you got", cut.Find(".keyrow__reason").TextContent);
 
         // The first at the close as printed, the second typed.
-        cut.FindAll(".slip-card__take button")[0].Click();
+        await cut.FindAll(".slip-card__take button")[0].ClickAsync(new());
         cut.FindAll(".slip-card__take input")[0].Input("-170");
-        cut.FindAll(".slip-card__take button")[0].Click();
+        await cut.FindAll(".slip-card__take button")[0].ClickAsync(new());
 
         var legs = cut.FindAll(".slip-leg");
         Assert.Equal(2, legs.Count);
@@ -160,14 +160,14 @@ public class SlipPanelTests : WagerTestContext
     // ---- The empty slip's key ------------------------------------------------------------
 
     [Fact]
-    public void An_empty_slip_on_its_own_offers_place_wager_on_the_game_search()
+    public async Task An_empty_slip_on_its_own_offers_place_wager_on_the_game_search()
     {
         var cut = RenderComponent<SlipPanel>();
 
         var key = cut.Find(".empty__action button");
         Assert.Equal("Place wager", key.TextContent.Trim());
 
-        key.Click();
+        await key.ClickAsync(new());
 
         var manager = Services.GetRequiredService<WindowManager>();
         var window = Assert.Single(manager.Windows, w => w.Definition.Key == WindowCatalog.Wager);
@@ -221,7 +221,7 @@ public class SlipPanelTests : WagerTestContext
     }
 
     [Fact]
-    public void Decimal_odds_typed_on_a_closing_card_are_taken_as_the_american_price()
+    public async Task Decimal_odds_typed_on_a_closing_card_are_taken_as_the_american_price()
     {
         Slip.Add(Item(closing: true));
         var cut = RenderComponent<SlipPanel>();
@@ -229,7 +229,7 @@ public class SlipPanelTests : WagerTestContext
         cut.Find(".slip-card__take input").Input("2.0435");
         Assert.Contains("Decimal 2.0435 = +104.35", cut.Find(".slip-card__take-label").TextContent);
 
-        cut.Find(".slip-card__take button").Click();
+        await cut.Find(".slip-card__take button").ClickAsync(new());
 
         var item = Slip.Items.Single();
         Assert.False(item.IsClosing);
@@ -511,7 +511,7 @@ public class SlipPanelTests : WagerTestContext
         Slip.Add(Item(closing: true, gameId: 9));
         var cut = RenderComponent<SlipPanel>();
 
-        cut.Find("button.desk-btn--filled").Click();
+        await cut.Find("button.desk-btn--filled").ClickAsync(new());
 
         var steps = cut.Find(".slip-report details.disclosure");
         Assert.Equal("Steps", steps.QuerySelector(".disclosure__label")!.TextContent.Trim());

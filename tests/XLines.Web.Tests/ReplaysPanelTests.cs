@@ -276,7 +276,7 @@ public class ReplaysPanelTests : DeskTestContext
     // ---- Opening -------------------------------------------------------------------------------
 
     [Fact]
-    public void A_final_opens_the_gamecast_to_replay_beside_the_list_from_the_row_its_name_and_its_key()
+    public async Task A_final_opens_the_gamecast_to_replay_beside_the_list_from_the_row_its_name_and_its_key()
     {
         var cut = Open();
 
@@ -289,7 +289,7 @@ public class ReplaysPanelTests : DeskTestContext
             Desk.Close(Gamecast.Id);
         }
 
-        Key(cut, "Watch unspoiled: PHI at WSH").Click();
+        await Key(cut, "Watch unspoiled: PHI at WSH").ClickAsync(new());
         Asked(unspoiled: true);
     }
 
@@ -317,7 +317,7 @@ public class ReplaysPanelTests : DeskTestContext
         var asked = new List<int>();
         Cue.Asked += asked.Add;
 
-        Key(cut, "Replay PHI at WSH").Click();
+        await Key(cut, "Replay PHI at WSH").ClickAsync(new());
         await Key(cut, "Replay PHI at WSH").ClickAsync(new());
 
         Assert.Same(gamecast, Gamecast);
@@ -351,7 +351,7 @@ public class ReplaysPanelTests : DeskTestContext
         await Worded(cut, "Cancel").ClickAsync(new());
         Assert.Empty(_replays.Writes);
 
-        Key(cut, remove).Click();
+        await Key(cut, remove).ClickAsync(new());
         await Worded(cut, "Remove").ClickAsync(new());
 
         Assert.Equal(["let go 7"], _replays.Writes);
@@ -368,7 +368,7 @@ public class ReplaysPanelTests : DeskTestContext
     {
         var cut = Open(Saved());
 
-        Key(cut, "Remove PHI at WSH from your saved games").Click();
+        await Key(cut, "Remove PHI at WSH from your saved games").ClickAsync(new());
         await Worded(cut, "Remove").ClickAsync(new());
 
         cut.WaitForAssertion(() => Assert.Contains("Nothing saved.", cut.Markup));
@@ -399,7 +399,7 @@ public class ReplaysPanelTests : DeskTestContext
         Signal(DataTopics.Journal);
         cut.WaitForAssertion(() => Assert.Equal(2, _replays.Reads.Count));
 
-        Key(cut, "Save NYK at BOS").Click();
+        await Key(cut, "Save NYK at BOS").ClickAsync(new());
         _replays.Gate = null;
         await cut.InvokeAsync(gate.SetResult);
 

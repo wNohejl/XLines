@@ -117,5 +117,5 @@ public class SubjectWindowStatusTests
     [InlineData("47.50", "47.5")]
     [InlineData("8.00", "8")]
     public void A_meetings_total_drops_the_columns_scale(string stored, string shown)
-        => Assert.Equal(shown, HeadToHeadPanel.Bare(decimal.Parse(stored, System.Globalization.CultureInfo.InvariantCulture)));
+        => Assert.Equal(shown, OddsText.Total(decimal.Parse(stored, System.Globalization.CultureInfo.InvariantCulture)));
 }

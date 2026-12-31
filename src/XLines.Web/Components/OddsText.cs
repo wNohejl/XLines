@@ -35,6 +35,26 @@ public static class OddsText
     /// <summary>A total as the Board writes the number: "47.5", "47", never "47.50".</summary>
     public static string Total(decimal value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 
+    /// <summary>How a side did against the closing spread, in the word every log and tape uses.</summary>
+    public static string Cover(XLines.Core.Entities.EntryResult ats) => ats switch
+    {
+        XLines.Core.Entities.EntryResult.Win => "Covered",
+        XLines.Core.Entities.EntryResult.Loss => "Missed",
+        _ => "Push"
+    };
+
+    /// <summary>
+    /// How a game did against its closing total: "O 47.5", "U 8". Graded from the over's point of
+    /// view, so a win is an over and a loss an under.
+    /// </summary>
+    public static string OverUnder(XLines.Core.Entities.EntryResult total, decimal line)
+        => (total switch
+        {
+            XLines.Core.Entities.EntryResult.Win => "O ",
+            XLines.Core.Entities.EntryResult.Loss => "U ",
+            _ => "P "
+        }) + Total(line);
+
     // ---- Money ----------------------------------------------------------------------------
 
     /// <summary>A whole-dollar amount: "$25", "$1,000", "−$20", "$0".</summary>

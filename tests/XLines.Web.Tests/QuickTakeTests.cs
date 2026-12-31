@@ -98,7 +98,7 @@ public class QuickTakeTests : WagerTestContext
         var cut = Render();
 
         Stake25(cut);
-        Key(cut, "Log $25").Click();
+        await Key(cut, "Log $25").ClickAsync(new());
         await Key(cut, "Cancel").ClickAsync(new());
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".confirm")), Settle);
@@ -107,14 +107,14 @@ public class QuickTakeTests : WagerTestContext
     }
 
     [Fact]
-    public void Escape_steps_back_one_state_at_a_time()
+    public async Task Escape_steps_back_one_state_at_a_time()
     {
         using var dollars = new UsDollars();
         var closed = 0;
         var cut = Render(onClose: () => closed++);
 
         Stake25(cut);
-        Key(cut, "Log $25").Click();
+        await Key(cut, "Log $25").ClickAsync(new());
         cut.Find(".qtake").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
 
         Assert.Empty(cut.FindAll(".confirm"));
@@ -409,7 +409,7 @@ public class QuickTakeTests : WagerTestContext
         Field(take, "Book").Input("Fanatics ");
         take.Find("input[aria-label='Stake']").Input("500");
         take.WaitForAssertion(() => Assert.False(Key(take, "Log").HasAttribute("disabled")), Settle);
-        Key(take, "Log").Click();
+        await Key(take, "Log").ClickAsync(new());
         await take.InvokeAsync(() => Key(take, "Log wager").Click());
 
         // In the Place wager window, on the same side.
@@ -528,13 +528,13 @@ public class QuickTakeTests : WagerTestContext
     }
 
     [Fact]
-    public void Custom_price_chosen_again_brings_back_what_was_typed()
+    public async Task Custom_price_chosen_again_brings_back_what_was_typed()
     {
         var cut = RenderTyped();
 
         PricePickers.TypePrice(cut);
         Field(cut, "Price").Input("-121");
-        Key(cut, TypedPriceFields.UseFetchedLabel).Click();
+        await Key(cut, TypedPriceFields.UseFetchedLabel).ClickAsync(new());
         PricePickers.TypePrice(cut);
 
         Assert.Equal("-121", Field(cut, "Price").GetAttribute("value"));

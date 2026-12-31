@@ -149,7 +149,7 @@ else
                     @if (context.Item.AtsResult is { } ats && ResultTag.Of(ats) is { } cover)
                     {
                         <ResultTag Result="@cover" Title="@($"{_homeName} against the closing spread")">
-                            @(ats == EntryResult.Win ? "Covered" : ats == EntryResult.Loss ? "Missed" : "Push")
+                            @OddsText.Cover(ats)
                         </ResultTag>
                     }
                     else
@@ -168,7 +168,7 @@ else
                         @* Graded from the over's point of view, so a win is an over. The number
                            as a book prints it ("O 47.5"), not the column's scale ("47.50"). *@
                         <ResultTag Result="@over">
-                            @(total == EntryResult.Win ? "O" : total == EntryResult.Loss ? "U" : "P") @Bare(line)
+                            @OddsText.OverUnder(total, line)
                         </ResultTag>
                     }
                     else
@@ -305,8 +305,4 @@ else
         if (await board.GetRowAsync(gameId) is { } row)
             Manager.OpenGame(row.Game, WindowId);
     }
-
-    /// <summary>A total as a book prints it: "47.5", "8". The stored column's scale printed "47.50".</summary>
-    public static string Bare(decimal total)
-        => Math.Abs(total).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 }
