@@ -17,7 +17,7 @@ namespace XLines.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.10")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1175,39 +1175,6 @@ namespace XLines.Data.Migrations
                     b.ToTable("JournalTombstones");
                 });
 
-            modelBuilder.Entity("XLines.Core.Entities.KpiDaily", b =>
-                {
-                    b.Property<DateOnly>("Day")
-                        .HasColumnType("date");
-
-                    b.Property<int>("SourceId")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("ApiCreditsUsed")
-                        .HasColumnType("integer");
-
-                    b.Property<double>("FreshnessMinutes")
-                        .HasColumnType("double precision");
-
-                    b.Property<int>("RequestsMade")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("RowsIngested")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("RunCount")
-                        .HasColumnType("integer");
-
-                    b.Property<double>("SuccessRate")
-                        .HasColumnType("double precision");
-
-                    b.HasKey("Day", "SourceId");
-
-                    b.HasIndex("SourceId");
-
-                    b.ToTable("KpiDailies");
-                });
-
             modelBuilder.Entity("XLines.Core.Entities.OddsSnapshot", b =>
                 {
                     b.Property<DateTimeOffset>("CapturedAt")
@@ -1883,17 +1850,6 @@ namespace XLines.Data.Migrations
                     b.Navigation("Parlay");
 
                     b.Navigation("Player");
-                });
-
-            modelBuilder.Entity("XLines.Core.Entities.KpiDaily", b =>
-                {
-                    b.HasOne("XLines.Core.Entities.Source", "Source")
-                        .WithMany()
-                        .HasForeignKey("SourceId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Source");
                 });
 
             modelBuilder.Entity("XLines.Core.Entities.OddsSnapshot", b =>

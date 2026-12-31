@@ -171,7 +171,6 @@ public class DatabaseInitializer(XLinesDbContext db, ILogger<DatabaseInitializer
         await db.GameContexts.Where(x => ids.Contains(x.SourceId)).ExecuteDeleteAsync(ct);
         await db.BackfillCheckpoints.Where(x => ids.Contains(x.SourceId)).ExecuteDeleteAsync(ct);
         await db.IngestionRuns.Where(x => ids.Contains(x.SourceId)).ExecuteDeleteAsync(ct);
-        await db.KpiDailies.Where(x => ids.Contains(x.SourceId)).ExecuteDeleteAsync(ct);
 
         // The alerts go with the source that raised them — including the open critical one
         // nagging that a fixture feed has not run. There is nothing left to page anyone about.

@@ -230,10 +230,6 @@ ingestion_run(id, source_id, job_key,         -- odds:slate | odds:movement | st
      status,                                  -- Running|Success|Partial|Failed
      rows_ingested int, requests_made int,
      credits_spent int, error text null)
-kpi_daily(day date, source_id, freshness_minutes,
-     success_rate, rows_ingested, run_count,
-     requests_made, api_credits_used,
-     PRIMARY KEY (day, source_id))           -- rolled up, not yet read by anything (§5)
 alert(id, rule_key, source_id null, severity,  -- Info|Warn|Critical
      message, triggered_at, resolved_at null, incident_id null)
 incident(id, title, severity, status,          -- Open|Mitigated|Resolved
@@ -298,10 +294,10 @@ Stats ingestion is a **results pass**: post-final box scores into `player_game_s
 
 `XLines.Reliability`, referenced by both hosts. **Framing:** "I extracted the reliability concerns into a shared library" — the Senior JD's "improve patterns/standards/shared libraries" bullet, verbatim.
 
-**KPIs** (computed live from `ingestion_run` by `KpiCalculator`, shown in the Ops window and published as gauges). `ReliabilityEvaluator` — and the Ops drill — also roll them up per source per day into `kpi_daily` (`RollupDailyAsync`), but nothing reads that table yet: every surface, alert and gauge computes from the run history directly.
+**KPIs** (computed live from `ingestion_run` by `KpiCalculator`, shown in the Ops window and published as gauges). Nothing is stored twice: every surface, alert and gauge computes from the run history.
 - **Freshness** — minutes since the last *successful* run. A later failure does not reset it. SLO < 26 h.
 - **Success rate** — successes / completed runs, 7-day rolling. SLO ≥ 95%. `Partial` counts as failure; `Running` is excluded.
-- **Volume anomaly** — today's rows vs. trailing 7-day median, warn below 50%. Returns *null* with fewer than three days of history rather than guessing, because a false alert on day one trains you to ignore alerts — and null too when the source ran on half the baseline days or fewer, because a feed pulled on request has no daily volume to fall short of.
+- **Volume anomaly** — the last 24 hours' rows vs. the trailing 7-day median, warn below 50%. Returns *null* with fewer than three days of history rather than guessing, because a false alert on day one trains you to ignore alerts — and null too when the source ran on half the baseline days or fewer, because a feed pulled on request has no daily volume to fall short of.
 - **Budget burn** — requests/credits against each provider's ceiling.
 
 **Two kinds of zero.** Because prices are only written on change, a healthy run on a quiet market writes zero rows — and so does a provider silently returning `HTTP 200` with a broken payload. Conflating them means either paging on every quiet Tuesday or never noticing a real outage. Status is therefore derived from what the *provider returned*, not from what was written:
@@ -319,7 +315,7 @@ Stats ingestion is a **results pass**: post-final box scores into `player_game_s
 
 **Incident log with RCAs:** a critical alert can be promoted manually, or `ReliabilityEvaluator` auto-opens one after a critical persists across N evaluation cycles (transient blips don't earn an incident). **`ResolveAsync` throws unless both a root cause and a corrective action are supplied** — the discipline is enforced by the API, not by good intentions, so the accumulated history is a real RCA log rather than a list of things that broke.
 
-**On-call simulation:** per-source failure injection — `error` (503), `timeout`, and `empty` (HTTP 200, no rows — the silent one). Persisted on the `source` row rather than held in memory, so a drill survives a restart and is visible to anyone reading the config. This is how you honestly say "I built and operated the on-call loop" about a solo project. **As it stands:** the development fixtures were the only adapters implementing `IFailureInjectable`, and they retired with the demo source (ADR 0017). The interface, the `failure_mode` column and the drill UI remain, but no registered adapter accepts a fault, and the Ops window says so rather than offering a control that does nothing. The drill still runs a real, metered pull through ingest → rollup → alert, against the configured league with the most games still to start.
+**On-call simulation:** per-source failure injection — `error` (503), `timeout`, and `empty` (HTTP 200, no rows — the silent one). Persisted on the `source` row rather than held in memory, so a drill survives a restart and is visible to anyone reading the config. This is how you honestly say "I built and operated the on-call loop" about a solo project. **As it stands:** the development fixtures were the only adapters implementing `IFailureInjectable`, and they retired with the demo source (ADR 0017). The interface, the `failure_mode` column and the drill UI remain, but no registered adapter accepts a fault, and the Ops window says so rather than offering a control that does nothing. The drill still runs a real, metered pull through ingest → alert, against the configured league with the most games still to start.
 
 **Ops window:** headline metrics (sources in SLO, open alerts, rows today, open incidents), odds-feed readiness — each provider's state and why it is not running, and the line cadence in force — per-source health, the open-alert feed with one-click incident promotion, and the on-call drill. Incidents (timeline and RCA editor) and Runs (every ingestion run) are windows of their own.
 
@@ -557,7 +553,7 @@ The app migrates itself on startup, so this is only needed when *authoring* a sc
 
 - **Repo layout:** `src/` (11 projects), `tests/` (4), `docs/adr/`, `docs/guides/runbook.md`, `scripts/`, `data/snapshots/` (gitignored: the database snapshot travels in the private journal clone at `data/personal/snapshots/`, never in this repository), `.github/workflows/`.
 - **Central package management** — `Directory.Packages.props` pins every version once, with transitive pinning on. Added after a real EF Core 10.0.4-vs-10.0.10 mismatch broke the build; this is the fix that stops it recurring.
-- **Tests (2,000+):** hand-checked odds maths; grading including every push case; adapter parsing against recorded fixtures containing the awkward real shapes (nested team objects, string prices, an unmodelled market, a malformed row); Testcontainers integration covering freshness, success rate, volume anomaly, alert reconciliation, auto-resolution, rollup idempotency, and full settlement with CLV; bUnit component tests covering the desk design system.
+- **Tests (2,000+):** hand-checked odds maths; grading including every push case; adapter parsing against recorded fixtures containing the awkward real shapes (nested team objects, string prices, an unmodelled market, a malformed row); Testcontainers integration covering freshness, success rate, volume anomaly, alert reconciliation, auto-resolution, and full settlement with CLV; bUnit component tests covering the desk design system.
 - **CI:** GitHub Actions — restore, build, `dotnet format --verify-no-changes`, test, plus a job that fails if the model has pending migrations.
 - **Docs:** seventeen ADRs and a runbook that names each alert, its urgency, and its triage steps. Runbooks are an operations-maturity signal reviewers rarely see in a side project.
 

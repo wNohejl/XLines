@@ -176,7 +176,7 @@ You do not have to wait for a real outage to practise this.
 
    No adapter accepts one today, and the section says so: "No registered source accepts an
    injected fault."
-2. **Run the drill**. It runs an ingest, the KPI rollup and the alert rules.
+2. **Run the drill**. It runs an ingest and the alert rules.
    **With no fault injected it is a real, metered pull** of the league with the most games still
    to start, so it spends credits like Pull lines does.
 3. Watch for an alert, promote it to an incident, work the timeline, then write the RCA and

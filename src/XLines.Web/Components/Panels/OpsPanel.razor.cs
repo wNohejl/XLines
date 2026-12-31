@@ -409,7 +409,7 @@ public partial class OpsPanel : PanelBase
             await LoadAsync();
 
             // A pass that changes nothing repaints identically to one that did not run, and
-            // the rollup takes long enough that the operator has usually looked away. The
+            // the evaluation takes long enough that the operator has usually looked away. The
             // notice reports the outcome, not the click — and it is transient because the
             // alert table below is the durable record either way.
             var opened = CountNew(seen);

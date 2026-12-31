@@ -16,7 +16,7 @@ project, image, volume and command below (ADR 0031).
 | `XLines.Core` | Entities, contracts (`IOddsSource`, `IStatsSource`), grading/analytics rules | nothing |
 | `XLines.Data` | EF Core 10 model, migrations, cross-reference read services (Board, Matchup, GameLog) | Core |
 | `XLines.Ingestion` | Provider adapters, scheduler, budget guard, entity resolution, backfill, settlement — a library, hostable by web or worker (ADR 0005) | Core, Data |
-| `XLines.Reliability` | KPI rollups, freshness/success/volume alerting, incident log with enforced RCAs, runbook pinned to code | Core, Data |
+| `XLines.Reliability` | KPIs, freshness/success/volume alerting, incident log with enforced RCAs, runbook pinned to code | Core, Data |
 | `XLines.Observability` | OpenTelemetry wiring (ASP.NET Core, HttpClient, runtime, Npgsql) + KPI metrics publisher (ADR 0015) | Reliability |
 | `XLines.Desk` | The desk as a reusable Razor class library: windows, tokens, themes, controls, the MudBlazor seam | MudBlazor |
 | `XLines.Desk.Hosting` | The access gate (ADR 0018), sign-in page and edge headers for a Desk app | Desk |
@@ -86,7 +86,7 @@ One PostgreSQL database, one EF Core model, migrations checked by CI.
   resolution unifies one fixture across sources without merging two fixtures from the same
   source.
 - **Operations**: `IngestionRuns`, `BackfillCheckpoints` (held-day bookkeeping, clearable
-  from the History window), `KpiDaily`, `Alerts`, `Incidents` (with written RCAs),
+  from the History window), `Alerts`, `Incidents` (with written RCAs),
   `JournalEntries` (a ledger row, never an instruction).
 
 ## External sources

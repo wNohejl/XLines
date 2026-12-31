@@ -62,25 +62,6 @@ public class IngestionRun
     public TimeSpan? Duration => FinishedAt is null ? null : FinishedAt - StartedAt;
 }
 
-/// <summary>Daily KPI rollup per source. Primary key is (Day, SourceId).</summary>
-public class KpiDaily
-{
-    public DateOnly Day { get; set; }
-    public int SourceId { get; set; }
-    public Source? Source { get; set; }
-
-    /// <summary>Minutes since the last successful snapshot, sampled at rollup time.</summary>
-    public double FreshnessMinutes { get; set; }
-
-    /// <summary>Successful runs / total runs, 0..1.</summary>
-    public double SuccessRate { get; set; }
-
-    public int RowsIngested { get; set; }
-    public int RunCount { get; set; }
-    public int ApiCreditsUsed { get; set; }
-    public int RequestsMade { get; set; }
-}
-
 /// <summary>
 /// One (source, sport, day) the history backfill has already walked.
 ///

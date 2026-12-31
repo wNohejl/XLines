@@ -453,26 +453,6 @@ public class ReliabilityIntegrationTests(PostgresFixture fixture)
     }
 
     [Fact]
-    public async Task DailyRollupIsIdempotent()
-    {
-        await using var db = fixture.CreateContext();
-        var source = await NewSourceAsync(db);
-
-        db.IngestionRuns.Add(Run(source.Id, RunStatus.Success, DateTimeOffset.UtcNow, rows: 42));
-        await db.SaveChangesAsync();
-
-        var kpi = new KpiCalculator(db);
-        await kpi.RollupDailyAsync();
-        await kpi.RollupDailyAsync();
-        await kpi.RollupDailyAsync();
-
-        var rows = await db.KpiDailies.Where(k => k.SourceId == source.Id).ToListAsync();
-
-        Assert.Single(rows);
-        Assert.Equal(42, rows[0].RowsIngested);
-    }
-
-    [Fact]
     public async Task A_polling_choice_made_in_Ops_outranks_configuration_and_is_undone_by_clearing_it()
     {
         await using var db = fixture.CreateContext();

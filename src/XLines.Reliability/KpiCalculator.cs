@@ -26,9 +26,8 @@ public record SourceHealth(
 /// <summary>
 /// Computes operational KPIs from the ingestion_run history.
 ///
-/// Everything here is derived, never stored twice: the run table is the single source of
-/// truth, and <see cref="RollupDailyAsync"/> only materialises what would otherwise be an
-/// expensive repeat aggregation.
+/// Everything here is derived when asked and never stored: the run table is the single source
+/// of truth.
 /// </summary>
 public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
 {
@@ -165,58 +164,5 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
         return new SourceHealth(
             source, lastSuccess, freshness, rate, count, rowsToday, volumeRatio,
             lastRun?.Status, lastRun?.Error);
-    }
-
-    /// <summary>
-    /// Materialises yesterday-and-today KPI rows. Idempotent: recomputes rather than appends,
-    /// so it is safe to run on every evaluation tick.
-    /// </summary>
-    public async Task RollupDailyAsync(CancellationToken ct = default)
-    {
-        var today = DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime);
-        var days = new[] { today.AddDays(-1), today };
-        var sources = await db.Sources.ToListAsync(ct);
-
-        foreach (var day in days)
-        {
-            var start = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            var end = start.AddDays(1);
-
-            foreach (var source in sources)
-            {
-                var runs = await db.IngestionRuns
-                    .Where(r => r.SourceId == source.Id && r.StartedAt >= start && r.StartedAt < end)
-                    .Select(r => new { r.Status, r.RowsIngested, r.RequestsMade, r.CreditsSpent })
-                    .ToListAsync(ct);
-
-                if (runs.Count == 0)
-                    continue;
-
-                var completed = runs.Count(r => r.Status != RunStatus.Running);
-                var successes = runs.Count(r => r.Status == RunStatus.Success);
-
-                var existing = await db.KpiDailies
-                    .FirstOrDefaultAsync(k => k.Day == day && k.SourceId == source.Id, ct);
-
-                var isNew = existing is null;
-                existing ??= new KpiDaily { Day = day, SourceId = source.Id };
-
-                existing.RunCount = runs.Count;
-                existing.RowsIngested = runs.Sum(r => r.RowsIngested);
-                existing.RequestsMade = runs.Sum(r => r.RequestsMade);
-                existing.ApiCreditsUsed = runs.Sum(r => r.CreditsSpent);
-                existing.SuccessRate = completed == 0 ? 1.0 : successes / (double)completed;
-
-                // Freshness is a reading of now, so it is today's alone: written to yesterday's
-                // row too, a day's figure was whatever it stood at on the next day's last tick.
-                if (day == today)
-                    existing.FreshnessMinutes = await GetFreshnessMinutesAsync(source.Id, ct) ?? 0;
-
-                if (isNew)
-                    db.KpiDailies.Add(existing);
-            }
-        }
-
-        await db.SaveChangesAsync(ct);
     }
 }

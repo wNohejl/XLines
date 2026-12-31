@@ -34,7 +34,7 @@ public interface IOpsData
 
     /// <summary>
     /// Runs the drill on <paramref name="asked"/> (or the league <see cref="DrillSportAsync"/> finds),
-    /// then rolls up and evaluates. Returns the league pulled, or null when there was none to pull
+    /// then evaluates the alert rules. Returns the league pulled, or null when there was none to pull
     /// and nothing ran.
     /// </summary>
     Task<string?> DrillAsync(string? asked);
@@ -140,7 +140,6 @@ public sealed class OpsData(
     public async Task EvaluateAsync()
     {
         await using var scope = scopeFactory.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<KpiCalculator>().RollupDailyAsync();
         await scope.ServiceProvider.GetRequiredService<AlertEngine>().EvaluateAsync();
     }
 
@@ -168,7 +167,6 @@ public sealed class OpsData(
         foreach (var source in registry.OddsSources)
             await ingest.IngestAsync(source, sport, "odds:drill", CancellationToken.None);
 
-        await scope.ServiceProvider.GetRequiredService<KpiCalculator>().RollupDailyAsync();
         await scope.ServiceProvider.GetRequiredService<AlertEngine>().EvaluateAsync();
 
         return sport;

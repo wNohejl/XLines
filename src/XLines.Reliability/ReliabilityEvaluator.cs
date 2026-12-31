@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace XLines.Reliability;
 
 /// <summary>
-/// Periodically rolls up KPIs, evaluates alert rules, and opens incidents for conditions
+/// Periodically evaluates the alert rules and opens incidents for conditions
 /// that persist. This is the "who watches the watcher" piece: it runs independently of
 /// ingestion so a wedged ingestion loop still gets noticed.
 /// </summary>
@@ -54,11 +54,9 @@ public class ReliabilityEvaluator(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
 
-            var kpi = scope.ServiceProvider.GetRequiredService<KpiCalculator>();
             var alerts = scope.ServiceProvider.GetRequiredService<AlertEngine>();
 
             await ReapOrphanRunsAsync(scope.ServiceProvider.GetRequiredService<XLinesDbContext>(), ct);
-            await kpi.RollupDailyAsync(ct);
             await alerts.EvaluateAsync(ct);
             await AutoOpenIncidentsAsync(scope.ServiceProvider, ct);
         }
