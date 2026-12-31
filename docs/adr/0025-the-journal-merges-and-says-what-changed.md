@@ -129,7 +129,9 @@ instruction to export again from the machine that has the journal.
   Settings are few, and their one removal (the polling switch going back to configuration) does
   not travel anyway.
 - `restore-data.ps1` still drops the schema, journal included; its refusal now says to publish
-  the journal first and restore it after. A machine's transfer log is lost with it, and the
+  the journal first and restore it after. Since 2026-12-31 it also refuses under `-Force` while the
+  database holds an entry, parlay or tombstone newer than `data/personal/journal.json` has, compared
+  by `SyncId` and time; `-DiscardJournal` overrides it. Settings are not compared. A machine's transfer log is lost with it, and the
   restore's own row is the first of the new log.
 - The audit only grows. At a few rows per bet it stays small. Pruning it, and a window that reads
   it, are later work.
