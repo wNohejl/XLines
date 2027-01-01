@@ -35,9 +35,36 @@ if [[ "${games:-0}" -gt 0 && "$force" != "--force" ]]; then
     exit 1
 fi
 
-docker compose stop web worker
-trap 'docker compose up -d web worker' EXIT
+# Read the dump's contents before anything stops: a cut-short or foreign file is refused here, while
+# the database it would have replaced is still there.
+pg pg_restore -l < "$dump" >/dev/null || { echo "restore: $dump is not a dump pg_restore can read; nothing was changed." >&2; exit 1; }
 
+docker compose stop web worker
+saved=""
+finish() {
+    status=$?
+    # After a restore that failed part way the schema is half there: started on it, the desk would
+    # migrate and seed what is left. Until the drop, and after a good restore, they start again.
+    if [[ $status -eq 0 || -z "$dropped" ]]; then
+        docker compose up -d web worker
+    else
+        echo "restore: FAILED part way; web and worker are left stopped." >&2
+        [[ -z "$saved" ]] || echo "restore: what was here before is in $saved: ./restore.sh $saved --force" >&2
+    fi
+}
+dropped=""
+trap finish EXIT
+
+# What this replaces, taken now that nothing writes. Named apart from the nightly dumps, so their
+# retention never deletes it.
+if [[ "${games:-0}" -gt 0 ]]; then
+    mkdir -p backups
+    saved="backups/before-restore-$(date -u +%Y-%m-%dT%H%M%SZ).dump"
+    pg pg_dump -U lineops -d lineops -Fc -Z 6 > "$saved" || { rm -f "$saved"; saved=""; echo "restore: could not back up the current database; nothing was changed." >&2; exit 1; }
+    echo "restore: the current database is saved in $saved"
+fi
+
+dropped=yes
 echo 'set client_min_messages = warning; drop schema public cascade; create schema public;' | psql
 pg pg_restore -U lineops -d lineops --no-owner --no-privileges < "$dump"
 

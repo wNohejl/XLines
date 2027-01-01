@@ -77,6 +77,8 @@ A 2 GB VM is the floor (web 512 MB, worker 384 MB, Postgres 512 MB, Caddy and ba
      on your own machine with `./scripts/remote/new-access-code.ps1` (and `-Role Guest`). The codes
      are printed once; put them in a password manager. The server gets only the hashes.
    - `THE_ODDS_API_KEY`, with `THE_ODDS_API_ENABLED=true`, if the desk should price games.
+     Put it here, not in Ops: a key typed into Ops serves that desk's own pulls, and the worker, which
+     does the scheduled ones, never sees it.
    - `ESPN_ENABLED`, the stats source, is `false` and the desk has no games until it is `true`;
      read the notice above it in `.env.example` first, because ESPN's terms allow personal,
      non-commercial use only, so a desk showing its data stays gated and `SHARING_MODE` stays
@@ -121,12 +123,39 @@ A 2 GB VM is the floor (web 512 MB, worker 384 MB, Postgres 512 MB, Caddy and ba
 | To | Run |
 |---|---|
 | Ship what is on `main` | `./deploy.sh` |
-| Roll back | `IMAGE_TAG=sha-<commit> ./deploy.sh` (the tags are on the package page) |
+| Roll back | Set `IMAGE_TAG=sha-<commit>` in `.env` and run `./deploy.sh` (the tags are on the package page); see [Rolling back](#rolling-back) |
 | Read the logs | `docker compose logs -f web worker` |
 | Open a database shell | `docker compose exec postgres psql -U lineops` |
 | See the backups | `ls -lh backups/` and `docker compose logs backup` |
 | Change a code | Make a new hash, put it in `.env`, `docker compose up -d web`. Everyone who came in on the old code is signed out |
 | Let anyone read | `ACCESS_ALLOW_ANONYMOUS=true`, but only once stats come from a licensed source (plan §4) |
+
+## Rolling back
+
+Pin the build you want in `.env` (`IMAGE_TAG=sha-<commit>`) and run `./deploy.sh`. An `IMAGE_TAG` given
+on the command line lasts for that command only, and the next `docker compose up` returns to `.env`'s.
+
+An older image runs against the newer schema as long as the migrations since it only added. One did
+not: `20261231190713_DropKpiDailies` drops a table that images from before it write on every alert
+pass. Rolled back past it, the desk opens and the worker pulls, but every pass fails, so no alert is
+raised or cleared. Going back past it therefore needs a backup from before it.
+
+**Before** you take the release that holds it:
+
+```bash
+docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(docker compose ps -q web)"
+docker compose restart backup
+docker compose logs -f --since 1m backup    # wait for "backup: wrote ...", then Ctrl+C
+```
+
+Note the first seven characters of the commit and the backup's name.
+
+**To go back**, set `IMAGE_TAG=sha-<those seven characters>` in `.env`, then:
+
+```bash
+docker compose pull && ./restore.sh backups/<that backup> --force    # what came in since is lost
+./deploy.sh
+```
 
 ## Backups
 
