@@ -442,20 +442,20 @@ public class ClosingLineRefillTests(PostgresFixture fixture)
     {
         Assert.Equal(
             "0 closing lines written; 0 of 3 games asked got a close; 520 set aside until their retry date.",
-            IngestionJobs.ClosingLinesSentence(0, 3, 0, new IngestionJobs.OwedCloses(520, 0, 520)));
+            XLines.Ingestion.Services.Jobs.EspnClosingLinesJob.Sentence(0, 3, 0, new IngestionJobs.OwedCloses(520, 0, 520)));
 
         Assert.Equal(
             "12 closing lines written; 3 of 3 games asked got a close.",
-            IngestionJobs.ClosingLinesSentence(12, 3, 3, new IngestionJobs.OwedCloses(0, 0)));
+            XLines.Ingestion.Services.Jobs.EspnClosingLinesJob.Sentence(12, 3, 3, new IngestionJobs.OwedCloses(0, 0)));
 
         // A run's ceiling is not a setting-aside: 700 owed, 600 asked now, none set aside.
         Assert.Equal(
             "0 closing lines written; 0 of 600 games asked got a close; 100 still to ask.",
-            IngestionJobs.ClosingLinesSentence(0, 600, 0, new IngestionJobs.OwedCloses(700, 100)));
+            XLines.Ingestion.Services.Jobs.EspnClosingLinesJob.Sentence(0, 600, 0, new IngestionJobs.OwedCloses(700, 100)));
 
         Assert.Equal(
             "0 closing lines written; no game is owed a close.",
-            IngestionJobs.ClosingLinesSentence(0, 0, 0, new IngestionJobs.OwedCloses(0, 0)));
+            XLines.Ingestion.Services.Jobs.EspnClosingLinesJob.Sentence(0, 0, 0, new IngestionJobs.OwedCloses(0, 0)));
     }
 
     [Fact]

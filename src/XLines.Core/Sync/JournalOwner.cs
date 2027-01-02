@@ -40,6 +40,9 @@ public sealed record JournalOwner
 
     public OwnerStamp Stamp => new(Id, Name);
 
+    /// <summary>The stamp alone: a record's own text would print <see cref="Key"/>.</summary>
+    public override string ToString() => Stamp.ToString();
+
     /// <summary>The owner file beside <paramref name="journalPath"/>, or null when there is none.</summary>
     public static JournalOwner? Beside(string journalPath)
     {
@@ -91,7 +94,7 @@ public sealed record JournalOwner
     public static string Canonical(string journalText)
     {
         var node = JsonNode.Parse(journalText) as JsonObject
-                   ?? throw new FormatException("Not a XLines journal file: it is not a JSON object.");
+                   ?? throw new FormatException("Not an XLines journal file: it is not a JSON object.");
         node.Remove("signature");
         return node.ToJsonString(Compact);
     }

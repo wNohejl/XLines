@@ -82,11 +82,6 @@ public class PlayersLoadTests : DeskTestContext
 /// <summary>The Journal's one read is its FetchAsync, held here on the load's own token.</summary>
 public class JournalLoadTests : WagerTestContext
 {
-    public JournalLoadTests()
-    {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new JournalParlayTests.NoDatabase());
-    }
-
     public sealed class HeldJournal : JournalPanel
     {
         [Parameter] public ConcurrentQueue<CancellationToken> Into { get; set; } = default!;

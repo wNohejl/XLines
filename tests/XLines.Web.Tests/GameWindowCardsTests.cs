@@ -181,6 +181,56 @@ public class GameWindowCardsTests : DeskTestContext
         Assert.Equal("Top bets", cut.Find(".gamelines .wgroup__title").TextContent.Trim());
     }
 
+    /// <summary>A live game with only its close has nothing open to bet, so its card names the lines.</summary>
+    [Fact]
+    public void A_live_game_showing_its_close_has_lines_not_top_bets()
+    {
+        var live = BoardRows.Game();
+        live.Status = GameStatus.Live;
+        _data.Row = BoardRows.Row(closing: true) with { Game = live };
+
+        Assert.Equal("Lines", Render().Find(".gamelines .wgroup__title").TextContent.Trim());
+    }
+
+    [Fact]
+    public void A_game_no_longer_held_says_so_rather_than_loading_for_good()
+    {
+        _data.Row = null;
+
+        var cut = RenderComponent<GamePanel>(p => p.Add(g => g.GameId, BoardRows.GameId));
+
+        cut.WaitForAssertion(() => Assert.Contains("This game is not on the desk.", cut.Markup), Settle);
+    }
+
+    /// <summary>A missing box score says what would fill it, by whether ESPN is on.</summary>
+    [Theory]
+    [InlineData(true, "a range pull over this date fills them.")]
+    [InlineData(false, "Box scores need ESPN, which is off; Ops says how to turn it on.")]
+    public void A_final_without_a_box_score_says_what_would_fill_it(bool espn, string expected)
+    {
+        Services.Configure<XLines.Ingestion.Configuration.IngestionOptions>(o => o.Espn.Enabled = espn);
+        _data.Row = BoardRows.Row(closing: true) with { Game = Final() };
+
+        Assert.Contains(expected, Render().Markup);
+    }
+
+    /// <summary>A visitor can neither pull nor turn ESPN on, so is told neither.</summary>
+    [Fact]
+    public void A_visitor_is_told_only_that_no_box_score_is_held()
+    {
+        Services.AddSingleton<XLines.Desk.IDeskAccess>(new Visitor());
+        _data.Row = BoardRows.Row(closing: true) with { Game = Final() };
+
+        var markup = Render().Markup;
+        Assert.Contains("No box score is held for this game", markup);
+        Assert.DoesNotContain("ESPN", markup);
+    }
+
+    private sealed class Visitor : XLines.Desk.IDeskAccess
+    {
+        public bool CanOperate => false;
+    }
+
     /// <summary>A side's number and its price are one unbreakable reading, apart from the side's name.</summary>
     [Fact]
     public void A_side_s_number_and_price_stay_together()
@@ -325,7 +375,6 @@ public class GameWindowCardsTests : DeskTestContext
     [Fact]
     public async Task An_opened_market_keeps_view_more_across_closing_and_reopening()
     {
-        Services.AddSingleton<Microsoft.EntityFrameworkCore.IDbContextFactory<XLines.Data.XLinesDbContext>>(new JournalParlayTests.NoDatabase());
         string[] ten = ["betmgm", "bovada", "caesars", "draftkings", "espnbet", "fanduel", "fanatics", "hardrock", "pinnacle", "wynnbet"];
         BestOffer Side(string outcome, int price)
             => new(outcome, ten[0], price, null, DateTimeOffset.UtcNow, null, false, true,

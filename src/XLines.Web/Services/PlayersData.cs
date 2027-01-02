@@ -34,7 +34,7 @@ public sealed record PlayersRead(IReadOnlyList<Sport>? Sports, IReadOnlyList<Pla
 /// <summary>The window's reads, exactly as the window made them before.</summary>
 public sealed class PlayersData(
     IDbContextFactory<XLinesDbContext> dbFactory,
-    IServiceScopeFactory scopeFactory,
+    DeskScopes scopeFactory,
     IOptions<IngestionOptions> ingestionOptions,
     IDataTier tier,
     TimeProvider clock) : IPlayersData

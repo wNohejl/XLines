@@ -28,18 +28,18 @@ else
         <table class="grid grid--tight bookcmp">
             <thead>
                 <tr>
-                    <th rowspan="2">Book</th>
+                    <th scope="col" rowspan="2">Book</th>
                     @foreach (var market in _markets)
                     {
-                        <th colspan="2" class="bookmatrix__market">@market.Name</th>
+                        <th scope="colgroup" colspan="2" class="bookmatrix__market">@market.Name</th>
                     }
-                    <th rowspan="2" class="r">Best on</th>
+                    <th scope="col" rowspan="2" class="r">Best on</th>
                 </tr>
                 <tr>
                     @foreach (var market in _markets)
                     {
-                        <th class="r"><TeamMark Sport="@Sport" Abbrev="@market.FirstAbbrev" />@market.FirstSide</th>
-                        <th class="r"><TeamMark Sport="@Sport" Abbrev="@market.SecondAbbrev" />@market.SecondSide</th>
+                        <th scope="col" class="r"><TeamMark Sport="@Sport" Abbrev="@market.FirstAbbrev" />@market.FirstSide</th>
+                        <th scope="col" class="r"><TeamMark Sport="@Sport" Abbrev="@market.SecondAbbrev" />@market.SecondSide</th>
                     }
                 </tr>
             </thead>
@@ -48,7 +48,7 @@ else
                 {
                     var leads = Leads(book);
                     <tr>
-                        <td class="trunc">@BookNames.Display(book)</td>
+                        <th scope="row" class="trunc">@BookNames.Display(book)</th>
                         @foreach (var market in _markets)
                         {
                             <td class="r">@Cell(market, market.First, book)</td>

@@ -2,6 +2,14 @@
 
 **Status:** Accepted
 
+**Amended by:** [ADR 0008](0008-gloss-as-affordance-and-the-mudblazor-seam.md), which ends
+"MudBlazor remains for charts only"; [ADR 0027](0027-the-column-limit-tabs-instead-of-closing.md), which
+supersedes "the ceiling evicts rather than refuses"; and [ADR 0032](0032-a-window-s-sections-are-cards-in-a-flow.md),
+which lays the Window manager out as cards in a flow.
+
+**Extended by:** [ADR 0030](0030-the-desk-s-make-and-an-accent-for-every-family.md), which adds the
+desk's make to the Window manager.
+
 ## Context
 
 The UI was a conventional nav-drawer application: one page at a time, MudBlazor layout,

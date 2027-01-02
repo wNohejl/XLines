@@ -44,8 +44,8 @@
                 @* Credits, not requests. The two are equal on this desk — one sport, two
                    markets — which is exactly why showing the wrong one would look right until
                    a market or a sport is added. *@
-                <span class="num">@available.ToString("N0")</span> pulls left in @Plan.WindowLabel allowance, at
-                <span class="num">@Plan.CreditsPerScan.ToString("N0")</span> credits each.
+                <span class="num">@available.ToString("N0")</span> @(available == 1 ? "pull" : "pulls") left in @Plan.WindowLabel allowance, at
+                <span class="num">@Plan.CreditsPerScan.ToString("N0")</span> @(Plan.CreditsPerScan == 1 ? "credit" : "credits") each.
             </text>
         }
         @* A visitor has no Pull data menu (ADR 0018); pointing at it would send them looking. *@
@@ -150,7 +150,5 @@ else if (Plan is { } plan)
 
     /// <summary>A cadence read as minutes until it is long enough to read as hours.</summary>
     private static string Cadence(TimeSpan interval)
-        => interval.TotalHours >= 1
-            ? $"{interval.TotalHours:0.#}h"
-            : $"{interval.TotalMinutes:0.#}m";
+        => XLines.Core.Analytics.Durations.Short(interval);
 }

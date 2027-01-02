@@ -60,6 +60,10 @@ else if (_loading)
         <DeskSkeleton Shape="DeskSkeletonShape.Block" Height="64px" />
     </DeskStack>
 }
+else if (_doorFailed)
+{
+    <PanelLoadFailure Message="This window did not load." OnRetry="RetryDoorAsync" />
+}
 else if (EntryId is not null && _editing is null)
 {
     @* The edit door names a bet the journal no longer holds (deleted since): say so, rather
@@ -81,7 +85,11 @@ else
             <GamePicker Value="_gameId" Selected="Row?.Game" OfferNoGame="@(!Parlaying)"
                         NoGame="_noGame" NoGameChanged="SetNoGame"
                         SelectedChanged="PickGameAsync" />
-            @if (Row is null && !_noGame)
+            @if (_gameFailed)
+            {
+                <PanelLoadFailure Message="The game did not load." OnRetry="ReadPickedAsync" />
+            }
+            else if (Row is null && !_noGame)
             {
                 <p class="whead__hint">
                     @if (Parlaying)
@@ -542,7 +550,7 @@ else
                             <WagerKey Kind="WagerKind.AddLeg" Label="Add leg" Emphasis="DeskEmphasis.Filled"
                                       Disabled="@(!CanBankLeg)" OnClick="AddLegAsync"
                                       Title="@(CanBankLeg ? LegTitle : null)" DescribedBy="@why"
-                                      Count="LegCount" CountLabel="@($"{LegCount} legs on the slip")" />
+                                      Count="LegCount" CountLabel="@($"{LegCount} {(LegCount == 1 ? "leg" : "legs")} on the slip")" />
                         }
                         else if (Editing)
                         {

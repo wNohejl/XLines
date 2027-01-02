@@ -21,11 +21,6 @@ public class GameWindowInPlaceTests : DeskTestContext
 {
     private static readonly DateTimeOffset T0 = new(2026, 10, 1, 17, 0, 0, TimeSpan.Zero);
 
-    public GameWindowInPlaceTests()
-    {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new JournalParlayTests.NoDatabase());
-    }
-
     /// <summary>The Game window's markup, its code-behind and the bet rows split out of it.</summary>
     private static string GamePanelSource() => PanelSource.Of("GamePanel");
 
@@ -57,6 +52,7 @@ public class GameWindowInPlaceTests : DeskTestContext
         Assert.Equal("no meetings on record", GameHeadToHead.Summary([], "Broncos", "Chiefs"));
         Assert.Equal("none on record", GameHeadToHead.Summary([], "A", "B", isFight: true));
         Assert.Equal("1 meeting, no result", GameHeadToHead.Summary([Meeting(null)], "Broncos", "Chiefs"));
+        Assert.Equal("1 fight, no result", GameHeadToHead.Summary([Meeting(null)], "A", "B", isFight: true));
     }
 
     /// <summary>
@@ -88,19 +84,6 @@ public class GameWindowInPlaceTests : DeskTestContext
     }
 
     // ---- A market opened in place --------------------------------------------------------
-
-    [Fact]
-    public void Every_book_joins_both_sides_main_sportsbooks_first()
-    {
-        var away = Offer("Kansas City Chiefs", Rung("betmgm", -120), Rung("draftkings", -125));
-        var home = Offer("Denver Broncos", Rung("draftkings", 105), Rung("fanduel", 102), Rung("betmgm", 100));
-
-        var books = MarketMovement.EveryBook(away, home);
-
-        Assert.Equal(["draftkings", "fanduel", "betmgm"], books.Select(b => b.Book));
-        Assert.Null(books[1].First);
-        Assert.Equal(105, books[0].Second!.PriceAmerican);
-    }
 
     /// <summary>
     /// Once the game has started the scans are gone (ADR 0010), so the opened market shows every

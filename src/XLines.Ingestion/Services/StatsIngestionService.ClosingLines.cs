@@ -105,7 +105,7 @@ public partial class StatsIngestionService
                 lines.AddRange(found);
                 asked.Add(game);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 // One game ESPN cannot answer for must not cost the rest of the season. A request
                 // that threw is not set aside: the next press asks it again.
@@ -130,7 +130,7 @@ public partial class StatsIngestionService
             run.Status = failures == 0 || written > 0 ? RunStatus.Success : RunStatus.Failed;
             run.Error = failures > 0 ? $"{failures} of {requests} games had no answer from the provider." : null;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // What was not written is not kept half-written: the closes and misses in flight are
             // dropped, and the run says why rather than sitting at Running for ever.

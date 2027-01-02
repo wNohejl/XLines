@@ -182,13 +182,13 @@
 </p>
 
 <DeskStack Gap="DeskSpace.Space2">
-    <InlineConfirm ConfirmLabel="Archive"
+    <InlineConfirm ConfirmLabel="Archive" TakeFocus="false"
                    OnConfirm="@(() => _confirmOutcome = "Archived")"
                    OnCancel="@(() => _confirmOutcome = "Kept")">
         Archive the three reviewed items?
     </InlineConfirm>
 
-    <InlineConfirm ConfirmLabel="Delete" Destructive="true"
+    <InlineConfirm ConfirmLabel="Delete" Destructive="true" TakeFocus="false"
                    ConfirmIcon="@DeskIcons.DeleteOutline"
                    OnConfirm="@(() => _confirmOutcome = "Deleted")"
                    OnCancel="@(() => _confirmOutcome = "Kept")">

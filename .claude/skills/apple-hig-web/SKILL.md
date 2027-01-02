@@ -36,10 +36,10 @@ repository** it is source, under `src/XLines.Desk/`. Read the column for where y
 |---|---|---|
 | The manual: wiring, every primitive, the tokens, the rules | `README.md` in the package folder | `src/XLines.Desk/README.md` |
 | Tokens — surfaces, materials, type ramp, spacing, motion, depth, z | `staticwebassets/css/desk.css` (first token block) | `src/XLines.Desk/wwwroot/css/desk.css` |
-| Theme families (dark + light blocks per family) and the five accents | `staticwebassets/css/themes.css` | `src/XLines.Desk/wwwroot/css/themes.css` |
-| Control recipes — buttons, fields, the gate, tags, sheet, alert, steps | `staticwebassets/css/controls.css` and `desk.css` | `src/XLines.Desk/wwwroot/css/controls.css` and `desk.css` |
+| Theme families (dark + light blocks per family) and each family's accents | `staticwebassets/css/themes.css`, `themes-more.css`, `themes-accents.css` | the same files in `src/XLines.Desk/wwwroot/css/` |
+| Control recipes — buttons, fields, the gate, tags, sheet, alert, steps | `staticwebassets/css/controls.css` and `desk.css`'s parts (`desk-shell`, `-windows`, `-primitives`, `-feedback`, `-appearance`) | the same files in `src/XLines.Desk/wwwroot/css/` |
 | The MudBlazor seam (re-points Mud's variables at the tokens; never `!important`) | `staticwebassets/css/mud-bridge.css` — loads **last** | `src/XLines.Desk/wwwroot/css/mud-bridge.css` |
-| Why the system is shaped this way | `docs/adr/` in the package folder | `docs/adr/` (0007, 0008, 0013, 0016, 0020; in this repository also 0030 and 0032) |
+| Why the system is shaped this way | `docs/adr/` in the package folder | `docs/adr/` (0007, 0008, 0013, 0016, 0020; in this repository also 0030, 0032 and 0034) |
 | Primitives, their parameters, and the enums (`DeskEmphasis`, `DeskRole`, `DeskKeySize`, `DeskState`) | `lib/net10.0/XLines.Desk.xml`, the README's Primitives table, and the Parts bin | `src/XLines.Desk/Primitives/` |
 | Window chrome — Desk, AppWindow, WindowBar, header, footer, rail, palette, Parts bin | the README's Wiring section | `src/XLines.Desk/Windowing/` |
 | The C# palette MudBlazor and the charts read | `DeskPalettes`, `DeskTheme`, `ThemeService` in the XML docs | `src/XLines.Desk/Theming/` |
@@ -70,7 +70,7 @@ sheet only spends tokens and lays out its own windows.
    **A section is one card with its name inside it** (November 2026): a header bar at its top,
    the title in the headline style and at most one quiet thing trailing, divided from the rows
    by one full-width hairline — a divider inside the one card, not a second box. The footer that
-   explains it sits under the card. A window of several sections flows them as cards: **more
+   explains it sits inside the card too, under the rows. A window of several sections flows them as cards: **more
    width is more columns, never wider cards**. `house/forms.md` has the rules.
 
 3. **One prominent action per view.** Prominence is style, not size. At most one or two
@@ -125,8 +125,8 @@ sheet only spends tokens and lays out its own windows.
 In any application on the Desk, the **Parts bin** window is the live reference: its Anatomy,
 Form group, Steps, Key row and Inline confirm sections draw `house/forms.md` and
 `house/wizards.md` with the Desk's own primitives — `FormGroup` and `FormRow` for a grouped form
-(the name in the card's header bar, label column leading, controls trailing, the footer under the
-card, one hairline per group), `DeskSteps` for a wizard, `KeyRow` for the keys and the reason the
+(the name in the card's header bar, label column leading, controls trailing, the footer in the
+card under its rows, one edge per group), `DeskSteps` for a wizard, `KeyRow` for the keys and the reason the
 Filled one waits. Build a new form or wizard from those primitives rather than from class names,
 and it lands in the shape. The **Window manager** is the live reference for a window of several
 sections: section cards in a flow that gains columns as it widens, a split row, a card that takes
@@ -142,8 +142,8 @@ These are the decisions that make the system cohere. Breaking one does not produ
 variation; it produces an interface that looks like MudBlazor wearing a costume.
 
 - **One accent.** Interactivity, focus and selection, and nothing else. *Which* accent is
-  the operator's (`DeskAccent`: Blue, Teal, Indigo, Purple, Graphite); a component never
-  names the hue.
+  the operator's, from the showing family's own list (Standard's: Blue, Teal, Indigo, Purple,
+  Graphite); a component never names the hue.
 - **Exactly one Filled key per context,** last in its row. If a panel seems to need two, one
   of them is not the primary action. `KeyRow` holds the order.
 - **Hue is not an affordance channel.** State colours (green, red, orange) belong on values,
@@ -154,12 +154,12 @@ variation; it produces an interface that looks like MudBlazor wearing a costume.
   bordered thing is wrong; buttons and fields carry no outline at rest.
   `DeskCssConventionTests` holds it. A section card's header bar is not a second edge.
 - **A section is a card with its name inside it, and a window of sections is a flow.**
-  `FormGroup` puts the title in the card's header bar and the footer under the card; two or
+  `FormGroup` puts the title in the card's header bar and the footer under its rows, inside it; two or
   more sections sit in `.wflow`, and no window is capped with a max-width column.
   `desk/components.md`, "Section cards and the flow" (ADR 0032).
 - **Materials are for things that float.** Menus, popovers, dialogs, sheets and chrome.
   Anything holding data stays opaque, because legibility beats depth.
-- **Motion says where a thing came from.** Sheets rise, popovers scale from their anchor,
+- **Motion says where a thing came from.** Sheets rise, popovers drop out of their anchor,
   controls settle. Nothing moves for decoration, and everything stops under
   `prefers-reduced-motion`.
 - **Never `!important` in `mud-bridge.css`.** If a rule needs it, the override is in the

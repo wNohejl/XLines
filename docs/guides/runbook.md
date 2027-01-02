@@ -11,11 +11,13 @@ incident to engineering change is visible later.
 ## `freshness` — Critical
 
 **Means:** no successful ingestion run for this source in over 26 hours (SLO configurable via
-`Reliability:FreshnessSlo`).
+`Reliability:FreshnessSlo`). The message gives the age: "no successful ingestion for 1d 6h (SLO
+26h)".
 
 Odds sources are exempt while line polling is `Manual`: a feed that runs only when someone
 presses **Pull lines** is idle between presses, not stale (`Reliability:OddsOnDemand`, set from
-`Ingestion:LinePolling:Mode` rather than by hand).
+`Ingestion:LinePolling:Mode` rather than by hand). The choice made under **Ops → Scanning**
+outranks the configured mode, here and in the scheduler.
 
 **Urgency:** real. Every downstream number — current lines, CLV resolution, settlement — is
 working from stale data, and CLV in particular is *unrecoverable* if the close is missed: once
@@ -31,10 +33,12 @@ a game starts, the closing price that was never captured cannot be backfilled.
      provider's real limit is lower than the configured ceiling, correct the `Source` row.
 3. Not running at all → is the scheduler alive? Look for "Ingestion scheduler started" in the
    logs. If the host restarted and the schedule has drifted, close the gap by hand from the
-   Board's **Pull data** menu (**Today's games**, **Results owed**, or **Pull lines** for an odds
-   source, which spends credits). Odds are pulled only on request unless
-   `Ingestion:LinePolling:Mode` is `Scheduled`, so a quiet odds source in `Manual` mode is
-   expected, not a fault.
+   Board's **Pull data** menu (**Today's games** and **Results owed**, or with ESPN off
+   **Fixtures**, which is free, and **Pull scores**, which spends credits; **Pull lines** for an
+   odds source, which also spends credits). Odds are pulled only on request unless
+   **Ops → Scanning** is Automatic (`Ingestion:LinePolling:Mode` `Scheduled`), so a quiet odds
+   source on request is expected, not a fault. "another host leads" in the log means a second host
+   holds the schedule and this one is standing by.
 4. If the provider is down for an extended period, the platform degrades rather than breaks —
    other sources continue, and this alert auto-resolves on the next success.
 
@@ -62,8 +66,8 @@ wrong and it usually degrades further.
 
 ## `volume_anomaly` — Warn
 
-**Means:** today's row count is below 50% of the trailing 7-day median while runs are still
-succeeding.
+**Means:** the last 24 hours' row count is below 50% of the trailing 7-day median. A source that
+ran on half of those days or fewer is not judged.
 
 **Urgency:** this is the alert that matters most. It is the only signal for a provider that
 changed its schema and is now returning `HTTP 200` with data we no longer parse. Everything
@@ -129,6 +133,9 @@ and has not.
 3. A game ESPN itself shows as suspended or delayed is waiting on the league, not on us. Note it
    and let it resolve when the game is resumed or called.
 4. Outside the lookback → run the backfill from **History**; the sweep will not reach it.
+5. ESPN off → there is no sweep. Finals come from **Pull data → Pull scores** (2 credits a league,
+   or nightly when **Ops → Scanning** is Automatic), and The Odds API keeps only the last three
+   days: an older game cannot get its final there.
 
 ---
 
@@ -145,6 +152,8 @@ arrived.
    the Board's pull menu closes it.
 2. Persists after a pull → the summary for that game is empty or failed to parse. Fetch it by
    hand; if the shape changed, record it as a fixture first (see `volume_anomaly`).
+3. ESPN off → no source supplies box scores, so the alert stands for every final in the lookback
+   and is expected.
 
 ---
 
@@ -176,7 +185,7 @@ You do not have to wait for a real outage to practise this.
 
    No adapter accepts one today, and the section says so: "No registered source accepts an
    injected fault."
-2. **Run the drill**. It runs an ingest, the KPI rollup and the alert rules.
+2. **Run the drill**. It runs an ingest and the alert rules.
    **With no fault injected it is a real, metered pull** of the league with the most games still
    to start, so it spends credits like Pull lines does.
 3. Watch for an alert, promote it to an incident, work the timeline, then write the RCA and

@@ -1,6 +1,6 @@
 # Hosting the desk
 
-One VM, five containers, Caddy in front. What this is for and why it is shaped this way:
+One VM, five containers and a one-shot db-role, Caddy in front. What this is for and why it is shaped this way:
 [ADR 0019](../docs/adr/0019-one-vm-caddy-in-front-the-worker-schedules.md) and the
 [going-public plan](../docs/work/specs/2026-09-27-going-public-plan.md) §3.
 
@@ -25,8 +25,8 @@ Azure App Service instead of a VM is weighed in ADR 0031 §5; nothing here is wr
 | `compose.yml` | Caddy, web (the desk), worker (the only scheduler), Postgres, and a nightly backup |
 | `Caddyfile` | TLS by Let's Encrypt, the WebSocket-aware proxy, HSTS |
 | `.env.example` | Every secret and setting; copy to `.env` |
-| `deploy.sh` | Pull the images, restart, and wait until `https://<host>/ready` answers |
-| `restore.sh` | Load a dump: a nightly backup, or the development snapshot for a first load |
+| `deploy.sh` | Pull the images, restart, wait until `https://<host>/ready` answers, then check that the worker stays up |
+| `restore.sh` | Load a dump: a nightly backup, or the development snapshot for a first load. Saves what it replaces first |
 | `backup.sh` | What the backup container runs |
 | `db-role.sh` | Makes the limited role the desk and worker connect as; runs at every start |
 
@@ -77,7 +77,10 @@ A 2 GB VM is the floor (web 512 MB, worker 384 MB, Postgres 512 MB, Caddy and ba
      on your own machine with `./scripts/remote/new-access-code.ps1` (and `-Role Guest`). The codes
      are printed once; put them in a password manager. The server gets only the hashes.
    - `THE_ODDS_API_KEY`, with `THE_ODDS_API_ENABLED=true`, if the desk should price games.
-   - `ESPN_ENABLED`, the stats source, is `false` and the desk has no games until it is `true`;
+     Put it here, not in Ops: a key typed into Ops serves that desk's own pulls, and the worker, which
+     does the scheduled ones, never sees it.
+   - `ESPN_ENABLED` is `false`, and the desk's fixtures and scores then come from The Odds API on
+     the key above; with neither, it has no games. Before setting it `true`,
      read the notice above it in `.env.example` first, because ESPN's terms allow personal,
      non-commercial use only, so a desk showing its data stays gated and `SHARING_MODE` stays
      `Shared`, which keeps that data to the operator.
@@ -121,12 +124,39 @@ A 2 GB VM is the floor (web 512 MB, worker 384 MB, Postgres 512 MB, Caddy and ba
 | To | Run |
 |---|---|
 | Ship what is on `main` | `./deploy.sh` |
-| Roll back | `IMAGE_TAG=sha-<commit> ./deploy.sh` (the tags are on the package page) |
+| Roll back | Set `IMAGE_TAG=sha-<commit>` in `.env` and run `./deploy.sh` (the tags are on the package page); see [Rolling back](#rolling-back) |
 | Read the logs | `docker compose logs -f web worker` |
 | Open a database shell | `docker compose exec postgres psql -U lineops` |
 | See the backups | `ls -lh backups/` and `docker compose logs backup` |
 | Change a code | Make a new hash, put it in `.env`, `docker compose up -d web`. Everyone who came in on the old code is signed out |
 | Let anyone read | `ACCESS_ALLOW_ANONYMOUS=true`, but only once stats come from a licensed source (plan §4) |
+
+## Rolling back
+
+Pin the build you want in `.env` (`IMAGE_TAG=sha-<commit>`) and run `./deploy.sh`. An `IMAGE_TAG` given
+on the command line lasts for that command only, and the next `docker compose up` returns to `.env`'s.
+
+An older image runs against the newer schema as long as the migrations since it only added. One did
+not: `20261231190713_DropKpiDailies` drops a table that images from before it write on every alert
+pass. Rolled back past it, the desk opens and the worker pulls, but every pass fails, so no alert is
+raised or cleared. Going back past it therefore needs a backup from before it.
+
+**Before** you take the release that holds it:
+
+```bash
+docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(docker compose ps -q web)"
+docker compose restart backup
+docker compose logs -f --since 1m backup    # wait for "backup: wrote ...", then Ctrl+C
+```
+
+Note the first seven characters of the commit and the backup's name.
+
+**To go back**, set `IMAGE_TAG=sha-<those seven characters>` in `.env`, then:
+
+```bash
+docker compose pull && ./restore.sh backups/<that backup> --force    # what came in since is lost
+./deploy.sh
+```
 
 ## Backups
 
@@ -139,6 +169,11 @@ with `rclone` to Cloudflare R2 or Backblaze B2 costs nothing at this size:
 # crontab -e
 30 4 * * 0  rclone sync /opt/xlines/backups r2:xlines-backups --max-age 8d
 ```
+
+`restore.sh` reads the dump before it stops anything, and saves the database it is about to replace
+as `backups/before-restore-<time>.dump`, which the 14-day sweep never deletes: remove it once the
+restore is proven. If a restore fails part way, web and worker are left stopped and it prints the
+command that puts the saved database back.
 
 **Restore one every quarter** into a scratch database (`./restore.sh backups/<file> --force`
 on a spare VM, or a local Docker) and log it on the desk as an incident with its root cause

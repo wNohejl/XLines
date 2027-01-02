@@ -124,7 +124,7 @@ public static class DeskEdge
         return app;
     }
 
-    /// <summary>The six headers every response carries, with the policy's image sources joined.</summary>
+    /// <summary>The seven headers every response carries, with the policy's image sources joined.</summary>
     public static IReadOnlyDictionary<string, string> Headers(DeskEdgeOptions options) => new Dictionary<string, string>
     {
         ["X-Content-Type-Options"] = "nosniff",
@@ -133,6 +133,8 @@ public static class DeskEdge
         ["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
         ["Cross-Origin-Opener-Policy"] = "same-origin",
         ["Content-Security-Policy"] = Compose(options),
+        // A desk is somebody's workplace, not a page to be found.
+        ["X-Robots-Tag"] = "noindex, nofollow",
     };
 
     private static string Compose(DeskEdgeOptions options)

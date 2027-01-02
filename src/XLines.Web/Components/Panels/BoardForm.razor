@@ -1,7 +1,7 @@
 @using XLines.Data.CrossReference
 @using XLines.Desk.Primitives
 @inherits PanelBase
-@inject IServiceScopeFactory ScopeFactory
+@inject XLines.Web.Services.DeskScopes ScopeFactory
 
 @*
     Recent form for both rosters, beside the price.
@@ -104,7 +104,10 @@ else
         {
             await using var scope = ScopeFactory.CreateAsyncScope();
 
-            Row ??= await scope.ServiceProvider.GetRequiredService<BoardService>().GetRowAsync(GameId);
+            // Read again when the window is aimed at another game: the first game's row named
+            // the wrong clubs and sport over the new game's form.
+            if (Row is null || Row.Game.Id != GameId)
+                Row = await scope.ServiceProvider.GetRequiredService<BoardService>().GetRowAsync(GameId);
 
             _fight = FightSports.IsFight(Row?.Game.Sport?.Key);
             if (_fight)

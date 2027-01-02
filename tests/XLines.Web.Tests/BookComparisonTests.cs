@@ -18,11 +18,6 @@ namespace XLines.Web.Tests;
 /// </summary>
 public class BookComparisonTests : WagerTestContext
 {
-    public BookComparisonTests()
-    {
-        Services.AddSingleton<Microsoft.EntityFrameworkCore.IDbContextFactory<XLines.Data.XLinesDbContext>>(new JournalParlayTests.NoDatabase());
-    }
-
     // Ten books on a moneyline. The best home price is at WynnBET and the best away price at
     // Bovada — both late in the alphabet and both with the widest holds, so neither a name order
     // nor a hold order alone would show them in the first five.
@@ -327,6 +322,8 @@ public class BookComparisonTests : WagerTestContext
 
         // Every book at once: no top five with the rest behind a key.
         Assert.Equal(10, table.QuerySelectorAll("tbody tr").Length);
+        // Each row is headed by its book, for a screen reader reading across it.
+        Assert.Equal(10, table.QuerySelectorAll("tbody th[scope=row]").Length);
         Assert.Empty(cut.FindAll(".bookmore"));
     }
 

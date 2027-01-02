@@ -48,9 +48,6 @@ public class UnattendedLineReserveTests(PostgresFixture fixture)
     private Task<string> FreshDatabaseAsync()
         => TestDatabases.FreshAsync(fixture.ConnectionString, "linereserve");
 
-    private static XLinesDbContext Context(string connection)
-        => new(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(connection).Options);
-
     private static ServiceProvider Host(string connection, Wire wire)
     {
         var configuration = new ConfigurationBuilder().AddSeasonStarts().AddInMemoryCollection(new Dictionary<string, string?>
@@ -81,7 +78,7 @@ public class UnattendedLineReserveTests(PostgresFixture fixture)
     private async Task<string> SeedAsync(int spent, bool automatic = true)
     {
         var connection = await FreshDatabaseAsync();
-        await using var db = Context(connection);
+        await using var db = TestDatabases.Context(connection);
 
         var mlb = await db.Sports.SingleAsync(s => s.Key == "mlb");
         var home = new Team { SportId = mlb.Id, Name = "Texas Rangers", Abbrev = "TEX" };
@@ -105,8 +102,8 @@ public class UnattendedLineReserveTests(PostgresFixture fixture)
             {
                 SourceId = await db.Sources.Where(s => s.Key == SourceAccounts.TheOddsApi).Select(s => s.Id).SingleAsync(),
                 JobKey = "odds:lines",
-                StartedAt = DateTimeOffset.UtcNow.AddHours(-3),
-                FinishedAt = DateTimeOffset.UtcNow.AddHours(-3),
+                StartedAt = TestDatabases.EarlierThisMonth(TimeSpan.FromHours(3)),
+                FinishedAt = TestDatabases.EarlierThisMonth(TimeSpan.FromHours(3)),
                 Status = RunStatus.Success,
                 RequestsMade = 1,
                 CreditsSpent = spent
@@ -121,7 +118,7 @@ public class UnattendedLineReserveTests(PostgresFixture fixture)
 
     private static async Task<int> LineRunsAsync(string connection)
     {
-        await using var db = Context(connection);
+        await using var db = TestDatabases.Context(connection);
         return await db.IngestionRuns.CountAsync(r => r.JobKey == MlbLines);
     }
 

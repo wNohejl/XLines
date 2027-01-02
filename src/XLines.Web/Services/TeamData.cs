@@ -36,7 +36,7 @@ public sealed record TeamRead(
     TeamOverview Overview);
 
 /// <summary>The window's reads, a scope per call, exactly as the window made them before.</summary>
-public sealed class TeamData(IServiceScopeFactory scopeFactory) : ITeamData
+public sealed class TeamData(DeskScopes scopeFactory) : ITeamData
 {
     /// <summary>
     /// How many of the roster are read: wider than the roster card shows (TeamPanel.RosterShown)

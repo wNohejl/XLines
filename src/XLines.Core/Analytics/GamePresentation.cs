@@ -112,15 +112,16 @@ public enum ScoreLeader
 /// </summary>
 public static class TeamNames
 {
-    /// <summary>Nicknames of more than one word, among the MLB and NFL clubs the desk covers.</summary>
-    private static readonly string[] TwoWordNicknames = ["Red Sox", "White Sox", "Blue Jays"];
+    /// <summary>Nicknames of more than one word, among the MLB, NBA and NFL clubs the desk covers.</summary>
+    private static readonly string[] TwoWordNicknames = ["Red Sox", "White Sox", "Blue Jays", "Trail Blazers"];
 
     public static string Short(Team? team, string fallback)
-    {
-        var name = team?.Name.Trim() ?? string.Empty;
+        => Short(team?.Name ?? string.Empty) is { Length: > 0 } nickname ? nickname : fallback;
 
-        if (name.Length == 0)
-            return fallback;
+    /// <summary>The same reading of a name held as text — a bet's side — and empty for an empty one.</summary>
+    public static string Short(string fullName)
+    {
+        var name = fullName.Trim();
 
         foreach (var nickname in TwoWordNicknames)
         {
@@ -213,14 +214,6 @@ public static class PriceProvenance
     /// <summary>A lead time at the precision a reader can act on, never more.</summary>
     public static string Lead(TimeSpan lead)
     {
-        var minutes = lead.TotalMinutes;
-
-        return minutes switch
-        {
-            < 1 => "under a minute",
-            < 60 => $"{minutes:F0}m",
-            < 1440 => $"{minutes / 60:F1}h",
-            _ => $"{minutes / 1440:F1}d"
-        };
+        return lead.TotalMinutes < 1 ? "under a minute" : Durations.Short(lead);
     }
 }

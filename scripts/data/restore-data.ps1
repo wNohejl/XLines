@@ -17,6 +17,11 @@
     Refuses to overwrite a database that already holds games unless -Force is given, because
     a restore is not a merge: whatever this machine ingested since the snapshot is replaced.
 
+    The journal goes with the schema, and only data/personal/journal.json brings it back. So
+    -Force is still refused while the database holds a bet, a parlay or a deletion that file does
+    not have, or has an older copy of. Merge and publish them first (the refusal says how), or
+    give them up with -DiscardJournal.
+
 .PARAMETER InFile
     A dump somewhere other than data/personal/snapshots/lineops.dump. Its manifest, if any, is
     read from beside it (<file>.json).
@@ -25,6 +30,10 @@
     Take a snapshot whose manifest carries no signature, on a machine that has an owner file
     (ADR 0035): one published before signing, or a -DisplayableOnly one, which names no owner.
     Publish again from the other machine to sign it.
+
+.PARAMETER DiscardJournal
+    Restore although the journal here holds changes data/personal/journal.json does not. They are
+    lost: nothing else has them.
 
 .EXAMPLE
     git -C data/personal pull
@@ -40,14 +49,11 @@ param(
     [string]$User = "lineops",
     [string]$InFile,
     [switch]$Force,
-    [switch]$AllowUnsigned
+    [switch]$AllowUnsigned,
+    [switch]$DiscardJournal
 )
 
 $ErrorActionPreference = "Stop"
-# docker and psql write progress and notices to stderr, which Windows PowerShell 5.1 turns
-# into a terminating error while $ErrorActionPreference is Stop. They report failure by exit
-# code, so native calls run with Continue and the callers check $LASTEXITCODE or the output.
-function Invoke-Native([scriptblock]$Block) { $ErrorActionPreference = "Continue"; & $Block }
 . (Join-Path (Split-Path $PSScriptRoot -Parent) '_pg.ps1')
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $dump = if ($InFile) { $InFile } else { Join-Path (Join-Path (Join-Path (Join-Path $root 'data') 'personal') 'snapshots') 'lineops.dump' }
@@ -109,6 +115,82 @@ elseif ($me) {
 $pgPassword = Get-PgPassword $root
 $pgEnv = "PGPASSWORD=$pgPassword"
 
+# The SQL's answer, or a stop: a question about the journal that could not be answered is not a "no".
+function Read-Database([string]$Sql) {
+    $rows = Invoke-Native { $Sql | docker exec -i -e $pgEnv $Container psql -U $User -d $Database -X -q -A -t -v ON_ERROR_STOP=1 }
+    if ($LASTEXITCODE -ne 0) { throw "Could not read the journal in this database (psql exit $LASTEXITCODE), so whether it is published is not known. Nothing was restored." }
+    @($rows | Where-Object { $_ })
+}
+
+# PowerShell 7 reads a date-shaped JSON string as a DateTime; 5.1 leaves it a string.
+function ConvertTo-UtcTicks($Value) {
+    if ($Value -is [DateTime]) { return $Value.ToUniversalTime().Ticks }
+    [DateTimeOffset]::Parse("$Value", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal).UtcTicks
+}
+
+<#
+    Refuses the restore while the journal here holds what data/personal/journal.json does not.
+    Compared row by row with the file, by the id and time the merge itself goes by (ADR 0025), and
+    not with the transfer log's last export: a restore empties that log, and an export can have
+    gone to another file.
+#>
+function Assert-JournalPublished([switch]$Again) {
+    $tables = @(Read-Database @'
+select t from unnest(array['JournalEntries', 'Parlays', 'JournalTombstones', 'SavedGames']) t where to_regclass('public."' || t || '"') is not null;
+'@)
+    if ($tables -contains 'SavedGames') {
+        $saved = [int]"$(Read-Database 'select count(*) from "SavedGames";')"
+        if ($saved -gt 0 -and -not $Again) { Write-Warning "$saved game(s) saved for replay are in this database only. No file carries them, and the restore loses them." }
+    }
+    if ($tables -notcontains 'JournalEntries') { return }
+
+    if ($tables -notcontains 'JournalTombstones') {
+        # Before migration JournalSync a bet has no id to compare by.
+        if ([int]"$(Read-Database 'select count(*) from "JournalEntries";')" -eq 0) { return }
+        $lost = 'a journal from before migration JournalSync, which cannot be compared with the published file'
+    }
+    else {
+        $published = @{}
+        $file = Join-Path (Join-Path (Join-Path $root 'data') 'personal') 'journal.json'
+        if (Test-Path -LiteralPath $file) {
+            # As UTF-8 whatever the shell: 5.1 reads a file without a mark in the machine's code page.
+            try { $journal = [IO.File]::ReadAllText($file) | ConvertFrom-Json }
+            catch { throw "data/personal/journal.json could not be read as JSON, so it cannot bring this journal back: $($_.Exception.Message) Nothing was restored." }
+            if ($me -and $journal.owner -and "$($journal.owner.id)" -ne $me.Id) { throw "data/personal/journal.json is $($journal.owner.name)'s, not $($me.Name)'s, so it cannot bring this journal back. Nothing was restored." }
+            foreach ($row in @($journal.entries)) { if ($row) { $published["bet|$($row.syncId)"] = ConvertTo-UtcTicks $row.updatedAtUtc } }
+            foreach ($row in @($journal.parlays)) { if ($row) { $published["parlay|$($row.id)"] = ConvertTo-UtcTicks $row.updatedAtUtc } }
+            foreach ($row in @($journal.tombstones)) { if ($row) { $published["deletion|$($row.syncId)"] = ConvertTo-UtcTicks $row.deletedAtUtc } }
+        }
+
+        $held = Read-Database @'
+select 'bet|' || "SyncId" || '|' || to_char("UpdatedAtUtc" at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') from "JournalEntries"
+union all select 'parlay|' || "Id" || '|' || to_char("UpdatedAtUtc" at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') from "Parlays"
+union all select 'deletion|' || "SyncId" || '|' || to_char("DeletedAtUtc" at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') from "JournalTombstones";
+'@
+        $counts = [ordered]@{ bet = 0; parlay = 0; deletion = 0 }
+        foreach ($line in $held) {
+            $kind, $id, $at = "$line".Trim().Split('|')
+            $known = $published["$kind|$id"]
+            if ($null -eq $known -or (ConvertTo-UtcTicks $at) -gt $known) { $counts[$kind]++ }
+        }
+        $lost = @($counts.Keys | Where-Object { $counts[$_] -gt 0 } | ForEach-Object { "$($counts[$_]) $_$(if ($counts[$_] -ne 1) { 's' })" }) -join ', '
+        if (-not $lost) { return }
+    }
+
+    if ($DiscardJournal) {
+        if (-not $Again) { Write-Warning "-DiscardJournal: the restore loses $lost." }
+        return
+    }
+    throw @"
+This database holds changes to the journal that data/personal/journal.json does not: $lost. The restore would lose them for good, so nothing was restored.
+Merge what is published into this database, then publish the two together, and run this again:
+  .\scripts\data\restore-journal.ps1      (skip it if there is no journal.json yet)
+  .\scripts\data\publish-journal.ps1 -Commit
+To give them up instead: -DiscardJournal.
+"@
+}
+
+$stopped = @()
 Push-Location $root
 try {
     # The same compose files this machine runs Postgres with (_pg.ps1), so recreating the
@@ -130,6 +212,24 @@ try {
     $existing = Invoke-Native { 'select count(*) from "Games"' | docker exec -i -e $pgEnv $Container psql -U $User -d $Database -X -q -A -t 2>$null }
     if ($existing -and [int]$existing.Trim() -gt 0 -and -not $Force) {
         throw "This database already holds $($existing.Trim()) games. Re-run with -Force to replace them with the snapshot. The journal goes too: run scripts/data/publish-journal.ps1 first, and scripts/data/restore-journal.ps1 after, to keep it."
+    }
+
+    # Asked while the desk still runs, so a refusal interrupts nothing.
+    Assert-JournalPublished
+
+    # A desk or worker container left running would write into the half-restored schema, or
+    # fail on tables that are the superuser's until the role script below has run. They are
+    # stopped for the restore and started again on the way out, as deploy/restore.sh does.
+    foreach ($service in 'web', 'worker') {
+        $running = Invoke-Native { docker compose @composeArgs ps -q --status running $service 2>$null }
+        if ($running) { $stopped += $service }
+    }
+    if ($stopped.Count -gt 0) {
+        Write-Host "Stopping $($stopped -join ' and ') for the restore."
+        Invoke-Native { docker compose @composeArgs stop @stopped 2>&1 | Out-Null }
+        if ($LASTEXITCODE -ne 0) { throw "could not stop $($stopped -join ', ') before the restore (exit $LASTEXITCODE)" }
+        # And again now nothing can write: a bet logged between the two would go unseen.
+        Assert-JournalPublished -Again
     }
 
     # The schema is dropped and recreated rather than restored with --clean: the odds tables
@@ -166,4 +266,10 @@ pg_restore -U $User -d $Database --no-owner --no-privileges /snapshots/$(Split-P
     Write-Host "Restored. Games by sport:"; Write-Host $games
     Write-Host "Now: dotnet run --project src/XLines.Web --launch-profile http"
 }
-finally { Pop-Location }
+finally {
+    if ($stopped.Count -gt 0) {
+        Invoke-Native { docker compose @composeArgs start @stopped 2>&1 | Out-Null }
+        if ($LASTEXITCODE -ne 0) { Write-Warning "Could not start $($stopped -join ', ') again. Run: $(Format-ComposeCommand $root ('start ' + ($stopped -join ' ')))" }
+    }
+    Pop-Location
+}

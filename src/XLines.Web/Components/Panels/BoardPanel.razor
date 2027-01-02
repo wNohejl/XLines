@@ -128,7 +128,7 @@
 {
     var leagues = PullLeagues;
     <Note State="DeskState.Warning">
-        @_unpriced of @_rows.Count fixtures have no price at all.
+        @_unpriced of @_rows.Count @(_rows.Count == 1 ? "game" : "games") @(_unpriced == 1 ? "has" : "have") no price at all.
         @* One reason for the whole gap is stated here, since it is the same fact thirteen
            times over; only a mix sends the reader row by row. The reason's "Pull data → Pull
            lines." is dropped where the keys below make the press; with none, it is the only
@@ -235,12 +235,21 @@ else if (Visible.Count == 0)
 {
     <EmptyState Kind="EmptyStateKind.Filtered">
         <ChildContent>
-            No @PhaseWord games on this board. The window holds @_rows.Count others.
+            @* The search is named first: it is what the operator just typed, and with no state chosen
+               there is no phase word to say. *@
+            @if (!string.IsNullOrWhiteSpace(_team))
+            {
+                <text>No game in this window matches "@_team".</text>
+            }
+            else
+            {
+                <text>No @PhaseWord games@(_valueOnly ? " with value" : "") on this board. The window holds @_rows.Count @(_rows.Count == 1 ? "other" : "others").</text>
+            }
         </ChildContent>
         <Action>
             <DeskButton Size="DeskKeySize.Small"
                         Icon="@DeskIcons.FilterAltOff"
-                        OnClick="() => SetPhase(BoardPhase.Any)">
+                        OnClick="ShowEveryGame">
                 Show every game
             </DeskButton>
         </Action>
@@ -254,7 +263,7 @@ else
               OnRowClick="@(e => Toggle(e.Item))"
               ChildRow="@(r => _open?.Game.Id == r.Game.Id ? OpenRow(r) : null)"
               ChildRowIndent="1"
-              EmptyText="@(string.IsNullOrWhiteSpace(_team) ? "No games in this window." : $"No game in this window matches \"{_team}\".")">
+              EmptyText="No games in this window.">
 
         <DeskTemplateColumn T="BoardRow" Sortable="true" Title="Starts" SortBy="@(r => r.Game.StartsAt)">
             <CellTemplate>
@@ -265,14 +274,21 @@ else
                    board is showing more than one. *@
                 @* The day and the clock are two spans of one reading, a space apart: one line in a
                    wide Board, the day over the clock in a narrow one (.board__date, xlines.css),
-                   where "Nov 26 13:00 ET" on one line was the widest thing in the column. *@
-                <span class="board__when">
+                   where "Nov 26 13:00 ET" on one line was the widest thing in the column.
+
+                   It is also the row's disclosure: the row opens on a click anywhere, which no
+                   keyboard can make, and a game with no price has no other key on it. The press
+                   stops here, or the row's own click would close what it opened. *@
+                <button type="button" class="desklink board__when"
+                        aria-expanded="@(_open?.Game.Id == context.Item.Game.Id ? "true" : "false")"
+                        aria-label="@($"{DisplayTime.Day(context.Item.Game.StartsAt)} {StartClock(context.Item.Game.StartsAt)}, actions for {Matchup(context.Item.Game)}")"
+                        @onclick="() => Toggle(context.Item)" @onclick:stopPropagation="true">
                     <span class="board__time num"><span class="board__date">@DisplayTime.Day(context.Item.Game.StartsAt)</span> <span class="board__clock">@StartClock(context.Item.Game.StartsAt)</span></span>
                     @if (_sport.Length == 0 && context.Item.Game.Sport is { } sport)
                     {
                         <span class="board__league">@sport.Key.ToUpperInvariant()</span>
                     }
-                </span>
+                </button>
             </CellTemplate>
         </DeskTemplateColumn>
 
@@ -589,7 +605,7 @@ else
     // The row strip's glances (ActionsFor), each the snippet its key drops under the row.
     private RenderFragment OddsGlance(int id) => @<OddsSnippet GameId="id" />;
 
-    private RenderFragment HeadToHeadGlance(int id) => @<HeadToHeadSnippet GameId="id" />;
+    private RenderFragment HeadToHeadGlance(int id, bool fight) => @<HeadToHeadSnippet GameId="id" IsFight="fight" />;
 
     private RenderFragment FormGlance(int id) => @<FormSnippet GameId="id" />;
 

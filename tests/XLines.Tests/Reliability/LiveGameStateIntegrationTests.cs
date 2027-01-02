@@ -47,7 +47,10 @@ public class LiveGameStateIntegrationTests(PostgresFixture fixture)
 
     /// <summary>A start on the whole second: Postgres keeps microseconds, a tick would read back as a moved start.</summary>
     private static DateTimeOffset Hour(int offset)
-        => new DateTimeOffset(DateTime.UtcNow.Year, DateTime.UtcNow.Month, DateTime.UtcNow.Day, DateTime.UtcNow.Hour, 0, 0, TimeSpan.Zero).AddHours(offset);
+    {
+        var now = DateTime.UtcNow;
+        return new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero).AddHours(offset);
+    }
 
     private static CanonicalGame LiveGame(string sportKey, DateTimeOffset startsAt, string clock = "8:26", int seconds = 506)
         => new(

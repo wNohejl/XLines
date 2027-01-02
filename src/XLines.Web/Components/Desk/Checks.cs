@@ -21,6 +21,16 @@ public sealed record CheckActions(string? PullLabel = null, Func<Task>? Pull = n
 /// </summary>
 public static class Checks
 {
+    /// <summary>"Pull NFL lines · 2 credits": a league's lines pull as a key names it, at the cost the job menu quotes.</summary>
+    public static string PullLabel(XLines.Ingestion.Services.IngestionJob job, string sportKey)
+    {
+        var league = sportKey.ToUpperInvariant();
+
+        return job.EstimatedCredits > 0
+            ? $"Pull {league} lines · {job.EstimatedCredits} {(job.EstimatedCredits == 1 ? "credit" : "credits")}"
+            : $"Pull {league} lines";
+    }
+
     /// <summary>
     /// When a price stops being fresh. A line scan costs credits and is run by hand; half an hour
     /// is the shortest interval at which spending two credits is a reasonable thing to suggest.
@@ -144,13 +154,10 @@ public static class Checks
            + $"({BookNames.Display(prior.Book)}), {DisplayTime.Stamp(prior.PlacedAt)}";
 
     /// <summary>
-    /// "12 min", "2h 14m", "122 days": whole minutes, so a threshold reads the same on screen as in
-    /// a test, and days from two of them on, where "2935h 53m" was a sum left to the reader.
+    /// "12m", "2h 14m", "122d": the desk's one way to write how long (<see cref="XLines.Core.Analytics.Durations"/>),
+    /// in whole minutes, so a threshold reads the same on screen as in a test.
     /// </summary>
-    public static string Span(TimeSpan span)
-        => span.TotalMinutes < 60 ? $"{(int)span.TotalMinutes} min"
-            : span.TotalDays < 2 ? $"{(int)span.TotalHours}h {span.Minutes}m"
-            : $"{(int)span.TotalDays} days";
+    public static string Span(TimeSpan span) => XLines.Core.Analytics.Durations.Short(span);
 
     /// <summary>Where a fair price comes from, as the value check names it: "Pinnacle", "4-book consensus".</summary>
     public static string Basis(FairPrice fair)

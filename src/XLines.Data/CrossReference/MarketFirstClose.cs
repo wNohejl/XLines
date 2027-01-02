@@ -24,4 +24,24 @@ internal static class MarketFirstClose
             .Select(g => new KeyValuePair<int, IEnumerable<T>>(
                 g.Key,
                 g.Any(c => kind(c) == SourceKind.Odds) ? g.Where(c => kind(c) == SourceKind.Odds) : g));
+
+    /// <summary>
+    /// The middle value, averaging the two middles on an even count; zero of none.
+    ///
+    /// Median rather than mean because book disagreement is not symmetrical noise — one book
+    /// hanging a stale number should move the consensus by nothing, and a mean lets it.
+    /// </summary>
+    public static decimal Median(IEnumerable<decimal> values)
+    {
+        var sorted = values.OrderBy(v => v).ToList();
+
+        if (sorted.Count == 0)
+            return 0m;
+
+        var mid = sorted.Count / 2;
+
+        return sorted.Count % 2 == 1
+            ? sorted[mid]
+            : (sorted[mid - 1] + sorted[mid]) / 2m;
+    }
 }

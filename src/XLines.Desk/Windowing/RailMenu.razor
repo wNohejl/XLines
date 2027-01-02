@@ -25,7 +25,7 @@
         <button class="@(Trigger == "brand" ? "hdr__brand hdr__brand--menu" : $"rail__btn {(Accent ? "rail__btn--accent" : null)}")"
                 type="button"
                 title="@Label"
-                aria-label="@Label"
+                aria-label="@TriggerName"
                 aria-haspopup="menu"
                 aria-expanded="@(_open ? "true" : "false")"
                 data-popover-return="true"
@@ -65,6 +65,10 @@
     /// near the right viewport edge, where a left-anchored panel would overflow off-screen.</summary>
     [Parameter] public bool AlignEnd { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // The brand shows the product's name, so its spoken name begins with it: someone who says
+    // what they see to press it ("click XLINES") is then understood (WCAG 2.5.3, Label in Name).
+    private string TriggerName => Trigger == "brand" ? $"{Brand.Wordmark}{Brand.Emphasis}: {Label}" : Label;
 
     private bool _open;
 

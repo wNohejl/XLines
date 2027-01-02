@@ -25,7 +25,6 @@ public class OperationsWindowsTests : DeskTestContext
 {
     public OperationsWindowsTests()
     {
-        Services.AddScoped<DeskToasts>();
         Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new HangingDbFactory());
         Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton<HistoryBackfillService>();
@@ -96,12 +95,36 @@ public class OperationsWindowsTests : DeskTestContext
     }
 
     [Fact]
+    public void Ops_says_first_when_the_journal_is_ahead_of_its_export_and_nothing_when_it_is_not()
+    {
+        var panel = RenderOps();
+        Assert.DoesNotContain("Journal", CardTitles(panel));
+
+        var changed = DateTime.UtcNow.AddDays(-2);
+        Set(panel.Instance, "_journalAhead", new JournalAhead(3, 1, changed, changed.AddDays(-1)));
+        panel.Render();
+
+        Assert.Equal("Journal", CardTitles(panel)[0]);
+        var text = Words(Card(panel, "Journal").TextContent);
+        Assert.Contains("4 not exported", text);
+        Assert.Contains("3 bets and 1 parlay changed since the last export, the oldest 2d ago.", text);
+        Assert.Contains("publish-journal.ps1 -Commit", text);
+
+        Set(panel.Instance, "_journalAhead", new JournalAhead(1, 0, DateTime.UtcNow, null));
+        panel.Render();
+        Assert.Contains("1 bet changed here, the oldest just now, and no export has been made from this database.",
+            Words(Card(panel, "Journal").TextContent));
+    }
+
+    [Fact]
     public void Ops_with_no_open_alerts_says_so_without_an_empty_table()
     {
         var panel = RenderOps();
 
+        // No source is no reading: nothing is open, and nothing is said to be inside its SLO.
         var alerts = Section(panel, "Open alerts");
-        Assert.Contains("No open alerts. Every source is inside its SLO.", alerts);
+        Assert.Contains("No open alerts.", alerts);
+        Assert.DoesNotContain("inside its SLO", alerts);
         Assert.DoesNotContain("deskgrid", alerts);
     }
 
@@ -140,6 +163,26 @@ public class OperationsWindowsTests : DeskTestContext
         var faults = Card(panel, "On-call drill");
         Assert.Equal("The Odds API", faults.QuerySelector(".wgroup__label")!.TextContent.Trim());
         Assert.Contains("Inject a fault, run an ingest", faults.QuerySelector(".wgroup > .wgroup__tail > .wgroup__foot")!.TextContent);
+    }
+
+    /// <summary>With no feed to pull, the drill would buy nothing and report no alert: its key waits and says why.</summary>
+    [Fact]
+    public void Ops_drill_waits_for_a_live_feed_and_promises_no_fault_it_cannot_inject()
+    {
+        static AngleSharp.Dom.IElement Key(AngleSharp.Dom.IElement card)
+            => card.QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Run the drill…");
+
+        var panel = RenderOps();
+        var drill = Card(panel, "On-call drill");
+        Assert.True(Key(drill).HasAttribute("disabled"));
+        Assert.Equal("No odds feed is configured.", drill.QuerySelector(".keyrow__reason")!.TextContent.Trim());
+        Assert.DoesNotContain("Inject a fault", drill.TextContent);
+
+        Set(panel.Instance, "_feeds", new[] { LiveFeed() });
+        panel.Render();
+        drill = Card(panel, "On-call drill");
+        Assert.False(Key(drill).HasAttribute("disabled"));
+        Assert.Null(drill.QuerySelector(".keyrow__reason"));
     }
 
     [Fact]
@@ -278,7 +321,7 @@ public class OperationsWindowsTests : DeskTestContext
 
         Assert.Contains("No stats source: ESPN is off and no Odds API key is held", section.QuerySelector(".empty")!.TextContent);
         Assert.Equal("0", section.QuerySelector(".empty")!.GetAttribute("tabindex"));
-        Assert.Contains("Enter your free key under Odds feeds below", text);
+        Assert.Contains("Enter your free key under The Odds API key below", text);
         Assert.Contains("unofficial and undocumented", text);
         Assert.Contains("personal, non-commercial use and prohibit automated access", text);
         Assert.Contains("never to host, redistribute or sell it", text);
@@ -470,7 +513,7 @@ public class OperationsWindowsTests : DeskTestContext
         var resolved = Card(panel, "Resolved");
         Assert.Empty(resolved.QuerySelectorAll(".tag"));
         Assert.Contains("Written", resolved.TextContent);
-        Assert.Contains("1.5h", resolved.TextContent);
+        Assert.Contains("1h 30m", resolved.TextContent);
     }
 
     /// <summary>The incident list, then one incident opened onto its timeline and RCA.</summary>
@@ -575,6 +618,29 @@ public class OperationsWindowsTests : DeskTestContext
             Assert.Contains("The incident was not updated. Try again.", panel.Find(".pform--grouped .note").TextContent));
     }
 
+    /// <summary>
+    /// An analysis being written marks the window unsaved, so closing it asks first. Under the
+    /// incident's own words it holds nothing new.
+    /// </summary>
+    [Fact]
+    public void A_half_written_analysis_marks_the_window_unsaved()
+    {
+        var manager = Services.GetRequiredService<XLines.Desk.Windowing.WindowManager>();
+        var window = manager.Open(XLines.Web.Windowing.WindowCatalog.Find(XLines.Web.Windowing.WindowCatalog.Incidents)!)!;
+
+        var panel = RenderComponent<IncidentsPanel>(p => p.AddCascadingValue("WindowId", window.Id));
+        panel.WaitForAssertion(() => Assert.NotEmpty(panel.FindAll(".empty--error")));
+        Set(panel.Instance, "_selected", Incident(4, IncidentStatus.Open));
+        Loaded(panel.Instance);
+        panel.Render();
+
+        panel.Find("textarea[aria-label='Root cause']").Change("The feed's key expired.");
+        Assert.True(window.HasUnsavedInput);
+
+        panel.Find("textarea[aria-label='Root cause']").Change("");
+        Assert.False(window.HasUnsavedInput);
+    }
+
     // ---- Runs --------------------------------------------------------------------------------
 
     private static IngestionRun Run(long id, RunStatus status) => new()
@@ -617,6 +683,19 @@ public class OperationsWindowsTests : DeskTestContext
         Assert.Empty(panel.FindAll("section.psection"));
         Assert.Empty(panel.FindAll(".note"));
         Assert.Contains("Every run lands here", panel.Find(".deskgrid + .opsfoot").TextContent);
+    }
+
+    [Fact]
+    public void Runs_with_a_filter_and_no_match_say_so()
+    {
+        var panel = RenderComponent<RunsPanel>();
+
+        Set(panel.Instance, "_statusFilter", "Failed");
+        Loaded(panel.Instance);
+        panel.Render();
+
+        Assert.Contains("No runs match these filters.", panel.Markup);
+        Assert.DoesNotContain("No runs recorded yet.", panel.Markup);
     }
 
     // ---- History -----------------------------------------------------------------------------
@@ -662,6 +741,21 @@ public class OperationsWindowsTests : DeskTestContext
         var sources = Card(panel, "Sources");
         Assert.Equal("ESPN (unofficial)", sources.QuerySelector(".wgroup__label")!.TextContent.Trim());
         Assert.Empty(sources.QuerySelectorAll(".tag"));
+    }
+
+    /// <summary>A fresh clone: ESPN, the source a walk reads, is off, so the card says that and how it is turned on.</summary>
+    [Fact]
+    public void History_with_espn_off_says_how_it_is_turned_on_rather_than_refusing_it()
+    {
+        var panel = RenderHistory();
+        Set(panel.Instance, "_eligibility", new List<SourceEligibility> { new("espn", false, "Not a registered stats source.") });
+        panel.Render();
+
+        var sources = Card(panel, "Sources");
+        Assert.Contains("History is gathered from ESPN, which is off on this host.", sources.TextContent);
+        Assert.Contains("ESPN_ENABLED=true in .env", sources.TextContent);
+        Assert.DoesNotContain("Refused", sources.TextContent);
+        Assert.DoesNotContain("Not a registered stats source", panel.Markup);
     }
 
     [Fact]

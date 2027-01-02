@@ -200,7 +200,27 @@ public class WagerPrefillTests : WagerTestContext
 
         Change(cut, "Bet");
         Assert.Equal("-120", cut.Find("input[placeholder='-110']").GetAttribute("value"));
-        Assert.Equal("caesars", cut.Find("input[placeholder='DraftKings']").GetAttribute("value"));
+        Assert.Equal("Caesars", cut.Find("input[placeholder='DraftKings']").GetAttribute("value"));
+    }
+
+    /// <summary>A side no book quotes any more is still the copied bet's side: no second choosing, ready to log.</summary>
+    [Fact]
+    public void Opened_on_a_side_no_book_quotes_the_window_keeps_the_side()
+    {
+        Data.Row = BoardRows.Row() with { Total = new XLines.Core.Analytics.MarketPair(Markets.Total, null, null) };
+
+        var cut = RenderComponent<BoardWager>(p => p
+            .Add(x => x.GameId, BoardRows.GameId)
+            .Add(x => x.Market, Markets.Total)
+            .Add(x => x.Outcome, "over")
+            .Add(x => x.Book, "williamhill_us")
+            .Add(x => x.PriceAmerican, "-112")
+            .Add(x => x.TakenLine, "47.5")
+            .Add(x => x.Stake, "40"));
+
+        Assert.DoesNotContain("Choose a side above.", cut.Markup);
+        Assert.Contains("Over o47.5", cut.Find(".wreview").TextContent);
+        Assert.Contains("with Caesars", cut.Find(".wreview").TextContent);
     }
 
     [Fact]

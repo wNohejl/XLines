@@ -11,9 +11,11 @@
 > ([ADR 0031](docs/adr/0031-xlines-the-name-its-own-repository-and-where-1-0-runs.md), amended).
 
 XLines ingests sports statistics and betting-market data from multiple external providers on
-a schedule, stores line movement as partitioned time-series, computes performance analytics
+a schedule, records line movement as partitioned time-series until a game starts and then keeps
+each book's closing line, computes performance analytics
 (closing-line value, ROI, bankroll), and monitors its own ingestion health with operational
-KPIs, alerting, and an incident log with written root-cause analyses.
+KPIs, alerting, and an incident log with written root-cause analyses. It covers MLB, NBA, NFL
+and UFC; UFC needs the optional ESPN source.
 
 > **Scope.** XLines does not place wagers and does not integrate with any wagering system.
 > The journal records bets placed elsewhere so their performance can be analysed against
@@ -33,11 +35,12 @@ notices when a feed silently breaks at 3am and produces a written RCA afterwards
 
 **Ingestion**
 - Odds and stats adapters behind two interfaces (`IOddsSource`, `IStatsSource`), so adding a
-  provider is a registration change, not a code change; the MLB Stats API sits beside them as
+  provider means writing one adapter and registering it; the MLB Stats API sits beside them as
   the identity spine for MLB games and players.
 - Three integration styles: synchronous REST pulls, a scheduled bulk slate ingest, and
   post-final settlement processing.
-- Resilience per source: retry with jittered backoff, circuit breaking, per-attempt timeouts.
+- Resilience per source: retry with jittered backoff (a metered call is never re-sent), circuit
+  breaking, per-attempt timeouts.
 - A budget guard that refuses a run rather than overrun a provider's free-tier ceiling.
 - **Store-on-change**: a price that has not moved is not written, so re-running a window is
   idempotent and every stored row is a real line move.
@@ -47,31 +50,33 @@ notices when a feed silently breaks at 3am and produces a written RCA afterwards
 - ROI, win rate against the break-even rate implied by price, bankroll curve, and breakdowns
   by market and book.
 - Automatic grading for moneyline, spread and total — including the push cases.
+- NFL and NBA games followed play by play in the Gamecast, and replayed from the Replays window
+  (with ESPN on).
 
 **The interface**
 - A **desk**, not a set of pages: windows on one screen, so source health, the incident and
-  the runs behind it can be read together. Fixed header and footer; only the taskbar moves.
+  the runs behind it can be read together. Fixed header and footer.
 - **Always one horizontal row** of full-height columns. Each new window appends and the
   others give up the space. Drag the divider between two columns to move their split; the
   rest of the row stays put. Arbitrary placement is left to modals and popovers layered above.
 - **The limit is the number of columns, not of windows.** Past it, a window opens as a tab in
   one of the columns and nothing closes; the header says which column before the click
-  (ADR 0027).
+  (ADR 0027). The desk holds 24 windows in all, and refuses the next.
 - A **primary window** leads the row and takes a larger share, and is what opens on an empty
   desk.
-- A **Window manager** for the window ceiling, primary window and its share, resolution
-  (follow the browser or declare a size), and taskbar dock.
+- A **Window manager** for the column limit, primary window and its share, resolution
+  (follow the browser or declare a size), appearance, themes and scale.
 - **Workspaces** — named layouts stored as fractions of the desk, so one saved on a monitor
   still fits a laptop.
-- Each window's title bar and taskbar chip carry a **live pulse** of that window's own state,
-  so a minimised window still tells you something changed.
+- Each window's title bar and its key in the header carry a **live pulse** of that window's own
+  state, so a minimised window still tells you something changed.
 
 **Operations**
 - KPIs: freshness, success rate, volume-vs-median anomaly detection, and budget burn.
 - An alert engine that opens, updates and auto-resolves alerts, one per (rule, source).
 - An incident log that **cannot be closed without a root cause and a corrective action**.
-- Failure injection, so the detect → alert → incident → RCA loop can be drilled on demand
-  instead of waiting for a real outage.
+- An on-call drill: a real, metered pull and then the alert rules over it, run on demand. It can
+  inject a fault into an adapter that accepts one; none of the current providers' adapters does.
 
 ---
 
@@ -89,7 +94,7 @@ owner's steps for carrying the data and journal to a second machine.
 |---|---|
 | [Git](https://git-scm.com/downloads) | to clone |
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with Compose v2), running | Postgres and the desk run in containers |
-| [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | `setup.ps1` uses it to make the HTTPS development certificate |
+| [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), 10.0.401 or later (`global.json` pins it) | `setup.ps1` uses it to make the HTTPS development certificate |
 | PowerShell | built into Windows; on macOS or Linux install [`pwsh`](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) and run the same scripts |
 | A free key from [The Odds API](https://the-odds-api.com/#get-access) | the default source: fixtures (free), prices and final scores (credits), 500 credits a month |
 | Optionally, your decision about ESPN | an extra: box scores, player stats, play-by-play, injuries and UFC cards. Off unless you turn it on in step 2 |
@@ -105,9 +110,10 @@ git clone -b LineX_Development https://github.com/wNohejl/XLines.git XLines
 cd XLines
 ```
 
-**2. Generate the local secrets, and decide about ESPN.** Writes `.env` (a random database
-password and certificate password; gitignored) and exports the HTTPS development certificate.
-Safe to run again: it leaves an existing `.env` alone.
+**2. Generate the local secrets, and decide about ESPN.** Writes `.env` (random passwords for the
+database's superuser, the desk's own database role and the certificate; gitignored) and exports
+the HTTPS development certificate. Safe to run again: it leaves the values in an existing `.env`
+alone.
 
 ```powershell
 .\scripts\setup.ps1
@@ -144,7 +150,7 @@ changing the machine's: `powershell -ExecutionPolicy Bypass -File .\scripts\setu
 > refused with 401.
 
 **The short way: enter it in the desk.** Skip the rest of this step, start the desk (step 4),
-open **Ops → Odds feeds**, paste the key into **The Odds API key** and press **Check and
+open **Ops**, paste the key into **The Odds API key** and press **Check and
 save**. The desk asks the provider whether the key is good before keeping it (free, no credit
 spent) and says how many credits are left. No restart: with ESPN off the key is also the stats
 source, and fixtures for the next eight days arrive within a minute. The key is
@@ -186,7 +192,7 @@ costs what one region costs. Caesars and Fanatics are sold only on The Odds API'
 Ops says so if you add one. Past ten books, the named list is dropped for `regions=us`, which loses
 Pinnacle and the us2 books; Ops says that too. **Caesars for free** comes from an optional second
 source, SportsGameOdds, on your own free key: `SPORTSGAMEODDS_API_KEY=` in `.env`. Its pulls are on
-request only and priced in objects, one per game, from a 2,500-a-month allowance of its own. It is
+request only and priced in objects, one per game, from its own allowance of 2,500 per rolling 30 days. It is
 unverified against the live service. See [ADR 0033](docs/adr/0033-more-books-at-zero-cost.md).
 
 Skip this step and the desk starts with nothing on it; add the key later in the desk, or in
@@ -223,13 +229,13 @@ enter a key.
 is `Manual`, so a metered key is never spent unattended). Use **Pull data → Pull lines** or
 **Pull scores** for a league: the menu keeps every pull that costs credits under **Costs credits**,
 states the price and what is left, asks before a pull that would dip into the reserve, and does
-not offer one the month cannot cover. **Ops → Odds feeds** shows whether the key
-was accepted and what is left of the month.
+not offer one the month cannot cover. **Ops → Odds feeds** shows whether the feed is live, and
+**Ops → Scanning** what is left of the month.
 
 **Check it worked**
 
 ```powershell
-docker compose ps                               # xlines-postgres healthy, xlines-web up
+docker compose ps                               # xlines-postgres and xlines-web healthy
 ```
 
 ```powershell
@@ -247,8 +253,8 @@ docker compose logs -f web                      # ingestion and alert activity
 | `set POSTGRES_PASSWORD in .env` | Step 2 has not run in this folder. |
 | `run scripts/setup.ps1 to add APP_DB_PASSWORD to .env` | This `.env` is from before the desk had its own database role. Run `.\scripts\setup.ps1` again: it adds the one line and changes nothing else. |
 | Port 9443 is taken | Set `HTTPS_PORT` in `.env` and start again. |
-| The board has games but no prices | No one has pulled lines yet (**Pull data → Pull lines**), or the month is spent: **Ops → Odds feeds** says which. |
-| The board is empty, and Ops says "No stats source" | No key is held and ESPN is off. Enter your key under **Ops → Odds feeds**. |
+| The board has games but no prices | No one has pulled lines yet (**Pull data → Pull lines**), or the month is spent: **Ops → Scanning** says what is left. |
+| The board is empty, and Ops says "No stats source" | No key is held and ESPN is off. Enter your key under **Ops → The Odds API key**. |
 | Games stay unfinished | Scores are a pull (2 credits a league) unless Scanning is Automatic. A game more than three days old with no final cannot get one from The Odds API; the scores pull says how many. |
 | UFC is missing or unpriced | UFC needs ESPN: The Odds API keeps no MMA scores, and a fight is priced only against a bout ESPN holds. |
 | The key check answers 401 | A mistyped key, or an odds-api.io key. Get one from <https://the-odds-api.com/#get-access>. |
@@ -316,8 +322,8 @@ confirmed — are left alone there, because removing a game can take a journal e
 ### The board
 
 Open the **Board** window for today's slate with the best available number on each market and
-the book holding it — moneyline, spread and total, across DraftKings, FanDuel and BetMGM, with
-Pinnacle as the sharp price the others' value is measured against.
+the book holding it — moneyline, spread and total, across the ten books named in the Quick
+start, with Pinnacle as the sharp price the others' value is measured against.
 
 Under each price is a **spread rail**: one tick per book, placed by how good its price is.
 Books that agree collapse to a single mark; a market worth shopping visibly spreads out, so a
@@ -328,18 +334,26 @@ entirely.
 "Best" is judged per market. On a handicap the line outranks the price: +1.5 at -110 beats
 +1.0 at -105. An over wants the lowest total, an under the highest.
 
-**Click a row** and its actions appear on it — this is the workflow, board to bet:
+**Click a row** and its actions appear under it — this is the workflow, board to bet:
 
-| Action | Opens |
+| Action | Shows |
 |---|---|
-| More bets | Every book's number on every market for that game |
-| Place wager | The journal entry, prefilled — you supply the stake |
+| Movement | How each book's price moved, one market at a time |
+| H2H | The two sides' previous meetings |
 | Form | Both rosters' recent form, read live from the stats history |
+| Gamecast | The game play by play, in a window of its own (NFL and NBA, once it has started) |
+| Every book | Every book's number on every market for that game |
+| Place wager | The journal entry, prefilled — you supply the stake |
 
-Each **adds a window** to the desk while there is room. Once the window limit is reached it
-opens as a floating panel instead — so following something up never costs you the board you
-were working from. Floating panels drag anywhere and are deliberately **not modal**: several
-stay open at once so two games can be compared side by side.
+A row with no price offers that league's **Pull lines** in place of the last two, while the game
+has still to start. In the Line watch workspace a pressed price is followed in Line movement;
+anywhere else it opens the wager under the row.
+
+Movement, H2H, Form and Every book answer **under the row**, and each can be opened as a window.
+The first three **add a window** while a column is free. Once the column limit is reached they
+open as a floating panel instead — so following something up never costs you the board you
+were working from — and Every book opens as a tab. Floating panels drag anywhere and are
+deliberately **not modal**: several stay open at once so two games can be compared side by side.
 
 **Every fixture that has no price says why.** A row of dashes is ambiguous between a broken
 feed, a fixture nobody quoted and a game already under way, so the row states which and the
@@ -365,6 +379,19 @@ Cards come from ESPN's fight center, one request a card, and history reaches bac
 just fought. Bets grade as books settle them: a draw pushes the moneyline, a no contest voids, and
 a rounds total is graded on how long the fight lasted.
 
+### Gamecast and replays
+
+With ESPN on, an NFL or NBA game under way or finished opens in the **Gamecast**, play by play: the
+field and its drives for football, the court and a shot chart for basketball, with the win
+probability and the scoring. A game with its window open is read every five seconds while it is
+being played, two such games at a time.
+
+The same window replays a game (ADR 0036): one drive or quarter, the scores, football's turnovers,
+the plays that turned your bets or the whole game, at a speed you choose, or unspoiled, with
+nothing later shown until you reach it. The **Replays** window, under Analytics, lists the games
+you saved and, for seven days from their start, the ones you have a wager on. A play can be kept in the journal against your bet on that
+game, and removed again from the same key.
+
 ### Pulling data by hand
 
 **Pull data** on the Board offers each fetch by name, with what it will cost:
@@ -380,6 +407,7 @@ a rounds total is graded on how long the fight lasted.
 | Fighter profiles owed | Profiles of fighters on a card ahead or just fought | ESPN, unmetered |
 | Closing lines owed | ESPN's close for finals no book market covered | ESPN, unmetered |
 | Pull lines — *league* | One price scan across every book for that league's unstarted games | The Odds API: a credit per market |
+| Pull Caesars — *league* | Caesars' prices for the next seven days' games (MLB, NBA, NFL; only with a SportsGameOdds key) | SportsGameOdds: an object per game |
 | Settle finished games | Grades entries and resolves CLV | none — reads what is already stored |
 
 These are the same jobs the scheduler runs, so the manual and automatic paths cannot drift.
@@ -409,7 +437,7 @@ Stats come from The Odds API on that same key by default (ADR 0026), or from ESP
 unauthenticated, once you have turned it on. **Odds need a key**, because a market needs several books and the free feeds that carry several want one. ESPN publishes odds too, but only
 one book — a price rather than a market — so it stays the stats port.
 
-The key can be entered in the desk itself, under **Ops → Odds feeds** (Quick start, step 3).
+The key can be entered in the desk itself, under **Ops → The Odds API key** (Quick start, step 3).
 In Docker it can also go in `.env`. For a host run (`dotnet run`), copy
 `src/XLines.Web/appsettings.Local.example.json` to `appsettings.Local.json` and fill in the
 key. That file never enters an image; it is gitignored and loaded last, so it wins over everything else — the
@@ -436,11 +464,11 @@ Check **Ops → Odds feeds** to see which providers are live and, when one is no
 **Markets are the cost control.** The Odds API bills `markets x regions` per call, so its free
 500 credits a month stretch a great deal further at two markets than three — adding totals is a
 standing 50% surcharge on every scan for the rest of the month. Books, by contrast, cost nothing
-extra: a region returns whoever it returns, which on `us` is nine.
+extra up to ten: ten named books bill as one region.
 
 In `Scheduled` mode the cadence is derived from whatever the provider actually meters — requests
 over a day, credits over a month — so the schedule fits inside the allowance rather than relying
-on the budget guard to refuse it. **Ops → Odds feeds** states the interval and what is left.
+on the budget guard to refuse it. **Ops → Scanning** states the interval and what is left.
 
 ### Pulling lines on request
 
@@ -527,6 +555,7 @@ Deliberate choices, not defaults:
 | **Certificate volume-mounted read-only** | Never `COPY`ed into the image: that breaks dev/prod parity and risks shipping a private key in a layer. |
 | **No credentials in the repo** | Passwords live in `.env` (gitignored); `.env.example` is the committed template. `*.pfx`/`*.pem`/`*.key` are gitignored regardless of location. |
 | **Non-root, read-only rootfs, `cap_drop: ALL`, `no-new-privileges`** | The app writes only to `/keys` and `/tmp`, so everything else can be immutable. A compromise inside the container has very little to escalate with. |
+| **The desk is not the database's superuser** | The web and worker containers connect as `xlines_app`, which owns the desk's tables and nothing else. The one-shot `db-role` service makes the role at every start. |
 | **SCRAM-SHA-256 required** | Set at initdb, so password auth is never negotiated down to md5 or trust. |
 | **Memory limits** | A runaway query or leak degrades one container instead of the host. |
 
@@ -556,8 +585,9 @@ docker compose --profile worker up -d
 ```
 
 Set `Ingestion__HostScheduler=false` and `Reliability__HostEvaluator=false` on the `web` service
-at the same time, or both processes will poll the same providers and burn the free-tier budget
-twice, and both will evaluate the alert rules.
+at the same time. Two hosts on one database do not both poll: the first takes a lock in Postgres
+and schedules, the other stands by. But which one leads is then whichever started first, and both
+evaluate the alert rules.
 
 ### Developing against the code
 
@@ -578,9 +608,9 @@ between the first two lines instead of starting Postgres alone (`CLAUDE.md`, "Da
 
 Host-side runs read `ConnectionStrings:LineOps` from `dotnet user-secrets`, which setup writes
 for both hosts from the password in `.env`; compose reads `.env` itself. Both launch profiles run
-as Development, which is the environment user-secrets load in. Running the worker beside a web
-host that also schedules ingestion polls the providers twice — set `Ingestion:HostScheduler` and
-`Reliability:HostEvaluator` to false on the web host, as for the containers above.
+as Development, which is the environment user-secrets load in. When running the worker beside a
+web host, set `Ingestion:HostScheduler` and `Reliability:HostEvaluator` to false on the web host,
+as for the containers above.
 
 The dev overlay is what publishes Postgres on `127.0.0.1:5433`; it is a separate file so an
 exposed database is something you opt into rather than something you forget is on.
@@ -597,6 +627,8 @@ THE_ODDS_API_TOTALS=          # blank drops over/unders (each market is billed o
 
 ODDS_API_IO_KEY=             # odds-api.io: an alternative feed, off; its free tier is evaluation-only
 ODDS_API_IO_ENABLED=false
+
+SPORTSGAMEODDS_API_KEY=      # Caesars, on request only; the key is its own switch
 ```
 
 Any other configuration key can be overridden by environment variable with `__` as the
@@ -614,6 +646,7 @@ separator (`Ingestion__LinePolling__Mode`), added to the service in `docker-comp
 | ESPN (unofficial) | Free, unauthenticated | The opt-in extra: schedules, scores, box scores, play-by-play, injuries, fighter profiles; can change without notice. Off by default |
 | MLB Stats API | Free, unauthenticated | MLB game and player identity, probable pitchers. Opt-in, off by default: it follows ESPN's switch |
 | odds-api.io | 100 req/h, 500 req/day | Alternative odds feed, off by default; free tier is for evaluation |
+| SportsGameOdds | 2,500 objects per rolling 30 days | Caesars' prices, an object per game, on request only; off without a key (ADR 0033) |
 
 The budget guard enforces these ceilings rather than trusting the schedule to stay inside
 them. Player props at volume are the first thing that would cost money — the schema is
@@ -677,7 +710,7 @@ site/                     The static landing page, published by hand to GitHub P
 scripts/
   setup.ps1               First run: .env, the database password, optionally ESPN
   _pg.ps1                 Shared by the scripts below: the Postgres sidecar and .env reading
-  data/                   Moving the dataset: the owner's private snapshot and journal transfer
+  data/                   Moving the dataset: the owner's private snapshot and journal, both signed (ADR 0035)
     sql/                  Hand-run database scripts: purges and the test-bet seed
   remote/                 Reaching the desk from another device: tailnet, remote database, access codes
 data/personal/            Gitignored: the owner's private clone (journal, snapshot); absent elsewhere

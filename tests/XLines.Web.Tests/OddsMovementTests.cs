@@ -289,7 +289,7 @@ public class OddsMovementTests
     [Fact]
     public void Last_moved_is_relative()
     {
-        Assert.Equal("2.0d ago", OddsPanel.Ago(T0, T0.AddDays(2)));
+        Assert.Equal("2d ago", OddsPanel.Ago(T0, T0.AddDays(2)));
         Assert.Equal("just now", OddsPanel.Ago(T0, T0.AddSeconds(20)));
     }
 

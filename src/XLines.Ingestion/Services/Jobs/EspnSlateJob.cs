@@ -60,7 +60,7 @@ internal sealed class EspnSlateJob(
                 .ToListAsync(ct);
         }
 
-        var days = inPlay.Select(LeagueClock.DateOf).Append(LeagueClock.Today()).Distinct().Order();
+        var days = inPlay.Select(LeagueClock.DateOf).Append(LeagueClock.Today(clock)).Distinct().Order();
 
         var rows = 0;
         var failures = 0;
@@ -101,7 +101,7 @@ internal sealed class EspnSlateJob(
             return;
 
         _spineSyncedAt = clock.GetUtcNow();
-        var today = LeagueClock.Today();
+        var today = LeagueClock.Today(clock);
 
         foreach (var day in new[] { today, today.AddDays(1) })
         {
@@ -111,7 +111,7 @@ internal sealed class EspnSlateJob(
                 logger.LogInformation("MLB spine {Date}: {Matched}/{Scheduled} matched, {Probables} with probables",
                     day, outcome.Matched, outcome.Scheduled, outcome.Probables);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "MLB spine {Date} failed; the slate is unaffected", day);
             }
@@ -155,7 +155,7 @@ internal sealed class EspnSlateJob(
                 if (outcome.Status != RunStatus.Failed)
                     _injuriesSyncedAt = clock.GetUtcNow();
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Injury report {Sport} failed; the slate is unaffected", sport);
             }

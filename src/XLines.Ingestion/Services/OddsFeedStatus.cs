@@ -43,7 +43,7 @@ public class OddsFeedStatus(IOptions<IngestionOptions> options, SourceRegistry r
                 "100 requests/hour, 500/day. One slate is two requests whatever the book list.", []),
 
             Describe("the-odds-api", "The Odds API", _options.TheOddsApi, live,
-                "500 credits/month, billed as markets x regions per call.",
+                "500 credits/month, billed as markets × regions per call.",
                 TheOddsApiBooks.Notes(_options.TheOddsApi.EffectiveBookmakers))
         };
 
@@ -76,7 +76,7 @@ public class OddsFeedStatus(IOptions<IngestionOptions> options, SourceRegistry r
 
         var reason = live.Contains(key) ? tier
             : !config.Enabled ? "Disabled. Set Enabled=true in the Ingestion section."
-            : !hasKey ? "Enabled, but no API key. Enter one below, or supply it in configuration; never in the repo."
+            : !hasKey ? "Enabled, but no API key. Enter one above, or supply it in configuration; never in the repo."
             : "Configured but not registered; check the startup log.";
 
         return new OddsProviderState(

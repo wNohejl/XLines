@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject IWagerData Data
 @inject TimeProvider Clock
+@inject ILogger<GamePicker> Log
 
 @*
     Finds the game a bet was on: a search field that heads a list. Type "steelers", or
@@ -58,9 +59,14 @@
             </Anchor>
             <ChildContent>
                 <div class="game-search__list" role="listbox" id="@_listId" aria-label="Games">
-                    @if (_results.Count == 0)
+                    @if (_failed)
                     {
-                        <div class="game-search__empty">No game in this season's reach matches "@_text".</div>
+                        <div class="game-search__empty">Search did not run. Try again.</div>
+                    }
+                    else if (_results.Count == 0)
+                    {
+                        @* The text that was searched, not the one being typed over it. *@
+                        <div class="game-search__empty">No game in this season's reach matches "@_answered".</div>
                     }
 
                     @for (var i = 0; i < _results.Count; i++)
@@ -87,7 +93,7 @@
                         </button>
                     }
 
-                    @if (OfferNoGame)
+                    @if (NoGameOffered)
                     {
                         var active = _active == _results.Count;
                         <button type="button" role="option" id="@OptionId(_results.Count)" tabindex="-1"
@@ -128,6 +134,12 @@
     private string? _text;
     private List<Game> _results = [];
     private bool _searched;
+
+    // The text the list answers. Until it is the text in the field, the list is the last search's.
+    private string? _answered;
+
+    // The last search failed: the list says so, and Enter runs it again.
+    private bool _failed;
     private bool _dismissed;
     private int _active;
     private CancellationTokenSource? _pending;
@@ -135,7 +147,16 @@
     /// <summary>The list shows while there is a search with an answer that has not been put away.</summary>
     private bool Open => !string.IsNullOrWhiteSpace(_text) && _searched && !_dismissed;
 
-    private int Options => _results.Count + (OfferNoGame ? 1 : 0);
+    /// <summary>Not under a search that failed, where Enter tries again rather than choosing it.</summary>
+    private bool NoGameOffered => OfferNoGame && !_failed;
+
+    private int Options => _results.Count + (NoGameOffered ? 1 : 0);
+
+    /// <summary>
+    /// The list answers what the field says. While a search is still to come Enter does nothing:
+    /// it would pick the first game of the search before, which nobody asked for.
+    /// </summary>
+    private bool Answered => _answered == _text;
 
     private string OptionId(int index) => $"{_listId}-{index}";
 
@@ -163,17 +184,18 @@
     private bool IsAhead(Game game)
         => game.StartsAt >= XLines.Core.Analytics.LeagueClock.StartOf(XLines.Core.Analytics.LeagueClock.Today(Clock));
 
-    private static string Matchup(Game game)
-        => $"{game.AwayTeam?.Name ?? "Away"} at {game.HomeTeam?.Name ?? "Home"}";
-
     /// <summary>
     /// The matchup as the list and the chosen game draw it: each club's crest before its name, so
     /// a list of one club's games is told apart by the opponent's crest before a name is read. The
-    /// small crest: it sits inside a link's label, which clips anything taller than its line.
+    /// small crest: it sits inside a link's label, which clips anything taller than its line. A
+    /// fight is billed red corner first, and nobody is at home (ADR 0021).
     /// </summary>
     private static RenderFragment Marked(Game game) => __builder =>
     {
-        <TeamMark Sport="@game.Sport?.Key" Abbrev="@game.AwayTeam?.Abbrev" />@(game.AwayTeam?.Name ?? "Away")@(" at ")<TeamMark Sport="@game.Sport?.Key" Abbrev="@game.HomeTeam?.Abbrev" />@(game.HomeTeam?.Name ?? "Home")
+        var fight = FightSports.IsFight(game.Sport?.Key);
+        var (first, second) = fight ? (game.HomeTeam, game.AwayTeam) : (game.AwayTeam, game.HomeTeam);
+
+        <TeamMark Sport="@game.Sport?.Key" Abbrev="@first?.Abbrev" />@(first?.Name ?? (fight ? "Red" : "Away"))@(fight ? " vs " : " at ")<TeamMark Sport="@game.Sport?.Key" Abbrev="@second?.Abbrev" />@(second?.Name ?? (fight ? "Blue" : "Home"))
     };
 
     /// <summary>
@@ -205,6 +227,8 @@
         _text = null;
         _results = [];
         _searched = false;
+        _answered = null;
+        _failed = false;
         _dismissed = false;
         _active = 0;
     }
@@ -227,6 +251,7 @@
 
         // A query per keystroke was the Players window's mistake; this waits for a pause.
         _pending?.Cancel();
+        _pending?.Dispose();
         _pending = new CancellationTokenSource();
         var token = _pending.Token;
 
@@ -243,15 +268,41 @@
         {
             _results = [];
             _searched = false;
+            _answered = null;
+            _failed = false;
             return;
         }
 
-        var found = await Data.SearchGamesAsync(text, token);
+        await SearchAsync(text, token);
+    }
 
-        if (token.IsCancellationRequested)
+    /// <summary>The search itself. One that fails says so in the list: thrown, it took the whole window.</summary>
+    private async Task SearchAsync(string text, CancellationToken token)
+    {
+        try
+        {
+            var found = await Data.SearchGamesAsync(text, token);
+
+            if (token.IsCancellationRequested)
+                return;
+
+            _results = found.ToList();
+            _failed = false;
+        }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+            // Typed past, or closed: the next search answers.
             return;
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "The game search did not run");
+            _results = [];
+            _failed = true;
+        }
 
-        _results = found.ToList();
+        _answered = text;
+        _active = 0;
         _searched = true;
     }
 
@@ -265,10 +316,15 @@
             case "ArrowUp" when Open && Options > 0:
                 _active = (_active - 1 + Options) % Options;
                 break;
+            case "Enter" when Open && !Answered:
+                break;
+            case "Enter" when Open && _failed && _text is { } again:
+                await SearchAsync(again, _pending?.Token ?? CancellationToken.None);
+                break;
             case "Enter" when Open && _active < _results.Count:
                 await PickAsync(_results[_active]);
                 break;
-            case "Enter" when Open && OfferNoGame && _active == _results.Count:
+            case "Enter" when Open && NoGameOffered && _active == _results.Count:
                 await ChooseNoGameAsync();
                 break;
             case "Escape" when Open:

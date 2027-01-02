@@ -16,7 +16,6 @@ public abstract class WagerTestContext : DeskTestContext
     {
         Services.AddSingleton<IWagerData>(Data);
         Services.AddScoped<WagerSlip>();
-        Services.AddScoped<DeskToasts>();
         Services.AddSingleton<IDeskAlerts>(Alerts);
     }
 

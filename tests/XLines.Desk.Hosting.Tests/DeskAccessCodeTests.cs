@@ -26,8 +26,20 @@ public class DeskAccessCodeTests
     [InlineData("pbkdf2-sha256.0.AAAA.AAAA")]
     [InlineData("pbkdf2-sha256.600000.not base64.AAAA")]
     [InlineData("md5.1.AAAA.AAAA")]
+    [InlineData("pbkdf2-sha256.600000..")]
+    [InlineData("pbkdf2-sha256.600000.WS+gSSSb5yllgWZUr3o8XA==.")]
+    [InlineData("pbkdf2-sha256.600000.WS+gSSSb5yllgWZUr3o8XA==.AAAA")]
     public void A_missing_or_malformed_hash_matches_nothing(string? stored)
         => Assert.False(DeskAccessCode.Matches("open-sesame", stored));
+
+    /// <summary>A value Compose emptied or cut short must fail startup, not sign every visitor in.</summary>
+    [Theory]
+    [InlineData("pbkdf2-sha256.600000..")]
+    [InlineData("pbkdf2-sha256.600000.WS+gSSSb5yllgWZUr3o8XA==.")]
+    [InlineData("pbkdf2-sha256.600000.WS+gSSSb5yllgWZUr3o8XA==.AAAA")]
+    [InlineData("pbkdf2-sha256.600000.not base64.AAAA")]
+    public void A_hash_cut_short_is_not_well_formed(string stored)
+        => Assert.False(DeskAccessCode.IsWellFormed(stored));
 
     /// <summary>
     /// Made by <c>scripts/remote/new-access-code.ps1 -Code 'test-code-1'</c>. The script and this class

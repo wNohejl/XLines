@@ -11,30 +11,33 @@
     the application registers, and so does the empty field's invitation to them (the brand's
     SearchPlaceholder). Before anything is typed it lists the windows, so it doubles as a
     keyboard launcher.
+
+    The keyboard stays on the field: the results are chosen through aria-activedescendant and are
+    no tab stops of their own, Tab goes nowhere else (palette.js), and closing gives focus back to
+    what held it. Escape is heard on the panel, so it closes wherever inside a press left focus.
 *@
 @if (_open)
 {
     <div class="palette" role="presentation" @onclick="Close">
         <div class="palette__panel" role="dialog" aria-modal="true" aria-label="Go to anything"
+             tabindex="-1" @onkeydown="OnPanelKey"
              @onclick:stopPropagation="true">
             <div class="palette__field">
                 <Glyph Icon="@DeskIcons.Search" />
                 <input @ref="_input" class="palette__input" type="text" autocomplete="off" spellcheck="false"
                        placeholder="@Brand.SearchPlaceholder"
+                       role="combobox" aria-haspopup="listbox" aria-autocomplete="list"
+                       aria-expanded="@(_results.Count > 0 ? "true" : "false")"
                        aria-label="Search the desk" aria-controls="palette-results"
                        aria-activedescendant="@(_results.Count > 0 ? $"palette-{_active}" : null)"
                        value="@_text" @oninput="OnInput" @onkeydown="OnKey" />
                 <kbd class="palette__kbd">esc</kbd>
             </div>
 
-            <div @ref="_list" id="palette-results" class="palette__results" role="listbox">
-                @if (_results.Count == 0)
-                {
-                    <p class="palette__empty">
-                        @(_searching ? "Searching…" : string.IsNullOrWhiteSpace(_text) ? "Nothing to show." : $"Nothing matches \"{_text}\".")
-                    </p>
-                }
-                else
+            @* No tab stop either: a browser makes a scrolling box with none inside it one of its own. *@
+            <div @ref="_list" id="palette-results" class="palette__results" role="listbox" aria-label="Results"
+                 tabindex="-1" hidden="@(_results.Count == 0)">
+                @if (_results.Count > 0)
                 {
                     var index = 0;
                     foreach (var group in _results.GroupBy(r => r.Group))
@@ -43,7 +46,7 @@
                         foreach (var result in group)
                         {
                             var i = index++;
-                            <button id="palette-@i" type="button" role="option" aria-selected="@(i == _active ? "true" : "false")"
+                            <button id="palette-@i" type="button" role="option" tabindex="-1" aria-selected="@(i == _active ? "true" : "false")"
                                     class="launcher__item @(i == _active ? "palette__item--active" : null)"
                                     @onclick="() => Choose(result)">
                                 <Glyph Icon="@result.Icon" />
@@ -59,6 +62,17 @@
                     }
                 }
             </div>
+
+            @* Always here, and outside the listbox: a status is announced when its words change, not
+               when it arrives with them, and a listbox holds options only. *@
+            <div role="status">
+                @if (_results.Count == 0)
+                {
+                    <p class="palette__empty">
+                        @(_searching ? "Searching…" : string.IsNullOrWhiteSpace(_text) ? "Nothing to show." : $"Nothing matches \"{_text}\".")
+                    </p>
+                }
+            </div>
         </div>
     </div>
 }
@@ -71,6 +85,12 @@
 
     private bool _open;
     private bool _focus;
+
+    // Work for the browser once the render that caused it is drawn: scroll to the result the
+    // keyboard moved to, and give focus back once the palette has gone.
+    private bool _reveal;
+    private bool _giveBack;
+
     private bool _searching;
     private string _text = string.Empty;
     private int _active;
@@ -87,6 +107,8 @@
     {
         _open = true;
         _focus = true;
+        _reveal = false;
+        _giveBack = false;
         _text = string.Empty;
         _active = 0;
         _results = Local(string.Empty);
@@ -95,11 +117,69 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Fetched before it is first needed, so opening does not wait on it with letters typed.
+        if (firstRender)
+            await ModuleAsync();
+
         if (_focus && _open)
         {
             _focus = false;
-            await _input.FocusAsync();
+
+            // Before the field takes focus: what holds it now is what gets it back.
+            await TellAsync("take", _input);
+
+            // The palette can close, or the circuit drop, between the request and this render:
+            // the field is then gone, and a focus that cannot land is not a fault of the desk.
+            try
+            {
+                await _input.FocusAsync();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+            {
+                return;
+            }
+
             await FollowPointerAsync();
+        }
+        else if (_reveal && _open)
+        {
+            _reveal = false;
+            await TellAsync("reveal", _list);
+        }
+        else if (_giveBack && !_open)
+        {
+            _giveBack = false;
+            await TellAsync("giveBack");
+        }
+    }
+
+    /// <summary>
+    /// palette.js, or null when it cannot be had: the palette opens, searches and closes without it.
+    /// </summary>
+    private async Task<IJSObjectReference?> ModuleAsync()
+    {
+        try
+        {
+            return _module ??= await JS.InvokeAsync<IJSObjectReference>("import", DeskAssets.Module("palette.js"));
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private async Task TellAsync(string function, params object?[] args)
+    {
+        if (await ModuleAsync() is not { } module)
+            return;
+
+        try
+        {
+            await module.InvokeVoidAsync(function, args);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+            // The palette or the browser went first; where focus or the scroll stands is not a fault.
         }
     }
 
@@ -109,17 +189,10 @@
     /// </summary>
     private async Task FollowPointerAsync()
     {
-        try
-        {
-            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", DeskAssets.Module("palette.js"));
-            _self ??= DotNetObjectReference.Create(this);
+        _self ??= DotNetObjectReference.Create(this);
 
-            if (_module is not null && _open)
-                await _module.InvokeVoidAsync("followPointer", _list, _self);
-        }
-        catch (JSDisconnectedException)
-        {
-        }
+        if (_open)
+            await TellAsync("followPointer", _list, _self);
     }
 
     /// <summary>The pointer moved onto a result. The list may have been redrawn since, so the place is checked.</summary>
@@ -135,8 +208,12 @@
 
     private void Close()
     {
+        if (!_open)
+            return;
+
         _pending?.Cancel();
         _open = false;
+        _giveBack = true;
     }
 
     private void Choose(DeskSearchResult result)
@@ -145,18 +222,24 @@
         result.Open();
     }
 
+    // The field's keys reach the panel too, so Escape is answered here and nowhere else.
+    private void OnPanelKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+            Close();
+    }
+
     private void OnKey(KeyboardEventArgs e)
     {
         switch (e.Key)
         {
-            case "Escape":
-                Close();
-                break;
             case "ArrowDown" when _results.Count > 0:
                 _active = (_active + 1) % _results.Count;
+                _reveal = true;
                 break;
             case "ArrowUp" when _results.Count > 0:
                 _active = (_active - 1 + _results.Count) % _results.Count;
+                _reveal = true;
                 break;
             case "Enter" when _results.Count > 0:
                 Choose(_results[Math.Clamp(_active, 0, _results.Count - 1)]);
@@ -168,6 +251,7 @@
     {
         _text = e.Value?.ToString() ?? string.Empty;
         _active = 0;
+        _reveal = true;
 
         _pending?.Cancel();
         _pending = new CancellationTokenSource();

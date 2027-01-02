@@ -103,6 +103,26 @@ public class OddsRetentionIntegrationTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task AGamePricedOnlyAfterItsStartDoesNotHoldUpTheGamesBehindIt()
+    {
+        await using var db = fixture.CreateContext();
+        var startsAt = DateTimeOffset.UtcNow.AddHours(-2);
+        var (late, lateSource) = await SeedGameAsync(db, startsAt.AddHours(-1));
+        var (game, source) = await SeedGameAsync(db, startsAt);
+
+        db.OddsSnapshots.AddRange(
+            Scan(late, lateSource, 100, late.StartsAt.AddMinutes(30)),
+            Scan(game, source, 120, startsAt.AddMinutes(-3)));
+        await db.SaveChangesAsync();
+
+        // One game a pass: the late one, asked for first, would take the only place every time.
+        await CreateService(db, new OddsRetentionOptions { PromoteBatchSize = 1 }).PromoteAsync();
+
+        Assert.Equal(120, (await db.ClosingLines.SingleAsync(c => c.GameId == game.Id)).PriceAmerican);
+        Assert.False(await db.ClosingLines.AnyAsync(c => c.GameId == late.Id));
+    }
+
+    [Fact]
     public async Task PromotionRecordsOneCloseForEachBookAndOutcome()
     {
         await using var db = fixture.CreateContext();

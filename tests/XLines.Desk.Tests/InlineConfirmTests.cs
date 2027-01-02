@@ -74,6 +74,27 @@ public class InlineConfirmTests : DeskTestContext
         Assert.Equal(1, cancelled);
     }
 
+    /// <summary>The key that asked has usually gone, and focus with it; Cancel takes it, once.</summary>
+    [Fact]
+    public void Cancel_takes_focus_when_the_question_appears_and_not_again()
+    {
+        var cut = Confirm();
+        cut.Render();
+
+        JSInterop.VerifyFocusAsyncInvoke(calledTimes: 1);
+    }
+
+    [Fact]
+    public void A_question_nobody_just_asked_leaves_focus_alone()
+    {
+        RenderComponent<InlineConfirm>(p => p
+            .AddChildContent("Archive it?")
+            .Add(x => x.ConfirmLabel, "Archive")
+            .Add(x => x.TakeFocus, false));
+
+        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
+    }
+
     [Fact]
     public void A_destructive_confirm_is_marked()
     {

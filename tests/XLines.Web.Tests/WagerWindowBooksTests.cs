@@ -70,13 +70,6 @@ public class WagerWindowBooksTests : WagerTestContext
     private static Task BookAsync(IRenderedFragment cut, string book)
         => Books(cut).First(r => r.TextContent.Contains(book)).ClickAsync(new());
 
-    /// <summary>Opens the price list and chooses Custom price…, each press awaited.</summary>
-    private static async Task TypePriceAsync(IRenderedFragment cut)
-    {
-        await cut.Find(PricePickers.Key).ClickAsync(new());
-        await cut.FindAll(".price-picker [role=menuitem]").First(b => b.TextContent.Contains("Custom price")).ClickAsync(new());
-    }
-
     private static void Eventually(IRenderedFragment cut, Action assertion) => cut.WaitForAssertion(assertion, Settle);
 
     /// <summary>
@@ -164,7 +157,7 @@ public class WagerWindowBooksTests : WagerTestContext
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
         await OpenPriceAsync(cut);
-        await TypePriceAsync(cut);
+        await PricePickers.TypePriceAsync(cut);
 
         Eventually(cut, () =>
         {
@@ -323,7 +316,7 @@ public class WagerWindowBooksTests : WagerTestContext
         {
             Assert.Equal("-135", Headline(cut));
             Assert.Equal("FanDuel", cut.Find(".wager-offer__book").TextContent.Trim());
-            Assert.Contains("Price captured 40 min ago", cut.Markup);
+            Assert.Contains("Price captured 40m ago", cut.Markup);
         });
 
         await PressAsync(cut, () => Key(cut, OddsText.Dollars(50m)));
@@ -416,7 +409,7 @@ public class WagerWindowBooksTests : WagerTestContext
         var cut = Render(Markets.Spread, BoardRows.Home);
         await OpenPriceAsync(cut);
 
-        await TypePriceAsync(cut);
+        await PricePickers.TypePriceAsync(cut);
 
         Eventually(cut, () =>
         {
@@ -445,7 +438,7 @@ public class WagerWindowBooksTests : WagerTestContext
     {
         var cut = Render(Markets.Moneyline, BoardRows.Home);
         await OpenPriceAsync(cut);
-        await TypePriceAsync(cut);
+        await PricePickers.TypePriceAsync(cut);
         cut.WaitForElement("input[placeholder='-110']", Settle);
         cut.Find("input[placeholder='-110']").Input("-120");
 
@@ -467,7 +460,7 @@ public class WagerWindowBooksTests : WagerTestContext
     [Fact]
     public async Task A_started_game_opens_on_a_typed_price_from_its_close_and_logs_it()
     {
-        // The window's clock pinned where the kick-off is measured from, so "42 min ago" reads
+        // The window's clock pinned where the kick-off is measured from, so "42m ago" reads
         // the same however long a loaded run takes to reach the check.
         var clock = new PinnedClock(DateTimeOffset.UtcNow);
         Services.AddSingleton<TimeProvider>(clock);
@@ -481,7 +474,7 @@ public class WagerWindowBooksTests : WagerTestContext
         Eventually(cut, () =>
         {
             Assert.False(Log(cut).HasAttribute("disabled"));
-            Assert.Contains("the game started 42 min ago, so this records the price you took", cut.Markup);
+            Assert.Contains("the game started 42m ago, so this records the price you took", cut.Markup);
         });
 
         await PressAsync(cut, () => Log(cut));

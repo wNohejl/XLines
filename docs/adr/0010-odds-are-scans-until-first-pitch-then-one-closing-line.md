@@ -4,7 +4,8 @@
 
 **Amends:** [ADR 0001](0001-append-only-partitioned-odds.md), which kept every odds observation
 for ever. The append-only, write-on-change rule still holds *within* the scan tier; what
-changes is how long that tier lives.
+changes is how long that tier lives. Also [ADR 0002](0002-clv-reference-is-not-a-foreign-key.md), whose
+closing reference now points at `ClosingLines` and stays unenforced.
 
 ## Context
 

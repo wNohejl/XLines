@@ -163,7 +163,7 @@ public partial class IngestionJobs
     /// the desk first and configuration second. Never "no source registered" — a person reads it.
     /// </summary>
     public const string NoOddsKey =
-        "Needs a The Odds API key: enter yours under Ops → Odds feeds (or set THE_ODDS_API_KEY in .env).";
+        "Needs a key for The Odds API: enter yours under Ops → The Odds API key (or set THE_ODDS_API_KEY in .env).";
 
     /// <summary>Whether anything serves ESPN's jobs: a stats source or a gamecast source.</summary>
     private async Task<bool> HasEspnAsync()
@@ -177,14 +177,6 @@ public partial class IngestionJobs
     /// <summary>Runs one job by key. Unknown keys are refused rather than silently ignored.</summary>
     public Task<JobOutcome> RunAsync(string key, CancellationToken ct = default)
         => RunAsync(key, closingScanDay: null, ct);
-
-    /// <summary>
-    /// One league's line scan, <c>odds:lines:{sport}</c>, taken as its closing scan: the same job
-    /// a press runs, with its run rows stamped with the league day the scan counts against, which
-    /// is where the daily cap is counted from (<see cref="LinePollPlanner.ClosingScansDueAsync"/>).
-    /// </summary>
-    public Task<JobOutcome> RunClosingScanAsync(string sport, DateOnly leagueDay, CancellationToken ct = default)
-        => RunAsync(OddsLinesPrefix + sport, leagueDay, ct);
 
     /// <summary>
     /// One league's line scan as the scheduler takes it, paced (<paramref name="closingScanDay"/>
@@ -253,18 +245,12 @@ public partial class IngestionJobs
 
             return outcome;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogError(ex, "Job {Job} failed", key);
             return new JobOutcome(key, false, 0, 1, RunRecord.Describe(ex));
         }
     }
-
-    /// <summary>
-    /// "0 closing lines written; 0 of 3 games asked got a close; 520 set aside until their retry date."
-    /// </summary>
-    internal static string ClosingLinesSentence(int rows, int asked, int closed, OwedCloses after)
-        => EspnClosingLinesJob.Sentence(rows, asked, closed, after);
 
     /// <inheritdoc cref="OddsScoresJob.ScoresOwedAsync"/>
     public static Task<ScoresOwed> ScoresOwedAsync(

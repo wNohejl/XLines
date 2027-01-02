@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using XLines.Core.Contracts;
 using XLines.Data;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 
 namespace XLines.Tests.Reliability;
@@ -64,17 +65,6 @@ public class DataTierGuardTests
             .OrderBy(n => n)
             .ToList();
 
-    private static string Root()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "XLines.slnx")))
-                return dir.FullName;
-        }
-
-        throw new InvalidOperationException("XLines.slnx not found above the test output.");
-    }
-
     private static IEnumerable<string> ReaderFiles(string root)
         => ReaderFolders
             .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(root, folder), "*.*", SearchOption.AllDirectories))
@@ -86,7 +76,7 @@ public class DataTierGuardTests
     [Fact]
     public void Every_reader_of_a_tiered_table_takes_the_tier()
     {
-        var root = Root();
+        var root = Repo.Root();
         var sets = new Regex(@"\.(" + string.Join('|', TieredSets()) + @")\b", RegexOptions.Compiled);
 
         var offenders = ReaderFiles(root)
@@ -117,7 +107,7 @@ public class DataTierGuardTests
         Assert.Contains("GamePlays", sets);
         Assert.Contains("FighterProfiles", sets);
 
-        var root = Root();
+        var root = Repo.Root();
         var files = ReaderFiles(root).Select(f => Path.GetRelativePath(root, f)).ToList();
         Assert.Contains(Path.Combine("src", "XLines.Data", "CrossReference", "BoardService.cs"), files);
         Assert.Contains(Path.Combine("src", "XLines.Web", "Components", "Panels", "PlayersPanel.razor"), files);

@@ -1,7 +1,7 @@
 # ADR 0036 — A replay is the Gamecast, and holding a game deletes nothing
 
-**Status:** Accepted, 2026-12-23, and built first in the Vue desk (`vue-migration`). The Blazor desk
-has the Replays window and the Gamecast's replay controls since 2026-12-29.
+**Status:** Accepted, 2026-12-23, and built first in the Vue desk, now a repository of its own
+([XLines_Vue](https://github.com/wNohejl/XLines_Vue)). The Blazor desk has the Replays window and the Gamecast's replay controls since 2026-12-29.
 
 **Builds on:** [ADR 0018](0018-an-operator-and-visitors.md) (the bets are the operator's), [ADR 0024](0024-data-tiered-by-licence.md) (which plays a visitor may see),
 [ADR 0023](0023-one-database-two-desks.md) (two desks, one database) and [ADR 0025](0025-the-journal-merges-and-says-what-changed.md) (what travels between machines, and how).

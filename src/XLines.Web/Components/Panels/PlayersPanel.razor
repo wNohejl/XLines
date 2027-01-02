@@ -7,6 +7,7 @@
 @using Microsoft.Extensions.Options
 @inherits PanelBase
 @inject IPlayersData Data
+@inject IOptions<IngestionOptions> Ingestion
 
 @*
     The roster finder. It used to keep a game log of its own, a second and lesser copy of the
@@ -20,7 +21,7 @@
    the narrow table measure, centred in a wider window (.wmeasure--narrow). Maximised, a name and
    its games count were 1200px apart and Sync stats sat as far from the search. *@
 <div class="wmeasure wmeasure--narrow">
-<PanelToolbar Actions="@(Manager.Access.CanOperate ? SyncKey : null)">
+<PanelToolbar Actions="@(Manager.Access.CanOperate && EspnOn ? SyncKey : null)">
     <Overflow>
         <SportPicker Sports="@SportChoice.Of(_sports)" Value="@_sport" ValueChanged="@((string s) => OnSportChanged(s))" />
     </Overflow>
@@ -55,7 +56,16 @@
 }
 else if (_rows.Count == 0)
 {
-    @if (string.IsNullOrWhiteSpace(_search) && string.IsNullOrEmpty(_sport))
+    @if (string.IsNullOrWhiteSpace(_search) && string.IsNullOrEmpty(_sport) && !EspnOn)
+    {
+        @* ESPN is opt-in and off (EspnOptIn), and no other source has a roster: say so and how it is
+           turned on, rather than offer a sync that would fetch nothing. *@
+        <EmptyState Kind="EmptyStateKind.New">
+            No players yet. Rosters and box scores come from ESPN, which is off on this host.
+            To turn it on with @EspnOptIn.DockerHowTo Or with @EspnOptIn.HostHowTo Ops says why it is off.
+        </EmptyState>
+    }
+    else if (string.IsNullOrWhiteSpace(_search) && string.IsNullOrEmpty(_sport))
     {
         <EmptyState Kind="EmptyStateKind.New">
             No players yet. <strong>Sync stats</strong> pulls rosters and box scores — ESPN
@@ -125,10 +135,13 @@ else
     /// <summary>
     /// The one thing this window does rather than shows, so it carries the panel's weight — on
     /// the operator's desk. A visitor only reads (ADR 0018), and the toolbar's actions slot is
-    /// not drawn at all.
+    /// not drawn at all. Nor is it with ESPN off: the default source has no players to sync.
     /// </summary>
     private RenderFragment SyncKey => @<DeskButton Emphasis="DeskEmphasis.Filled" Icon="@DeskIcons.Sync"
                                                   OnClick="SyncAsync" Busy="@_busy">Sync stats</DeskButton>;
+
+    /// <summary>Whether ESPN, the one source of players, is turned on here.</summary>
+    private bool EspnOn => Ingestion.Value.Espn.Enabled;
 
     private const int Limit = 150;
 
@@ -166,6 +179,7 @@ else
         _search = value ?? string.Empty;
 
         _pending?.Cancel();
+        _pending?.Dispose();
         _pending = new CancellationTokenSource();
 
         try

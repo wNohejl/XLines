@@ -675,7 +675,8 @@ public class SectionStayTests : DeskTestContext
             .Add(x => x.Message, "The list did not load.")
             .Add(x => x.OnRetry, Microsoft.AspNetCore.Components.EventCallback.Empty));
 
-        var region = cut.Find("[role=status]");
+        // An alert, not a status: it arrives with its words already in it (EmptyState).
+        var region = cut.Find("[role=alert]");
         Assert.NotNull(region.QuerySelector("button"));
     }
 }

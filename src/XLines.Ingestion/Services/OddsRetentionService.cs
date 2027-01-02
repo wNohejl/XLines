@@ -76,7 +76,10 @@ public class OddsRetentionService(
         var started = await db.Games
             .Where(g => g.StartsAt <= cutoff)
             .Where(g => !db.ClosingLines.Any(c => c.GameId == g.Id && c.Source!.Kind == SourceKind.Odds))
-            .Where(g => db.OddsSnapshots.Any(s => s.GameId == g.Id))
+            // A game first priced after its start has no close to take. Asked for, it would come back
+            // every pass, and a batch of them would keep the games behind it from ever closing.
+            .Where(g => db.OddsSnapshots.Any(s => s.GameId == g.Id && s.CapturedAt <= g.StartsAt))
+            .OrderBy(g => g.StartsAt).ThenBy(g => g.Id)
             .Select(g => new { g.Id, g.StartsAt })
             .Take(_settings.PromoteBatchSize)
             .ToListAsync(ct);

@@ -39,6 +39,13 @@ public class DeskConventionTests
     public void No_bootstrap_ships()
         => DeskConventions.NoBootstrapShips(Src, Path.Combine(Src, "XLines.Web", "wwwroot"));
 
+    /// <summary>A mark or a word takes the ink token; the fill is too pale to read on a light desk.</summary>
+    [Fact]
+    public void Nothing_in_the_app_sheet_is_inked_in_a_fill_token()
+        => Assert.DoesNotMatch(
+            @"(?<![-\w])color\s*:\s*var\(--(state-(?:positive|negative|warning)|accent)\)",
+            DeskConventions.WithoutComments(Sheets.App));
+
     // This app's sheet declares no token block at all: every colour in it is the Desk's.
     [Fact]
     public void No_literal_colour_in_the_app_sheet()
@@ -206,7 +213,6 @@ public class DeskConventionTests
     [InlineData(".formrun")]
     [InlineData(".game-search")]
     [InlineData(".logrow__opp")]
-    [InlineData(".snippet__market")]
     [InlineData(".wcard")]
     [InlineData(".stake-row")]
     [InlineData(".price-picker")]

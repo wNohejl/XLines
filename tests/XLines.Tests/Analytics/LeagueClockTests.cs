@@ -1,4 +1,5 @@
 using XLines.Core.Analytics;
+using XLines.Tests.Support;
 
 namespace XLines.Tests.Analytics;
 
@@ -22,7 +23,7 @@ public class LeagueClockTests
     [Fact]
     public void Today_is_the_Eastern_date_even_after_UTC_has_moved_on()
     {
-        var clock = new At(DateTimeOffset.Parse("2026-09-22T01:30:00Z")); // 9:30pm on the 21st
+        var clock = new PinnedClock(DateTimeOffset.Parse("2026-09-22T01:30:00Z")); // 9:30pm on the 21st
 
         Assert.Equal(new DateOnly(2026, 9, 21), LeagueClock.Today(clock));
     }
@@ -34,9 +35,4 @@ public class LeagueClockTests
     [InlineData("2026-11-01", "2026-11-01T04:00:00Z")] // the fall-back day still starts in daylight time
     public void A_day_starts_at_Eastern_midnight(string date, string expected)
         => Assert.Equal(DateTimeOffset.Parse(expected), LeagueClock.StartOf(DateOnly.Parse(date)));
-
-    private sealed class At(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
 }

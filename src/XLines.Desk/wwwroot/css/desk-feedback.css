@@ -551,7 +551,7 @@
 /* A tighter grid, for tables that live inside a snippet rather than a window. */
 .grid--tight { font-size: var(--text-subheadline); }
 .grid--tight th { padding: 0 7px 5px; position: static; }
-.grid--tight td { padding: 5px 7px; }
+.grid--tight td, .grid--tight tbody th[scope="row"] { padding: 5px 7px; }
 
 /* ---- Log rows --------------------------------------------------------------
    A record or a person, expandable in place. Not a table, because the expanded
@@ -713,19 +713,6 @@
 /* A log row's summary is also a disclosure's, whose ring (controls.css, loaded later) is
    drawn outside — and the list clips its rows, so an outside ring would be cut off. */
 .logrow > .logrow__head:focus-visible { box-shadow: var(--focus-ring-inset); }
-
-/* A destination window — one that is about an order, a customer or a product. Listed so
-   the view is discoverable, but not openable, because without a subject it has
-   nothing to show. Dimmed rather than hidden, with the route to it in place of
-   the description. */
-.launcher__item--destination {
-    opacity: .55;
-    cursor: default;
-}
-
-.launcher__item--destination:hover { background: transparent; }
-
-.launcher__item--destination .launcher__desc { font-style: italic; }
 
 /* ---- The sparkline --------------------------------------------------------------- */
 /* The sparkline (DeskSparkline). Word-sized and inline, centred on the row's text so a

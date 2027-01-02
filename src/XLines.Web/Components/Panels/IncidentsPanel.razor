@@ -252,7 +252,7 @@ else
                             <KeyRow Justify="DeskJustify.Start"
                                     Reason="@(string.IsNullOrWhiteSpace(_newNote) ? "Type the note first." : null)">
                                 <Primary Context="why">
-                                    <DeskButton OnClick="AddNoteAsync"
+                                    <DeskButton OnClick="AddNoteAsync" Busy="@_noteBusy"
                                                 Disabled="@string.IsNullOrWhiteSpace(_newNote)"
                                                 aria-describedby="@why">
                                         Add
@@ -308,12 +308,12 @@ else
                         <FormRow Label="Root cause">
                             <DeskTextArea rows="4" Class="wfield--fill" aria-label="Root cause" Required
                                           placeholder="What actually broke, and why did it break now?"
-                                          @bind-Value="_rootCause" />
+                                          @bind-Value="_rootCause" @bind-Value:after="SyncUnsaved" />
                         </FormRow>
                         <FormRow Label="Corrective action">
                             <DeskTextArea rows="4" Class="wfield--fill" aria-label="Corrective action" Required
                                           placeholder="What change prevents a recurrence? Reference the commit."
-                                          @bind-Value="_corrective" />
+                                          @bind-Value="_corrective" @bind-Value:after="SyncUnsaved" />
                         </FormRow>
                     </ChildContent>
                     <Footer>
@@ -338,12 +338,12 @@ else
                             <Secondary>
                                 @if (_selected.Status == IncidentStatus.Open)
                                 {
-                                    <DeskButton OnClick="MitigateAsync">Mark mitigated</DeskButton>
+                                    <DeskButton OnClick="MitigateAsync" Busy="@_mitigateBusy">Mark mitigated</DeskButton>
                                 }
                             </Secondary>
                             <Primary Context="why">
                                 <DeskButton Emphasis="DeskEmphasis.Filled" Icon="@DeskIcons.TaskAlt"
-                                            OnClick="ResolveAsync" Disabled="@(!CanResolve)"
+                                            OnClick="ResolveAsync" Busy="@_resolveBusy" Disabled="@(!CanResolve)"
                                             aria-describedby="@why">
                                     Resolve incident
                                 </DeskButton>

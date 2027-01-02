@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Options;
 using XLines.Core.Analytics;
 using XLines.Core.Entities;
 using XLines.Data.Changes;
@@ -20,7 +21,8 @@ namespace XLines.Web.Components.Panels;
 public partial class GamePanel : PanelBase
 {
     [Inject] private XLines.Web.Services.IGameWindowData Data { get; set; } = default!;
-    [Inject] private IServiceScopeFactory ScopeFactory { get; set; } = default!;
+    [Inject] private XLines.Web.Services.DeskScopes ScopeFactory { get; set; } = default!;
+    [Inject] private IOptions<XLines.Ingestion.Configuration.IngestionOptions> Ingestion { get; set; } = default!;
 
     protected override string LoadSubject => "The game";
 
@@ -67,6 +69,7 @@ public partial class GamePanel : PanelBase
             return;
         }
 
+        var asked = GameId;
         var wasFinal = _row.Game.Status == GameStatus.Final;
         var prices = heard.Contains(DataTopics.Odds)
                      || heard.Contains(DataTopics.Address(DataTopics.Odds, _gameKey));
@@ -81,6 +84,10 @@ public partial class GamePanel : PanelBase
         // row alone.
         var boxOwed = row?.Game.Status == GameStatus.Final && !HasBox
                       && heard.Contains(DataTopics.Address(DataTopics.Games, _gameKey));
+
+        // The window was aimed at another game while this was read: that game's load has the row.
+        if (GameId != asked)
+            return;
 
         if (row is null || (!wasFinal && row.Game.Status == GameStatus.Final) || boxOwed)
         {
@@ -112,6 +119,15 @@ public partial class GamePanel : PanelBase
     private Section _section = Section.Tape;
 
     private bool HasBox => _box is not null && !_box.IsEmpty;
+
+    /// <summary>
+    /// What would fill a missing box score, for whoever can act on it: a pull where ESPN is on,
+    /// turning ESPN on where it is off, and nothing to a visitor, who can do neither.
+    /// </summary>
+    private string? BoxScoreSource
+        => !Manager.Access.CanOperate ? null
+            : Ingestion.Value.Espn.Enabled ? "Box scores come from ESPN; a range pull over this date fills them."
+            : "Box scores need ESPN, which is off; Ops says how to turn it on.";
 
     private bool HasRoster => _matchup is not null && !_matchup.IsEmpty;
 

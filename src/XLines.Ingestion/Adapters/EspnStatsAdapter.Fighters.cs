@@ -38,7 +38,7 @@ public partial class EspnStatsAdapter
             using var stats = await GetJsonAsync($"{WebApi}{sport}/athletes/{id}/stats?region=us&lang=en", ct);
             sheets = ParseFightSheets(stats.RootElement);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogDebug(ex, "{Source}: no fight sheets for fighter {Id}", SourceKey, sourceFighterId);
         }
@@ -49,7 +49,7 @@ public partial class EspnStatsAdapter
             using var career = await GetJsonAsync($"{CoreApi}{sport}/athletes/{id}/statistics", ct);
             rates = ParseCareerRates(career.RootElement);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogDebug(ex, "{Source}: no career rates for fighter {Id}", SourceKey, sourceFighterId);
         }
@@ -59,7 +59,7 @@ public partial class EspnStatsAdapter
             requests++;
             records = await GetJsonAsync($"{CoreApi}{sport}/athletes/{id}/records", ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogDebug(ex, "{Source}: no record breakdown for fighter {Id}", SourceKey, sourceFighterId);
         }

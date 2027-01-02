@@ -17,7 +17,7 @@ dotnet run --launch-profile http
 ```
 
 From a local build instead, install the `.nupkg` that `dotnet pack src/XLines.Desk.Templates`
-writes: `dotnet new install ./XLines.Desk.Templates.0.3.0.nupkg`.
+writes: `dotnet new install ./XLines.Desk.Templates.0.4.0.nupkg`.
 
 | Option | Default | What it sets |
 | --- | --- | --- |

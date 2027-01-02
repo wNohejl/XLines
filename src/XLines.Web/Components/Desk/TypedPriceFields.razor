@@ -49,7 +49,7 @@
                    Error="@Model.BookFieldError"
                    Value="Model.Book" ValueChanged="SetBookAsync" />
         <datalist id="@_booksListId">
-            @foreach (var book in KnownBooks)
+            @foreach (var book in KnownNames)
             {
                 <option value="@book"></option>
             }
@@ -114,7 +114,7 @@ else
                    Error="@Model.BookFieldError"
                    Value="Model.Book" ValueChanged="SetBookAsync" />
         <datalist id="@_booksListId">
-            @foreach (var book in KnownBooks)
+            @foreach (var book in KnownNames)
             {
                 <option value="@book"></option>
             }
@@ -146,6 +146,12 @@ else
 
     /// <summary>The books the journal already knows, offered as the book field's suggestions.</summary>
     [Parameter] public IReadOnlyList<string> KnownBooks { get; set; } = [];
+
+    /// <summary>
+    /// The suggestions as read: each book by its name, once, where two keys share one. The model
+    /// turns the name back into the key (<see cref="TypedPrice.SetBook"/>).
+    /// </summary>
+    private IEnumerable<string> KnownNames => KnownBooks.Select(BookNames.Display).Distinct(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Whether there is a fetched price to go back to; then the price row offers it.</summary>
     [Parameter] public bool CanUseFetched { get; set; }
@@ -198,7 +204,7 @@ else
 
     private Task SetBookAsync(string? book)
     {
-        Model.SetBook(book);
+        Model.SetBook(book, KnownBooks);
         return OnChanged.InvokeAsync();
     }
 }

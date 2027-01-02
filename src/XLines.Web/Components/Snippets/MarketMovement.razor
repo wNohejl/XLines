@@ -268,7 +268,7 @@
     private RenderFragment RenderEveryBook() => @<text>
         @if (First is null && Second is null)
         {
-            <p class="gamemove__foot"><span>@(BookCoverage.Of([], Polled) is { } none ? $"None of the {none.Polled} polled books priced this market." : "No book priced this market.")</span></p>
+            <p class="gamemove__foot"><span>@(BookCoverage.Of([], Polled) is { } none ? none.Polled == 1 ? "The one polled book did not price this market." : $"None of the {none.Polled} polled books priced this market." : "No book priced this market.")</span></p>
         }
         else
         {
@@ -289,17 +289,4 @@
             </p>
         }
     </text>;
-
-    /// <summary>The two sides' rungs joined by book: the main sportsbooks first in their fixed order, then the rest by name.</summary>
-    public static IReadOnlyList<(string Book, BookPrice? First, BookPrice? Second)> EveryBook(BestOffer? first, BestOffer? second)
-    {
-        var a = (first?.Rungs ?? []).GroupBy(r => r.Book).ToDictionary(g => g.Key, g => g.First());
-        var b = (second?.Rungs ?? []).GroupBy(r => r.Book).ToDictionary(g => g.Key, g => g.First());
-
-        return a.Keys.Union(b.Keys)
-            .OrderBy(k => BookNames.MainRank(k) ?? int.MaxValue)
-            .ThenBy(k => BookNames.Display(k), StringComparer.OrdinalIgnoreCase)
-            .Select(k => (k, a.GetValueOrDefault(k), b.GetValueOrDefault(k)))
-            .ToList();
-    }
 }

@@ -41,7 +41,7 @@ public class GamecastNowTests : DeskTestContext
     // ---- The model ---------------------------------------------------------------------------------
 
     [Fact]
-    public void The_newest_play_and_the_newest_drawn_are_told_apart_and_only_a_later_drawn_play_is_owed()
+    public void The_newest_play_and_the_newest_drawn_are_told_apart()
     {
         var plays = new[] { Snap(1, 75, 71), Snap(2, 71, 60), Timeout(3, 60) };
 
@@ -50,11 +50,6 @@ public class GamecastNowTests : DeskTestContext
         Assert.Equal(3, now.Newest!.Sequence);
         Assert.Equal(2, now.NewestDrawn!.Sequence);
         Assert.Same(plays[2], now.Undrawn);
-
-        // A first sight owes nothing; a field that last played the first play owes the second only.
-        Assert.False(now.Owed(null));
-        Assert.True(now.Owed(1));
-        Assert.False(now.Owed(2));
     }
 
     [Fact]
@@ -210,10 +205,10 @@ public class GamecastNowTests : DeskTestContext
     private static readonly DateTimeOffset At = new(2026, 12, 10, 2, 0, 0, TimeSpan.Zero);
 
     [Theory]
-    [InlineData(2, "live · plays within 5 s")]
-    [InlineData(19, "live · plays about 20 s behind")]
-    [InlineData(23, "live · plays about 25 s behind")]
-    [InlineData(150, "live · plays about 3 min behind")]
+    [InlineData(2, "live · plays within 5s")]
+    [InlineData(19, "live · plays about 20s behind")]
+    [InlineData(23, "live · plays about 25s behind")]
+    [InlineData(150, "live · plays about 3m behind")]
     public void The_freshness_tag_states_how_far_behind_the_plays_land_plainly(int seconds, string expected)
     {
         var latency = new GamecastLatency(TimeSpan.FromSeconds(seconds), TimeSpan.FromSeconds(seconds), GamecastPlaySource.Core, At);
@@ -235,6 +230,6 @@ public class GamecastNowTests : DeskTestContext
     {
         var latency = new GamecastLatency(TimeSpan.FromSeconds(70), TimeSpan.FromSeconds(18), GamecastPlaySource.Summary, At);
 
-        Assert.Equal("live · plays about 20 s behind", GamecastText.PlaysBehind(latency, At));
+        Assert.Equal("live · plays about 20s behind", GamecastText.PlaysBehind(latency, At));
     }
 }

@@ -115,7 +115,10 @@ git -C data/personal pull
 ```
 
 `restore-data.ps1` drops and recreates the whole schema, journal included: a data restore run
-after the journal merge erases it, and the merge must be run again. The merge itself is
+after the journal merge erases it, and the merge must be run again. So it refuses, even with
+`-Force`, while the database holds a bet, parlay or deletion that `data/personal/journal.json`
+lacks or has an older copy of; `-DiscardJournal` gives them up, which is the owner's call, never
+an agent's. The merge itself is
 idempotent (a second run reports everything unchanged), so re-running it is always safe. The
 journal scripts run the Worker on the host (`dotnet run`); where that is blocked (next section),
 run the same job in the worker image with the clone mounted (`--build` if the image is older

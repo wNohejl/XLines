@@ -156,6 +156,14 @@ public class SharedControlsTests : DeskTestContext
         Assert.DoesNotContain(sources, s => s.Contains("confirmLabel: \"OK\""));
     }
 
+    [Theory]
+    [InlineData("Boston Red Sox", "ML · Red Sox")]
+    [InlineData("Chicago White Sox", "ML · White Sox")]
+    [InlineData("Khalil Rountree Jr.", "ML · Rountree Jr.")]
+    [InlineData("Kansas City Chiefs", "ML · Chiefs")]
+    public void A_side_is_named_as_the_board_names_it(string outcome, string said)
+        => Assert.Equal(said, SelectionText.Of(Markets.Moneyline, outcome, null));
+
     [Fact]
     public void A_door_lands_on_its_side_and_its_book()
     {
@@ -163,7 +171,6 @@ public class SharedControlsTests : DeskTestContext
 
         // A door that names no side lands on none: the operator chooses the bet.
         Assert.Null(SelectionChoice.Land(row, null, null, null));
-        Assert.Equal(-128, SelectionChoice.MostValue(row)!.PriceAmerican);
 
         Assert.Equal(-105, SelectionChoice.Land(row, Markets.Spread, BoardRows.Away, null)!.PriceAmerican);
         Assert.Equal(-135, SelectionChoice.Land(row, Markets.Moneyline, BoardRows.Home, "fanduel")!.PriceAmerican);

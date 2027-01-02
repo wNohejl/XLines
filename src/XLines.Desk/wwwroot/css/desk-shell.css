@@ -133,8 +133,6 @@
     flex: 0 0 auto;
 }
 
-.hdr__spacer { flex: 1 1 auto; }
-
 /* ---- The window strip -----------------------------------------------------
    The desk's columns, laid out along the toolbar.
 
@@ -221,21 +219,6 @@
     gap: var(--space-4);
     min-width: 0;
     flex: 0 1 auto;
-}
-
-/* Hairline between the runs, and a quieter one between catalogue groups so a
-   dozen keys read as four short runs rather than one wall. */
-.bar__split {
-    width: 1px;
-    height: 18px;
-    background: var(--separator-strong);
-    flex: 0 0 auto;
-}
-
-.bar__split--quiet {
-    height: 14px;
-    margin: 0 var(--space-1);
-    background: var(--separator);
 }
 
 /* Named by default. A row of unlabelled glyphs is a memory test, and the strip had close to
@@ -443,11 +426,14 @@
     height: 8px;
 }
 
-/* Open while pinned, and while focus is inside it, so a key the arrows walk to stays in view.
+/* Open while pinned, and while focus is inside the drawer itself, so a key the arrows walk to
+   stays in view. Focus on the group key does not open it: that held the drawer open after Escape
+   had closed it (focus goes back to the key) while aria-expanded said false, and opened every
+   drawer Tab passed.
    Hover opens it only for a pointer that hovers: a tap's emulated hover opened every drawer it
    passed, and a sweep of a trackpad across the header was not a request for any of them. */
 .bar__menu--pinned .bar__menu-panel,
-.bar__menu:focus-within .bar__menu-panel { display: flex; }
+.bar__menu-panel:focus-within { display: flex; }
 
 @media (hover: hover) and (pointer: fine) {
     .bar__menu:hover .bar__menu-panel { display: flex; }

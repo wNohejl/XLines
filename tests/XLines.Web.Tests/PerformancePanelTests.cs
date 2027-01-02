@@ -258,6 +258,8 @@ public class PerformancePanelTests : DeskTestContext
 
         public List<JournalEntry> Entries { get; } = [];
 
+        public decimal Bankroll { get; init; }
+
         public override Task<PerformanceSet> PerformanceAsync(PerformanceFilter filter, CancellationToken ct = default)
         {
             Reads.Add(filter);
@@ -265,7 +267,7 @@ public class PerformancePanelTests : DeskTestContext
             return Task.FromResult(Narrow(whole, filter));
         }
 
-        public override Task<decimal> StartingBankrollAsync(CancellationToken ct = default) => Task.FromResult(0m);
+        public override Task<decimal> StartingBankrollAsync(CancellationToken ct = default) => Task.FromResult(Bankroll);
     }
 
     private static JournalEntry Won(string sport, string book) => new()
@@ -282,9 +284,9 @@ public class PerformancePanelTests : DeskTestContext
         SettledAt = DateTimeOffset.UtcNow.AddDays(-1),
     };
 
-    private CountedJournal UseJournal()
+    private CountedJournal UseJournal(decimal bankroll = 0m)
     {
-        var journal = new CountedJournal();
+        var journal = new CountedJournal { Bankroll = bankroll };
         journal.Entries.Add(Won("mlb", "draftkings"));
         journal.Entries.Add(Won("nfl", "fanduel"));
         Services.AddSingleton<JournalService>(journal);
@@ -328,6 +330,29 @@ public class PerformancePanelTests : DeskTestContext
         var sports = panel.FindAll("[role=radiogroup][aria-label=Sport] [role=radio]")
             .Select(b => b.TextContent.Trim()).ToList();
         Assert.Equal(["All", "MLB", "NFL"], sports);
+    }
+
+    /// <summary>
+    /// The bankroll is the starting figure and every settled bet, whatever is filtered: two bets
+    /// won at $100 make $1,000 into $1,200 under MLB as under All. The curve of some of the bets
+    /// is their profit, and is named so.
+    /// </summary>
+    [Fact]
+    public void A_filter_leaves_the_bankroll_whole_and_the_curve_becomes_profit()
+    {
+        UseJournal(bankroll: 1000m);
+
+        var panel = RenderComponent<PerformancePanel>();
+        panel.WaitForAssertion(() => Assert.Contains("2 bets", panel.Markup));
+        Assert.Contains("$1,200", panel.Find(".metrics").TextContent);
+        Assert.NotNull(Card(panel, "Bankroll over settled bets"));
+
+        panel.FindAll("[role=radiogroup][aria-label=Sport] [role=radio]")
+            .Single(b => b.TextContent.Trim() == "MLB").Click();
+
+        panel.WaitForAssertion(() => Assert.NotNull(Card(panel, "Profit over settled bets")));
+        Assert.Contains("$1,200", panel.Find(".metrics").TextContent);
+        Assert.Contains("from $1,000, over every bet", panel.Find(".metrics").TextContent);
     }
 
     /// <summary>

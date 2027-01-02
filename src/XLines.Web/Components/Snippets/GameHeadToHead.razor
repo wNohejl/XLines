@@ -1,6 +1,6 @@
 @namespace XLines.Web.Components.Snippets
 @using XLines.Data.CrossReference
-@inject IServiceScopeFactory ScopeFactory
+@inject XLines.Web.Services.DeskScopes ScopeFactory
 @inject ILogger<GameHeadToHead> Logger
 @implements IDisposable
 
@@ -33,7 +33,7 @@
         }
     </Summary>
     <ChildContent>
-        <div class="wgroup__row gameh2h__region" role="region" aria-label="Previous meetings">
+        <div class="wgroup__row gameh2h__region" role="region" aria-label="@(IsFight ? "Previous fights" : "Previous meetings")">
             @if (_read.Loading)
             {
                 <DeskSkeleton Lines="3" />
@@ -44,7 +44,7 @@
             }
             else
             {
-                <HeadToHeadSnippet GameId="GameId" Rows="_rows" Take="Take" SubjectName="@HomeName" />
+                <HeadToHeadSnippet GameId="GameId" Rows="_rows" Take="Take" SubjectName="@HomeName" IsFight="IsFight" />
                 @if (_rows.Count > 0 && OnOpenWindow.HasDelegate)
                 {
                     <div class="gameh2h__more">
@@ -52,7 +52,7 @@
                            no ellipsis, since nothing more is asked before it opens. *@
                         <DeskButton Size="DeskKeySize.Small" Emphasis="DeskEmphasis.Tinted"
                                     Icon="@DeskIcons.CompareArrows"
-                                    Title="Every meeting on record, in the Head to head window"
+                                    Title="@(IsFight ? "Every fight on record, in the Head to head window" : "Every meeting on record, in the Head to head window")"
                                     OnClick="() => OnOpenWindow.InvokeAsync()">
                             Head to head
                         </DeskButton>
@@ -145,7 +145,10 @@
         var awayWins = rows.Count(r => r.SubjectWon == false);
 
         if (homeWins == 0 && awayWins == 0)
-            return rows.Count == 1 ? "1 meeting, no result" : $"{rows.Count} meetings, no result";
+        {
+            var what = isFight ? "fight" : "meeting";
+            return rows.Count == 1 ? $"1 {what}, no result" : $"{rows.Count} {what}s, no result";
+        }
 
         return homeWins == awayWins ? $"Level {homeWins}–{awayWins}"
             : homeWins > awayWins ? $"{home} {homeWins}–{awayWins}"

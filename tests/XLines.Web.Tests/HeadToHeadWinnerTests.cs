@@ -26,5 +26,47 @@ public class HeadToHeadWinnerTests : WagerTestContext
         Assert.Contains("Seattle", cut.Find("td.trunc .h2h__lost").TextContent);
         Assert.Contains(cut.FindAll("th"), th => th.TextContent.Trim() == "Seahawks");
         Assert.Equal("L", cut.Find("td .tag--result").TextContent.Trim());
+        Assert.Contains("27–20", cut.FindAll("tbody td")[2].TextContent);
+    }
+
+    private static HeadToHeadRow Fight(int? home, int? away, bool? subjectWon) => new(
+        GameId: 6, StartsAt: DateTimeOffset.UtcNow.AddDays(-300), HomeTeam: "Alex Pereira", AwayTeam: "Jiri Prochazka",
+        HomeScore: home, AwayScore: away, Status: GameStatus.Final, SubjectWasHome: true, SubjectWon: subjectWon,
+        ClosingSpread: null, AtsResult: null, ClosingTotal: null, TotalResult: null, SportKey: "ufc");
+
+    /// <summary>A win is stored as 1–0, which is no score of a fight: the winner is named, and there is no spread.</summary>
+    [Fact]
+    public void A_previous_fight_names_its_winner_and_has_no_spread()
+    {
+        var cut = RenderComponent<HeadToHeadSnippet>(p => p
+            .Add(s => s.GameId, 7)
+            .Add(s => s.Rows, [Fight(1, 0, true)]));
+
+        Assert.Contains("Alex Pereira vs", cut.Find("td.trunc").TextContent);
+        Assert.Contains("Alex Pereira", cut.FindAll("tbody td")[2].TextContent);
+        Assert.DoesNotContain(cut.FindAll("th"), th => th.TextContent.Trim() is "Spread" or "ATS" or "Score");
+        Assert.Equal(cut.FindAll("thead th").Count, cut.FindAll("tbody td").Count);
+    }
+
+    /// <summary>A no contest holds no score and no winner; its link still opens the fight.</summary>
+    [Fact]
+    public void A_fight_with_no_winner_still_opens()
+    {
+        var cut = RenderComponent<HeadToHeadSnippet>(p => p
+            .Add(s => s.GameId, 7)
+            .Add(s => s.Rows, [Fight(null, null, null)]));
+
+        Assert.Contains("Open", cut.FindAll("tbody td")[2].TextContent);
+    }
+
+    [Fact]
+    public void No_previous_fight_is_said_of_two_fighters()
+    {
+        var cut = RenderComponent<HeadToHeadSnippet>(p => p
+            .Add(s => s.GameId, 7)
+            .Add(s => s.Rows, [])
+            .Add(s => s.IsFight, true));
+
+        Assert.Contains("No previous fight between these two on record.", cut.Markup);
     }
 }

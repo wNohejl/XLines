@@ -1,5 +1,6 @@
 using XLines.Core.Entities;
 using XLines.Reliability;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -16,11 +17,6 @@ namespace XLines.Tests.Reliability;
 [Collection(PostgresCollection.Name)]
 public class ReliabilityClockTests(PostgresFixture fixture)
 {
-    private sealed class PinnedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
     [Fact]
     public async Task A_stale_source_is_measured_and_alerted_at_the_pinned_instant()
     {
@@ -75,7 +71,7 @@ public class ReliabilityClockTests(PostgresFixture fixture)
         var candidates = await engine.EvaluateAsync();
 
         var candidate = Assert.Single(candidates, c => c.RuleKey == AlertRules.Freshness && c.SourceId == source.Id);
-        Assert.Contains("30.0h", candidate.Message);
+        Assert.Contains("1d 6h", candidate.Message);
 
         var alert = await db.Alerts.SingleAsync(a => a.RuleKey == AlertRules.Freshness && a.SourceId == source.Id);
         Assert.Equal(now, alert.TriggeredAt);

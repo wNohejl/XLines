@@ -2,6 +2,7 @@ using XLines.Core.Analytics;
 using XLines.Core.Entities;
 using XLines.Data;
 using XLines.Data.CrossReference;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 
 namespace XLines.Tests.Reliability;
@@ -831,11 +832,6 @@ public class BoardServiceTests(PostgresFixture fixture)
         Assert.Contains("No lines pulled in 3 days", byId!.Unpriced!);
     }
 
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
     /// <summary>
     /// The board reads "now" from its clock, not the machine's (architecture review §4): pinned to
     /// an afternoon in June, a game that evening is on the board and its league's pull thirty hours
@@ -860,7 +856,7 @@ public class BoardServiceTests(PostgresFixture fixture)
         });
         await db.SaveChangesAsync();
 
-        var board = new BoardService(db, clock: new FixedClock(pinned));
+        var board = new BoardService(db, clock: new PinnedClock(pinned));
 
         var listed = Assert.Single(await board.GetAsync(s.Sport.Key, TimeSpan.FromHours(24)));
         var byId = await board.GetRowAsync(s.Game.Id);

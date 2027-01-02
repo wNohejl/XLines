@@ -114,7 +114,13 @@ public class IngestionScheduler(
         // billed it repeatedly. Its own summary said "runs every job once", which it never did:
         // it ran exactly the one that costs money.
         if (_options.RunOnStartup && await LeadsAsync(stoppingToken))
+        {
             await RunJobAsync(JobKeys.EspnSlate, stoppingToken);
+
+            // The first tick would otherwise find no refresh on record and run the slate again.
+            if (_options.Espn.Enabled)
+                _lastSlateRefresh = clock.GetUtcNow();
+        }
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -125,7 +131,9 @@ public class IngestionScheduler(
                 if (await LeadsAsync(stoppingToken))
                     await TickAsync(stoppingToken);
             }
-            catch (OperationCanceledException)
+            // Shutdown alone ends the loop: a request that timed out inside a job is cancelled too,
+            // and is a failed tick like any other.
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
             }
@@ -176,7 +184,7 @@ public class IngestionScheduler(
                 ? TimeSpan.FromTicks(Math.Min(TickInterval.Ticks, LivePoll.Ticks))
                 : TickInterval;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Could not ask whether a game is in play; ticking at the ordinary interval");
             return TickInterval;
@@ -238,7 +246,7 @@ public class IngestionScheduler(
         // ESPN off: the default stats source (ADR 0026), if a key is held. Its fixtures are free and
         // keep the schedule as the slate did; its scores are metered, so they run only when the
         // operator chose automatic scanning, at most once a league a day, never into the reserve —
-        // the job decides each of those (IngestionJobs.RunScoresAsync), this only asks it often
+        // the job decides each of those (OddsScoresJob.RunScoresAsync), this only asks it often
         // enough to notice a slate that has finished. With ESPN on, none of this runs. The fixtures
         // come before the lines, whose games they are; the scores after.
         var defaultSource = !_options.Espn.Enabled && _options.GamePasses.Enabled && await HasScheduleSourceAsync(ct);

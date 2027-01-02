@@ -25,14 +25,6 @@ namespace XLines.Tests.Reliability;
 [Collection(PostgresCollection.Name)]
 public class ResultsBackOffClockTests(PostgresFixture fixture)
 {
-    /// <summary>A clock that stands still until told to move.</summary>
-    private sealed class PinnedClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     [Fact]
     public async Task A_date_swept_without_healing_waits_out_its_retry_on_the_pinned_clock_and_is_swept_again_after_it()
     {

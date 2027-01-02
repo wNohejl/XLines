@@ -4,8 +4,7 @@ namespace XLines.Web.Components.Snippets;
 
 /// <summary>
 /// The ball flying the play: how long a play takes to play out on the field, how the time is
-/// split between a throw and the run after its catch, how long a drive played back waits on each
-/// play, and where the play's call-out is set.
+/// split between a throw and the run after its catch, and where the play's call-out is set.
 /// </summary>
 public static partial class GamecastTelemetry
 {

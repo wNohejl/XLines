@@ -36,6 +36,19 @@ public class EmptyStateTests : DeskTestContext
         Assert.Empty(cut.FindAll(".empty__action"));
     }
 
+    [Theory]
+    [InlineData(EmptyStateKind.Error, "alert")]
+    [InlineData(EmptyStateKind.New, null)]
+    [InlineData(EmptyStateKind.Default, null)]
+    public void Only_a_failure_is_an_alert(EmptyStateKind kind, string? role)
+    {
+        var cut = RenderComponent<EmptyState>(p => p
+            .Add(x => x.Kind, kind)
+            .AddChildContent("The list did not load."));
+
+        Assert.Equal(role, cut.Find("p").GetAttribute("role"));
+    }
+
     [Fact]
     public void Keeps_its_kind_on_the_paragraph_when_an_action_is_present()
     {

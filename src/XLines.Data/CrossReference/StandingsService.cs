@@ -186,7 +186,7 @@ public class StandingsService(XLinesDbContext db, IDataTier? tier = null, TimePr
                 .Select(g => g.OrderByDescending(q => q.CapturedAt).First().Line)
                 .ToList();
 
-            return latest.Count == 0 ? null : Median(latest);
+            return latest.Count == 0 ? null : MarketFirstClose.Median(latest);
         }
 
         return [.. games.Select(g =>
@@ -218,11 +218,16 @@ public class StandingsService(XLinesDbContext db, IDataTier? tier = null, TimePr
     /// </summary>
     private async Task<IReadOnlyList<InjuredPlayer>> InjuriesAsync(int teamId, DateTimeOffset now, CancellationToken ct)
     {
+        // The injury report is ESPN's (ADR 0024): a visitor is shown none, as the board reads none.
+        if (!Tier.CanSeePersonalUseSources)
+            return [];
+
         var since = now - Player.InjuryStatusLife;
 
         var players = await db.Players.AsNoTracking()
             .Where(p => p.TeamId == teamId && p.InjuryStatus != null && p.InjuryUpdatedAt >= since)
             .OrderBy(p => p.FullName)
+            .Select(p => new { p.Id, p.FullName, p.Position, p.InjuryStatus, p.InjuryNote, p.InjuryUpdatedAt })
             .ToListAsync(ct);
 
         return [.. players
@@ -262,17 +267,9 @@ public class StandingsService(XLinesDbContext db, IDataTier? tier = null, TimePr
                     return new ClosingNumbers(
                         rows.Where(c => c.Market == Markets.Spread)
                             .GroupBy(c => c.Outcome, StringComparer.OrdinalIgnoreCase)
-                            .ToDictionary(s => s.Key, s => Median(s.Select(x => x.Line).ToList()), StringComparer.OrdinalIgnoreCase),
-                        totals.Count > 0 ? Median(totals) : null);
+                            .ToDictionary(s => s.Key, s => MarketFirstClose.Median(s.Select(x => x.Line).ToList()), StringComparer.OrdinalIgnoreCase),
+                        totals.Count > 0 ? MarketFirstClose.Median(totals) : null);
                 });
-    }
-
-    private static decimal Median(List<decimal> values)
-    {
-        var sorted = values.OrderBy(v => v).ToList();
-        var mid = sorted.Count / 2;
-
-        return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2m;
     }
 
     private sealed record ClosingNumbers(Dictionary<string, decimal> Spreads, decimal? Total)

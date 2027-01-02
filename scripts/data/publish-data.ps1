@@ -67,10 +67,6 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-# docker and psql write progress and notices to stderr, which Windows PowerShell 5.1 turns
-# into a terminating error while $ErrorActionPreference is Stop. They report failure by exit
-# code, so native calls run with Continue and the callers check $LASTEXITCODE or the output.
-function Invoke-Native([scriptblock]$Block) { $ErrorActionPreference = "Continue"; & $Block }
 . (Join-Path (Split-Path $PSScriptRoot -Parent) '_pg.ps1')
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 # The snapshot lives in the clone of the private repository lineops-journal, never in this public

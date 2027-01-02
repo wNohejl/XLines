@@ -317,16 +317,4 @@ public sealed class GamecastBroadcastTests : DeskTestContext
         Assert.Single(kick.QuerySelectorAll(".fieldgraphic__football--tumble"));
         Assert.Single(kick.QuerySelectorAll(".fieldgraphic__laces"));
     }
-
-    [Fact]
-    public void Dump_for_the_eye()
-    {
-        var dir = Environment.GetEnvironmentVariable("XL_DUMP");
-        if (dir is null) return;
-        File.WriteAllText(Path.Combine(dir, "wide.html"), RenderComponent<FieldGraphic>(p => p.Add(s => s.HomeAbbrev, "WSH").Add(s => s.AwayAbbrev, "PHI").Add(s => s.Sport, "nfl")
-            .Add(s => s.HomeColor, "5a1414").Add(s => s.AwayColor, "004c54").Add(s => s.Label, "Field").Add(s => s.Broadcast, true)).Markup);
-        File.WriteAllText(Path.Combine(dir, "td.html"), After(Touchdown).Markup);
-        File.WriteAllText(Path.Combine(dir, "fg.html"), After(FieldGoal).Markup);
-        File.WriteAllText(Path.Combine(dir, "above.html"), After(FieldGoal, broadcast: false).Markup);
-    }
 }

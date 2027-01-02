@@ -25,7 +25,6 @@ public class MeteredPullMenuTests : DeskTestContext
 
     public MeteredPullMenuTests()
     {
-        Services.AddScoped<DeskToasts>();
         Services.AddScoped<DeskJobRunner>();
     }
 
@@ -57,8 +56,8 @@ public class MeteredPullMenuTests : DeskTestContext
             Assert.Equal("needs a key", detail);
             Assert.DoesNotContain("free", row.TextContent, StringComparison.OrdinalIgnoreCase);
             Assert.Equal("true", row.GetAttribute("aria-disabled"));
-            Assert.Contains("Ops → Odds feeds", row.QuerySelector(".menu__desc")!.TextContent);
-            Assert.Contains("Ops → Odds feeds", row.GetAttribute("title"));
+            Assert.Contains("Ops → The Odds API key", row.QuerySelector(".menu__desc")!.TextContent);
+            Assert.Contains("Ops → The Odds API key", row.GetAttribute("title"));
             Assert.DoesNotContain("registered", row.TextContent);
         }
 

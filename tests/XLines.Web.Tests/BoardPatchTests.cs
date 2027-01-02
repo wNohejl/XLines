@@ -30,7 +30,6 @@ public class BoardPatchTests : WagerTestContext
 
     public BoardPatchTests()
     {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
         Services.AddSingleton<RangePull>();
         Services.AddScoped<XLines.Desk.DeskJobRunner>();
         Services.AddSingleton<IBoardData>(_board);

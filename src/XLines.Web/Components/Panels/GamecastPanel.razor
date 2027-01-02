@@ -302,15 +302,15 @@ else
 
     /// <summary>
     /// The warning about a quiet game: what is wrong, and how old the newest play is. Where the feed
-    /// is in another process — this host does not schedule — the settings to check are on the note,
-    /// on a line of their own (HIG 12); where it is here they are not the problem and are not shown.
+    /// is in another process — this host does not schedule — what to check is on the note, on a line of
+    /// its own (HIG 12); where it is here that is not the problem and is not shown.
     /// </summary>
     private RenderFragment QuietNote(GamecastFeedReading feed, DateTimeOffset now) => @<text>
         <Note State="DeskState.Warning" Class="gc__quiet">
             @QuietLine(feed, now)
             @if (!feed.Here)
             {
-                <span class="gc__quiet-keys">@QuietKeys</span>
+                <span class="gc__quiet-keys">@QuietCheck</span>
             }
         </Note>
     </text>;

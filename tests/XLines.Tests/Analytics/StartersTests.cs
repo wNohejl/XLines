@@ -148,7 +148,7 @@ public class StartersTests
     [Fact]
     public void An_out_the_report_has_not_repeated_in_two_weeks_is_no_status()
     {
-        var injuries = BoardService.CurrentInjuries(
+        var injuries = BoardComposer.CurrentInjuries(
             [("Kyler Murray", "Out", "Hamstring.", Sunday - Player.InjuryStatusLife - TimeSpan.FromHours(1))], Sunday);
 
         var qb = Starters.Quarterback(Vikings, injuries, 16, Sunday);
@@ -161,7 +161,7 @@ public class StartersTests
     [Fact]
     public void An_out_the_report_gave_this_week_is_honoured()
     {
-        var injuries = BoardService.CurrentInjuries(
+        var injuries = BoardComposer.CurrentInjuries(
             [
                 ("Kyler Murray", "Out", "Hamstring.", Sunday.AddDays(-2)),
                 ("Carson Wentz", null, null, null)
@@ -176,7 +176,7 @@ public class StartersTests
 
     [Fact]
     public void A_status_with_no_time_against_it_does_not_hold()
-        => Assert.Empty(BoardService.CurrentInjuries([("Kyler Murray", "Out", null, null)], Sunday));
+        => Assert.Empty(BoardComposer.CurrentInjuries([("Kyler Murray", "Out", null, null)], Sunday));
 
     [Fact]
     public void The_last_quarterback_reads_no_report()

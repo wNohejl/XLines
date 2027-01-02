@@ -102,7 +102,8 @@
     height: 7px;
     margin-left: -1px;
     border-radius: 1px;
-    background: var(--surface-3);
+    /* Where a book sits is the reading, so the tick is ink; a surface tone was all but the ground. */
+    background: var(--text-secondary);
 }
 
 .rail__tick--best {
@@ -116,7 +117,7 @@
 .price__edge {
     font-variant-numeric: tabular-nums;
     font-size: var(--text-caption);
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease-standard);
 }
@@ -135,7 +136,7 @@
 .price__ev {
     font-variant-numeric: tabular-nums;
     font-size: var(--text-caption);
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease-standard);
 }
@@ -160,7 +161,7 @@
 .value__bet {
     font-variant-numeric: tabular-nums;
     font-size: var(--text-caption);
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
     white-space: nowrap;
 }
 
@@ -188,16 +189,17 @@
    mistaken for the live market on the row above. Muted, not hidden: hiding it is
    what left sixteen of nineteen rows empty. */
 .price--closing .price__odds { color: var(--text-secondary); }
-.price--closing .price__line { color: var(--text-tertiary); }
+.price--closing .price__line { color: var(--text-secondary); }
 .price--closing .price__sel { color: var(--text-secondary); }
 
-/* A closed price's book recedes with the rest of the cell. */
-.price--closing .price__book { color: var(--text-tertiary); }
+/* A closed price's book stays at the cell's one receded tone: still a fact to read, so never
+   tertiary. */
+.price--closing .price__book { color: var(--text-secondary); }
 
-.price--closing .rail__tick { background: var(--surface-2); }
+.price--closing .rail__tick { background: var(--text-tertiary); }
 
 .price--closing .rail__tick--best {
-    background: var(--text-tertiary);
+    background: var(--text-secondary);
     box-shadow: none;
 }
 
@@ -730,46 +732,7 @@
 
 /* ---- Two-stage disclosure: this app's snippets ---------------------------------
    The snippet, its bar and its body are the Desk's (desk.css, "Two-stage disclosure"); the
-   answers inside them here are this app's: a game's odds and each side's form. */
-
-/* Odds snippet: three markets side by side, wrapping on a narrow window. */
-.snippet__markets { display: flex; gap: var(--space-5); flex-wrap: wrap; }
-
-.snippet__market-name {
-    font-size: var(--text-footnote);
-    color: var(--text-secondary);
-    margin-bottom: var(--space-1);
-}
-
-.snippet__sides { display: flex; flex-direction: column; gap: 3px; }
-
-.snippet__side {
-    display: flex;
-    align-items: baseline;
-    gap: calc(var(--space-1) * 1.5);
-    font-size: var(--text-subheadline);
-}
-
-.snippet__side--empty { color: var(--text-tertiary); }
-/* The side's own gap already sets the crest off its name. */
-.snippet__side > .teammark { margin-right: 0; }
-.snippet__sel { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.snippet__line { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.snippet__price { color: var(--text-primary); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
-.snippet__book { font-size: var(--text-caption); }
-
-/* Form snippet: one run of results per side. */
-.snippet__form { display: flex; gap: var(--space-5); flex-wrap: wrap; }
-.snippet__formside { display: flex; flex-direction: column; gap: 3px; }
-
-.snippet__formname {
-    font-size: var(--text-subheadline);
-    font-weight: var(--weight-semibold);
-    color: var(--text-primary);
-    max-width: 22ch;
-}
-
-.snippet__formrun { display: flex; gap: 3px; }
+   answers inside them here are this app's. */
 
 /* A form run: oldest on the left, newest on the right, like every other time axis here.
    The newest tag is ringed in the desk's interactive hue rather than recoloured — the
@@ -1113,8 +1076,15 @@
     .deskgrid--board .mud-table-row > .mud-table-cell:nth-child(1) { left: 0; }
     .deskgrid--board .mud-table-row > .mud-table-cell:nth-child(2) { left: var(--board-when); }
     .deskgrid--board .mud-table-body .mud-table-row:hover > .mud-table-cell:nth-child(-n+2) { background: var(--surface-2); }
+    /* Under a pointer the rest of the row lifts halfway to --surface-3 (mud-bridge.css, a row that
+       answers a press), and the pinned cells lift with it. */
+    @media (hover: hover) and (pointer: fine) {
+        .deskgrid--board .mud-table-body .mud-table-row:hover > .mud-table-cell:nth-child(-n+2) {
+            background: color-mix(in srgb, var(--surface-2) 50%, var(--surface-3));
+        }
+    }
     .deskgrid--board.deskgrid--clickable .mud-table-row.board__row--open > .mud-table-cell:nth-child(-n+2) {
-        background: linear-gradient(var(--accent-wash), var(--accent-wash)), var(--surface-1);
+        background: linear-gradient(var(--accent-wash-strong), var(--accent-wash-strong)), var(--surface-1);
     }
 }
 

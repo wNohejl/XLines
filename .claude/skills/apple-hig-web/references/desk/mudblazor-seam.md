@@ -9,11 +9,18 @@ page, not by reading a stylesheet.
 
 | File | Job | Loads |
 |---|---|---|
-| `desk.css` (tokens) + `themes.css` | Defines every custom property. Names roles, never colours. | after MudBlazor's sheet |
-| `controls.css` | The recipes that spend those tokens — buttons, fields, gate, tags, sheet, alert. Ends with the `@supports` material fallbacks. | after tokens |
+| `desk.css` (tokens) + `themes.css` | Defines every custom property. Names roles, never colours. | `desk.css` after MudBlazor's sheet, `themes.css` after `controls.css` |
+| `desk.css`'s other parts + `controls.css` | The recipes that spend those tokens — buttons, fields, gate, tags, sheet, alert; menus, popovers, steps. | after the tokens |
 | `mud-bridge.css` | Re-points MudBlazor's own variables at your tokens, then removes the Material tells that survive that. | **last** |
 
-Plus a fourth file that is not CSS: **`DeskTheme.cs` and `DeskPalette.cs`**, the C# palette.
+`desk.css` and `themes.css` are each cut into parts (`desk-shell.css` … `desk-appearance.css`;
+`themes-more.css`, `themes-accents.css`); `DeskHead` links them in order, and its comment says why.
+
+Plus one that is not CSS: **`DeskTheme.cs` and `DeskPalette.cs`** (with its `DeskPalettes.*.cs`
+parts), the C# palette.
+
+The seam is being retired one primitive at a time (ADR 0034). Where a `DeskNative` switch is on,
+that primitive renders no MudBlazor, and nothing in `mud-bridge.css` applies to it.
 
 The load order is not a preference. Several rules in this system win only because
 of it, and each of those rules carries a comment saying so. If you change the
@@ -48,7 +55,7 @@ The stronger reason, and the one that makes the C# palette non-optional:
 
 That is the one MudBlazor rule you cannot out-specify from a stylesheet at any
 specificity. The answer is not to escalate — it is to make the two sides **agree**.
-`DeskTheme.cs` and `DeskPalette.cs` sets `ActionDisabled` to the system's dim text token, so when
+`DeskTheme.cs` sets `ActionDisabled` to the system's dim text token, so when
 MudBlazor forces the disabled colour it forces *your* colour.
 
 **The constants in `DeskTheme.cs` and `DeskPalette.cs` must equal the custom properties in
@@ -135,10 +142,10 @@ like a padding bug.
 
 MudBlazor declares `.mud-dialog` at one class. Your bridge also declares
 `.mud-dialog` at one class, for ordinary dialogs. Now a sheet-specific rule
-written as `.app-sheet` **ties with the bridge and loses on source order**,
+written as `.desk-sheet` **ties with the bridge and loses on source order**,
 because the bridge loads after the component sheet.
 
-So every sheet surface rule is written as **`.mud-dialog.app-sheet`** — two
+So every sheet surface rule is written as **`.mud-dialog.desk-sheet`** — two
 classes, which settles it on specificity in both directions and leaves the
 bridge's plain-dialog styling intact for the dialogs that are not sheets.
 
@@ -153,25 +160,26 @@ foot already carry their own spacing gets it **twice** and reads as loose. Reset
 them at three classes, which clears Mud's two:
 
 ```css
-.mud-dialog.app-sheet .mud-dialog-title,
-.mud-dialog.app-sheet .mud-dialog-content,
-.mud-dialog.app-sheet .mud-dialog-actions { padding: 0; letter-spacing: normal; }
+.mud-dialog.desk-sheet .mud-dialog-title,
+.mud-dialog.desk-sheet .mud-dialog-content,
+.mud-dialog.desk-sheet .mud-dialog-actions { padding: 0; letter-spacing: normal; }
 ```
 
 This is also why `DeskAlert` renders **bare content** rather than a `MudDialog`:
 an alert has no title bar, no scroll body and no action tray to fill, so wrapping
 it in one buys nothing but padding to undo.
 
-### 6. The `@supports` fallback block must be LAST in the stylesheet
+### 6. The `@supports` fallback block must come AFTER what it answers for
 
 `@supports` adds **no specificity**. Its rules beat their unconditional
 counterparts on source order alone. Written earlier in a sheet, the block is
 silently shadowed — and in the migration this happened, three of four material
 surfaces fell back to the wrong opaque tier and nobody could see why.
 
-Keep it at the end of the last of your own stylesheets, and put a comment there
-saying so. Every new material surface needs a line added to that block and a
-re-test with `backdrop-filter` disabled.
+The Desk's main block is in `desk-appearance.css`, the last of `desk.css`'s parts;
+`controls.css` carries its own for the popover, after the popover's rule. Every new
+material surface needs a line in one of them and a re-test with `backdrop-filter`
+disabled.
 
 ### 7. `.mud-button-root:disabled` uses `!important`
 
@@ -185,7 +193,7 @@ go looking for the missing rule.
 
 Material tracks button labels and uppercases them. That tracking is inherited by
 anything button-shaped, including things you did not think of as buttons. It is
-killed in the token block, not per-component:
+killed in the bridge's `:root:root` block, not per-component:
 
 ```css
 --mud-typography-button-letterspacing: 0;
@@ -196,11 +204,10 @@ The same trap sits on `.mud-table-head`, whose `subtitle2` default is tracked.
 Reset `letter-spacing: normal` alongside `text-transform: none` wherever you
 restyle a Mud text role.
 
-Do not confuse an inherited trap with a deliberate treatment. `.mud-chip` in the
-bridge *sets* `.07em` uppercase on purpose, because a chip is a capsule and
-matches `.tag` — that tracking is the typographic treatment of a small state word,
-not Mud's ambient tracking leaking in. Reset the tracking that arrives by
-inheritance; keep the tracking you chose.
+Do not confuse an inherited trap with a deliberate treatment. `.mud-tooltip` in the
+bridge *sets* `.02em` on purpose: reset the tracking that arrives by inheritance,
+keep the tracking you chose. (`.mud-chip` once set `.07em` capitals to match `.tag`;
+both are sentence case and untracked now.)
 
 ### Bonus: `Align="Align.Right"` emits no class
 
@@ -211,8 +218,9 @@ symptom is numbers that do not line up down a column — subtle enough to ship.
 
 Mitigate by not depending on the hook: put `font-variant-numeric: tabular-nums` on
 **every** cell. Tabular figures cost nothing on text cells, and the column aligns
-whether or not the class arrives. Keep the `.mud-align-right` rule too, as the
-belt to that braces.
+whether or not the class arrives. `DeskGrid` also reads the request itself and puts
+`.deskgrid__end` on the heading and the cells together, so the two never disagree;
+the `.mud-align-right` rule stays for a Mud table written by hand.
 
 ### Bonus: MudBlazor's class names are not guessable
 
@@ -224,7 +232,8 @@ Two that cost real time:
   only if you actually click a header.
 - The snackbar's dismiss button is `.mud-snackbar-close-button`, **not**
   `MudAlert`'s `.mud-alert-close-button`. The two components share a look but not
-  a class name, and the wrong one is the one that reads as obvious.
+  a class name, and the wrong one is the one that reads as obvious. (The Desk no longer
+  renders a snackbar: its notices are its own, ADR 0028.)
 
 Inspect the rendered DOM. Do not infer a class name from a shared prefix.
 
@@ -270,7 +279,7 @@ Two safe ways to measure:
 
 ## Browser floor
 
-`color-mix(in oklab, …)` is used to derive washes from a base colour, which keeps
-a variant to two lines. It rules out engines older than **Chrome 111 / Safari
+`color-mix()` derives the washes and control fills (`in srgb`) and a few pressed and
+destructive fills (`in oklab`) from a base colour, which keeps a variant to two lines. It rules out engines older than **Chrome 111 / Safari
 16.2**. That was acceptable for a single-operator console; if it is not for you,
 substitute literal `rgba()` values at those sites.

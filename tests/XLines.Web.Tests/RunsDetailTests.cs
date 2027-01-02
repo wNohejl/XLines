@@ -21,7 +21,6 @@ public class RunsDetailTests : DeskTestContext
 {
     public RunsDetailTests()
     {
-        Services.AddScoped<DeskToasts>();
         Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new HangingDbFactory());
         Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton<HistoryBackfillService>();
@@ -81,9 +80,13 @@ public class RunsDetailTests : DeskTestContext
         var panel = Render(Run(1, RunStatus.Failed, "UFC: 3 asked, 0 answered.", "DbUpdateException: the write failed."));
 
         var cells = panel.FindAll(".deskgrid .trunc");
-        Assert.Equal(["UFC: 3 asked, 0 answered.", "DbUpdateException: the write failed."],
+        Assert.Equal(["UFC: 3 asked, 0 answered.", "Unexpected error: the write failed."],
             cells.Select(c => c.TextContent.Trim()));
         Assert.Contains("down", cells[1].ClassList);
+
+        // As recorded, it is the tooltip's, on a trigger that takes focus.
+        Assert.Equal("0", cells[1].GetAttribute("tabindex"));
+        Assert.Contains(panel.FindComponents<DeskTooltip>(), t => t.Instance.Text == "DbUpdateException: the write failed.");
     }
 
     [Fact]

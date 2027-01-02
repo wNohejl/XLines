@@ -17,7 +17,7 @@ namespace XLines.Web.Components.Panels;
 /// </summary>
 public partial class IncidentsPanel : PanelBase
 {
-    [Inject] private IServiceScopeFactory ScopeFactory { get; set; } = default!;
+    [Inject] private XLines.Web.Services.DeskScopes ScopeFactory { get; set; } = default!;
     [Inject] private DeskToasts Toasts { get; set; } = default!;
 
     protected override IReadOnlySet<string> Watches { get; } = new HashSet<string> { DataTopics.Alerts };
@@ -87,7 +87,10 @@ public partial class IncidentsPanel : PanelBase
         if (IncidentId is { } id)
             await SelectAsync(id);
         else
+        {
             _selected = null;
+            SyncUnsaved();
+        }
     }
 
     protected override string LoadSubject => "The incidents";
@@ -157,14 +160,18 @@ public partial class IncidentsPanel : PanelBase
             _noteError = null;
 
             // A note half-typed on one incident is not carried to the next, where Add would post it.
+            // Nor is a half-written analysis; but the same incident read again, after a note or a
+            // mitigation, keeps what is typed: the stored row does not hold it yet.
             if (shown != id)
+            {
                 _newNote = string.Empty;
+                _rootCause = _selected?.RootCause ?? string.Empty;
+                _corrective = _selected?.CorrectiveActions ?? string.Empty;
+            }
 
             if (_selected is not null)
             {
                 _timeline = IncidentService.Deserialise(_selected.Timeline);
-                _rootCause = _selected.RootCause ?? string.Empty;
-                _corrective = _selected.CorrectiveActions ?? string.Empty;
 
                 _rules = _selected.Alerts
                     .Select(a => a.RuleKey)
@@ -173,20 +180,32 @@ public partial class IncidentsPanel : PanelBase
                     .ToList();
             }
 
+            SyncUnsaved();
             Remember(_selected?.Id);
         }
         catch (Exception ex)
         {
             Log.LogError(ex, "Incident #{Id} did not open", id);
             _selected = null;
+            SyncUnsaved();
             Remember(null);
             Toasts.Fail("The incident did not open. Try again.");
         }
     }
 
+    /// <summary>
+    /// Tells the window whether the analysis holds words the incident does not, so closing it asks first.
+    /// </summary>
+    private void SyncUnsaved()
+        => MarkUnsaved(_selected is { } shown
+                       && ((_rootCause ?? string.Empty) != (shown.RootCause ?? string.Empty)
+                           || (_corrective ?? string.Empty) != (shown.CorrectiveActions ?? string.Empty)),
+            "this root-cause analysis");
+
     private void BackToList()
     {
         _selected = null;
+        SyncUnsaved();
         Remember(null);
     }
 
@@ -214,13 +233,20 @@ public partial class IncidentsPanel : PanelBase
         window.TitleOverride = null;
     }
 
+    // One flag a write: a second press while the first is being stored would store it twice.
+    private bool _noteBusy;
+    private bool _resolveBusy;
+    private bool _mitigateBusy;
+
     private async Task AddNoteAsync()
     {
         if (!Manager.Access.CanOperate)
             return;
 
-        if (_selected is null)
+        if (_selected is null || _noteBusy)
             return;
+
+        _noteBusy = true;
 
         try
         {
@@ -237,6 +263,10 @@ public partial class IncidentsPanel : PanelBase
             Log.LogError(ex, "A note was not added to incident #{Id}", _selected?.Id);
             _noteError = "The note was not saved. Try again.";
         }
+        finally
+        {
+            _noteBusy = false;
+        }
     }
 
     private async Task ResolveAsync()
@@ -244,8 +274,10 @@ public partial class IncidentsPanel : PanelBase
         if (!Manager.Access.CanOperate)
             return;
 
-        if (_selected is null)
+        if (_selected is null || _resolveBusy)
             return;
+
+        _resolveBusy = true;
 
         try
         {
@@ -283,6 +315,10 @@ public partial class IncidentsPanel : PanelBase
             Log.LogError(ex, "Incident #{Id} was not resolved", _selected?.Id);
             _error = "The incident was not saved. Try again.";
         }
+        finally
+        {
+            _resolveBusy = false;
+        }
     }
 
     private async Task MitigateAsync()
@@ -290,8 +326,10 @@ public partial class IncidentsPanel : PanelBase
         if (!Manager.Access.CanOperate)
             return;
 
-        if (_selected is null)
+        if (_selected is null || _mitigateBusy)
             return;
+
+        _mitigateBusy = true;
 
         try
         {
@@ -307,6 +345,10 @@ public partial class IncidentsPanel : PanelBase
             Log.LogError(ex, "Incident #{Id} was not marked mitigated", _selected?.Id);
             _error = "The incident was not updated. Try again.";
         }
+        finally
+        {
+            _mitigateBusy = false;
+        }
     }
 
     private static DeskState StatusState(IncidentStatus status) => status switch
@@ -320,10 +362,5 @@ public partial class IncidentsPanel : PanelBase
     private static DeskState SeverityState(AlertSeverity severity)
         => severity == AlertSeverity.Critical ? DeskState.Negative : DeskState.Warning;
 
-    private static string Duration(TimeSpan t) => t.TotalMinutes switch
-    {
-        < 60 => $"{t.TotalMinutes:F0}m",
-        < 1440 => $"{t.TotalHours:F1}h",
-        _ => $"{t.TotalDays:F1}d"
-    };
+    private static string Duration(TimeSpan t) => XLines.Core.Analytics.Durations.Short(t);
 }

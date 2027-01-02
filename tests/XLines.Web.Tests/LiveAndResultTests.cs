@@ -185,16 +185,6 @@ public class LiveAndResultTests : DeskTestContext
 
         return css[start..(i - 1)];
     }
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "CLAUDE.md")))
-            dir = dir.Parent;
-
-        return dir?.FullName ?? throw new InvalidOperationException("repo root not found");
-    }
 }
 
 /// <summary>A game's state reads in sentence case, the same word on the Board and the Team log.</summary>

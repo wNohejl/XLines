@@ -21,7 +21,6 @@ public class BoardStatsSourceTests : WagerTestContext
 {
     public BoardStatsSourceTests()
     {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
         Services.AddSingleton<RangePull>();
         Services.AddScoped<XLines.Desk.DeskJobRunner>();
     }
@@ -46,7 +45,7 @@ public class BoardStatsSourceTests : WagerTestContext
     {
         var panel = Render(StatsPort.None);
 
-        Assert.Contains("enter your free Odds API key in Ops → Odds feeds", Empty(panel));
+        Assert.Contains("enter your free Odds API key in Ops → The Odds API key", Empty(panel));
         Assert.Equal("Open Ops", panel.Find(".empty button").TextContent.Trim());
     }
 

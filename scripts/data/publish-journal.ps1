@@ -67,7 +67,6 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-function Invoke-Native([scriptblock]$Block) { $ErrorActionPreference = "Continue"; & $Block }
 . (Join-Path (Split-Path $PSScriptRoot -Parent) '_pg.ps1')
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $private = Join-Path (Join-Path $root 'data') 'personal'

@@ -228,7 +228,7 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
         // The injury report is ESPN's (ADR 0024): a visitor's starter is read from the lines
         // alone, as if no report named anyone.
         var injuries = Tier.CanSeePersonalUseSources
-            ? CurrentInjuries(rows.Select(r => (r.FullName, r.InjuryStatus, r.InjuryNote, r.InjuryUpdatedAt)), now)
+            ? BoardComposer.CurrentInjuries(rows.Select(r => (r.FullName, r.InjuryStatus, r.InjuryNote, r.InjuryUpdatedAt)), now)
             : new Dictionary<string, (string Status, string? Note)>(StringComparer.OrdinalIgnoreCase);
 
         return (lines, injuries);
@@ -236,12 +236,6 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
 
     /// <summary>No report: what a game already started is read with, since it was started by whoever started it.</summary>
     private static readonly Dictionary<string, (string Status, string? Note)> NoInjuries = new();
-
-    /// <summary>The injury report's current word on each named player: <see cref="BoardComposer.CurrentInjuries"/>.</summary>
-    public static Dictionary<string, (string Status, string? Note)> CurrentInjuries(
-        IEnumerable<(string FullName, string? Status, string? Note, DateTimeOffset? UpdatedAt)> players,
-        DateTimeOffset now)
-        => BoardComposer.CurrentInjuries(players, now);
 
     /// <summary>
     /// When each league was last priced: its newest scan, or its last successful lines pull,
@@ -286,8 +280,8 @@ public class BoardService(XLinesDbContext db, IDataTier? tier = null, TimeProvid
     }
 
     /// <summary>
-    /// The job key of a one-league lines pull, less the league. Mirrors
-    /// <c>IngestionJobs.OddsLinesPrefix</c>, which this project cannot reference.
+    /// The job key of a one-league lines pull, less the league. Defined here because
+    /// this project cannot reference Ingestion; <c>JobKeys.OddsLinesPrefix</c> is this constant.
     /// </summary>
     public const string OddsLinesJobPrefix = "odds:lines:";
 

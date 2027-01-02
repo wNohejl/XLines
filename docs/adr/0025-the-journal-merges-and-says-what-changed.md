@@ -6,6 +6,9 @@
 journal belongs to, and [ADR 0023](0023-one-database-two-desks.md), whose "separate development"
 option — a Postgres on each machine — is the case this ADR serves.
 
+**Extended by:** [ADR 0035](0035-one-database-one-owner-and-a-signature-on-what-leaves-it.md), which stamps the
+journal file with its owner, signs it, and refuses another owner's file or a changed one on import.
+
 ## Context
 
 The developer works on a desktop and a laptop, each with its own Docker Postgres. Market data
@@ -129,7 +132,9 @@ instruction to export again from the machine that has the journal.
   Settings are few, and their one removal (the polling switch going back to configuration) does
   not travel anyway.
 - `restore-data.ps1` still drops the schema, journal included; its refusal now says to publish
-  the journal first and restore it after. A machine's transfer log is lost with it, and the
+  the journal first and restore it after. Since 2026-12-31 it also refuses under `-Force` while the
+  database holds an entry, parlay or tombstone newer than `data/personal/journal.json` has, compared
+  by `SyncId` and time; `-DiscardJournal` overrides it. Settings are not compared. A machine's transfer log is lost with it, and the
   restore's own row is the first of the new log.
 - The audit only grows. At a few rows per bet it stays small. Pruning it, and a window that reads
   it, are later work.

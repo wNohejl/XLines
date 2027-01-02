@@ -84,7 +84,7 @@ public static class JobKeys
     /// it is one price per league in season. Naming the sport in the job is what lets the menu
     /// quote a real cost and lets an operator spend on the league they are actually working.
     /// </summary>
-    public const string OddsLinesPrefix = "odds:lines:";
+    public const string OddsLinesPrefix = XLines.Data.CrossReference.BoardService.OddsLinesJobPrefix;
 
     /// <summary>
     /// One league's prices from the second source, SportsGameOdds (ADR 0033), e.g.

@@ -5,6 +5,7 @@
 @using XLines.Web.Services
 @inherits PanelBase
 @inject IPlayerData Data
+@inject DeskToasts Toasts
 
 @*
     A player on their own — the bottom of the drilldown chain, and until now the piece that was
@@ -32,7 +33,16 @@
     <PanelLoadFailure Message="@LoadError" OnRetry="RetryAsync" />
 }
 
-@if (_player is null)
+@if (_player is null && Loaded)
+{
+    @* Read, and not there: a saved window whose player went with a data restore. The placeholder
+       would stand for good. *@
+    @if (!Failed)
+    {
+        <EmptyState>This player is no longer on record.</EmptyState>
+    }
+}
+else if (_player is null)
 {
     @if (!Failed)
     {
@@ -409,8 +419,17 @@ else
 
     private async Task OpenGameAsync(int gameId)
     {
-        if (await Data.RowAsync(gameId) is { } row)
-            Manager.OpenGame(row.Game, WindowId);
+        // Caught here: an exception out of a click ends the whole window.
+        try
+        {
+            if (await Data.RowAsync(gameId) is { } row)
+                Manager.OpenGame(row.Game, WindowId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Game {Game} did not open", gameId);
+            Toasts.Fail("The game did not open. Try again.");
+        }
     }
 
     /// <summary>

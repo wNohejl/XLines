@@ -4,6 +4,7 @@ using XLines.Core.Entities;
 using XLines.Data;
 using XLines.Data.Changes;
 using XLines.Ingestion.Services;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -37,14 +38,6 @@ public class GamecastWriterTests(PostgresFixture fixture)
     }
 
     private sealed record Seeded(int GameId, int HomeTeamId, int AwayTeamId, string SourceKey);
-
-    /// <summary>A clock the test moves, so a row's stamp can be told from the one before it.</summary>
-    private sealed class ManualClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 
     /// <summary>A fresh context, the way each poll gets one.</summary>
     private XLinesDbContext Context(params IInterceptor[] interceptors)
@@ -182,7 +175,7 @@ public class GamecastWriterTests(PostgresFixture fixture)
             Plays = [Play("4018730321001", 1001, "40187303201", "24") with { YardsAfterCatch = 4 }]
         };
         var first = new DateTimeOffset(2026, 11, 1, 21, 0, 0, TimeSpan.Zero);
-        var clock = new ManualClock(first);
+        var clock = new PinnedClock(first);
 
         await using (var db = Context())
             await new GamecastWriter(db, clock).WriteAsync(seeded.GameId, seeded.SourceKey, gamecast, CancellationToken.None);
@@ -407,7 +400,7 @@ public class GamecastWriterTests(PostgresFixture fixture)
     {
         var seeded = await SeedAsync();
         var first = new DateTimeOffset(2026, 11, 1, 21, 0, 0, TimeSpan.Zero);
-        var clock = new ManualClock(first);
+        var clock = new PinnedClock(first);
 
         await using (var db = Context())
             await new GamecastWriter(db, clock).WriteAsync(seeded.GameId, seeded.SourceKey, Gamecast(), CancellationToken.None);

@@ -20,7 +20,7 @@ namespace XLines.Web.Components.Panels;
 /// </summary>
 public partial class OddsPanel
 {
-    [Inject] private IServiceScopeFactory ScopeFactory { get; set; } = default!;
+    [Inject] private XLines.Web.Services.DeskScopes ScopeFactory { get; set; } = default!;
 
     [Inject] private IServiceProvider Provider { get; set; } = default!;
 

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
+using XLines.Core.Entities;
 using XLines.Data;
 
 namespace XLines.Tests.Support;
@@ -46,9 +47,44 @@ public static class TestDatabases
 
         var connection = new NpgsqlConnectionStringBuilder(fixtureConnection) { Database = name }.ConnectionString;
 
-        await using var db = new XLinesDbContext(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(connection).Options);
+        await using var db = Context(connection);
         await Initializer(db).InitialiseAsync();
 
         return connection;
+    }
+
+    /// <summary>A context on a database by its connection string, with nothing added to it.</summary>
+    public static XLinesDbContext Context(string connection)
+        => new(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(connection).Options);
+
+    /// <summary>A month's spend recorded against The Odds API's prices row, as a run of this month would.</summary>
+    public static async Task SpendAsync(string connection, int credits)
+    {
+        await using var db = Context(connection);
+        db.IngestionRuns.Add(new IngestionRun
+        {
+            SourceId = await db.Sources.Where(s => s.Key == SourceAccounts.TheOddsApi).Select(s => s.Id).SingleAsync(),
+            JobKey = "odds:lines:mlb",
+            StartedAt = EarlierThisMonth(TimeSpan.FromMinutes(30)),
+            FinishedAt = EarlierThisMonth(TimeSpan.FromMinutes(30)),
+            Status = RunStatus.Success,
+            RequestsMade = 1,
+            CreditsSpent = credits
+        });
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// A moment roughly <paramref name="ago"/> in the past, but never earlier than the first of
+    /// the month: credit budgets reset monthly, so spend seeded at "now minus a while" lands in
+    /// last month when the suite runs just after a reset, reads as zero, and the test fails on a
+    /// date rather than on a behaviour.
+    /// </summary>
+    public static DateTimeOffset EarlierThisMonth(TimeSpan ago)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var monthStart = XLines.Data.MonthlyCredits.MonthStart(now);
+
+        return now - ago < monthStart ? monthStart : now - ago;
     }
 }

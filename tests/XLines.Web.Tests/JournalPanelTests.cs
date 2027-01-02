@@ -26,7 +26,6 @@ public class JournalPanelTests : WagerTestContext
     public JournalPanelTests()
     {
         Services.AddSingleton(_journal);
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new JournalParlayTests.NoDatabase());
     }
 
     /// <summary>

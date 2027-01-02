@@ -128,6 +128,37 @@ public class GamePickerTests : WagerTestContext
         Assert.Contains("No game", options[2].TextContent);
     }
 
+    /// <summary>Typed past, the list is still the last search's: Enter must not pick from it.</summary>
+    [Fact]
+    public async Task Enter_waits_for_the_search_that_answers_the_text()
+    {
+        var picked = new List<int?>();
+        var cut = Picker(picked);
+        Type(cut, "ste");
+
+        Data.SearchGate = new TaskCompletionSource();
+        cut.Find("input").Input("ravens");
+        await cut.Find("input").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+
+        Assert.Empty(picked);
+        Data.SearchGate.SetResult();
+    }
+
+    [Fact]
+    public async Task A_search_that_fails_says_so_and_Enter_runs_it_again()
+    {
+        var cut = Picker(offerNoGame: true);
+        Data.SearchFailWith = new InvalidOperationException("no database");
+
+        cut.Find("input").Input("ste");
+        cut.WaitForAssertion(() => Assert.Contains("Search did not run. Try again.", cut.Find("[role=listbox]").TextContent), Settle);
+
+        Data.SearchFailWith = null;
+        await cut.Find("input").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("[role=option]").Count), Settle);
+    }
+
     [Fact]
     public async Task A_click_on_an_option_picks_it()
     {

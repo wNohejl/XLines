@@ -74,7 +74,7 @@ internal static class JobSupport
     public static string NoScheduleSource(SourceRegistry registry)
         => registry.Espn is not null
             ? "ESPN is the stats source on this host; its own jobs fetch schedules and scores."
-            : "No Odds API key is held. Enter your free key in Ops → Odds feeds.";
+            : "No Odds API key is held. Enter your free key under Ops → The Odds API key.";
 
     /// <summary>
     /// Schedules and, when asked, box scores.

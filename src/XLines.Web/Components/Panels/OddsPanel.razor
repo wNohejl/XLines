@@ -196,10 +196,21 @@ else
        the last read did not fail. *@
     @if (Loaded && !Failed && !_turning)
     {
-        <EmptyState Kind="EmptyStateKind.Filtered">
-            No stored prices for this game and market. Try another market, or open the game: once
-            it starts, its moves are folded into one closing line, which the Game window shows.
-        </EmptyState>
+        @if (_gameId is null && _games.Count == 0)
+        {
+            <EmptyState Kind="EmptyStateKind.New">No game has prices on record yet. Pull lines to start.</EmptyState>
+        }
+        else if (_gameId is null)
+        {
+            <EmptyState Kind="EmptyStateKind.New">Choose a game above to see its prices.</EmptyState>
+        }
+        else
+        {
+            <EmptyState Kind="EmptyStateKind.Filtered">
+                No stored prices for this game and market. Try another market, or open the game: once
+                it starts, its moves are folded into one closing line, which the Game window shows.
+            </EmptyState>
+        }
     }
 }
 else
@@ -228,7 +239,7 @@ else
         <PriceStanding Rows="_rows" Side="@SideOffer" Other="@OtherOffer"
                        SideName="@SideName(_side)" OtherName="@SideName(OtherSide)"
                        ShowBooks="@(!AnyMoves)" Expanded="@_expanded.Contains(_market)" ExpandedChanged="@((bool open) => SetExpanded(open))" Closing="@(_board?.PricesAreClosing == true)"
-                       Scheduled="@(_scheduled == true)"
+                       Scheduled="@_scheduled"
                        PullLabel="@PullLabel" PullUnavailable="@PullUnavailable" OnPull="PullAsync" Polled="_polled" />
 
         @if (AnyMoves)

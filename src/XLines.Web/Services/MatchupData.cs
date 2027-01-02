@@ -24,7 +24,7 @@ public interface IMatchupData
 }
 
 /// <summary>The seam over the real services, a scope per read.</summary>
-public sealed class MatchupData(IServiceScopeFactory scopes) : IMatchupData
+public sealed class MatchupData(DeskScopes scopes) : IMatchupData
 {
     public Task<BoardRow?> RowAsync(int gameId, CancellationToken ct = default)
         => scopes.InScopeAsync<BoardService, BoardRow?>(board => board.GetRowAsync(gameId, ct));

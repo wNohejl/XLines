@@ -71,15 +71,6 @@ public class RetiredSourceCleanupTests(PostgresFixture fixture)
 
         db.IngestionRuns.AddRange(Run(odds.Id, stale), Run(stats.Id, stale));
 
-        db.KpiDailies.Add(new KpiDaily
-        {
-            Day = DateOnly.FromDateTime(stale.UtcDateTime),
-            SourceId = stats.Id,
-            FreshnessMinutes = 50_000,
-            SuccessRate = 1,
-            RunCount = 1
-        });
-
         // The alert from the screenshot: one critical slot spent on a fixture feed.
         db.Alerts.Add(new Alert
         {
@@ -96,7 +87,6 @@ public class RetiredSourceCleanupTests(PostgresFixture fixture)
 
         Assert.False(await db.Sources.AnyAsync(s => s.Key == "demo" || s.Key == "demo-stats"));
         Assert.False(await db.IngestionRuns.AnyAsync(r => r.SourceId == odds.Id || r.SourceId == stats.Id));
-        Assert.False(await db.KpiDailies.AnyAsync(k => k.SourceId == stats.Id));
 
         // The stale critical goes with the source that raised it. Resolving it instead would
         // leave a resolved alert pointing at a source id nothing can explain.

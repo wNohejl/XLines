@@ -49,7 +49,6 @@ public partial class BoardWager
                 ? "Needs a description of the bet."
                 : _typed.Waiting(_market, HasLine))
            : _stake <= 0 && !Parlaying ? "Needs a stake above zero."
-           : _offer is { IsClosing: true } ? null
            : null;
 
     /// <summary>
@@ -96,20 +95,25 @@ public partial class BoardWager
             if (_linesJob is not { Available: true } job || Row?.Game.Sport is not { } sport)
                 return null;
 
-            var league = sport.Key.ToUpperInvariant();
-            return job.EstimatedCredits > 0 ? $"Pull {league} lines · {job.EstimatedCredits} credits" : $"Pull {league} lines";
+            return Checks.PullLabel(job, sport.Key);
         }
     }
 
     private async Task PullAsync()
     {
-        if (_linesJob is not { Available: true } job || _pulling)
+        if (_linesJob is not { Available: true } job || _pulling || !Manager.Access.CanOperate)
             return;
 
         _pulling = true;
 
         try
         {
+            // The job's own question, as the toolbar's menu asks it: a pull that costs more than
+            // a trifle, or reaches into the reserve, is agreed to before a credit is spent.
+            if (job.Confirm is { } question
+                && !await Alerts.ConfirmAsync("Spend credits?", confirmLabel: "Pull", message: question))
+                return;
+
             var outcome = await Data.RunJobAsync(job.Key);
 
             if (outcome.Succeeded)

@@ -64,7 +64,6 @@ public static class XLinesTelemetry
         public const string Job = "xlines.job";
         public const string Sport = "xlines.sport";
         public const string Status = "xlines.status";
-        public const string Rule = "xlines.rule";
         public const string Dimension = "xlines.budget_dimension";
     }
 }

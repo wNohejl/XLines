@@ -32,7 +32,6 @@ public class OperatorWriteGuardTests : DeskTestContext
     public OperatorWriteGuardTests()
     {
         Services.AddSingleton<IDeskAccess>(new Visitor());
-        Services.AddScoped<DeskToasts>();
 
         // Every write asks its scope for one of these first; both refuse, and both are counted.
         Services.AddScoped<XLinesDbContext>(_ =>
@@ -73,6 +72,7 @@ public class OperatorWriteGuardTests : DeskTestContext
             new() { Id = 7, RuleKey = "stale", Severity = AlertSeverity.Critical, Message = "Stale", TriggeredAt = DateTimeOffset.UnixEpoch }
         });
         Set(panel.Instance, "_injectable", new List<Source> { new() { Id = 1, Key = "theoddsapi", Name = "The Odds API" } });
+        Set(panel.Instance, "_journalAhead", new XLines.Ingestion.Services.JournalAhead(3, 1, DateTime.UnixEpoch, null));
         PanelProbe.MarkLoaded(panel.Instance);
         panel.Render();
         return panel;
@@ -86,6 +86,7 @@ public class OperatorWriteGuardTests : DeskTestContext
         Assert.DoesNotContain(panel.FindAll("button"), b => b.TextContent.Trim() is "Evaluate now" or "Open incident");
         Assert.DoesNotContain("On-call drill", panel.Markup);
         Assert.Empty(panel.FindAll("input[type=password]"));
+        Assert.DoesNotContain("not exported", panel.Markup);
     }
 
     [Theory]

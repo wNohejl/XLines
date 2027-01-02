@@ -313,7 +313,7 @@
     }
 
     /// <summary>Open it, or go to it. Focus restores a collapsed column on the way.</summary>
-    private void Press(Item item)
+    private async Task Press(Item item)
     {
         // The drawer has done its job once a key inside it is pressed.
         _pinned = null;
@@ -322,6 +322,23 @@
             Manager.Focus(item.Open.Id);
         else if (item.Definition is not null)
             Manager.Open(item.Definition);
+
+        // Focus was on the pressed key, inside the drawer, and a drawer stays open while it holds
+        // focus: it hung over the window it had just opened until a press landed somewhere else.
+        // Its group key takes focus instead, as it does on Escape.
+        var index = CatalogueGroups.FindIndex(g => g[0].Definition?.Group == item.Definition?.Group);
+
+        if (index >= 0 && index < _groupRefs.Length)
+        {
+            try
+            {
+                await _groupRefs[index].FocusAsync();
+            }
+            catch (InvalidOperationException)
+            {
+                // Not attached yet in a test renderer.
+            }
+        }
     }
 
     // The drawer stays open on a close: the row is still there, now as a closed key, and the next
@@ -408,10 +425,19 @@
         })
         .First();
 
+    // The dot on a group key is a colour and hidden from a reader, so a window that wants looking at
+    // is said here in the words its tab uses (WindowTabs).
+    private static string Attention(PulseState pulse) => pulse switch
+    {
+        PulseState.Critical => " (needs attention)",
+        PulseState.Warn => " (has a warning)",
+        _ => string.Empty
+    };
+
     private static string GroupTip(string group, List<Item> open)
         => open.Count == 0
             ? $"{group} windows"
-            : $"{group} — open: {string.Join(", ", open.Select(i => i.Title))}";
+            : $"{group} — open: {string.Join(", ", open.Select(i => i.Title + Attention(i.Open!.Pulse)))}";
 
     private async Task OnKeyDown(KeyboardEventArgs e, int pressedOn)
     {

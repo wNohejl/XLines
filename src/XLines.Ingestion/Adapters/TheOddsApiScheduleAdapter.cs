@@ -142,7 +142,7 @@ public sealed class TheOddsApiScheduleAdapter(
         {
             return await ReadAsync(response, sportKey, scores, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             throw new OddsFetchFailedException(
                 $"{SourceKey}: {sportKey} answered and could not be read ({ex.GetType().Name}: {ex.Message}).",

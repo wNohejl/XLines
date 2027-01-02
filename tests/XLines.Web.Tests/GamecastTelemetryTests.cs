@@ -629,7 +629,7 @@ public class GamecastTelemetryTests
     }
 
     /// <summary>
-    /// Five points either way is told in words; ten is big, and marked on the field — both on the
+    /// Five points either way is told in words; ten is big — both on the
     /// whole points printed, so 9.6, printed "+10", is big, and 4.4, printed "+4", is not told.
     /// </summary>
     [Theory]
@@ -648,23 +648,6 @@ public class GamecastTelemetryTests
         Assert.Equal(big, GamecastTelemetry.IsBig(swing));
     }
 
-    /// <summary>
-    /// The field marks every swing of ten or more, and the drive's single biggest when it is five
-    /// or more: a drive whose biggest play moved it seven points still shows which play that was.
-    /// </summary>
-    [Fact]
-    public void The_field_marks_every_big_swing_and_the_drive_s_biggest_from_five()
-    {
-        Assert.Equal(new long[] { 2, 4 }, GamecastTelemetry.FlaggedSwings([(1, 3d), (2, -12d), (3, null), (4, 10d)]).Order());
-        Assert.Equal(new long[] { 3 }, GamecastTelemetry.FlaggedSwings([(1, 3d), (2, -4d), (3, 7d), (4, -7d)]).Order());
-        Assert.Empty(GamecastTelemetry.FlaggedSwings([(1, 3d), (2, -4.4d), (3, null)]));
-
-        // On the points printed: a 9.6 is a ten, and a drive's biggest of 4.6 prints as a five.
-        Assert.Equal(new long[] { 2 }, GamecastTelemetry.FlaggedSwings([(1, 3d), (2, 9.6d)]).Order());
-        Assert.Equal(new long[] { 2 }, GamecastTelemetry.FlaggedSwings([(1, 3d), (2, -4.6d)]).Order());
-        Assert.Empty(GamecastTelemetry.FlaggedSwings([]));
-    }
-
     [Fact]
     public void The_line_under_the_field_ends_with_a_notable_swing_naming_the_side_that_gained()
     {
@@ -681,7 +664,7 @@ public class GamecastTelemetryTests
         Assert.Equal(words, GamecastTelemetry.PlayWords(play, null, "WSH", "PHI"));
     }
 
-    // ---- The swings' labels on the field ----------------------------------------------------------
+    // ---- A last drive of big swings, which the field's own tests draw -----------------------------
 
     private static GamecastPlay Snap(long sequence, string type, string text, int start, int end, double win, bool scoring = false)
         => FakeGamecastData.Play(sequence, 1, text, scoring: scoring, win: win) with
@@ -708,142 +691,6 @@ public class GamecastTelemetryTests
         Snap(5, "Pass Incompletion", "J.Daniels spiked the ball to stop the clock.", 92, 92, .907),
         Snap(6, "Field Goal Good", "Z.Gonzalez 26 yard field goal is GOOD", 92, 92, 1.0, scoring: true),
     ];
-
-    private static IReadOnlyList<SwingLabel> LabelsOf(IReadOnlyList<GamecastPlay> plays, string? result, int? endYardLine, out (string, double, double)? resultAt)
-    {
-        var arcs = GamecastTelemetry.DriveArcs(plays, homeOffence: true);
-        var bySequence = plays.ToDictionary(p => p.Sequence);
-        var swings = GamecastTelemetry.WinSwings(plays);
-        double? SwingOf(long sequence) => swings.TryGetValue(bySequence[sequence].Id, out var s) ? s : null;
-
-        var flagged = GamecastTelemetry.FlaggedSwings(arcs.Where(GamecastTelemetry.CarriesSwing).Select(a => (a.Sequence, SwingOf(a.Sequence))));
-        resultAt = result is not null && endYardLine is { } end
-            ? (result, GamecastTelemetry.ResultX(FieldGeometry.X(end)), GamecastTelemetry.ResultY(arcs[^1].ToY))
-            : null;
-
-        return GamecastTelemetry.SwingLabels(arcs, flagged, SwingOf, "WSH", "CIN", resultAt);
-    }
-
-    /// <summary>
-    /// The drive above, laid out: the two completions are named, the spikes on their ends are not
-    /// (a snap for nothing carries no label), and no label's box meets another's or the result's.
-    /// </summary>
-    [Fact]
-    public void A_last_drive_s_swings_are_laid_out_so_no_label_meets_another_or_the_result()
-    {
-        var labels = LabelsOf(LastDrive, "Field Goal", 92, out var resultAt);
-
-        Assert.Equal(new[] { "WSH +23", "WSH +52" }, labels.Select(l => l.Text));
-        Assert.Equal(new long[] { 2, 4 }, labels.Select(l => l.Sequence));
-        Assert.True(labels.Single(l => l.Sequence == 4).Lead);
-        Assert.All(labels, l => Assert.True(l.Big));
-
-        var (text, x, y) = resultAt!.Value;
-        var boxes = labels.Select(l => GamecastTelemetry.TextBox(l.Text, l.X, l.Y)).Append(GamecastTelemetry.TextBox(text, x, y)).ToList();
-        for (var i = 0; i < boxes.Count; i++)
-        {
-            for (var j = i + 1; j < boxes.Count; j++)
-                Assert.False(boxes[i].Intersects(boxes[j]), $"{boxes[i]} meets {boxes[j]}");
-        }
-
-        // The +52 ended where the result is named under the end, so it is set over the end instead.
-        var lead = labels.Single(l => l.Sequence == 4);
-        Assert.True(lead.Y < GamecastTelemetry.Middle, $"lead at {lead.Y}");
-    }
-
-    /// <summary>
-    /// A fourth-down incompletion that turns the game: its ball stays at the snap, the end of the
-    /// play before, but its throw is drawn on to a cross, and the label is set by the cross — the
-    /// arc carries where it was thrown to — not beside the previous play's end.
-    /// </summary>
-    [Fact]
-    public void An_incompletion_s_swing_is_set_by_its_cross_not_by_the_play_before()
-    {
-        GamecastPlay[] plays =
-        [
-            Snap(1, "Rush", "B.Robinson left end to WSH 40 for 12 yards", 28, 40, .50),
-            Snap(2, "Pass Incompletion", "J.Daniels pass incomplete deep right intended for T.McLaurin", 40, 40, .36),
-        ];
-
-        var arcs = GamecastTelemetry.DriveArcs(plays, homeOffence: true);
-        var thrown = arcs[1];
-        Assert.Equal(DriveArcKind.Incomplete, thrown.Kind);
-        Assert.Equal(thrown.From, thrown.To);
-        Assert.NotNull(thrown.ThrowX);
-        Assert.NotNull(thrown.ThrowY);
-        Assert.True(Math.Abs(thrown.ThrowX!.Value - thrown.To) > 10, $"thrown to {thrown.ThrowX}, from {thrown.To}");
-        Assert.Equal((thrown.ThrowX.Value, thrown.ThrowY!.Value), GamecastTelemetry.SwingAnchor(thrown));
-        Assert.Null(arcs[0].ThrowX);
-        Assert.Equal((arcs[0].To, arcs[0].ToY), GamecastTelemetry.SwingAnchor(arcs[0]));
-
-        var label = Assert.Single(LabelsOf(plays, result: null, endYardLine: null, out _));
-        Assert.Equal(2, label.Sequence);
-        Assert.Equal("CIN +14", label.Text);
-        Assert.Equal(GamecastTelemetry.SwingLabelX(thrown.ThrowX.Value), label.X, 6);
-        Assert.Equal(GamecastTelemetry.SwingGap, Math.Abs(label.Y - thrown.ThrowY.Value), 6);
-    }
-
-    /// <summary>
-    /// Many big swings crowded together: the biggest are kept first, at most three, a play ending on
-    /// a kept play's spot is left off, and every kept box is clear of every other and of the result.
-    /// </summary>
-    [Fact]
-    public void Crowded_swings_keep_the_biggest_three_clear_of_one_another()
-    {
-        DriveArc At(long sequence, double to, double toY, int? firstDownOn = null)
-            => new(sequence, to + 5, to, toY, toY, DriveArcKind.Run, false, false, Latest: false, Path: "M 0 0", FirstDownOn: firstDownOn);
-
-        var arcs = new[]
-        {
-            At(1, 60, 24),
-            At(2, 60.5, 24.5),                 // the same spot as play 1, a bigger swing
-            At(3, 64, 24),
-            At(4, 58, 18, firstDownOn: 3),     // a conversion's down over its end
-            At(5, 62, 30),
-            At(6, 61, 27),
-        };
-        var swings = new Dictionary<long, double> { [1] = 12, [2] = -30, [3] = 15, [4] = 20, [5] = 11, [6] = 25 };
-        var result = ("Touchdown", 62d, 27.4d);
-
-        var labels = GamecastTelemetry.SwingLabels(arcs, swings.Keys.ToHashSet(), s => swings[s], "WSH", "CIN", result);
-
-        Assert.InRange(labels.Count, 1, GamecastTelemetry.MaxSwingLabels);
-        Assert.Contains(labels, l => l.Sequence == 2 && l.Lead && l.Text == "CIN +30");
-        Assert.DoesNotContain(labels, l => l.Sequence == 1);
-        Assert.Equal(labels.OrderBy(l => l.Sequence).Select(l => l.Sequence), labels.Select(l => l.Sequence));
-
-        var boxes = labels.Select(l => GamecastTelemetry.TextBox(l.Text, l.X, l.Y))
-            .Append(GamecastTelemetry.TextBox(result.Item1, result.Item2, result.Item3))
-            .Append(GamecastTelemetry.TextBox("3", 58, 18 - GamecastTelemetry.ConversionGap))
-            .ToList();
-        for (var i = 0; i < boxes.Count; i++)
-        {
-            for (var j = i + 1; j < boxes.Count; j++)
-                Assert.False(boxes[i].Intersects(boxes[j]), $"{boxes[i]} meets {boxes[j]}");
-        }
-
-        Assert.All(labels, l => Assert.InRange(l.Y, 1.5, GamecastTelemetry.BandTop - 1));
-    }
-
-    /// <summary>A label sits under its end, over it where under is taken, and never on a snap for nothing.</summary>
-    [Fact]
-    public void A_swing_s_label_sits_under_its_end_else_over_it_and_never_on_a_snap_for_nothing()
-    {
-        var run = new DriveArc(1, 70, 60, 24, 24, DriveArcKind.Run, false, false, Latest: true, Path: "M 70 24 L 60 24");
-        var spike = run with { Sequence = 2, Kind = DriveArcKind.NoGain, Path = null };
-
-        var alone = Assert.Single(GamecastTelemetry.SwingLabels([run], new HashSet<long> { 1 }, _ => 14, "WSH", "CIN"));
-        Assert.Equal((60d, 27d), (alone.X, alone.Y));
-
-        var underTaken = Assert.Single(GamecastTelemetry.SwingLabels([run], new HashSet<long> { 1 }, _ => 14, "WSH", "CIN", ("Touchdown", 60, 27.4)));
-        Assert.Equal(21, underTaken.Y);
-
-        Assert.False(GamecastTelemetry.CarriesSwing(spike));
-        Assert.Empty(GamecastTelemetry.SwingLabels([spike], new HashSet<long> { 2 }, _ => 14, "WSH", "CIN"));
-
-        Assert.Equal(GamecastTelemetry.SwingInset, GamecastTelemetry.SwingLabelX(2));
-        Assert.Equal(FieldGeometry.Width - GamecastTelemetry.SwingInset, GamecastTelemetry.SwingLabelX(119));
-    }
 
     /// <summary>
     /// A drive's net swing is the probability after its last play that holds one less the value

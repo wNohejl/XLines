@@ -31,7 +31,6 @@ public class HeldGamesRefreshTests : WagerTestContext
     public HeldGamesRefreshTests()
     {
         Services.AddSingleton(_journal);
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new JournalParlayTests.NoDatabase());
     }
 
     private DeskSignals Signals => Services.GetRequiredService<DeskSignals>();

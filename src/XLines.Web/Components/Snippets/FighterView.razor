@@ -2,7 +2,7 @@
 @using XLines.Core.Contracts
 @using XLines.Data.CrossReference
 @using XLines.Ingestion.Services
-@inject IServiceScopeFactory ScopeFactory
+@inject XLines.Web.Services.DeskScopes ScopeFactory
 @inject DeskJobRunner Runner
 @inject IDeskAccess Access
 @implements IDisposable
@@ -55,13 +55,13 @@ else
         }
         else
         {
-            <FormGroup Title="Profile" Key="fighter-profile" Footer="@(Words($"From ESPN, {DisplayTime.Format(card.Profile.RefreshedAt, "d MMM yyyy")}."))">
+            <FormGroup Title="Profile" Key="fighter-profile" Footer="@(Words($"From ESPN, {DisplayTime.Format(card.Profile.RefreshedAt, "MMM d, yyyy")}."))">
                 @Fact("Record", card.Record)
                 @Fact("Nickname", card.Profile.Nickname is { } n ? $"“{n}”" : null)
                 @Fact("Weight class", card.Profile.WeightClass)
-                @Fact("Age", card.Age is { } age ? $"{age:0}" : null)
-                @Fact("Height", card.Profile.HeightInches is { } h ? $"{(int)h / 12}' {h % 12:0.#}\"" : null)
-                @Fact("Reach", card.Profile.ReachInches is { } r ? $"{r:0.#}\"" : null)
+                @Fact("Age", card.Age is { } age ? age.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : null)
+                @Fact("Height", card.Profile.HeightInches is { } h ? Height(h) : null)
+                @Fact("Reach", card.Profile.ReachInches is { } r ? r.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "\"" : null)
                 @Fact("Stance", card.Profile.Stance)
                 @Fact("Gym", card.Profile.Association)
                 @Fact("Country", card.Profile.Country)
@@ -91,7 +91,7 @@ else
         @if (card.History.Count > 0)
         {
             @* The card is the group: the log list inside it gives up its own frame (FighterView.razor.css). *@
-            <FormGroup Title="Every recorded fight" Key="fighter-fights" Enlargeable="true" Keys="@(Words(card.History.Count.ToString("N0")))"
+            <FormGroup Title="Every recorded fight" Key="fighter-fights" Enlargeable="true" Keys="@(Words(card.History.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)))"
                        Span="DeskCardSpan.Row" GroupClass="fighter__fights">
                 <div class="loglist">
                     @foreach (var fight in card.History)
@@ -100,7 +100,7 @@ else
                                         Open="@(_open == fight.Id)"
                                         OpenChanged="@((bool open) => _open = open ? fight.Id : _open == fight.Id ? null : _open)">
                             <Summary>
-                                <span class="logrow__date dim">@(fight.Date is { } fought ? DisplayTime.Format(fought, "d MMM yy") : null)</span>
+                                <span class="logrow__date dim">@(fight.Date is { } fought ? DisplayTime.Format(fought, "MMM d, yyyy") : null)</span>
                                 <ResultTag Result="@(fight.Result switch { "W" => ResultKind.Win, "L" => ResultKind.Loss, "D" => ResultKind.Tie, _ => ResultKind.Push })">@(fight.Result ?? "—")</ResultTag>
                                 <span class="logrow__opp trunc">vs @fight.Opponent</span>
                                 <span class="dim">@fight.Method@(fight.Round is { } round ? $" · R{round} {fight.Clock}" : "")</span>
@@ -207,6 +207,18 @@ else
         {
             _reading = false;
         }
+    }
+
+    /// <summary>
+    /// A height in feet and inches: 71 is 5' 11", 70.5 is 5' 10.5". Rounded to the half inch before
+    /// it is split, so 71.96 is 6' 0" and never 5' 12".
+    /// </summary>
+    private static string Height(decimal inches)
+    {
+        var halves = Math.Round(inches * 2, MidpointRounding.AwayFromZero) / 2;
+        var feet = (int)(halves / 12);
+        var rest = (halves - feet * 12).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        return $"{feet.ToString(System.Globalization.CultureInfo.InvariantCulture)}' {rest}\"";
     }
 
     /// <summary>A line of text as a fragment, for a card's footer or its bar.</summary>

@@ -191,7 +191,7 @@ else
     public static string EvLabel(double ev)
     {
         var percent = ev * 100;
-        return Math.Abs(percent) < 0.05 ? "fair price" : $"{(percent > 0 ? "+" : "−")}{Math.Abs(percent):0.0}% EV";
+        return Math.Abs(percent) < 0.05 ? "fair price" : $"{(percent > 0 ? "+" : "−")}{Math.Abs(percent).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}% EV";
     }
 
     /// <summary>
@@ -301,6 +301,9 @@ else
         }
     }
 
+    /// <summary>Invariant, as every number the desk writes is (OddsText).</summary>
+    private static string Points(double edge) => edge.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>
     /// What shopping is worth here, said plainly. A differing line is reported as such rather
     /// than folded into a price gap it does not appear in.
@@ -320,8 +323,8 @@ else
             var suffix = Offer.IsClosing ? " at close" : "";
 
             return Offer.LinesVary
-                ? edge < 0.05 ? "line varies" + suffix : $"line varies · +{edge:0.0} pts{suffix}"
-                : edge < 0.05 ? "books agree" + suffix : $"+{edge:0.0} pts vs worst{suffix}";
+                ? edge < 0.05 ? "line varies" + suffix : $"line varies · +{Points(edge)} pts{suffix}"
+                : edge < 0.05 ? "books agree" + suffix : $"+{Points(edge)} pts vs worst{suffix}";
         }
     }
 

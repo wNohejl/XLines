@@ -101,7 +101,7 @@ public class BackfillCoordinator(
                 LastReport.GamesFound, LastReport.RowsIngested,
                 LastReport.StoppedBecause is null ? "" : $" — {LastReport.StoppedBecause}");
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             LastReport = new BackfillReport(
                 Progress?.Walked ?? 0, Progress?.Skipped ?? 0, Progress?.Failed ?? 0,

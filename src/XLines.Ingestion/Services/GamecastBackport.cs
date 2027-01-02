@@ -337,7 +337,7 @@ public class GamecastBackport(
 
         var row = await db.Games.FirstAsync(g => g.Id == game.GameId, ct);
 
-        if (row.Linescore is null && Linescore(gamecast) is { } linescore)
+        if (row.Linescore is null && JsonColumns.Linescore(gamecast.HomeLinescore, gamecast.AwayLinescore) is { } linescore)
             row.Linescore = linescore;
 
         if (gamecast.State == "final"
@@ -355,12 +355,6 @@ public class GamecastBackport(
 
         return written.PlaysInserted + written.PlaysUpdated + written.DrivesInserted + written.DrivesUpdated;
     }
-
-    /// <summary>The linescore column's json, <see cref="EntityResolver"/>'s shape, or null when the header had none.</summary>
-    private static string? Linescore(CanonicalGamecast gamecast)
-        => gamecast.HomeLinescore is null && gamecast.AwayLinescore is null
-            ? null
-            : JsonSerializer.Serialize(new { home = gamecast.HomeLinescore ?? [], away = gamecast.AwayLinescore ?? [] });
 
     /// <summary>
     /// Records a game the run could not fill, so later runs pass it by until its retry: the
@@ -384,7 +378,7 @@ public class GamecastBackport(
         miss.SourceId = sourceId;
         miss.Attempts++;
         miss.LastTriedAt = now;
-        miss.Reason = reason.Length > 512 ? reason[..512] : reason;
+        miss.Reason = ColumnText.Fit(reason, 512)!;
 
         var ceiling = Gamecast.BackportRetryAfter > TimeSpan.Zero ? Gamecast.BackportRetryAfter : new GamecastOptions().BackportRetryAfter;
         miss.RetryAt = now + (failed

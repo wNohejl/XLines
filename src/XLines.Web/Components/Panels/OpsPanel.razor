@@ -67,7 +67,7 @@ else
 @if (Manager.Access.CanOperate)
 {
     <KeyRow Class="opsact" Justify="DeskJustify.Start"
-            Reason="Rolls today's figures up and runs the alert rules again.">
+            Reason="Runs the alert rules again.">
         <Primary Context="why">
             <DeskButton Emphasis="DeskEmphasis.Filled" Icon="@DeskIcons.Refresh"
                         OnClick="EvaluateAsync" Busy="@_busy" aria-describedby="@why">
@@ -85,6 +85,12 @@ else
    width and the Books column is not squeezed to one word a line beside a growing Notes column.
    It was one long column of bare rules over tables and prose, which ran together. *@
 <div class="wflow opsflow">
+
+@* The operator's own bets, and a command only they can run: a visitor is not told of either. *@
+@if (Manager.Access.CanOperate && _journalAhead is { } ahead)
+{
+    <OpsJournalAhead Ahead="ahead" OldestAge="@Age((Clock.GetUtcNow() - ahead.OldestChangeUtc).TotalMinutes)" />
+}
 
 @* The stats source and its notice, first in the flow (OpsStatsSource). *@
 <OpsStatsSource Uid="@_uid" Port="_port" ScoresCredits="ScoresCredits" EspnEnabled="Ingestion.Value.Espn.Enabled" />
@@ -213,11 +219,11 @@ else
     <ChildContent>
 @if (_alerts.Count == 0)
 {
-    <EmptyState>No open alerts. Every source is inside its SLO.</EmptyState>
+    <EmptyState>@NoAlerts</EmptyState>
 }
 else
 {
-<DeskGrid T="Alert" Items="_alerts" EmptyText="No open alerts. Every source is inside its SLO.">
+<DeskGrid T="Alert" Items="_alerts" EmptyText="@NoAlerts">
     <DeskColumn T="Alert" TProperty="AlertSeverity" Property="a => a.Severity" Title="Severity"
                     InitialDirection="SortDirection.Descending" HeaderClass="ops-col--fit" CellClass="ops-col--fit">
         <CellTemplate>
@@ -239,7 +245,11 @@ else
 
     <DeskColumn T="Alert" TProperty="string" Property="a => a.Message" Title="What happened"
                     HeaderClass="ops-col--grow" CellClass="ops-col--grow">
-        <CellTemplate><span class="trunc" title="@context.Item.Message">@context.Item.Message</span></CellTemplate>
+        <CellTemplate>
+            <DeskTooltip Text="@context.Item.Message">
+                <span class="trunc" tabindex="0">@context.Item.Message</span>
+            </DeskTooltip>
+        </CellTemplate>
     </DeskColumn>
 
     <DeskColumn T="Alert" TProperty="DateTimeOffset" Property="a => a.TriggeredAt" Title="Age" Align="Align.Right"
@@ -257,7 +267,8 @@ else
                 @if (Manager.Access.CanOperate)
                 {
                     <DeskButton Size="DeskKeySize.Small" Emphasis="DeskEmphasis.Tinted"
-                                OnClick="() => PromoteAsync(context.Item.Id)">
+                                OnClick="() => PromoteAsync(context.Item.Id)"
+                                Busy="@_promoting.Contains(context.Item.Id)">
                         Open incident
                     </DeskButton>
                 }
@@ -413,7 +424,11 @@ else
 
     <DeskColumn T="OddsProviderState" TProperty="string" Property="f => f.Reason" Title="Notes"
                     HeaderClass="ops-col--grow" CellClass="ops-col--grow">
-        <CellTemplate><span class="trunc dim" title="@context.Item.Reason">@context.Item.Reason</span></CellTemplate>
+        <CellTemplate>
+            <DeskTooltip Text="@context.Item.Reason">
+                <span class="trunc dim" tabindex="0">@context.Item.Reason</span>
+            </DeskTooltip>
+        </CellTemplate>
     </DeskColumn>
 </DeskGrid>
     @* The direct count of the main sportsbooks the feeds can price now (ADR 0033, addendum
@@ -474,13 +489,9 @@ else
             }
             else
             {
-                @* Said rather than implied: with no injectable source registered the footer still
-                   promises "inject a fault" and nothing on screen offers one, which reads as a
-                   missing control rather than as a missing adapter. *@
-                <EmptyState>
-                    No registered source accepts an injected fault. The drill still runs an ingest,
-                    the rollup and the alert rules.
-                </EmptyState>
+                @* Said rather than implied: a card with no fault to choose reads as a missing control
+                   rather than as a missing adapter. *@
+                <EmptyState>No registered source accepts an injected fault.</EmptyState>
             }
     </FormGroup>;
 
@@ -502,10 +513,11 @@ else
         }
         else
         {
-            <KeyRow Justify="DeskJustify.Start">
-                <Primary>
+            <KeyRow Justify="DeskJustify.Start" Reason="@DrillWaits">
+                <Primary Context="why">
                     <DeskButton Emphasis="DeskEmphasis.Tinted" Icon="@DeskIcons.PlayArrow"
-                                OnClick="AskDrillAsync" Busy="@_drillBusy">
+                                OnClick="AskDrillAsync" Busy="@_drillBusy"
+                                Disabled="@(DrillWaits is not null)" aria-describedby="@why">
                         @(_injectable.Any(s => s.FailureMode is not null) ? "Run the drill" : "Run the drill…")
                     </DeskButton>
                 </Primary>
@@ -522,10 +534,25 @@ else
                                                              CanOperate="Manager.Access.CanOperate" Provenance="@Provenance"
                                                              FeedName="FeedName" />;
 
-    /// <summary>What a drill does and what it spends, under the faults it injects.</summary>
-    private static RenderFragment WhatTheDrillDoes() => @<text>
-        Inject a fault, run an ingest, and watch the alert fire. <strong>Empty payload</strong> matters
-        most: it answers HTTP 200 with no rows, so nothing else would catch it. With no fault injected
-        the drill is a real, metered pull of the league with the most games still to start.
+    /// <summary>
+    /// What a drill does and what it spends, under the faults it injects. The faults are described
+    /// only while a source takes one: promised with none on screen, they could not be tried.
+    /// </summary>
+    private RenderFragment WhatTheDrillDoes() => @<text>
+        @if (_injectable.Count > 0)
+        {
+            <text>
+                Inject a fault, run an ingest, and watch the alert fire. <strong>Empty payload</strong> matters
+                most: it answers HTTP 200 with no rows, so nothing else would catch it. With no fault injected
+                the drill is a real, metered pull of the league with the most games still to start.
+            </text>
+        }
+        else
+        {
+            <text>
+                The drill is a real, metered pull of the league with the most games still to start,
+                then a run of the alert rules over it.
+            </text>
+        }
     </text>;
 }

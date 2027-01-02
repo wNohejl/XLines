@@ -124,14 +124,24 @@ public partial class BoardWager
         if (game is null)
         {
             Row = null;
+            ForgetFailedGame();
             return;
         }
 
         _noGame = false;
-        await ReadRowAsync();
 
         // Searched for, not opened from a row: nothing says which side was bet, so none is assumed.
-        await ReadPriorAsync();
+        await ReadPickedAsync();
+    }
+
+    /// <summary>The game that did not load is no longer asked for, so its line and its pulse go.</summary>
+    private void ForgetFailedGame()
+    {
+        if (!_gameFailed)
+            return;
+
+        _gameFailed = false;
+        Pulse(PulseState.Healthy);
     }
 
     private void SetNoGame(bool noGame)
@@ -144,6 +154,7 @@ public partial class BoardWager
         {
             Row = null;
             _gameId = null;
+            ForgetFailedGame();
             _market = null;
             _outcome = null;
             _typed.Restore(_typed.Price, _typed.Line, _typed.BookKey ?? _book);

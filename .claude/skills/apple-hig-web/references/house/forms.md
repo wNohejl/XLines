@@ -17,8 +17,9 @@ One quiet detail line
 │ Label     ( Seg | Seg )  ┆  Label   ○ ○ ○ ○       │  split row: two compact controls, each labelled
 │ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ │
 │ Label          [ field  ]  ◦ ◦                   │
+│──────────────────────────────────────────────────│  full-width hairline over the footer
+│ Footer: one or two sentences of explanation.     │  in the card under its rows, secondary
 └──────────────────────────────────────────────────┘
-Footer: one or two sentences of explanation, in the card under its rows, secondary.
 
                       ← space, not a line, between cards
 ┌──────────────────────────────────────────────────┐
@@ -38,9 +39,9 @@ Rules that make it read as a form and not a stack of boxes:
    hairlines and padding, never framed again. Depth inside a group is one more fill level (the
    well of a field), not a nested border.
 2. **One hairline between rows, inset from the label's leading edge to the trailing edge.**
-   Never a rule around a row; never a grid of cells. The two other lines inside a card are
-   dividers, not edges: the bar's full-width hairline (rule 5) and a split row's short vertical
-   one (rule 10).
+   Never a rule around a row; never a grid of cells. The other lines inside a card are
+   dividers, not edges: the full-width hairlines under the bar and over the footer (rule 5) and
+   a split row's short vertical one (rule 10).
 3. **Labels lead, controls trail, in one aligned column.** The label column has one width
    per group so the controls line up down the page ("align elements to make them easier to
    scan"). Labels are body text in the primary label colour; a control that needs no label

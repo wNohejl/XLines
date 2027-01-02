@@ -79,7 +79,7 @@ public sealed record JournalFile
     {
         using var probe = JsonDocument.Parse(text);
         if (!probe.RootElement.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.Number)
-            throw new FormatException("Not a XLines journal file: it has no \"format\".");
+            throw new FormatException("Not an XLines journal file: it has no \"format\".");
 
         if (format.GetInt32() != CurrentFormat)
             throw new FormatException(
@@ -156,7 +156,7 @@ public sealed record JournalFileEntry
 
     /// <summary>How a report names the bet: its game or market, the side and the book.</summary>
     public string Describe()
-        => $"{(Game?.ToString() ?? FreeTextMarket ?? Market)}: {Outcome} at {Book}, placed {PlacedAt.UtcDateTime:yyyy-MM-dd}";
+        => $"{(Game?.ToString() ?? FreeTextMarket ?? Market)}: {Outcome} at {Book}, placed {PlacedAt.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}";
 }
 
 public sealed record JournalFileParlay
@@ -172,7 +172,7 @@ public sealed record JournalFileParlay
     public DateTimeOffset? SettledAt { get; init; }
     public string? Note { get; init; }
 
-    public string Describe() => $"parlay at {Book}, {Stake.ToString("0.00", CultureInfo.InvariantCulture)} placed {PlacedAt.UtcDateTime:yyyy-MM-dd}";
+    public string Describe() => $"parlay at {Book}, {Stake.ToString("0.00", CultureInfo.InvariantCulture)} placed {PlacedAt.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}";
 }
 
 public sealed record JournalFileTombstone(Guid SyncId, string Kind, DateTime DeletedAtUtc);

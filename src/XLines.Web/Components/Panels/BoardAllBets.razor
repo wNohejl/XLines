@@ -8,7 +8,7 @@
 @inject DeskFollowUps FollowUps
 @inject WagerSlip Slip
 @inject DeskToasts Toasts
-@inject IServiceScopeFactory ScopeFactory
+@inject XLines.Web.Services.DeskScopes ScopeFactory
 
 @*
     Every book's number on every market for one game.
@@ -266,11 +266,10 @@ else
         if (Row is null || WagerOffer.AtBook(market.Market, offer, book) is not { } price)
             return;
 
-        var matchup = $"{Row.Game.AwayTeam?.Name ?? "Away"} at {Row.Game.HomeTeam?.Name ?? "Home"}";
-        Slip.AddLeg(price.ToSlipItem(Row.Game, matchup, 0m, null));
+        Slip.AddLeg(price.ToSlipItem(Row.Game, Matchup(Row.Game), 0m, null));
 
         var legs = Slip.Items.Count(i => i.AsLeg);
-        Toasts.Added($"Added a leg: {price.Label} {OddsMath.FormatPrice(price.PriceAmerican)} ({price.Book}) · "
+        Toasts.Added($"Added a leg: {price.Label} {OddsMath.FormatPrice(price.PriceAmerican)} ({price.BookName}) · "
                      + $"{legs} {(legs == 1 ? "leg" : "legs")} on the slip.",
             "View slip", () => _ = InvokeAsync(() => Manager.Open(WindowCatalog.Find(WindowCatalog.Slip)!)));
     }

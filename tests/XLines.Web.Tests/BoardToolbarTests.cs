@@ -114,7 +114,6 @@ public class BoardToolbarTests : DeskTestContext
     private IRenderedComponent<RangePullKey> Key(bool visitor = false)
     {
         Services.AddLogging();
-        Services.AddScoped<DeskToasts>();
         Services.AddScoped<DeskJobRunner>();
 
         if (visitor)
@@ -229,10 +228,8 @@ public class BoardToolbarTests : DeskTestContext
     private IRenderedComponent<BoardPanel> Board(List<BoardRow> rows, bool visitor = false)
     {
         Services.AddLogging();
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
         Services.AddSingleton<RangePull>();
         Services.AddScoped<IDeskJobs, NoJobs>();
-        Services.AddScoped<DeskToasts>();
         Services.AddScoped<DeskJobRunner>();
         Services.AddScoped<WagerSlip>();
 

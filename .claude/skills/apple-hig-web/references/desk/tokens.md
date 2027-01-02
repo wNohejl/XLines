@@ -4,7 +4,7 @@ Every token names a **role**, never a colour. That is the whole reason a second
 theme can be a second `:root` block instead of a component rewrite. If you find
 yourself writing `--blue-500`, stop: the name has to survive being re-themed.
 
-The values live in the first token block of `desk.css` and the theme blocks of `themes.css` — in the package folder's `staticwebassets/css/`, or `src/XLines.Desk/wwwroot/css/` in the Desk's repository (see the SKILL's "Where the system lives"). This file is the *why*.
+The values live in the token blocks of `desk.css` (both Standard themes are there) and the theme blocks of `themes.css` and its parts, `themes-more.css` and `themes-accents.css` — in the package folder's `staticwebassets/css/`, or `src/XLines.Desk/wwwroot/css/` in the Desk's repository (see the SKILL's "Where the system lives"). This file is the *why*.
 
 ---
 
@@ -178,8 +178,8 @@ operator is trying to read.
 `backdrop-filter` is expensive on the GPU, which is the second reason to keep it
 to the floating tier.
 
-**Every material needs an opaque `@supports` fallback**, and that block must be
-the last thing in your last stylesheet. `@supports` adds no specificity, so it
+**Every material needs an opaque `@supports` fallback**, and that block must come
+after the rule it answers for. `@supports` adds no specificity, so it
 wins on source order alone. This is catalogued in `mudblazor-seam.md`; it is the
 most easily-shipped bug in the system.
 
@@ -215,7 +215,8 @@ the Desk's `fonts/` folder.
 --text-caption: 10px;
 ```
 
-A call site names the **style**, never the pixels. `--text-headline` sharing a size
+Each is multiplied by `--text-scale`, the operator's Text size, and the two smallest never draw
+under 10px. A call site names the **style**, never the pixels. `--text-headline` sharing a size
 with `--text-body` is the point: emphasis at body size is weight, not size, which
 is how Apple does it and why the ramp does not need a size between 13 and 15.
 
@@ -225,10 +226,11 @@ a consumer app — but keep the style names, because the names are the interface
 ```css
 --leading-title: 1.25;  --leading-body: 1.45;  --leading-tight: 1.2;
 --weight-regular: 400;  --weight-medium: 500;  --weight-semibold: 600;
+--weight-bold: 700;
 ```
 
-Three weights. A fourth is a weight somebody will use to mean the same thing as
-one of the other three.
+Three weights do the work; bold is for the empty desk's display type alone. Used anywhere else
+it is a weight that means the same thing as one of the other three.
 
 ---
 
@@ -282,13 +284,13 @@ swatch) is 50% or 999px and no shape touches it. Titles spend `--face-display`.
 ```
 
 **Motion says where a thing came from.** A sheet rises from below and settles; a
-popover scales out of its anchor; a control settles under a press. Nothing moves
+popover drops a few pixels out of its anchor; a control settles under a press. Nothing moves
 for decoration.
 
-- `--ease-standard` — the default for a state change.
-- `--ease-spring` **overshoots a hair and settles**, approximating the platform
-  spring. Use it for anything arriving or travelling to a position (a sheet, a
+- `--ease-standard` — the default for a state change, and for travel to a position (a
   segmented control's cap).
+- `--ease-spring` **overshoots a hair and settles**, approximating the platform
+  spring. It is for a large thing arriving: a sheet, or a floating `DeskDialog`.
 - `--ease-enter` decelerates without overshoot: a small arrival in place, such as an
   answer appearing under the row that asked for it.
 - `--ease-exit` does **not** overshoot, because things leaving should not draw a
@@ -332,9 +334,9 @@ Never paint a ring on something that does not have focus. See `modality.md`.
 
 ## The second theme
 
-A light mode is one more block. The Desk's `themes.css` ships it, keyed on
-`[data-theme="apple-light"]` beside `[data-theme="apple-dark"]` — and the same pair again for
-each other family (ayu, catppuccin, contrast, dracula, everforest, gruvbox, kanagawa, midnight,
+A light mode is one more block. The Desk's `desk.css` ships it, keyed on
+`[data-theme="apple-light"]` beside `[data-theme="apple-dark"]` — and `themes.css` the same pair
+again for each other family (ayu, catppuccin, contrast, dracula, everforest, gruvbox, kanagawa, midnight,
 monokai, night-owl, nord, obsidian, one, palenight, paper, primer, rose-pine, solarized, synthwave,
 terra, tokyo-night, zenburn: twenty-three families, filed under Built in, Character, Soft and Vivid) — and
 no component, selector or C# call
@@ -474,7 +476,7 @@ Three more things follow the theme, and none adds a token:
 A Windows contrast theme is not a fourth family: the browser replaces every colour with the
 operator's system palette and drops shadows and gradients — which is where the desk keeps its
 focus ring (`--focus-ring` is a box-shadow) and its selection (a wash). One
-`@media (forced-colors: active)` block at the end of `desk.css` restores the *distinctions*, not
+`@media (forced-colors: active)` block in `desk-appearance.css` restores the *distinctions*, not
 the looks: the ring as a 2px `Highlight` outline, "on" as `Highlight` with `HighlightText`
 (system colours always in their pairs), a 1px system edge on controls and cards — the one
 sanctioned outline at rest, because a control with neither fill nor edge on `Canvas` is not a
@@ -488,9 +490,10 @@ the information.
 ## Layers
 
 ```css
+--z-window: 10;  --z-divider: 40;
 --z-chrome: 8000;  --z-popover: 9000;  --z-modal: 9500;  --z-toast: 9800;
 ```
 
 Deliberately low at the base level so anything floating has room. MudBlazor's own
-z-indexes sit in the 1000s and are re-pointed at these four in the bridge, so keep
-the four names whatever else you change.
+z-indexes sit in the 1000s and are re-pointed at the last three in the bridge, so keep
+those names whatever else you change.

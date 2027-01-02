@@ -25,7 +25,6 @@ public class BoardBannerTests : WagerTestContext
 {
     public BoardBannerTests()
     {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
         Services.AddSingleton<RangePull>();
         Services.AddScoped<DeskJobRunner>();
     }
@@ -72,6 +71,8 @@ public class BoardBannerTests : WagerTestContext
     [InlineData("No odds scan has run yet. Pull data → Pull lines.", "No odds scan has run yet.")]
     [InlineData("The last scan did not cover this fixture.", "The last scan did not cover this fixture.")]
     [InlineData("Under way — and no closing line was captured before it started.", "Under way — and no closing line was captured before it started.")]
+    [InlineData("No closing line was captured for this game.", "No closing line was captured for this game.")]
+    [InlineData("Postponed, with no line held.", "Postponed, with no line held.")]
     public void Gap_text_drops_only_the_directions(string reason, string expected)
         => Assert.Equal(expected, BoardPanel.GapText(reason));
 
@@ -131,7 +132,7 @@ public class BoardBannerTests : WagerTestContext
         var banner = board.Find(".board__banners .note--warn");
         var text = Words(banner.TextContent);
 
-        Assert.Contains("1 of 2 fixtures have no price at all. No lines pulled in 3 days.", text);
+        Assert.Contains("1 of 2 games has no price at all. No lines pulled in 3 days.", text);
         Assert.DoesNotContain(BoardComposer.PullHint, text);
 
         var key = Assert.Single(banner.QuerySelectorAll(".board__pullkeys button"));

@@ -1,0 +1,38 @@
+@using XLines.Ingestion.Services
+
+@* The Ops window's reminder that the journal here is ahead of its exported file, first in the flow
+   while it is true and absent otherwise. Until the journal is published, this database is the only
+   copy of those bets, and the other machine does not have them (ADR 0025).
+
+   It says exported, not published: the desk sees the file being written, never the push. *@
+<FormGroup Title="Journal" Key="journal-ahead">
+    <Keys><span class="num">@((Ahead.Bets + Ahead.Parlays).ToString("N0"))</span> <text>not exported</text></Keys>
+    <ChildContent>
+        <div class="opsahead">
+            <Note Inline State="DeskState.Warning">@Sentence</Note>
+            Only this database holds the changes. To send them to your private repository, run
+            <code>.\scripts\data\publish-journal.ps1 -Commit</code> in the XLines folder.
+        </div>
+    </ChildContent>
+</FormGroup>
+
+@code {
+    [Parameter, EditorRequired] public JournalAhead Ahead { get; set; } = default!;
+
+    /// <summary>How long ago the oldest change was made, in the window's own words for an age.</summary>
+    [Parameter, EditorRequired] public string OldestAge { get; set; } = string.Empty;
+
+    private string Sentence
+    {
+        get
+        {
+            var what = string.Join(" and ", new[] { Count(Ahead.Bets, "bet"), Count(Ahead.Parlays, "parlay") }.OfType<string>());
+            var oldest = OldestAge == "just now" ? OldestAge : $"{OldestAge} ago";
+            return Ahead.ExportedAtUtc is null
+                ? $"{what} changed here, the oldest {oldest}, and no export has been made from this database."
+                : $"{what} changed since the last export, the oldest {oldest}.";
+        }
+    }
+
+    private static string? Count(int n, string noun) => n == 0 ? null : $"{n:N0} {noun}{(n == 1 ? "" : "s")}";
+}

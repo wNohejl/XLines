@@ -22,7 +22,6 @@ public class LineMovementTurnTests : WagerTestContext
 {
     public LineMovementTurnTests()
     {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
         Services.AddSingleton<RangePull>();
         Services.AddScoped<XLines.Desk.DeskJobRunner>();
         Services.AddSingleton<ILineMovementData>(_reads);

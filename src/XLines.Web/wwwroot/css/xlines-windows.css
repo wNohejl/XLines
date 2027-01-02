@@ -95,7 +95,6 @@
 
 /* ---- The offer: the one number this window is about, set as the window's title. */
 .wager-offer { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); }
-.wager-offer__top { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
 /* In a form the price is a value beside its label — title 2, the primary label colour,
    tabular figures — not a hero figure, and not in the accent: the accent is for what can be
    pressed, and the book menu beside it is that. */
@@ -171,7 +170,6 @@
 .game-search__opt:focus-visible { outline: none; box-shadow: var(--focus-ring-inset); }
 .game-search__opt--none .game-search__match { color: var(--text-secondary); font-weight: normal; }
 .game-search__chosen { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
-.game-search__text { display: flex; flex-direction: column; min-width: 0; }
 .game-search__match { font-weight: var(--weight-semibold); }
 .game-search__when, .game-search__empty { font-size: var(--text-footnote); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
@@ -236,7 +234,6 @@
 .whead .game-search__match .desklink__label { font-weight: var(--weight-semibold); }
 .whead .desklink:hover .desklink__label { border-bottom-color: var(--accent); }
 .whead__hint { flex-basis: 100%; margin: 0; max-width: 68ch; font-size: var(--text-subheadline); line-height: var(--leading-body); color: var(--text-secondary); }
-.wfield--wide { width: 100%; max-width: 520px; }
 .wstep__summary .wager-offer__price { font-size: inherit; font-weight: var(--weight-semibold); color: var(--text-primary); }
 .wstep__summary .wager-offer__book { font-size: inherit; }
 
@@ -323,7 +320,6 @@
    from is the group's footer. */
 .wager-offer { overflow: visible; }
 .wager-offer__top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.wager-offer__line { font-size: var(--text-title3); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .wager-offer__meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
 .wager-offer__meta .wager-offer__age { margin-left: 0; }
 .wbet__wait { font-size: var(--text-subheadline); color: var(--text-tertiary); }
@@ -1056,6 +1052,25 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 /* A player's name is the row's subject; the stat columns scroll before it is cut to "Alo…". */
 .gameplayers .deskgrid .mud-table-body .mud-table-cell.trunc { min-width: 9.5rem; }
 
+/* The row's disclosure, beside the name: quiet until the row or the key has the eye, and turned
+   over while the row is open, as a group's key in the header is. */
+.gameplayers__more {
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+    vertical-align: middle;
+    color: var(--text-secondary);
+}
+
+.gameplayers__more svg {
+    width: 16px;
+    height: 16px;
+    transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.gameplayers__more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.gameplayers__more:hover, .gameplayers__more:focus-visible { color: var(--accent-ink); }
+
 /* ---- A roster table fits its card (RosterTable, .rostertable) ---------------------------
    Player, Pos, GP, the stat columns and Last, in a card as narrow as Line movement's 720px. The
    figure headings were held to one line, so "Passes defended" or "Receptions" set its column's
@@ -1237,7 +1252,7 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 
 /* The receipt replaces the form: what was logged, and the two ways on. */
 .qtake__receipt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.qtake__receipt-mark { display: inline-flex; color: var(--state-positive); }
+.qtake__receipt-mark { display: inline-flex; color: var(--state-positive-ink); }
 .qtake__receipt-text { flex: 1 1 16rem; color: var(--text-primary); }
 .qtake__receipt-keys { display: inline-flex; gap: var(--space-2); }
 
@@ -1418,7 +1433,6 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 .mtape__toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
 .mtape__toggle[aria-expanded="true"] { border-bottom-style: solid; }
 .mtape__games { padding: 0 var(--space-1); min-width: 0; }
-.mtape__gamehead { margin: 0; padding: var(--space-1) var(--space-3); font-size: var(--text-footnote); color: var(--text-secondary); }
 .mtape__score { display: inline-flex; align-items: center; gap: var(--space-1); }
 
 /* Every book (BookMatrix): a row a book, two columns a market. Each market's pair of columns is
@@ -1445,7 +1459,6 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 .journal-opp__result { font-weight: var(--weight-semibold); }
 .journal-opp__result--win { color: var(--state-positive-ink); }
 .journal-opp__result--loss { color: var(--state-negative-ink); }
-.journal-opp__live { text-transform: uppercase; letter-spacing: .04em; }
 
 /* A DeskLink whose destination word is laid out beside it reserves width, which in a right-aligned
    column pushed the figure left of its header. Floated, the word appears to the figure's left on
@@ -1461,9 +1474,6 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 /* Head to head: the winner of a meeting is the heavier name and figure; the loser recedes. */
 .h2h__won { font-weight: var(--weight-semibold); color: var(--text-primary); }
 .h2h__lost { color: var(--text-secondary); }
-.h2h__side { font-size: var(--text-footnote); font-weight: var(--weight-semibold); margin-left: var(--space-1); }
-.h2h__side--win { color: var(--state-positive-ink); }
-.h2h__side--loss { color: var(--state-negative-ink); }
 
 /* Teams standings: figures never wrap ("6-3-1" on two lines read as two records), and the club
    keeps room for its crest and short name. */

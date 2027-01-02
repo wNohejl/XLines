@@ -24,7 +24,7 @@
     white-space: nowrap;
 }
 
-/* The settings behind a quiet feed: on the note, on a line of their own, in its quieter ink. */
+/* What to check behind a quiet feed: on the note, on a line of their own, in its quieter ink. */
 .gc__quiet-keys {
     display: block;
     margin-top: var(--space-1);
@@ -695,17 +695,19 @@
     animation: gc-score-pulse var(--dur-slow) var(--ease-spring) both;
 }
 
-/* Windowed (34rem to 56rem): the same scoreboard across, not a different one. The middle takes only
-   what its two keys need, the figures step down a size, and each club stands its crest over its name
-   — two lines at most, centred under the crest — with its score at the inner end, so a long name
-   wraps instead of crowding the figure. */
+/* Windowed (34rem to 56rem): the same scoreboard across, not a different one. The middle takes
+   19rem, or in the narrowest windows what is left once each side has 8.5rem: a crest-wide column
+   beside the score broke "Jacksonville" in the middle of the word. The figures step down a size,
+   and each club stands its crest over its name — two lines at most, centred under the crest — with
+   its score at the inner end, so a long name wraps, between words, instead of crowding the figure.
+   The percentage is of the band, the same width for the scoreboard's column and the meta row. */
 @container (min-width: 34rem) and (width < 56rem) {
     .gc__board ::deep .ptitle {
-        --gc-mid: 19rem;
+        --gc-mid: min(19rem, 100% - 17rem);
         padding-inline: var(--space-3);
     }
 
-    /* The two keys stay one row under the lines, centred; only a window at the floor wraps them. */
+    /* The two keys stay one row under the lines, centred; only a window near the floor wraps them. */
     .gc__board ::deep .gc__boardkeys {
         justify-content: center;
         flex-wrap: wrap;
@@ -745,7 +747,7 @@
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         line-clamp: 2;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word; /* only a word wider than the column is broken */
     }
 
     .gc__status,

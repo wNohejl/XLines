@@ -469,7 +469,9 @@ public class ThemeContrastTests
     [Fact]
     public void No_text_rule_reads_a_state_fill_or_the_accent_fill()
     {
-        var offenders = Regex.Matches(Css, @"(?<![-\w])color\s*:\s*var\(--(state-(?:positive|negative|warning)|accent)\)")
+        // The control recipes and the Mud seam draw marks and arrows in these colours too.
+        var sheets = Css + DeskCss.Controls + DeskCss.Stripped("mud-bridge.css");
+        var offenders = Regex.Matches(sheets, @"(?<![-\w])color\s*:\s*var\(--(state-(?:positive|negative|warning)|accent)\)")
             .Select(m => m.Value)
             .ToArray();
 

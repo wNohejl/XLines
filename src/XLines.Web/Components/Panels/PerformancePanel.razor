@@ -121,10 +121,11 @@ else
             }
             @if (_startingBankroll > 0)
             {
+                @* Every settled bet moved it, so no filter narrows it; the note says so while one is on. *@
                 <Metric Label="Bankroll"
-                        Value="@OddsText.Dollars(_startingBankroll + _summary.NetProfit)"
-                        Note='@($"from {OddsText.Dollars(_startingBankroll)}")'
-                        State="@Sign(_summary.NetProfit)" />
+                        Value="@OddsText.Dollars(_startingBankroll + _netOverall)"
+                        Note='@($"from {OddsText.Dollars(_startingBankroll)}{(_narrowed ? ", over every bet" : "")}")'
+                        State="@Sign(_netOverall)" />
             }
         </MetricRow>
 
@@ -165,7 +166,7 @@ else
                         <Note State="DeskState.Warning">@_bankrollError</Note>
                     }
                 </Notice>
-                <Footer>The curve starts here; stored with the journal, not the browser.</Footer>
+                <Footer>The curve starts here@(_narrowed ? " with no filter on, and at zero with one" : ""); stored with the journal, not the browser.</Footer>
             </FormGroup>
 
             @* The curve is the one large card, beside the card that leads the flow: the rest of the
@@ -176,7 +177,7 @@ else
                cards, so it spans that many rows (PerformancePanel.razor.css) and the breakdowns
                stack under the bankroll beside it, rather than the one-field bankroll card standing
                over 400px of nothing. *@
-            <FormGroup Title="@(_startingBankroll > 0 ? "Bankroll over settled bets" : "Profit over settled bets")"
+            <FormGroup Title="@(CurveIsBankroll ? "Bankroll over settled bets" : "Profit over settled bets")"
                        Key="curve" Enlargeable="true" Span="DeskCardSpan.Rest" Class="perf-curve" GroupClass="perf-card">
                 @if (_bankroll.Length > 1)
                 {
@@ -186,7 +187,7 @@ else
                                    Family="DeskChartFamily.Ledger"
                                    ShowLegend="false"
                                    Takeaway="@_takeaway"
-                                   Description="@DeskChart.Describe(_startingBankroll > 0 ? "Bankroll over settled bets" : "Cumulative profit over settled bets", _labels, _bankrollSeries)" />
+                                   Description="@DeskChart.Describe(CurveIsBankroll ? "Bankroll over settled bets" : "Cumulative profit over settled bets", _labels, _bankrollSeries)" />
                     </div>
                 }
                 else

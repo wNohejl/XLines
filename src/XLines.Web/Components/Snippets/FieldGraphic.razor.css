@@ -399,38 +399,6 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
     dominant-baseline: central;
 }
 
-/* ---- The plays that moved the game ------------------------------------------------------------ */
-
-/* A play's swing in the win probability, at its end: the side whose chance rose and by how much,
-   in words, so no colour is needed to tell it and no hue is spent — neither side's gain is a
-   state. Quiet, the secondary ink; a ten-point swing a weight heavier, in the primary ink. A halo
-   of the field's own fill, drawn under the letters (paint-order), keeps it legible where it
-   crosses a yard line or a path. Never under the pointer: the play beneath is what is aimed at.
-   Where each sits, and which are left off so none collide, is GamecastTelemetry.SwingLabels',
-   from this sheet's size (2.2 units, its LabelFontSize): change one, change the other. */
-.fieldgraphic__swings {
-    pointer-events: none;
-}
-
-.fieldgraphic__swing text {
-    fill: var(--text-secondary);
-    stroke: var(--surface-1);
-    stroke-width: 0.6;
-    stroke-linejoin: round;
-    paint-order: stroke;
-    font-family: var(--face-ui);
-    font-size: 2.2px;
-    font-weight: var(--weight-medium);
-    font-variant-numeric: tabular-nums;
-    text-anchor: middle;
-    dominant-baseline: central;
-}
-
-.fieldgraphic__swing--big text {
-    fill: var(--text-primary);
-    font-weight: var(--weight-semibold);
-}
-
 /* ---- A finished drive's end ----------------------------------------------------------------- */
 
 .fieldgraphic__end {
@@ -573,8 +541,8 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
 
 /* A narrow card. The words on the turf are sized in the viewBox's units, so in a ~340px card a
    unit is about 2.6px and the 2.6-unit yard numbers drew at 7px. Under 480px of card (its group,
-   .wgroup, is the container) the numbers, the end zones' names, a conversion's down and a swing grow to
-   read at 11px or more, and of the swings only the drive's biggest stays; the bottom row of numbers goes, since the top row says the same and the
+   .wgroup, is the container) the numbers, the end zones' names and a conversion's down grow to
+   read at 11px or more; the bottom row of numbers goes, since the top row says the same and the
    plays want the room; a replay's result word goes, because the line under the field
    (.gc__fielddrive) already names the drive and its result, as the image's accessible name does.
    The ground's numbers and names are FieldTurf's, reached from here so the narrow card is read in
@@ -597,20 +565,9 @@ circle.fieldgraphic__arc--nogain.fieldgraphic__arc--away.fieldgraphic__arc--turn
         font-size: 4.4px;
     }
 
-    .fieldgraphic__swing text {
-        font-size: 4px;
-        stroke-width: 1;
-    }
-
     .fieldgraphic__takeaway-words text {
         font-size: 4px;
         stroke-width: 1;
-    }
-
-    /* The labels are laid out at 2.2 units (GamecastTelemetry.LabelFontSize); at 4 they would
-       collide, so a narrow card keeps the drive's biggest alone. */
-    .fieldgraphic__swing:not(.fieldgraphic__swing--lead) {
-        display: none;
     }
 
     .fieldgraphic__results {

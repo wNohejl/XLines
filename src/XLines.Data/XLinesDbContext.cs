@@ -51,7 +51,6 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
 
     public DbSet<IngestionRun> IngestionRuns => Set<IngestionRun>();
     public DbSet<BackfillCheckpoint> BackfillCheckpoints => Set<BackfillCheckpoint>();
-    public DbSet<KpiDaily> KpiDailies => Set<KpiDaily>();
     public DbSet<Alert> Alerts => Set<Alert>();
     public DbSet<Incident> Incidents => Set<Incident>();
 
@@ -521,11 +520,6 @@ public class XLinesDbContext(DbContextOptions<XLinesDbContext> options) : DbCont
             // The board's last-pull lookup and the poll planner ask by job key alone.
             e.HasIndex(x => new { x.JobKey, x.StartedAt });
             e.Ignore(x => x.Duration);
-        });
-
-        b.Entity<KpiDaily>(e =>
-        {
-            e.HasKey(x => new { x.Day, x.SourceId });
         });
 
         b.Entity<BackfillCheckpoint>(e =>

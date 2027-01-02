@@ -3,6 +3,7 @@ using XLines.Core.Entities;
 using XLines.Data.CrossReference;
 using XLines.Desk.Primitives;
 using XLines.Desk.Windowing;
+using XLines.Web.Windowing;
 using Microsoft.Extensions.Logging;
 
 namespace XLines.Web.Components.Panels;
@@ -28,7 +29,8 @@ public abstract class PanelBase : DeskPanelBase
     protected static string Day(DateTimeOffset at) => DisplayTime.Day(at);
 
     /// <summary>
-    /// A game named in full: "Colorado Rockies at San Francisco Giants".
+    /// A game named in full: "Colorado Rockies at San Francisco Giants", and a fight red corner
+    /// first, "Alex Pereira vs Magomed Ankalaev" (<see cref="WindowShortcuts.Describe"/>).
     ///
     /// Abbreviations are fine in a dense grid where the column is three characters wide and the
     /// same teams repeat down it. They are not fine anywhere a game is being *identified* — a
@@ -36,9 +38,7 @@ public abstract class PanelBase : DeskPanelBase
     /// reader to decode before they can confirm they picked the right game.
     /// </summary>
     protected static string Matchup(Game? game)
-        => game is null
-            ? "—"
-            : $"{game.AwayTeam?.Name ?? "Away"} at {game.HomeTeam?.Name ?? "Home"}";
+        => game is null ? "—" : WindowShortcuts.Describe(game);
 
     /// <summary>
     /// "Senga v Sale" — the announced starters, away first like the matchup. A side MLB has not
@@ -109,13 +109,9 @@ public abstract class PanelBase : DeskPanelBase
     /// <summary>A line as a book prints it, "-3", "+4.5" (<see cref="OddsText.Line(decimal)"/>).</summary>
     protected static string Line(decimal value) => OddsText.Line(value);
 
-    protected static string Age(double minutes) => minutes switch
-    {
-        < 1 => "just now",
-        < 60 => $"{minutes:F0}m",
-        < 1440 => $"{minutes / 60:F1}h",
-        _ => $"{minutes / 1440:F1}d"
-    };
+    /// <summary>An age as the desk writes one (<see cref="XLines.Core.Analytics.Durations"/>), "just now" under a minute.</summary>
+    protected static string Age(double minutes)
+        => minutes < 1 ? "just now" : XLines.Core.Analytics.Durations.Short(minutes);
 
     /// <summary>
     /// Whether a window about one subject's games — a team's, a player's — should reload for what

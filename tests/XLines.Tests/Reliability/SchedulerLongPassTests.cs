@@ -26,13 +26,6 @@ namespace XLines.Tests.Reliability;
 [Collection(PostgresCollection.Name)]
 public class SchedulerLongPassTests(PostgresFixture fixture)
 {
-    private sealed class ManualClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     /// <summary>Answers every key, records each run, and holds the fighter pass until released.</summary>
     private sealed class RecordingJobs : IIngestionJob
     {
@@ -70,9 +63,6 @@ public class SchedulerLongPassTests(PostgresFixture fixture)
     private Task<string> FreshDatabaseAsync()
         => TestDatabases.FreshAsync(fixture.ConnectionString, "longpass");
 
-    private static XLinesDbContext Context(string connection)
-        => new(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(connection).Options);
-
     private static ServiceProvider Host(string connection, RecordingJobs jobs, TimeProvider clock)
     {
         var configuration = new ConfigurationBuilder().AddSeasonStarts().AddInMemoryCollection(new Dictionary<string, string?>
@@ -108,7 +98,7 @@ public class SchedulerLongPassTests(PostgresFixture fixture)
     private async Task<string> SeedAsync(DateTimeOffset now)
     {
         var connection = await FreshDatabaseAsync();
-        await using var db = Context(connection);
+        await using var db = TestDatabases.Context(connection);
 
         var mlb = await db.Sports.SingleAsync(s => s.Key == "mlb");
         var teams = new[] { "Texas Rangers", "Toronto Blue Jays", "Boston Red Sox", "New York Yankees" }
@@ -176,7 +166,7 @@ public class SchedulerLongPassTests(PostgresFixture fixture)
     [Fact]
     public async Task A_fighter_pass_that_has_not_finished_does_not_hold_the_live_poll_or_the_closing_scan()
     {
-        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var clock = new PinnedClock(DateTimeOffset.UtcNow);
         var connection = await SeedAsync(clock.Now);
         var jobs = new RecordingJobs();
         await using var host = Host(connection, jobs, clock);
@@ -199,7 +189,7 @@ public class SchedulerLongPassTests(PostgresFixture fixture)
     [Fact]
     public async Task A_fighter_pass_still_running_is_not_started_again_and_the_next_tick_still_polls_live()
     {
-        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var clock = new PinnedClock(DateTimeOffset.UtcNow);
         var connection = await SeedAsync(clock.Now);
         var jobs = new RecordingJobs();
         await using var host = Host(connection, jobs, clock);

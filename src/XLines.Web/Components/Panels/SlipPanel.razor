@@ -468,6 +468,9 @@
                 ? Slip.Items.Any(i => i.IsClosing)
                     ? "A parlay needs two legs. Enter the price you got on a started game's card to make it one."
                     : "A parlay needs two legs."
+            // Refused, the typed number is not on the slip: logging would take the multiplied price
+            // while the field still showed the one the operator meant.
+            : ParlayTypedRefused ? "The book's price is −100 or lower, +100 or higher, or decimal odds with a fraction, such as 2.05."
             : Slip.IsSameGame && Slip.ParlayPriceQuoted is null ? "A same-game parlay needs the book's own parlay price."
             : Slip.ParlayStake <= 0 ? "Needs a stake above zero."
             : string.IsNullOrWhiteSpace(Slip.ParlayBook) ? "Needs the book the parlay was placed at."
@@ -514,11 +517,18 @@
                 .ToList();
 
             if (parlay)
-                steps.Add($"Parlay: {OddsText.Money(Slip.ParlayStake)} at {(Slip.CombinedPrice is { } c ? Price(c) : "—")} ({Slip.ParlayBook}).");
+                steps.Add($"Parlay: {OddsText.Money(Slip.ParlayStake)} at {(Slip.CombinedPrice is { } c ? Price(c) : "—")} ({BookNames.Display(Slip.ParlayBook)}).");
 
             Slip.Logged(ids);
 
-            var headline = $"{ids.Count} logged · {Slip.Items.Count} left on the slip";
+            // The price typed was that parlay's; kept, it would sit in the next one's field.
+            if (parlay)
+                _parlayTyped = null;
+
+            // A parlay is one bet, so its legs are not counted as bets logged.
+            var headline = parlay
+                ? $"Parlay logged · {ids.Count} legs{(Slip.Items.Count > 0 ? $" · {Slip.Items.Count} left on the slip" : "")}"
+                : $"{ids.Count} logged · {Slip.Items.Count} left on the slip";
             _report = new SlipReport(headline, steps);
             Toasts.Success(headline);
         }
@@ -554,6 +564,7 @@
 
         var count = items.Count;
         Slip.Clear();
+        _parlayTyped = null;
         _report = null;
         _error = null;
         Toasts.Removed($"Cleared the slip: {count} {(count == 1 ? "wager" : "wagers")}.",

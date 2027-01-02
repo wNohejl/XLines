@@ -13,16 +13,17 @@ namespace XLines.Desk.Hosting.Tests;
 public class DeskEdgeTests
 {
     [Fact]
-    public void Sends_the_six_headers()
+    public void Sends_the_seven_headers()
     {
         var headers = DeskEdge.Headers(new DeskEdgeOptions());
 
-        Assert.Equal(6, headers.Count);
+        Assert.Equal(7, headers.Count);
         Assert.Equal("nosniff", headers["X-Content-Type-Options"]);
         Assert.Equal("DENY", headers["X-Frame-Options"]);
         Assert.Equal("strict-origin-when-cross-origin", headers["Referrer-Policy"]);
         Assert.Equal("camera=(), microphone=(), geolocation=(), payment=(), usb=()", headers["Permissions-Policy"]);
         Assert.Equal("same-origin", headers["Cross-Origin-Opener-Policy"]);
+        Assert.Equal("noindex, nofollow", headers["X-Robots-Tag"]);
         Assert.Equal(DeskEdge.DefaultContentSecurityPolicy, headers["Content-Security-Policy"]);
         Assert.Contains("frame-ancestors 'none'", DeskEdge.DefaultContentSecurityPolicy);
         Assert.Contains("img-src 'self' data:;", DeskEdge.DefaultContentSecurityPolicy);

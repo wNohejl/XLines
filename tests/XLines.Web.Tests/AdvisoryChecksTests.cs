@@ -74,7 +74,7 @@ public class AdvisoryChecksTests
         var age = Checks.Age(Offer(TimeSpan.FromMinutes(29)), Now, Actions);
 
         Assert.Equal(DeskState.Positive, age.State);
-        Assert.Equal("Price captured 29 min ago.", age.Text);
+        Assert.Equal("Price captured 29m ago.", age.Text);
         Assert.Null(age.Remedy);
     }
 
@@ -84,7 +84,7 @@ public class AdvisoryChecksTests
         var age = Checks.Age(Offer(TimeSpan.FromMinutes(30)), Now, Actions);
 
         Assert.Equal(DeskState.Warning, age.State);
-        Assert.Equal("Price captured 30 min ago; the line may have moved since.", age.Text);
+        Assert.Equal("Price captured 30m ago; the line may have moved since.", age.Text);
         Assert.Equal("Pull NFL lines · 2 credits", age.Remedy);
         Assert.NotNull(age.Act);
     }
@@ -94,7 +94,7 @@ public class AdvisoryChecksTests
     {
         var age = Checks.Age(Offer(new TimeSpan(2, 14, 0)), Now, Actions);
         Assert.Equal("Price captured 2h 14m ago; the line may have moved since.", age.Text);
-        Assert.Equal("122 days", Checks.Span(new TimeSpan(2935, 53, 0)));
+        Assert.Equal("122d", Checks.Span(new TimeSpan(2935, 53, 0)));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class AdvisoryChecksTests
 
         Assert.Equal(3, rows.Count);
         Assert.Equal(DeskState.Negative, rows[1].State);
-        Assert.Equal("Closing line: the game started 42 min ago, so this price cannot have been taken.", rows[1].Text);
+        Assert.Equal("Closing line: the game started 42m ago, so this price cannot have been taken.", rows[1].Text);
         Assert.Equal(Checks.OpenJournal, rows[1].Remedy);
         Assert.DoesNotContain(rows, r => r.Text.StartsWith("Price captured", StringComparison.Ordinal));
     }

@@ -59,7 +59,7 @@ public class SlipPanelTests : WagerTestContext
     /// multiplication its footer, under the card. No name floats above a group.
     /// </summary>
     [Fact]
-    public void The_wagers_and_the_parlay_are_cards_in_a_flow()
+    public async Task The_wagers_and_the_parlay_are_cards_in_a_flow()
     {
         Slip.Add(Item(-128));
         Slip.Add(Item(-105, outcome: BoardRows.Away, gameId: 8));
@@ -76,7 +76,7 @@ public class SlipPanelTests : WagerTestContext
         Assert.Equal(2, wagers.QuerySelectorAll(".wgroup [role=list] > [role=listitem].slip-card").Length);
         Assert.Equal("Belongs to this desk session, not to a game.", wagers.QuerySelector(".wgroup > .wgroup__tail > .wgroup__foot")!.TextContent.Trim());
 
-        cut.FindAll("button.gate__opt").First(b => b.TextContent.Trim() == "One parlay").Click();
+        await cut.FindAll("button.gate__opt").First(b => b.TextContent.Trim() == "One parlay").ClickAsync(new());
 
         var cards = cut.FindAll(".slip > .wflow > section.wsection");
         Assert.Equal(2, cards.Count);
@@ -113,7 +113,7 @@ public class SlipPanelTests : WagerTestContext
     /// is their product, and the footer writes the multiplication out.
     /// </summary>
     [Fact]
-    public void A_retroactive_parlay_shows_each_legs_odds_and_their_product()
+    public async Task A_retroactive_parlay_shows_each_legs_odds_and_their_product()
     {
         Slip.Add(Item(price: -132, closing: true, gameId: 1));
         Slip.Add(Item(price: -176, closing: true, gameId: 2));
@@ -124,9 +124,9 @@ public class SlipPanelTests : WagerTestContext
         Assert.Contains("Enter the price you got", cut.Find(".keyrow__reason").TextContent);
 
         // The first at the close as printed, the second typed.
-        cut.FindAll(".slip-card__take button")[0].Click();
+        await cut.FindAll(".slip-card__take button")[0].ClickAsync(new());
         cut.FindAll(".slip-card__take input")[0].Input("-170");
-        cut.FindAll(".slip-card__take button")[0].Click();
+        await cut.FindAll(".slip-card__take button")[0].ClickAsync(new());
 
         var legs = cut.FindAll(".slip-leg");
         Assert.Equal(2, legs.Count);
@@ -160,14 +160,14 @@ public class SlipPanelTests : WagerTestContext
     // ---- The empty slip's key ------------------------------------------------------------
 
     [Fact]
-    public void An_empty_slip_on_its_own_offers_place_wager_on_the_game_search()
+    public async Task An_empty_slip_on_its_own_offers_place_wager_on_the_game_search()
     {
         var cut = RenderComponent<SlipPanel>();
 
         var key = cut.Find(".empty__action button");
         Assert.Equal("Place wager", key.TextContent.Trim());
 
-        key.Click();
+        await key.ClickAsync(new());
 
         var manager = Services.GetRequiredService<WindowManager>();
         var window = Assert.Single(manager.Windows, w => w.Definition.Key == WindowCatalog.Wager);
@@ -175,7 +175,7 @@ public class SlipPanelTests : WagerTestContext
     }
 
     [Fact]
-    public void A_host_that_sets_OnPickBet_gets_pick_a_bet_and_the_call()
+    public async Task A_host_that_sets_OnPickBet_gets_pick_a_bet_and_the_call()
     {
         var picked = 0;
         var cut = RenderComponent<SlipPanel>(p => p.Add(x => x.OnPickBet,
@@ -184,7 +184,7 @@ public class SlipPanelTests : WagerTestContext
         var key = cut.Find(".empty__action button");
         Assert.Equal("Pick a bet", key.TextContent.Trim());
 
-        key.Click();
+        await key.ClickAsync(new());
 
         Assert.Equal(1, picked);
         Assert.Empty(Services.GetRequiredService<WindowManager>().Windows);
@@ -208,20 +208,20 @@ public class SlipPanelTests : WagerTestContext
     }
 
     [Fact]
-    public void A_number_that_is_not_a_price_stays_on_the_card_and_says_so()
+    public async Task A_number_that_is_not_a_price_stays_on_the_card_and_says_so()
     {
         Slip.Add(Item(closing: true));
         var cut = RenderComponent<SlipPanel>();
 
         cut.Find(".slip-card__take input").Input("-50");
-        cut.Find(".slip-card__take button").Click();
+        await cut.Find(".slip-card__take button").ClickAsync(new());
 
         Assert.True(Slip.Items.Single().IsClosing);
-        Assert.Contains("A price is −100 or lower, +100 or higher, or decimal odds such as 2.05.", cut.Find(".slip-card__take").TextContent);
+        cut.WaitForAssertion(() => Assert.Contains("A price is −100 or lower, +100 or higher, or decimal odds such as 2.05.", cut.Find(".slip-card__take").TextContent), Settle);
     }
 
     [Fact]
-    public void Decimal_odds_typed_on_a_closing_card_are_taken_as_the_american_price()
+    public async Task Decimal_odds_typed_on_a_closing_card_are_taken_as_the_american_price()
     {
         Slip.Add(Item(closing: true));
         var cut = RenderComponent<SlipPanel>();
@@ -229,7 +229,7 @@ public class SlipPanelTests : WagerTestContext
         cut.Find(".slip-card__take input").Input("2.0435");
         Assert.Contains("Decimal 2.0435 = +104.35", cut.Find(".slip-card__take-label").TextContent);
 
-        cut.Find(".slip-card__take button").Click();
+        await cut.Find(".slip-card__take button").ClickAsync(new());
 
         var item = Slip.Items.Single();
         Assert.False(item.IsClosing);
@@ -260,18 +260,22 @@ public class SlipPanelTests : WagerTestContext
         Assert.Null(Slip.ParlayPriceQuoted);
         Assert.Equal("15", cut.Find("input[aria-label='Parlay price']").GetAttribute("value"));
         Assert.Contains("decimal odds with a fraction, such as 2.05", cut.Markup);
+
+        // And nothing is logged at another price while it stands.
+        Assert.Contains("The book's price is", cut.Find(".keyrow__reason").TextContent);
+        Assert.True(cut.Find("button.desk-btn--filled").HasAttribute("disabled"));
     }
 
     [Fact]
-    public void The_cross_drops_a_card()
+    public async Task The_cross_drops_a_card()
     {
         Slip.Add(Item());
         var cut = RenderComponent<SlipPanel>();
 
-        cut.Find(".slip-card button.desk-btn--destructive").Click();
+        await cut.Find(".slip-card button.desk-btn--destructive").ClickAsync(new());
 
         Assert.Empty(Slip.Items);
-        Assert.Empty(cut.FindAll(".slip-card"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".slip-card")), Settle);
     }
 
     [Fact]
@@ -293,40 +297,40 @@ public class SlipPanelTests : WagerTestContext
     }
 
     [Fact]
-    public void The_parlay_switch_hides_the_stakes_and_shows_the_combined_price()
+    public async Task The_parlay_switch_hides_the_stakes_and_shows_the_combined_price()
     {
         Slip.Add(Item(-128));
         Slip.Add(Item(-105, outcome: BoardRows.Away, gameId: 8));
         var cut = RenderComponent<SlipPanel>();
         Assert.Equal(2, cut.FindAll(".slip-card__stake").Count);
 
-        cut.FindAll("button.gate__opt").First(b => b.TextContent.Trim() == "One parlay").Click();
+        await cut.FindAll("button.gate__opt").First(b => b.TextContent.Trim() == "One parlay").ClickAsync(new());
 
-        Assert.Empty(cut.FindAll(".slip-card__stake"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".slip-card__stake")), Settle);
         Assert.Equal("+248", cut.Find(".slip-parlay__price").TextContent.Trim());
     }
 
     [Fact]
-    public void Log_with_a_closing_item_logs_the_rest_and_reports_what_it_left()
+    public async Task Log_with_a_closing_item_logs_the_rest_and_reports_what_it_left()
     {
         Slip.Add(Item(stake: 50m));
         Slip.Add(Item(stake: 25m, outcome: BoardRows.Away));
         Slip.Add(Item(closing: true, gameId: 9));
         var cut = RenderComponent<SlipPanel>();
 
-        cut.Find("button.desk-btn--filled").Click();
+        await cut.Find("button.desk-btn--filled").ClickAsync(new());
 
         Assert.Equal(2, Data.Straights.Count);
         Assert.True(Assert.Single(Slip.Items).IsClosing);
-        Assert.Contains("2 logged · 1 left on the slip", cut.Find(".slip-report").TextContent);
+        cut.WaitForAssertion(() => Assert.Contains("2 logged · 1 left on the slip", cut.Find(".slip-report").TextContent), Settle);
 
         // The steps are a disclosure now (HIG 15): its summary opens them.
-        cut.Find(".slip-report summary").Click();
-        Assert.Equal(3, cut.FindAll(".slip-steps li").Count);
+        await cut.Find(".slip-report summary").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll(".slip-steps li").Count), Settle);
     }
 
     [Fact]
-    public void A_parlay_logs_one_parlay_with_zero_stake_legs()
+    public async Task A_parlay_logs_one_parlay_with_zero_stake_legs()
     {
         Slip.Add(Item(-128, stake: 10m));
         Slip.Add(Item(-105, stake: 10m, outcome: BoardRows.Away, gameId: 8));
@@ -334,12 +338,13 @@ public class SlipPanelTests : WagerTestContext
         Slip.SetParlay(25m, null, "draftkings");
         var cut = RenderComponent<SlipPanel>();
 
-        cut.Find("button.desk-btn--filled").Click();
+        await cut.Find("button.desk-btn--filled").ClickAsync(new());
 
         var parlay = Assert.Single(Data.Parlays);
         Assert.Equal(25m, parlay.Stake);
         Assert.Equal(2, parlay.Legs.Count);
         Assert.Empty(Slip.Items);
+        Assert.Equal("Parlay logged · 2 legs", LastToast.Message);
     }
 
     [Fact]
@@ -359,7 +364,7 @@ public class SlipPanelTests : WagerTestContext
     }
 
     [Fact]
-    public void A_same_game_parlay_waits_for_the_books_price_and_logs_at_it()
+    public async Task A_same_game_parlay_waits_for_the_books_price_and_logs_at_it()
     {
         Slip.AddLeg(Item(-110, market: Markets.Spread, line: -3m));
         Slip.AddLeg(Item(-110, market: Markets.Total, outcome: "over", line: 47.5m));
@@ -373,7 +378,7 @@ public class SlipPanelTests : WagerTestContext
 
         Slip.SetParlay(20m, 240, "draftkings");
         cut.Render();
-        cut.Find("button.desk-btn--filled").Click();
+        await cut.Find("button.desk-btn--filled").ClickAsync(new());
 
         var parlay = Assert.Single(Data.Parlays);
         Assert.Equal(240, parlay.PriceQuoted);
@@ -417,18 +422,18 @@ public class SlipPanelTests : WagerTestContext
     }
 
     [Fact]
-    public void A_failed_save_leaves_the_slip_intact()
+    public async Task A_failed_save_leaves_the_slip_intact()
     {
         Slip.Add(Item());
         Slip.Add(Item(outcome: BoardRows.Away));
         Data.FailWith = new InvalidOperationException("database is down");
         var cut = RenderComponent<SlipPanel>();
 
-        cut.Find("button.desk-btn--filled").Click();
+        await cut.Find("button.desk-btn--filled").ClickAsync(new());
 
         Assert.Equal(2, Slip.Items.Count);
         // A sentence for the operator; the exception's own text goes to the log, not the slip.
-        Assert.Contains("The entry was not logged. Try again.", cut.Find(".note--warn").TextContent);
+        cut.WaitForAssertion(() => Assert.Contains("The entry was not logged. Try again.", cut.Find(".note--warn").TextContent), Settle);
         Assert.DoesNotContain("database is down", cut.Markup);
     }
 
@@ -505,32 +510,32 @@ public class SlipPanelTests : WagerTestContext
 
     /// <summary>A report's steps are a disclosure (HIG 15), not a key that swaps its own label.</summary>
     [Fact]
-    public void The_reports_steps_are_a_disclosure()
+    public async Task The_reports_steps_are_a_disclosure()
     {
         Slip.Add(Item(stake: 50m));
         Slip.Add(Item(closing: true, gameId: 9));
         var cut = RenderComponent<SlipPanel>();
 
-        cut.Find("button.desk-btn--filled").Click();
+        await cut.Find("button.desk-btn--filled").ClickAsync(new());
 
         var steps = cut.Find(".slip-report details.disclosure");
         Assert.Equal("Steps", steps.QuerySelector(".disclosure__label")!.TextContent.Trim());
         Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Contains("steps", StringComparison.Ordinal));
         Assert.Empty(cut.FindAll(".slip-steps li"));
 
-        cut.Find(".slip-report summary").Click();
+        await cut.Find(".slip-report summary").ClickAsync(new());
 
-        Assert.Equal(2, cut.FindAll(".slip-steps li").Count);
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".slip-steps li").Count), Settle);
     }
 
     [Fact]
-    public void Start_over_confirms_when_the_slip_holds_more_than_one()
+    public async Task Start_over_confirms_when_the_slip_holds_more_than_one()
     {
         Slip.Add(Item());
         Slip.Add(Item(outcome: BoardRows.Away));
         var cut = RenderComponent<SlipPanel>();
 
-        Key(cut, "Start over").Click();
+        await Key(cut, "Start over").ClickAsync(new());
 
         Assert.Single(Alerts.Asked);
         Assert.Empty(Slip.Items);
@@ -549,14 +554,14 @@ public class SlipRemovalTests : WagerTestContext
             Markets.Moneyline, BoardRows.Home, null, "draftkings", price, DateTimeOffset.UtcNow, false, 50m, null, null, ev);
 
     [Fact]
-    public void Dropping_a_card_is_a_red_toast_whose_Undo_puts_it_back_where_it_was()
+    public async Task Dropping_a_card_is_a_red_toast_whose_Undo_puts_it_back_where_it_was()
     {
         Slip.Add(Item(-110, gameId: 1));
         var middle = Slip.Add(Item(-120, gameId: 2));
         Slip.Add(Item(-130, gameId: 3));
         var cut = RenderComponent<SlipPanel>();
 
-        cut.FindAll(".slip-card button.desk-btn--destructive")[1].Click();
+        await cut.FindAll(".slip-card button.desk-btn--destructive")[1].ClickAsync(new());
 
         Assert.Equal(2, Slip.Items.Count);
         Assert.Equal($"Removed from the slip: {middle.Selection}.", LastToast.Message);
@@ -570,14 +575,14 @@ public class SlipRemovalTests : WagerTestContext
     }
 
     [Fact]
-    public void Start_over_has_an_Undo_that_brings_back_the_cards_in_order_and_the_parlay_money()
+    public async Task Start_over_has_an_Undo_that_brings_back_the_cards_in_order_and_the_parlay_money()
     {
         var first = Slip.Add(Item(-110, gameId: 1));
         var second = Slip.Add(Item(-120, gameId: 2));
         Slip.SetParlay(25m, 550m, "draftkings");
         var cut = RenderComponent<SlipPanel>();
 
-        cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Start over", StringComparison.Ordinal)).Click();
+        await cut.FindAll("button").First(b => b.TextContent.Trim().StartsWith("Start over", StringComparison.Ordinal)).ClickAsync(new());
 
         Assert.Empty(Slip.Items);
         Assert.Equal("Undo", LastToast.ActionLabel);

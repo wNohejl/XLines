@@ -125,7 +125,7 @@ $json = $settings | ConvertTo-Json -Depth 32
 # UTF-8 without a byte-order mark, the same bytes from either PowerShell.
 [IO.File]::WriteAllText($Path, $json + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding $false))
 
-$shown = $connections.XLines -replace 'Password=[^;]*', 'Password=***'
+$shown = $connections.LineOps -replace 'Password=[^;]*', 'Password=***'
 Write-Host "$(if ($existed) { 'Updated' } else { 'Created' }) $Path"
 Write-Host "  ConnectionStrings:LineOps = $shown"
 if ($Local) {

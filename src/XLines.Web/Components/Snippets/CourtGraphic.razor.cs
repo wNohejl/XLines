@@ -18,7 +18,7 @@ public partial class CourtGraphic
     [Parameter] public string HomeAbbrev { get; set; } = "HOME";
 
     /// <summary>The league's key, for the home club's crest at centre court; a league with no crests draws none.</summary>
-    [Parameter] public string? Sport { get; set; } = "nba";
+    [Parameter] public string? Sport { get; set; } = GamecastSports.Nba;
 
     [Parameter] public string AwayAbbrev { get; set; } = "AWAY";
 

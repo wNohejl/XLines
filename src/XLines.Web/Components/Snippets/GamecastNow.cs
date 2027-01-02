@@ -4,9 +4,8 @@ namespace XLines.Web.Components.Snippets;
 
 /// <summary>
 /// The one play state the window's card and its field or court both read, so they never name two
-/// different plays as the last: the newest play held (<see cref="Newest"/>, what the card says), the
-/// newest the graphic can draw (<see cref="NewestDrawn"/>), and whether that one is still owed its
-/// animation (<see cref="Owed"/>).
+/// different plays as the last: the newest play held (<see cref="Newest"/>, what the card says) and
+/// the newest the graphic can draw (<see cref="NewestDrawn"/>).
 ///
 /// <para>
 /// When the newest play is not one the graphic draws — a timeout, the end of a quarter, the
@@ -15,7 +14,7 @@ namespace XLines.Web.Components.Snippets;
 /// came before. Behind by more than one play — a window that was asleep, a read that brought three —
 /// it jumps to the newest drawable play and plays that one alone, so the card is never more than one
 /// animation ahead of the field. A play corrected in place (the core API's copy, written over by the
-/// summary's) keeps its sequence, so it is not owed again and nothing replays.
+/// summary's) keeps its sequence, so nothing replays.
 /// </para>
 /// </summary>
 public sealed record GamecastNow(GamecastPlay? Newest, GamecastPlay? NewestDrawn)
@@ -25,13 +24,6 @@ public sealed record GamecastNow(GamecastPlay? Newest, GamecastPlay? NewestDrawn
     /// <summary>The newest play when the graphic does not draw it; null when it does, or there is none.</summary>
     public GamecastPlay? Undrawn
         => Newest is { } newest && (NewestDrawn is null || newest.Sequence > NewestDrawn.Sequence) ? newest : null;
-
-    /// <summary>
-    /// Whether the newest drawn play is owed its animation by a graphic that last played
-    /// <paramref name="played"/> (a sequence): only a later one is, and a first sight (null) is not —
-    /// the graphic opens on the game as it stands.
-    /// </summary>
-    public bool Owed(long? played) => NewestDrawn is { } drawn && played is { } seen && drawn.Sequence > seen;
 
     /// <summary>The state over a game's plays, in any order, with what the graphic draws.</summary>
     public static GamecastNow Of(IReadOnlyList<GamecastPlay> plays, Func<GamecastPlay, bool> draws)

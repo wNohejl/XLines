@@ -6,14 +6,15 @@ component library has no opinion about how its host is exposed:
 - **The access gate** (ADR 0018) — a code in, a cookie out. The operator's code opens
   everything; an optional guest code opens a desk that reads and changes nothing. Open mode, the
   default, registers nothing but the options, so a host with one person at it runs as before.
-- **The edge** (ADR 0019) — six security headers on every response, and, behind a reverse proxy,
-  trust in its `X-Forwarded-For` and `-Proto`.
+- **The edge** (ADR 0019) — seven security headers on every response, and, behind a reverse proxy,
+  trust in its `X-Forwarded-For` and `-Proto`. One of the seven, `X-Robots-Tag`, asks search
+  engines not to index the desk.
 
 It references `XLines.Desk` (for `IDeskAccess` and `DeskBrand`) and nothing else.
 
 ## Wiring
 
-Four lines in `Program.cs`, in pipeline order:
+Five lines in `Program.cs`, in pipeline order:
 
 ```csharp
 using XLines.Desk.Hosting;
@@ -45,20 +46,20 @@ Bound from the `Access` section (`DeskAccessOptions.SectionName`), then from the
 | `RevokedSessionsPath` | — | A file that keeps signed-out sessions across a restart; memory only when unset. Put it beside the Data Protection keys. |
 | `CookieName` | `desk.access` | The sign-in cookie. An application with visitors already signed in under another name passes that name, and nobody is signed out. |
 | `SignInPath` | `/signin` | The sign-in page and the path its form posts to. |
-| `SignOutPath` | `/signout` | Signs out and returns to the sign-in page. |
+| `SignOutPath` | `/signout` | Signs out and returns to the sign-in page. Followed from another site it signs nobody out. |
 
 A sign-in ends when its code's hash changes, when it is signed out, or at the absolute lifetime,
 and a copy of its cookie ends with it (`DeskSessions`). Changing the operator's code therefore signs
 every operator out. Moving from 0.1.x, whose cookies carry no session, asks everyone to sign in once.
 
 `configuration.IsDeskGated()` answers whether configuration asks for a gate. Five sign-in
-attempts per minute per address are allowed; the sixth is answered 429.
+attempts per minute per address are allowed; the sixth is answered 429, with a `Retry-After` and a line saying to wait.
 
 ## Edge options
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `ContentSecurityPolicy` | `DeskEdge.DefaultContentSecurityPolicy` | Everything from this origin, nothing from any other; inline style and script only because the framework needs them. |
+| `ContentSecurityPolicy` | `DeskEdge.DefaultContentSecurityPolicy` | Everything from this origin, nothing from any other; inline style and script only because the framework needs them. `DeskEdge.DevelopmentContentSecurityPolicy`, for an application to set in Development, also lets the page reach local ports. |
 | `ExtraImageSources` | empty | Origins appended to the policy's `img-src`. |
 
 `configuration.IsBehindProxy()` reads `Hosting:BehindProxy`. `DeskEdge.Headers(options)` is the

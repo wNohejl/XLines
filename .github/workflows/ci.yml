@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# Reads the code and nothing else: this workflow runs a fork's pull request.
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -67,7 +71,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Install EF tools
-        run: dotnet tool install --global dotnet-ef
+        run: dotnet tool install --global dotnet-ef --version '10.0.*'
 
       # --no-build below means exactly that, so the build has to happen here. Without these two
       # steps the job failed on every run with "Assets file not found" — it was checking nothing

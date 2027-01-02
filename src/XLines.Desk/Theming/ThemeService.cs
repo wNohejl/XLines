@@ -34,7 +34,7 @@ namespace XLines.Desk.Theming;
 /// </summary>
 public sealed partial class ThemeService : IAsyncDisposable
 {
-    private const string ModulePath = $"./{DeskAssets.Root}/js/theme.js";
+    private static readonly string ModulePath = DeskAssets.Module("theme.js");
 
     private readonly IJSRuntime _js;
 

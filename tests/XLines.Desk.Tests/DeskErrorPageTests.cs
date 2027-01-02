@@ -1,8 +1,6 @@
 using Bunit;
-using Bunit.TestDoubles;
 using XLines.Desk.Primitives;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace XLines.Desk.Tests;
 
@@ -22,7 +20,7 @@ public class DeskErrorPageTests : DeskTestContext
 
         var empty = cut.Find(".deskpage .empty.empty--error");
         Assert.Contains("The desk could not finish that request. Going back to it usually works.", empty.TextContent);
-        Assert.Equal("Back to the desk", empty.QuerySelector(".empty__action button")!.TextContent.Trim());
+        Assert.Equal("Back to the desk", empty.QuerySelector(".empty__action a")!.TextContent.Trim());
     }
 
     [Fact]
@@ -46,27 +44,29 @@ public class DeskErrorPageTests : DeskTestContext
 
         var empty = cut.Find(".deskpage .empty.empty--filtered");
         Assert.Contains("That address does not open anything on this desk.", empty.TextContent);
-        Assert.Equal("Back to the desk", empty.QuerySelector(".empty__action button")!.TextContent.Trim());
+        Assert.Equal("Back to the desk", empty.QuerySelector(".empty__action a")!.TextContent.Trim());
     }
 
     [Fact]
-    public void The_way_back_goes_home()
+    public void The_way_back_is_a_link_the_browser_follows_without_the_circuit()
     {
-        var nav = Services.GetRequiredService<FakeNavigationManager>();
-        nav.NavigateTo("/somewhere/else");
+        foreach (var back in new[]
+        {
+            RenderComponent<DeskErrorPage>().Find(".empty__action a"),
+            RenderComponent<DeskNotFound>().Find(".empty__action a")
+        })
+        {
+            Assert.Equal("/", back.GetAttribute("href"));
+            Assert.Contains("desk-btn--tinted", back.ClassList);
 
-        var cut = RenderComponent<DeskNotFound>();
-        cut.Find(".empty__action button").Click();
-
-        Assert.EndsWith("/", nav.Uri);
-        Assert.True(nav.History.First().Options.ForceLoad);
+            // Blazor's router takes over a link only when it has no target or "_self".
+            Assert.Equal("_top", back.GetAttribute("target"));
+        }
     }
 
     [Fact]
     public void Copy_and_destination_can_be_named()
     {
-        var nav = Services.GetRequiredService<FakeNavigationManager>();
-
         var cut = RenderComponent<DeskErrorPage>(p => p
             .Add(x => x.Title, "That did not finish")
             .Add(x => x.HomeHref, "/start")
@@ -77,7 +77,8 @@ public class DeskErrorPageTests : DeskTestContext
         Assert.Contains("Try the start page.", cut.Find(".empty").TextContent);
         Assert.DoesNotContain("Going back to it usually works.", cut.Markup);
 
-        cut.Find(".empty__action button").Click();
-        Assert.EndsWith("/start", nav.Uri);
+        var back = cut.Find(".empty__action a");
+        Assert.Equal("Start again", back.TextContent.Trim());
+        Assert.Equal("/start", back.GetAttribute("href"));
     }
 }

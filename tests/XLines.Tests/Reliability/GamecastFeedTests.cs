@@ -6,6 +6,7 @@ using XLines.Ingestion.Adapters;
 using XLines.Ingestion.Configuration;
 using XLines.Ingestion.Services;
 using XLines.Reliability;
+using XLines.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -168,16 +169,6 @@ public partial class GamecastFeedTests(PostgresFixture fixture)
 
         private static void Count(ConcurrentDictionary<string, int> calls, string id)
             => calls.AddOrUpdate(id, 1, (_, n) => n + 1);
-    }
-
-    /// <summary>
-    /// The feed's clock, held at <see cref="Now"/>: a test states each poll's time, and no real
-    /// time a slow query takes folds into it (the feed's <c>ReadBeganAt</c>). The loop's tests
-    /// run on the real clock instead, since a timer must tick.
-    /// </summary>
-    private sealed class PinnedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 
     private sealed record Scaffold(Sport Sport, string SourceKey, Team Home, Team Away);
@@ -352,6 +343,8 @@ public partial class GamecastFeedTests(PostgresFixture fixture)
             gamecast.BreakPoll = gamecast.Poll;
         }
 
+        // The clock is held at Now unless a test passes its own, so no real time a slow query takes
+        // folds into a poll's; the loop's tests pass the real clock, since a timer must tick.
         return new(Services(source, perScope, writes).GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new IngestionOptions { Gamecast = gamecast }),
             lanes ?? new GamecastLanes(),

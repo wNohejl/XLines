@@ -26,9 +26,6 @@ public class LinesJobSingleReadTests(PostgresFixture fixture)
     private Task<string> FreshDatabaseAsync()
         => TestDatabases.FreshAsync(fixture.ConnectionString, "linesjob");
 
-    private static XLinesDbContext Context(string connection)
-        => new(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(connection).Options);
-
     /// <summary>A host as Program.cs builds one, with every provider's client pointed at the wire.</summary>
     private static ServiceProvider Host(string connection, bool espn, string? configKey)
     {
@@ -66,23 +63,6 @@ public class LinesJobSingleReadTests(PostgresFixture fixture)
         return services.BuildServiceProvider();
     }
 
-    /// <summary>A month's spend against The Odds API's prices row, so the allowance refuses or asks.</summary>
-    private static async Task SpendAsync(string connection, int credits)
-    {
-        await using var db = Context(connection);
-        db.IngestionRuns.Add(new IngestionRun
-        {
-            SourceId = await db.Sources.Where(s => s.Key == SourceAccounts.TheOddsApi).Select(s => s.Id).SingleAsync(),
-            JobKey = "odds:lines:mlb",
-            StartedAt = DateTimeOffset.UtcNow.AddMinutes(-30),
-            FinishedAt = DateTimeOffset.UtcNow.AddMinutes(-30),
-            Status = RunStatus.Success,
-            RequestsMade = 1,
-            CreditsSpent = credits
-        });
-        await db.SaveChangesAsync();
-    }
-
     public static TheoryData<bool, string?, int> Hosts => new()
     {
         { true, "test-key", 0 },    // the owner's desk: ESPN on, a key
@@ -99,7 +79,7 @@ public class LinesJobSingleReadTests(PostgresFixture fixture)
     {
         var connection = await FreshDatabaseAsync();
         if (spent > 0)
-            await SpendAsync(connection, spent);
+            await TestDatabases.SpendAsync(connection, spent);
         await using var host = Host(connection, espn, key);
         var jobs = host.GetRequiredService<IngestionJobs>();
 
@@ -118,7 +98,7 @@ public class LinesJobSingleReadTests(PostgresFixture fixture)
     public async Task The_hints_state_the_configured_monthly_budget()
     {
         var connection = await FreshDatabaseAsync();
-        await using (var db = Context(connection))
+        await using (var db = TestDatabases.Context(connection))
         {
             await db.Sources.Where(s => s.Key == SourceAccounts.TheOddsApi)
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.MonthlyCreditBudget, 900));
@@ -160,7 +140,7 @@ public class LinesJobSingleReadTests(PostgresFixture fixture)
         var connection = await FreshDatabaseAsync();
 
         // An earlier press of the same job a minute ago, which this pull must not claim.
-        await using (var db = Context(connection))
+        await using (var db = TestDatabases.Context(connection))
         {
             db.IngestionRuns.Add(new IngestionRun
             {
@@ -176,7 +156,7 @@ public class LinesJobSingleReadTests(PostgresFixture fixture)
         }
 
         long before;
-        await using (var db = Context(connection))
+        await using (var db = TestDatabases.Context(connection))
             before = await db.IngestionRuns.MaxAsync(r => r.Id);
 
         // Bills three credits on every call and reports what is left, as The Odds API's headers do.
@@ -184,7 +164,7 @@ public class LinesJobSingleReadTests(PostgresFixture fixture)
         var outcome = await host.GetRequiredService<IngestionJobs>().RunAsync(IngestionJobs.OddsLinesPrefix + "mlb");
 
         int own;
-        await using (var db = Context(connection))
+        await using (var db = TestDatabases.Context(connection))
             own = await db.IngestionRuns.Where(r => r.Id > before).SumAsync(r => r.CreditsSpent);
 
         Assert.True(own > 0, "the pull should have billed at least one call");

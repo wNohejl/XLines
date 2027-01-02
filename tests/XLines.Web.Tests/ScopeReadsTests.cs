@@ -45,6 +45,32 @@ public class ScopeReadsTests
         Assert.True(seen.Disposed);
     }
 
+    private sealed class Tier(bool personal) : XLines.Core.Contracts.IDataTier
+    {
+        public bool CanSeePersonalUseSources => personal;
+    }
+
+    /// <summary>
+    /// A scope made for one read has no circuit, so it cannot know who is reading: it is seated
+    /// with the tier of the circuit that asked, and what it reads is withheld or shown as there.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_reads_scope_is_seated_with_the_tier_of_the_circuit_that_asked(bool personal)
+    {
+        var services = new ServiceCollection()
+            .AddScoped<DataTierSeat>()
+            .AddScoped<XLines.Core.Contracts.IDataTier>(
+                sp => sp.GetRequiredService<DataTierSeat>().Inherited ?? XLines.Core.Contracts.FullDataTier.Instance)
+            .BuildServiceProvider();
+        var scopes = new DeskScopes(services.GetRequiredService<IServiceScopeFactory>(), new Tier(personal));
+
+        await using var scope = scopes.CreateAsyncScope();
+
+        Assert.Equal(personal, scope.ServiceProvider.GetRequiredService<XLines.Core.Contracts.IDataTier>().CanSeePersonalUseSources);
+    }
+
     [Fact]
     public async Task A_cancelled_detail_load_stops_at_its_first_read()
     {
@@ -58,7 +84,8 @@ public class ScopeReadsTests
             .Build();
 
         var services = new ServiceCollection().AddLogging().AddXLinesData(configuration).BuildServiceProvider();
-        var data = new GameWindowData(services.GetRequiredService<IServiceScopeFactory>());
+        var data = new GameWindowData(new XLines.Web.Services.DeskScopes(
+            services.GetRequiredService<IServiceScopeFactory>(), XLines.Core.Contracts.FullDataTier.Instance));
         var game = new Game { Id = 1, HomeTeamId = 2, AwayTeamId = 3, SeasonYear = 2026, StartsAt = DateTimeOffset.UtcNow };
 
         using var cancelled = new CancellationTokenSource();

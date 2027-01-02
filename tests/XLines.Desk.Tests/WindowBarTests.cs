@@ -135,6 +135,9 @@ public class WindowBarTests : SampleDeskTestContext
         Assert.Contains("bar__group--open", operations.ClassName);
         Assert.Contains("pulse--critical", operations.QuerySelector(".bar__group-pulse")!.ClassName);
 
+        // And in words, since the dot is a colour and hidden from a reader.
+        Assert.Contains("Health (needs attention)", operations.GetAttribute("title"));
+
         // The other drawers are quiet, and every drawer holds its own group's keys.
         Assert.Single(groups, g => g.ClassList.Contains("bar__group--open"));
 
@@ -333,6 +336,37 @@ public class WindowBarTests : SampleDeskTestContext
         // Square at the toolbar control's height, which Density moves (--control-h, 28px at Standard).
         Assert.Matches(@"\.win__ctl\s*\{[^}]*width:\s*var\(--control-h\)[^}]*height:\s*var\(--control-h\)[^}]*color:\s*var\(--text-secondary\)", css);
         Assert.Matches(@"\.win__ctl:hover\s*\{[^}]*background:\s*var\(--surface-3\)", css);
+    }
+
+    /// <summary>
+    /// A status is announced when its words change, so a window's state is words in it, and only the
+    /// states that want looking at are said.
+    /// </summary>
+    [Fact]
+    public void A_windows_status_says_a_warning_and_a_critical_and_nothing_else()
+    {
+        var desk = NewDesk();
+
+        var notes = desk.Open(new WindowDefinition
+        {
+            Key = "scratch",
+            Title = "Notes",
+            Icon = "",
+            ComponentType = typeof(UnsavedInputTests.DraftPanel)
+        });
+
+        var window = RenderComponent<AppWindow>(p => p.Add(x => x.Window, notes));
+
+        void Says(PulseState pulse, string words)
+        {
+            window.InvokeAsync(() => desk.SetPulse(notes.Id, pulse, "status"));
+            window.WaitForAssertion(() => Assert.Equal(words, window.Find(".pulse[role=status]").TextContent.Trim()));
+        }
+
+        Says(PulseState.Active, "");
+        Says(PulseState.Warn, "Notes has a warning");
+        Says(PulseState.Critical, "Notes needs attention");
+        Says(PulseState.Healthy, "");
     }
 
     /// <summary>

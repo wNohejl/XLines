@@ -24,7 +24,7 @@ public partial class BoardWager
     {
         // Not while a door is being applied, when half of it would be kept, nor while the game
         // could not be read, when keeping the blank window would lose the bet to a failed query.
-        if (!KeepsDraft || _applying || _saving || _door is null || (_gameId is not null && Row is null))
+        if (!KeepsDraft || _applying || _doorFailed || _saving || _door is null || (_gameId is not null && Row is null))
             return;
 
         var now = DraftNow().Write();

@@ -160,15 +160,4 @@ public class DeskSparklineTests : DeskTestContext
         Assert.True(match.Success, $"no {selector} rule in desk.css");
         return match.Groups[1].Value;
     }
-
-    private static string RepoRoot()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "XLines.slnx")))
-                return dir.FullName;
-        }
-
-        throw new InvalidOperationException("XLines.slnx not found above the test output.");
-    }
 }

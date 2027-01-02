@@ -43,6 +43,21 @@ public class SubjectWindowStatusTests
         Assert.DoesNotContain(Probe.Named(game), status);
     }
 
+    /// <summary>A fight is billed red corner first, and nobody is at home (ADR 0021).</summary>
+    [Fact]
+    public void A_fight_is_named_red_corner_first()
+    {
+        var fight = new Game
+        {
+            Sport = new Sport { Key = "ufc", Name = "UFC" },
+            HomeTeam = new Team { Name = "Alex Pereira" },
+            AwayTeam = new Team { Name = "Khalil Rountree Jr." }
+        };
+
+        Assert.Equal("Alex Pereira vs Khalil Rountree Jr.", Probe.Named(fight));
+        Assert.Equal("New York Mets at Atlanta Braves", Probe.Named(MetsAtBraves(GameStatus.Scheduled, null, null)));
+    }
+
     [Fact]
     public void A_live_game_says_live_and_the_score()
         => Assert.Equal("Live · NYM 1–0 ATL", Probe.Of(MetsAtBraves(GameStatus.Live, 1, 0)));
@@ -117,5 +132,5 @@ public class SubjectWindowStatusTests
     [InlineData("47.50", "47.5")]
     [InlineData("8.00", "8")]
     public void A_meetings_total_drops_the_columns_scale(string stored, string shown)
-        => Assert.Equal(shown, HeadToHeadPanel.Bare(decimal.Parse(stored, System.Globalization.CultureInfo.InvariantCulture)));
+        => Assert.Equal(shown, OddsText.Total(decimal.Parse(stored, System.Globalization.CultureInfo.InvariantCulture)));
 }

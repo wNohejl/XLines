@@ -82,7 +82,9 @@ public class LinePollPlannerTests(PostgresFixture fixture)
     private static double PacedHoursThisMonth(int scans, IngestionOptions? options = null)
     {
         var settings = (options ?? new IngestionOptions { Sports = ["mlb"] }).LinePolling;
-        var ideal = HoursLeftThisMonth() / scans;
+        // Never tighter than the same scans spread over a day (LinePacing.Budget): in a month's
+        // last day the hours left are fewer than that, and asserting them failed on the 31st.
+        var ideal = Math.Max(24d, HoursLeftThisMonth()) / scans;
 
         return Math.Clamp(
             ideal, settings.MinimumInterval.TotalHours, settings.MaximumInterval.TotalHours);

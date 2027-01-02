@@ -2,6 +2,7 @@ using System.Text.Json;
 using XLines.Ingestion.Adapters;
 using XLines.Ingestion.Configuration;
 using XLines.Ingestion.Services;
+using XLines.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -120,18 +121,10 @@ public class TheOddsApiBooksTests
 
     private static string[] Configured(string host)
     {
-        var path = Path.Combine(Root(), "src", host, "appsettings.json");
+        var path = Path.Combine(Repo.Root(), "src", host, "appsettings.json");
         using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
 
         return doc.RootElement.GetProperty("Ingestion").GetProperty("TheOddsApi").GetProperty("Bookmakers")
             .EnumerateArray().Select(e => e.GetString()!).ToArray();
-    }
-
-    private static string Root()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "XLines.slnx")))
-            dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("XLines.slnx not found above the test assembly.");
     }
 }

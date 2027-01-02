@@ -45,16 +45,6 @@ public record BudgetUsage(
         }
     }
 
-    /// <summary>Highest utilisation across all metered dimensions, 0..1+.</summary>
-    public double WorstUtilisation
-    {
-        get
-        {
-            var ratios = Utilisations;
-            return ratios.Count == 0 ? 0 : ratios.Max(r => r.Ratio);
-        }
-    }
-
     /// <summary>
     /// The dimension under the most pressure, with the numbers behind it. Null when unmetered.
     ///

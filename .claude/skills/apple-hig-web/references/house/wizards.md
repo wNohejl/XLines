@@ -9,8 +9,9 @@ separators `rgba(255,255,255,.10)` / `.16`, accent `#0A84FF`, radii 7/12, body 1
 
 ## Read the values as tokens
 
-The px and hex values below are the desk's **dark Standard** values, kept so the brief can be
-checked against a screenshot. In code, every one is a token from `desk.css`; a literal colour
+The px and hex values below are the desk's **dark Standard** values as the brief was written,
+kept so it can be checked against a screenshot. Since then the accent has deepened to `#086FD7`
+(`#449EFF` as ink), and a group's stroke is the strong separator. In code, every one is a token from `desk.css`; a literal colour
 outside the token blocks fails `DeskCssConventionTests`.
 
 | In this brief | Token |
@@ -19,14 +20,14 @@ outside the token blocks fails `DeskCssConventionTests`.
 | `#232326` (body) | `--surface-1` |
 | `#2C2C2E` (group fill) | `--surface-2` |
 | `#38383A` (hover, pressed) | `--surface-3` |
-| `rgba(255,255,255,.10)` (group stroke, row hairline) | `--separator` |
-| `rgba(255,255,255,.16)` (strong, full-width hairline) | `--separator-strong` |
+| `rgba(255,255,255,.10)` (row hairline; the brief's group stroke) | `--separator` |
+| `rgba(255,255,255,.16)` (strong; the group stroke as drawn) | `--separator-strong` |
 | `rgba(255,255,255,.08)` / `.03` / `.045` (tracks, washes) | `--surface-2` or `--surface-3` over the body; never a new alpha |
 | `rgba(235,235,245,.60)` (header, footer text) | `--text-secondary` |
 | `#0A84FF`, `rgba(10,132,255,…)` | `--accent`, `--accent-wash`, `--accent-wash-strong`, `--focus-ring` |
 | `#636366` (chosen segment) | `--chart-neutral-dim` is the same grey; a segment uses `--surface-3` |
 | radii 6–7 / 10–12 | `--radius-sm` / `--radius` / `--radius-panel` |
-| 11 / 12 / 13 px text | `--text-subheadline` / `--text-callout` / `--text-body` |
+| 11 / 12 / 13 px text | `--text-footnote` / `--text-subheadline` / `--text-body` |
 
 
 ## Bordered groups (values)
@@ -69,7 +70,8 @@ Rules:
    **Superseded on this Desk for the header (November 2026, ADR 0032):** a group's name is in a
    header bar *inside* the stroke, headline style, divided from the rows by one full-width
    hairline (`forms.md`, rule 5) — a header outside the stroke left sections running together.
-   The footer still sits outside, under the group.
+   **And for the footer (December 2026):** it sits inside the stroke too, under the rows past a
+   full-width hairline.
 8. **NSBox primary style** (memory): a light fill (`quaternarySystemFill`-like, ≈ `.05`
    white in dark) with a hairline stroke (≈ `.10` white) and a ~5–6pt radius, title above
    it in 11pt. It is the right look for a single box in a pane, and the one this desk

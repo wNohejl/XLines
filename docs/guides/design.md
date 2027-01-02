@@ -1,7 +1,8 @@
 # XLines — Sports-Data Ingestion & Analytics Operations Platform
 
-> **Read first (2026-11-22).** The product is now named **XLines**; XLines is the platform
-> underneath and the name this document uses throughout (ADR 0031). Two things below are
+> **Read first (2027-01-01).** The product was called LineOps until 1.0 and is **XLines** now, the
+> name this document uses throughout; stored names such as the database `lineops` keep the old
+> spelling (ADR 0031, amended). Two things below are
 > described as they were designed rather than as a fresh clone now behaves: since 2026-11-20
 > ESPN is opt-in and **the default stats source is The Odds API on the user's own key**
 > (ADR 0026), and each source carries a licence that decides what a visitor may read
@@ -13,7 +14,7 @@
 **Stack:** .NET 10 · Blazor Web App (Interactive Server) · MudBlazor 9.7 · PostgreSQL 17 · Docker
 **Cost:** $0 for the v1 scope (see §0) — all sources on permanent free tiers, hosted locally.
 **Scope:** Games, players, and stats for **MLB, NBA (this season, from 2026-10-20), NFL and UFC**, named in `Ingestion:Sports` — the seeded NHL row is switched off at startup by `ReferenceReconciler`, which hides it from the desk's pickers; mainstream markets only (moneyline, spread, totals). Player props and exotic markets are the designed extension path, not v1.
-**Repository:** `C:\Deploy\XLines` — see §8 for build and run steps.
+**Repository:** <https://github.com/wNohejl/XLines> — see §8 for build and run steps.
 
 **Purpose (public):** An operations platform that ingests sports statistics and market line data daily from multiple external sources, stores line-movement history as time-series, computes performance analytics (closing-line value, ROI, bankroll), and monitors its own ingestion health with KPIs, alerting, and an incident log.
 
@@ -29,7 +30,7 @@
 
 | Component | Source / plan | What's free | Verified limit |
 |---|---|---|---|
-| Odds — the book market | **The Odds API** free tier | Moneyline, spreads, totals, billed in credits (markets × regions per call). Named books bill as one region, so `pinnacle,draftkings,fanduel,betmgm` costs what `regions=us` does and reaches Pinnacle, which `us` does not carry (ADR 0014) | 500 credits/mo — paced over the month, not the day |
+| Odds — the book market | **The Odds API** free tier | Moneyline, spreads, totals, billed in credits (markets × regions per call). Up to ten named books bill as one region, so the ten the desk names cost what `regions=us` does and reach Pinnacle, which `us` does not carry (ADR 0014, ADR 0033) | 500 credits/mo — paced over the month, not the day |
 | Odds — alternative adapter | **odds-api.io** free tier | Moneyline, spreads, totals · 2 recreational books by default | 100 req/h, 500 req/day, no card. Adapter built and tested; off unless enabled with a key |
 | Stats, schedules, scores, backfill | **ESPN undocumented JSON** | Scoreboards, schedules, box scores; one book's closing line per final, kept as a reference | Free, no auth — but unofficial and can change without notice |
 | Baseball identity | **MLB Stats API** (`statsapi.mlb.com`) | `gamePk`, doubleheader numbers, probable pitchers | Free, unauthenticated |
@@ -45,7 +46,7 @@
 2. **Free tiers are "development and testing" use** per odds-api.io's terms. A personal portfolio/analytics project fits; reselling the data or going commercial would not.
 3. **ESPN endpoints are unofficial** and can break without notice. In this project that's a controlled risk by design — breakage feeds the incident/RCA loop (§5). On a desk with ESPN on it is not a hedged one: ESPN is then the only stats source (one at a time, ADR 0011; balldontlie has no adapter), so a break stops schedules, scores and settlement until the adapter is fixed. A desk on the default source (ADR 0026) does not call ESPN at all. The MLB Stats API annotates games but never creates them.
 
-**Depth limitation to state plainly:** at four books, "line shopping" is a comparison, not a market scan. That's fine for v1 — one of the four is Pinnacle, which is worth more as the fair-price reference (§6) than several more recreational books would be as alternatives, and CLV, ROI, and bankroll analytics need *time depth* rather than breadth. More books is a paid upgrade, listed in §13.
+**Depth limitation to state plainly:** at ten books, "line shopping" is a comparison, not a market scan. That's fine for v1 — one of the ten is Pinnacle, which is worth more as the fair-price reference (§6) than several more recreational books would be as alternatives, and CLV, ROI, and bankroll analytics need *time depth* rather than breadth. More books is a paid upgrade, listed in §13.
 
 ---
 
@@ -56,7 +57,7 @@ The public identity of this project is a **data-ingestion and analytics operatio
 **Naming & language rules:**
 - Repo name/tagline: "XLines — multi-source sports data ingestion & analytics operations platform." Never "betting app," "wagering," "picks," or "gambling."
 - The journal feature is a **bet journal**: it *records* wagers the user placed elsewhere (stake, book, line, result) for performance analytics. The app has zero integration with any sportsbook's wagering flow, no deposit/withdrawal concepts, no "place bet" button anywhere in the UI or code. UI verbs: "Log entry," "Record result" — never "Place bet."
-- README carries one plain sentence: *"XLines does not place wagers and does not integrate with any wagering system."* (it read "XLines" until the product was named, ADR 0031) That sentence is the conflict-of-interest firewall — it makes the non-wagering scope explicit to any employer (including a regulated-gaming employer like Aristocrat) reading the repo. **As built:** it appears in the README *and* as a standing note at the top of the Journal window, so the scope is stated in the product, not just the docs.
+- README carries one plain sentence: *"XLines does not place wagers and does not integrate with any wagering system."* (it read "LineOps" until the product was named, ADR 0031) That sentence is the conflict-of-interest firewall — it makes the non-wagering scope explicit to any employer (including a regulated-gaming employer like Aristocrat) reading the repo. **As built:** it appears in the README *and* as a standing note at the top of the Journal window, so the scope is stated in the product, not just the docs.
 - Interview/resume framing leads with the *operations* story: multi-source ingestion, time-series modeling, KPIs/SLOs, alerting, incidents/RCAs. The analytics (CLV, ROI) are the domain payload — and they're the stronger engineering story anyway: CLV requires storing full line history and joining a journal entry to the market state at two points in time, which is a real data problem; a "place bet" button would just be a POST.
 - The `JournalEntry` entity's own XML doc says it: *"this entity is a ledger row, never an instruction."* Framing enforced in code, not just prose.
 
@@ -77,10 +78,10 @@ The public identity of this project is a **data-ingestion and analytics operatio
 │  XLines.Web          Blazor Web App, global Interactive Server  │
 │    ├─ Windowing/  WindowCatalog — every window, and workspaces   │
 │    ├─ Panels/     Board · Every book · Place wager · Recent form │
-│    │              Game · Team · Player · Head to head            │
+│    │              Game · Gamecast · Team · Player · Head to head │
 │    │              Line movement · Players · Journal · Performance│
-│    │              Ops · Incidents · Runs · History               │
-│    │              Window manager · Parts bin                     │
+│    │              Slip · Teams · Replays · Ops · Incidents · Runs│
+│    │              History · Window manager · Parts bin           │
 │    │              (ordinary components; know nothing of windows) │
 │    └─ Services/   DataChangeListener (Postgres LISTEN → signals) │
 │                                                                  │
@@ -109,6 +110,7 @@ The public identity of this project is a **data-ingestion and analytics operatio
 │    ├─ CreditBudgetGuard    (refuses runs over free-tier ceiling) │
 │    └─ Adapters: IOddsSource / IStatsSource                       │
 │         TheOddsApiAdapter · OddsApiIoAdapter                     │
+│         TheOddsApiScheduleAdapter · SportsGameOddsAdapter        │
 │         EspnStatsAdapter  · MlbStatsApiAdapter (spine, own seam) │
 │                                                                  │
 │  XLines.Reliability  Shared reliability library (§5)            │
@@ -230,16 +232,16 @@ ingestion_run(id, source_id, job_key,         -- odds:slate | odds:movement | st
      status,                                  -- Running|Success|Partial|Failed
      rows_ingested int, requests_made int,
      credits_spent int, error text null)
-kpi_daily(day date, source_id, freshness_minutes,
-     success_rate, rows_ingested, run_count,
-     requests_made, api_credits_used,
-     PRIMARY KEY (day, source_id))           -- rolled up, not yet read by anything (§5)
 alert(id, rule_key, source_id null, severity,  -- Info|Warn|Critical
      message, triggered_at, resolved_at null, incident_id null)
 incident(id, title, severity, status,          -- Open|Mitigated|Resolved
      opened_at, resolved_at null,
      timeline jsonb,                           -- [{at, note}]
      root_cause null, corrective_actions null) -- the RCA
+
+-- Added since, each described where it was decided: bout and fighter_profile (ADR 0021);
+-- game_play and game_drive (the Gamecast); game_context and game_official; journal_tombstone,
+-- journal_audit and data_transfer (ADR 0025); app_setting; saved_game (ADR 0036)
 ```
 
 **Design points worth defending in an interview:**
@@ -259,7 +261,7 @@ incident(id, title, severity, status,          -- Open|Mitigated|Resolved
 
 **Schedule — named jobs, triggered by state rather than the clock.** → [ADR 0012]
 
-`IngestionJobs` names the pulls the platform can make — `espn:slate`, `espn:live`, `espn:results`, `odds:lines` (and `odds:lines:<sport>`, one per league, because a credit-billed provider charges per sport), `settle` — and each states its cost before it runs. The Board's **Pull data** menu lists them with those costs; the scheduler runs the same entries, so the manual and automatic paths cannot drift. Nothing runs at a fixed hour:
+`IngestionJobs` names the pulls the platform can make — `espn:slate`, `espn:live`, `espn:results`, `odds:lines` (and `odds:lines:<sport>`, one per league, because a credit-billed provider charges per sport), `settle` — and each states its cost before it runs. The Board's **Pull data** menu lists them with those costs; the scheduler runs the same entries, so the manual and automatic paths cannot drift. With ESPN off, `odds:fixtures` (free) and `odds:scores` (metered) stand in for the `espn:` jobs (ADR 0026). Nothing runs at a fixed hour:
 - **Before a game** — the ESPN slate refreshes when the next start falls inside `PreGameLead` (3 h), at most every `SlateRefresh` (30 min). The MLB spine follows it (below).
 - **While a game is on** — `espn:live` reads the scoreboard for each league-day with a game whose start has passed but is not final or postponed, every `LivePoll` (15 s), and writes only the events in play or just finished; the scheduler ticks at `LivePoll` while such a game exists and at `TickInterval` otherwise.
 - **After a game** — results are swept once a started game is old enough to have finished (`ResultsAfterStart`, 4 h), retried until it is final here, and settlement runs in the same tick.
@@ -276,12 +278,12 @@ The loop ticks every minute and asks *what is due*, rather than sleeping until t
 - and means every stored row is a *real line move*, so movement charts show signal instead of sampling noise.
 
 **Resilience:**
-- `Microsoft.Extensions.Http.Resilience` (Polly v8) standard handler per HTTP source: retry with jittered backoff, circuit breaker on sustained failure, per-attempt timeouts.
+- `Microsoft.Extensions.Http.Resilience` (Polly v8) standard handler per HTTP source: retry with jittered backoff, circuit breaker on sustained failure, per-attempt timeouts. A metered provider's calls are never retried: one that failed may already have been billed.
 - `CreditBudgetGuard` checks hourly requests, daily requests, and monthly credits **before** each run and refuses rather than overrun. Providers meter differently, so adapters report their true cost — The Odds API's is read from its own `x-requests-last` response header rather than estimated.
 - Every run writes an `ingestion_run` row, success or failure. That table is the sole raw feed for the reliability layer; a run that vanished would blind the KPIs.
 
 **Sources (v1 roster, all free — see §0):**
-- **The Odds API** — the book market the desk runs on. Credit-billed (markets × regions), so the market list is the cost control and a pull is per sport. Books are named rather than taken by region — `pinnacle`, `draftkings`, `fanduel`, `betmgm` bill as one region and bring Pinnacle, the fair-price reference (§6). Prices carry the book's own `last_update`, not our fetch time, so the movement chart records the market rather than our polling. Off until enabled with a key, which lives in the gitignored `appsettings.Local.json` or user-secrets. → [ADR 0011], [ADR 0014]
+- **The Odds API** — the book market the desk runs on. Credit-billed (markets × regions), so the market list is the cost control and a pull is per sport. Books are named rather than taken by region — ten of them, which bill as one region and bring Pinnacle, the fair-price reference (§6); Caesars is an optional second source, SportsGameOdds (ADR 0033). Prices carry the book's own `last_update`, not our fetch time, so the movement chart records the market rather than our polling. Off until enabled with a key, which lives in the gitignored `appsettings.Local.json` or user-secrets. → [ADR 0011], [ADR 0014]
 - **ESPN undocumented JSON** — the stats port: schedules, live and final scores, box scores. No auth. ESPN publishes odds too, but from one book — a price, not a market — so it never supplies the board's prices. What it does supply is that book's **closing line** for each final, stored in `closing_line` under ESPN's own source id as a *reference*: a game the odds feed covered is always read from the market alone, and the reference fills only games no market covered. Early-season history has no ESPN line either, and nothing fabricates one. → [ADR 0011]
 - **MLB Stats API** — the entity spine for baseball, registered as itself rather than as an `IStatsSource`. After each slate pass `MlbSpineService` annotates the games ESPN created — MLB's `gamePk`, the doubleheader game number, and the announced probable pitchers — for today and tomorrow. It never creates a game. → [ADR 0014]
 - **odds-api.io** — a second odds adapter, moneyline/spread/totals at 100 req/h and 500 req/day; two calls per sport (`/events` then `/odds/multi`). Built and tested, off unless enabled with a key.
@@ -298,10 +300,10 @@ Stats ingestion is a **results pass**: post-final box scores into `player_game_s
 
 `XLines.Reliability`, referenced by both hosts. **Framing:** "I extracted the reliability concerns into a shared library" — the Senior JD's "improve patterns/standards/shared libraries" bullet, verbatim.
 
-**KPIs** (computed live from `ingestion_run` by `KpiCalculator`, shown in the Ops window and published as gauges). `ReliabilityEvaluator` — and the Ops drill — also roll them up per source per day into `kpi_daily` (`RollupDailyAsync`), but nothing reads that table yet: every surface, alert and gauge computes from the run history directly.
+**KPIs** (computed live from `ingestion_run` by `KpiCalculator`, shown in the Ops window and published as gauges). Nothing is stored twice: every surface, alert and gauge computes from the run history.
 - **Freshness** — minutes since the last *successful* run. A later failure does not reset it. SLO < 26 h.
 - **Success rate** — successes / completed runs, 7-day rolling. SLO ≥ 95%. `Partial` counts as failure; `Running` is excluded.
-- **Volume anomaly** — today's rows vs. trailing 7-day median, warn below 50%. Returns *null* with fewer than three days of history rather than guessing, because a false alert on day one trains you to ignore alerts — and null too when the source ran on half the baseline days or fewer, because a feed pulled on request has no daily volume to fall short of.
+- **Volume anomaly** — the last 24 hours' rows vs. the trailing 7-day median, warn below 50%. Returns *null* with fewer than three days of history rather than guessing, because a false alert on day one trains you to ignore alerts — and null too when the source ran on half the baseline days or fewer, because a feed pulled on request has no daily volume to fall short of.
 - **Budget burn** — requests/credits against each provider's ceiling.
 
 **Two kinds of zero.** Because prices are only written on change, a healthy run on a quiet market writes zero rows — and so does a provider silently returning `HTTP 200` with a broken payload. Conflating them means either paging on every quiet Tuesday or never noticing a real outage. Status is therefore derived from what the *provider returned*, not from what was written:
@@ -319,9 +321,9 @@ Stats ingestion is a **results pass**: post-final box scores into `player_game_s
 
 **Incident log with RCAs:** a critical alert can be promoted manually, or `ReliabilityEvaluator` auto-opens one after a critical persists across N evaluation cycles (transient blips don't earn an incident). **`ResolveAsync` throws unless both a root cause and a corrective action are supplied** — the discipline is enforced by the API, not by good intentions, so the accumulated history is a real RCA log rather than a list of things that broke.
 
-**On-call simulation:** per-source failure injection — `error` (503), `timeout`, and `empty` (HTTP 200, no rows — the silent one). Persisted on the `source` row rather than held in memory, so a drill survives a restart and is visible to anyone reading the config. This is how you honestly say "I built and operated the on-call loop" about a solo project. **As it stands:** the development fixtures were the only adapters implementing `IFailureInjectable`, and they retired with the demo source (ADR 0017). The interface, the `failure_mode` column and the drill UI remain, but no registered adapter accepts a fault, and the Ops window says so rather than offering a control that does nothing. The drill still runs a real, metered pull through ingest → rollup → alert, against the configured league with the most games still to start.
+**On-call simulation:** per-source failure injection — `error` (503), `timeout`, and `empty` (HTTP 200, no rows — the silent one). Persisted on the `source` row rather than held in memory, so a drill survives a restart and is visible to anyone reading the config. This is how you honestly say "I built and operated the on-call loop" about a solo project. **As it stands:** the development fixtures were the only adapters implementing `IFailureInjectable`, and they retired with the demo source (ADR 0017). The interface, the `failure_mode` column and the drill UI remain, but no registered adapter accepts a fault, and the Ops window says so rather than offering a control that does nothing. The drill still runs a real, metered pull through ingest → alert, against the configured league with the most games still to start.
 
-**Ops window:** headline metrics (sources in SLO, open alerts, rows today, open incidents), odds-feed readiness — each provider's state and why it is not running, and the line cadence in force — per-source health, the open-alert feed with one-click incident promotion, and the on-call drill. Incidents (timeline and RCA editor) and Runs (every ingestion run) are windows of their own.
+**Ops window:** headline metrics (sources in SLO, open alerts, rows today, open incidents), odds-feed readiness — each provider's state and why it is not running, and the line cadence in force — per-source health, the open-alert feed with one-click incident promotion, the on-call drill, and, for the operator, a reminder while the journal holds bets changed since its last export (`JournalAhead`). Incidents (timeline and RCA editor) and Runs (every ingestion run) are windows of their own.
 
 **The runbook is in the tool, not beside it.** `docs/guides/runbook.md` is embedded in `XLines.Reliability` and rendered inside the incident that raised the rule, so triage steps are in front of whoever is working it. And the relationship is a **test**: `RunbookCoverageTests` asserts a bijection between the `AlertRules` constants and the runbook's rule headings, in both directions. This came from a real failure — `budget_pressure` shipped documented, configured, and unreachable, because the budget data lived in `XLines.Ingestion` and the reference direction is `Ingestion → Reliability`, so the alert engine structurally could not see it. The fix split *measuring* consumption (`BudgetCalculator`, in the reliability layer) from *enforcing* it (`CreditBudgetGuard`, still in ingestion), and made the drift a red build rather than a thing to remember.
 
@@ -368,9 +370,9 @@ behind it *together*; a page-based UI can only ever show one. Pages fought the p
   the row, settings, saved workspaces — is written to `localStorage`, so a restarted server or
   a refreshed tab puts the row back, and a layout from another version is ignored rather than
   misread.
-- **Capacity is advice, not a rule.** `RecommendedCapacity` derives from the viewport and the
-  widest window's minimum; the first measurement sets the ceiling, and past it the least
-  recently used window is closed — never silently: the footer names what went and why.
+- **The limit is the number of columns, not of windows.** `RecommendedCapacity` derives from the
+  viewport and the widest window's minimum; the first measurement sets the ceiling, and past it
+  a window opens as a tab in one of the columns and nothing closes. → [ADR 0027]
 - **Reorder and resize run entirely in the browser.** Blazor Server routes events over a
   SignalR circuit, so a `@onpointermove` handler would put a network round trip inside every
   frame of a drag. `windowing.js` mutates the element directly at pointer rate and calls
@@ -382,8 +384,8 @@ the Ops key stays amber while you work in Journal. Peripheral awareness is the o
 desk beats tabs, so it is the one loud element and everything around it stays quiet.
 
 **Visual language.** Apple's HIG: a true-neutral surface ramp (`--surface-0` … `--surface-3`)
-with hairlines that separate rather than outline, and **one** accent — systemBlue `#0A84FF`,
-spent only on interactivity, focus and selection. Buttons state weight, not hue: Filled /
+with hairlines that separate rather than outline, and **one** accent — systemBlue `#0A84FF`
+unless the theme family or the operator picks another (ADR 0030) — spent only on interactivity, focus and selection. Buttons state weight, not hue: Filled /
 Tinted / Plain, at most one Filled per context. State colours are role-named
 (`--state-positive` / `-warning` / `-negative`) and land on the *values* that report — numbers,
 tags, the pulse strip — never on the controls, because an interface where every button is
@@ -402,11 +404,13 @@ Titles as `WindowCatalog` gives them.
 - **Players** — searchable roster by sport, and per-player game logs whose **columns are derived from the data** rather than hard-coded, since stat shapes differ per sport and source.
 - **Journal** — log entries, auto-graded on final score, per-entry CLV once the close resolves, and what the price was worth at the fair close. Free-text market option for anything without a feed. *No integration with any wagering system (§1).*
 - **Performance** — ROI, net profit, win rate, "beat the close" rate, **value at close**, bankroll curve, breakdowns by market, sport and book, and what each entry's CLV was measured against.
+- **Slip** — wagers banked this session, logged as straight bets or one parlay. **Teams** — standings by conference and division.
+- **Gamecast** — one NFL or NBA game play by play: the field or the court, the drives, the win probability and the scoring, live or replayed. **Replays** — the games saved for replay or, for a week from the start, with a wager on them; Replay opens the Gamecast at the first play. → [ADR 0036]
 - **Ops**, **Incidents**, **Runs** — §5.
 - **History** — starts and watches the backfill (§4) and reports, per league and season part, how much of each season the data holds: games held against what the league schedules (`SeasonCalendar.ExpectedGames` — 2,430 for an MLB regular season, 272 for an NFL one since 2021; none for an MLB postseason, whose length is not fixed), finals, finals still missing a box score, and finals with a close. The table is `DataQuality.SeasonsAsync`, so "we have the 2025 NFL season" is a number rather than a belief.
 - **Window manager** (ceiling, primary window and its share, resolution) and **Parts bin** (every desk primitive, live, for building panels against).
 
-**Fair value — what a price is worth, not only what it pays.** The best of four prices can still be a bad price, so the board holds each one against a fair price: the market's probability with the book's margin taken out (`XLines.Core/Analytics/FairValue.cs`). `FairMarket` pairs each book's two sides *on the same number* — the two teams on a moneyline, over and under on one total, home −1.5 with away +1.5 on a handicap. The fair price is Pinnacle's de-margined pair where Pinnacle quotes that number, otherwise the average of the de-margined pairs of at least two books; one book judged against itself is always exactly its own margin short, which says nothing. A number the reference did not price gets **no** fair price and no expected value — Pinnacle's −1.5 says nothing about −2.5 without a model of how often games land on 2, and a guessed one would be a fabricated reading. `BoardService` attaches the fair price and EV to each side's `BestOffer`, and EV and hold to each book's `BookPrice`; the +EV filter and "best value" (not always the best price) read from those. At settlement, `SettlementService` stores the closing market's fair probability at the entry's number and its basis (`closing_fair_probability`, `closing_fair_basis` — "pinnacle" or "consensus"), read only from a book market that closed within three hours of the start (`FreshCloseWithin`) — a market "close" from a pull days earlier is not a close, so such a game is priced against ESPN's first-pitch reference and has no fair close (ADR 0011 amendment). `ClvResult.EvAtClose` then values the price *taken* at that fair close — unlike price-against-price CLV, it neither flatters nor punishes the book's cut — and Performance shows it stake-weighted as **Value at close**: expected dollars over dollars staked, beside ROI as "what it was worth" against "what it made".
+**Fair value — what a price is worth, not only what it pays.** The best of ten prices can still be a bad price, so the board holds each one against a fair price: the market's probability with the book's margin taken out (`XLines.Core/Analytics/FairValue.cs`). `FairMarket` pairs each book's two sides *on the same number* — the two teams on a moneyline, over and under on one total, home −1.5 with away +1.5 on a handicap. The fair price is Pinnacle's de-margined pair where Pinnacle quotes that number, otherwise the average of the de-margined pairs of at least two books; one book judged against itself is always exactly its own margin short, which says nothing. A number the reference did not price gets **no** fair price and no expected value — Pinnacle's −1.5 says nothing about −2.5 without a model of how often games land on 2, and a guessed one would be a fabricated reading. `BoardService` attaches the fair price and EV to each side's `BestOffer`, and EV and hold to each book's `BookPrice`; the +EV filter and "best value" (not always the best price) read from those. At settlement, `SettlementService` stores the closing market's fair probability at the entry's number and its basis (`closing_fair_probability`, `closing_fair_basis` — "pinnacle" or "consensus"), read only from a book market that closed within three hours of the start (`FreshCloseWithin`) — a market "close" from a pull days earlier is not a close, so such a game is priced against ESPN's first-pitch reference and has no fair close (ADR 0011 amendment). `ClvResult.EvAtClose` then values the price *taken* at that fair close — unlike price-against-price CLV, it neither flatters nor punishes the book's cut — and Performance shows it stake-weighted as **Value at close**: expected dollars over dollars staked, beside ROI as "what it was worth" against "what it made".
 
 Charts via MudBlazor, behind the desk's own `DeskChart`. All maths lives in `XLines.Core` as pure functions — `OddsMath` (American ↔ decimal ↔ implied probability, no-vig, break-even rate), `FairValue`, `Grading`, `PerformanceAnalytics`, `SeasonCalendar` — and is unit-tested against hand-checked values rather than against its own output.
 
@@ -424,6 +428,7 @@ Deliberate choices, not defaults. → [ADR 0006]
 | **Cert volume-mounted read-only** | Never `COPY`ed into the image — that breaks dev/prod parity and risks shipping a private key in a layer. |
 | **No credentials in the repo** | Passwords in `.env` (gitignored); `.env.example` committed. `*.pfx`/`*.p12`/`*.key`/`*.pem` ignored globally. `AddXLinesData` **throws** rather than falling back to a hardcoded password — a fallback credential is one that eventually reaches production. |
 | **Non-root · read-only rootfs · `cap_drop: ALL` · `no-new-privileges`** | The app writes only to `/keys` and `/tmp`, so everything else is immutable. Verified by probe, not assumed. |
+| **The desk is not the database's superuser** | Web and worker connect as `xlines_app`, which owns the desk's tables and nothing else; `deploy/db-role.sh` makes it at every `up`. `lineops`, the superuser, is left to backups, the scripts and a host-side `dotnet run`. |
 | **SCRAM-SHA-256 at initdb** | Password auth can never negotiate down to md5 or trust. |
 | **Memory limits** | A runaway query degrades one container, not the host. |
 
@@ -438,15 +443,15 @@ Deliberate choices, not defaults. → [ADR 0006]
 | Tool | Version used | Needed for |
 |---|---|---|
 | Docker Desktop | 29.6.1 (Compose v5.3.0) | Everything |
-| .NET SDK | 10.0.204 | Only for host-side development and tests |
-| PowerShell | 7+ | The setup script |
+| .NET SDK | 10.0.401 or later (`global.json`) | The setup script's certificate and user-secrets; host-side development and tests |
+| PowerShell | 5.1 or 7+ | The setup script |
 
-Docker alone is enough to *run* XLines. The SDK is only needed to develop or run tests.
+Docker alone is enough to *run* XLines once `.env` and the certificate exist; making them, developing and running tests need the SDK.
 
 ### 8.1 First-time setup
 
 ```powershell
-cd C:\Deploy\XLines
+git clone -b LineX_Development https://github.com/wNohejl/XLines.git XLines; cd XLines
 
 # Generates .env with strong random secrets and exports the HTTPS dev certificate
 # to %USERPROFILE%\.aspnet\https\LineOps.Web.pfx, then writes the connection string to
@@ -470,7 +475,7 @@ docker compose up -d
 
 Open **<https://localhost:9443>**.
 
-On first start the web container waits for Postgres to report *healthy* (not merely *started* — the app migrates on boot and would otherwise race an unready server), applies migrations, creates the current and next two monthly partitions, and seeds sports and sources; `ReferenceReconciler` then enables exactly the configured leagues and registered sources. The scheduler's first tick fetches the ESPN slate, which is free, so the board is not empty — and never fetches lines, which are not.
+On first start the web container waits for Postgres to report *healthy* (not merely *started* — the app migrates on boot and would otherwise race an unready server), applies migrations, creates the current and next two monthly partitions, and seeds sports and sources; `ReferenceReconciler` then enables exactly the configured leagues and registered sources. The scheduler then fetches the schedule, which is free — ESPN's slate where ESPN is on, The Odds API's fixtures where a key is held — and never fetches lines unasked, which are not. With neither, the board is empty and Ops asks for a key.
 
 ```powershell
 docker compose logs -f web      # follow ingestion, alerts, settlement
@@ -479,7 +484,7 @@ docker compose down             # stop, keep the database volume
 docker compose down -v          # stop and DELETE all data
 ```
 
-**No API keys are required to start.** The ESPN adapter needs no auth and the MLB Stats API is unauthenticated, so real schedules, results and box scores flow in for free. Prices do need a key — with none there is no odds source, which the Ops panel reports as unconfigured rather than as an outage (ADR 0003).
+**No API keys are required to start.** With ESPN turned on (`ESPN_ENABLED=true` in `.env`; off by default, ADR 0026) real schedules, results and box scores flow in for free: its adapter needs no auth and the MLB Stats API is unauthenticated. Prices do need a key — with none there is no odds source, which the Ops panel reports as unconfigured rather than as an outage (ADR 0003).
 
 ### 8.3 Build images explicitly
 
@@ -496,20 +501,21 @@ Both Dockerfiles use the **repository root** as build context (they need `Direct
 docker compose --profile worker up -d
 ```
 
-Set `Ingestion__HostScheduler=false` and `Reliability__HostEvaluator=false` on the `web` service at the same time, or both processes poll the same providers and burn the free-tier budget twice, and both evaluate the alert rules.
+Set `Ingestion__HostScheduler=false` and `Reliability__HostEvaluator=false` on the `web` service at the same time, so one process polls and evaluates. Left on, a Postgres advisory lock lets one host lead the schedule while the other stands by (`SchedulerLeadership`), but which one leads is then chance, and both evaluate the alert rules.
 
 ### 8.5 Develop against the code (hot reload)
 
 ```powershell
 .\scripts\setup.ps1                   # .env, and the connection string in both hosts' user-secrets
-.\scripts\data\restore-data.ps1            # starts Postgres (compose/dev.yml) and loads the snapshot
+.\scripts\data\restore-data.ps1            # the owner: starts Postgres (compose/dev.yml) and loads the private snapshot
+# anyone else: docker compose -f docker-compose.yml -f compose/dev.yml up -d postgres
 dotnet run --project src/XLines.Web --launch-profile http   # http://localhost:5263
 dotnet run --project src/XLines.Worker   # optional: ingestion on its own host
 ```
 
-Host-side runs read `ConnectionStrings:LineOps` from `dotnet user-secrets`, which `setup.ps1` writes for both `XLines.Web` and `XLines.Worker` from the password in `.env`; compose reads `.env` itself. The credential is deliberately not in `appsettings.json`. Both hosts' launch profiles run as Development, which is the environment user-secrets load in. Running the worker beside a web host that also schedules ingestion polls the providers twice — set `Ingestion:HostScheduler` and `Reliability:HostEvaluator` to false on the web host, as in §8.4.
+Host-side runs read `ConnectionStrings:LineOps` from `dotnet user-secrets`, which `setup.ps1` writes for both `XLines.Web` and `XLines.Worker` from the password in `.env`; compose reads `.env` itself. The credential is deliberately not in `appsettings.json`. Both hosts' launch profiles run as Development, which is the environment user-secrets load in. Running the worker beside a web host that also schedules: set `Ingestion:HostScheduler` and `Reliability:HostEvaluator` to false on the web host, as in §8.4.
 
-`compose/dev.yml` is what publishes Postgres on `127.0.0.1:5433` — a separate overlay, so an exposed database is opted into, not forgotten. `restore-data.ps1` loads the committed snapshot (`data/snapshots/lineops.dump`) so a second machine develops against the same games, stats and closing lines; it refuses to overwrite a database that already holds games unless given `-Force`.
+`compose/dev.yml` is what publishes Postgres on `127.0.0.1:5433` — a separate overlay, so an exposed database is opted into, not forgotten. `restore-data.ps1` loads the owner's snapshot from the private clone (`data/personal/snapshots/lineops.dump`) so a second machine develops against the same games, stats and closing lines. It checks the snapshot's owner and signature first ([ADR 0035]), refuses to overwrite a database that already holds games unless given `-Force`, and even then refuses to erase bets the published journal lacks unless given `-DiscardJournal`.
 
 Use this loop for UI work — hot reload and a debugger beat a 30-second image rebuild per CSS tweak. Use Docker to verify: containerising is what caught the publish-conflict layering smell, the Data Protection key reset, and the LAN-exposed database.
 
@@ -545,7 +551,7 @@ The app migrates itself on startup, so this is only needed when *authoring* a sc
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `28P01 password authentication failed` | `POSTGRES_PASSWORD` only applies at **initdb**; an existing volume keeps its original password | `docker exec xlines-postgres psql -U lineops -d lineops -c "ALTER ROLE xlines WITH PASSWORD '<new>';"` — rotate rather than `down -v`, which discards data |
+| `28P01 password authentication failed` | `POSTGRES_PASSWORD` only applies at **initdb**; an existing volume keeps its original password | `docker exec -e PGPASSWORD='<old>' xlines-postgres psql -U lineops -d lineops -c "ALTER ROLE lineops WITH PASSWORD '<new>';"` — rotate rather than `down -v`, which discards data |
 | Cert fails to load silently | PFX password mismatch, or `CERT_PATH` doesn't resolve | Verify the path mounts, and that `-p` matched `CERT_PASSWORD` |
 | `MSB3027 … file is locked by XLines.Web` | A running host instance holds the DLLs | Stop `dotnet run` before `dotnet build` |
 | `NETSDK1152` duplicate publish files | Two executable projects in one publish graph | Already fixed by the library/host split — don't re-merge them ([ADR 0005]) |
@@ -557,9 +563,9 @@ The app migrates itself on startup, so this is only needed when *authoring* a sc
 
 - **Repo layout:** `src/` (11 projects), `tests/` (4), `docs/adr/`, `docs/guides/runbook.md`, `scripts/`, `data/snapshots/` (gitignored: the database snapshot travels in the private journal clone at `data/personal/snapshots/`, never in this repository), `.github/workflows/`.
 - **Central package management** — `Directory.Packages.props` pins every version once, with transitive pinning on. Added after a real EF Core 10.0.4-vs-10.0.10 mismatch broke the build; this is the fix that stops it recurring.
-- **Tests (2,000+):** hand-checked odds maths; grading including every push case; adapter parsing against recorded fixtures containing the awkward real shapes (nested team objects, string prices, an unmodelled market, a malformed row); Testcontainers integration covering freshness, success rate, volume anomaly, alert reconciliation, auto-resolution, rollup idempotency, and full settlement with CLV; bUnit component tests covering the desk design system.
+- **Tests (2,000+):** hand-checked odds maths; grading including every push case; adapter parsing against recorded fixtures containing the awkward real shapes (nested team objects, string prices, an unmodelled market, a malformed row); Testcontainers integration covering freshness, success rate, volume anomaly, alert reconciliation, auto-resolution, and full settlement with CLV; bUnit component tests covering the desk design system.
 - **CI:** GitHub Actions — restore, build, `dotnet format --verify-no-changes`, test, plus a job that fails if the model has pending migrations.
-- **Docs:** seventeen ADRs and a runbook that names each alert, its urgency, and its triage steps. Runbooks are an operations-maturity signal reviewers rarely see in a side project.
+- **Docs:** thirty-six ADRs and a runbook that names each alert, its urgency, and its triage steps. Runbooks are an operations-maturity signal reviewers rarely see in a side project.
 
 **ADR index:**
 
@@ -582,6 +588,8 @@ The app migrates itself on startup, so this is only needed when *authoring* a sc
 | 0015 | Standard telemetry beside the bespoke reliability layer |
 | 0016 | Weight replaces hue; materials replace moulding |
 | 0017 | The demo fixture retires, and a keyless clone says so |
+
+0018 to 0036 are listed by subject in [docs/README.md](../README.md).
 
 ---
 
@@ -638,7 +646,7 @@ Three bugs that only containerisation revealed, all worth mentioning: the publis
 | Incident log + enforced RCAs + corrective-action commits | "lead **root-cause analysis**" |
 | Partitioned time-series, entity resolution, CLV join | "data models, batch jobs" / advanced platform components |
 | 2,000+ tests: xUnit + fixtures + Testcontainers + GitHub Actions | "automate test coverage and support continuous build/integration" |
-| 17 ADRs + runbook + README | "maintaining clear documentation for operations and users" |
+| 36 ADRs + runbook + README | "maintaining clear documentation for operations and users" |
 | Runbook rendered in-incident + bijection test against `AlertRules` | documentation that cannot silently drift from the system it documents |
 | OpenTelemetry traces/metrics → Aspire dashboard, `/health` + `/ready` | "monitoring", "supportability" — the standard tooling an ops team already runs |
 | Blazor/MudBlazor Ops UI on .NET 10 | "UI components" + reinforces the resume's headline stack |
@@ -652,11 +660,11 @@ Three bugs that only containerisation revealed, all worth mentioning: the publis
 | Future capability | What it takes | Cost trigger |
 |---|---|---|
 | **Player props** | New `market` values + populate the existing `player_id`; one adapter method | First paid feature — The Odds API 20K ($30/mo) is the cheapest on-ramp |
-| **More books** (true line shopping) | Config change on a paid odds tier | Paid tier |
+| **More books** than the free ten (true line shopping) | Config change on a paid odds tier (ADR 0033) | Paid tier |
 | **More sports** (NHL, soccer, NCAA…) | Name the league in `Ingestion:Sports` with a season start in `Ingestion:Backfill:Seasons` — NHL is already seeded and mapped to ESPN; anything else also needs a `sport` row and an `EspnLeagues` entry. The odds free tiers already cover them | Free |
 | **Parlay modeling** | *Built:* a `parlay` row carries the one stake, and `ParlayGrading` grades the legs and reprices after a push or void | Free |
 | **Futures markets** | Same `market`-as-text mechanism + a season-long settlement job | Free |
-| **Cloud hosting** | Containerised already; add a reverse proxy for a real cert (§7) | Free–$5/mo |
+| **Cloud hosting** | *Built, never deployed:* `deploy/` puts Caddy and a real certificate in front (§7) | Free–$5/mo |
 | **Notifications** (line moves to phone) | New channel on the existing alert engine | Free |
 
 None of these change the core tables. `market` as text, nullable `player_id`, and jsonb `external_ids`/`stat_line` were chosen precisely so growth is additive — designing v1 so v2 needs no migration *is* the "scalable, durable" bullet.

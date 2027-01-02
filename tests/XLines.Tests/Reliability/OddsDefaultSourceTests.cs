@@ -73,9 +73,6 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
     private Task<string> FreshDatabaseAsync()
         => TestDatabases.FreshAsync(fixture.ConnectionString, "oddsdefault");
 
-    private static XLinesDbContext Context(string connection)
-        => new(new DbContextOptionsBuilder<XLinesDbContext>().UseNpgsql(connection).Options);
-
     /// <summary>
     /// A host as Program.cs builds one: the ingestion registration from configuration, the runtime key
     /// a desk takes, and every provider's client pointed at the wire.
@@ -130,30 +127,13 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
     private static async Task<int> SourceIdAsync(XLinesDbContext db, string key)
         => await db.Sources.Where(s => s.Key == key).Select(s => s.Id).SingleAsync();
 
-    /// <summary>A month's spend recorded against The Odds API's prices row, as a run of this month would.</summary>
-    private static async Task SpendAsync(string connection, int credits)
-    {
-        await using var db = Context(connection);
-        db.IngestionRuns.Add(new IngestionRun
-        {
-            SourceId = await SourceIdAsync(db, SourceAccounts.TheOddsApi),
-            JobKey = "odds:lines:mlb",
-            StartedAt = DateTimeOffset.UtcNow.AddMinutes(-30),
-            FinishedAt = DateTimeOffset.UtcNow.AddMinutes(-30),
-            Status = RunStatus.Success,
-            RequestsMade = 1,
-            CreditsSpent = credits
-        });
-        await db.SaveChangesAsync();
-    }
-
     /// <summary>
     /// An ESPN-written desk in miniature: four MLB clubs under ESPN's names, ids and abbreviations; a
     /// final with its close; tonight's game; a settled entry and an open one.
     /// </summary>
     private static async Task<(Game Final, Game Tonight)> SeedEspnDeskAsync(string connection)
     {
-        await using var db = Context(connection);
+        await using var db = TestDatabases.Context(connection);
         var mlb = await SportAsync(db, "mlb");
         var espn = await SourceIdAsync(db, "espn");
 
@@ -222,7 +202,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
     {
         string[] tables = ["Games", "Teams", "Players", "ClosingLines", "OddsSnapshots", "JournalEntries", "Parlays", "JournalTombstones", "AppSettings", "Sources", "Bouts"];
 
-        await using var db = Context(connection);
+        await using var db = TestDatabases.Context(connection);
         var snapshot = new Dictionary<string, List<string>>();
 
         foreach (var table in tables)
@@ -325,7 +305,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
         AssertUnchanged(before, await SnapshotAsync(connection));
         Assert.Empty(wire.OddsApi);
 
-        await using var db = Context(connection);
+        await using var db = TestDatabases.Context(connection);
         Assert.Empty(await db.IngestionRuns.Where(r => r.JobKey.StartsWith("odds:")).ToListAsync());
     }
 
@@ -361,7 +341,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
             Assert.True(j.NeedsKey, j.Key);
             Assert.False(j.Available, j.Key);
             Assert.Equal(IngestionJobs.NoOddsKey, j.Unavailable);
-            Assert.Contains("Ops → Odds feeds", j.Hint);
+            Assert.Contains("Ops → The Odds API key", j.Hint);
         });
     }
 
@@ -444,7 +424,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
         await using var host = Host(connection, wire, espn: false);
 
         Dictionary<int, string> heldTeams;
-        await using (var db = Context(connection))
+        await using (var db = TestDatabases.Context(connection))
             heldTeams = await db.Teams.ToDictionaryAsync(t => t.Id, t => $"{t.Name}|{t.Abbrev}");
         var heldFinal = await SnapshotAsync(connection);
 
@@ -454,7 +434,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
         Assert.All(wire.OddsApi, u => Assert.Contains("/events", u.AbsolutePath));
 
         int dh1, dh2;
-        await using (var db = Context(connection))
+        await using (var db = TestDatabases.Context(connection))
         {
             var mlb = await SportAsync(db, "mlb");
             var games = await db.Games.Include(g => g.HomeTeam).Include(g => g.AwayTeam)
@@ -491,7 +471,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
         Assert.Contains("2 credits spent", scores.Detail);
         Assert.Single(wire.OddsApi, u => u.AbsolutePath.Contains("/scores") && u.Query.Contains("daysFrom=3"));
 
-        await using (var db = Context(connection))
+        await using (var db = TestDatabases.Context(connection))
         {
             var first = await db.Games.SingleAsync(g => g.Id == dh1);
             var second = await db.Games.SingleAsync(g => g.Id == dh2);
@@ -529,7 +509,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
     public async Task A_spent_month_shows_scores_and_lines_unavailable_with_the_reason_and_spends_nothing()
     {
         var connection = await FreshDatabaseAsync();
-        await SpendAsync(connection, 500);
+        await TestDatabases.SpendAsync(connection, 500);
         var wire = new Wire { Body = Recorded };
         await using var host = Host(connection, wire, espn: false);
 
@@ -551,7 +531,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
     public async Task A_pull_that_would_dip_into_the_reserve_asks_first_naming_its_cost_and_the_remainder()
     {
         var connection = await FreshDatabaseAsync();
-        await SpendAsync(connection, 399);
+        await TestDatabases.SpendAsync(connection, 399);
         await using var host = Host(connection, new Wire(), espn: false);
 
         var jobs = await Jobs(host).DescribeAsync();
@@ -559,7 +539,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
 
         Assert.True(scores.Available);
         Assert.Equal("This spends 2 credits and leaves 99 of 500, under the 100 held in reserve until "
-                     + new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1).AddMonths(1).ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture)
+                     + MonthlyCredits.NextReset(DateTimeOffset.UtcNow).ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture)
                      + ". Spend them?", scores.Confirm);
 
         // Fixtures are free whatever is left: no question, no price.
@@ -596,7 +576,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
     public async Task Scores_are_never_pulled_unattended_while_scanning_is_on_request()
     {
         var connection = await FreshDatabaseAsync();
-        await using (var db = Context(connection))
+        await using (var db = TestDatabases.Context(connection))
         {
             var mlb = await SportAsync(db, "mlb");
             var home = new Team { SportId = mlb.Id, Name = "Texas Rangers", Abbrev = "TEX" };
@@ -620,7 +600,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
         Assert.All(wire.OddsApi, u => Assert.Contains("/events", u.AbsolutePath));
 
         // Chosen automatic: one call for the league owed, and not a second the same day.
-        await using (var db = Context(connection))
+        await using (var db = TestDatabases.Context(connection))
             await db.SetSettingAsync(AppSetting.LinePolling, AppSetting.LinePollingScheduled);
 
         await Jobs(host).RunAsync(IngestionJobs.OddsScores);
@@ -635,8 +615,8 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
     public async Task Unattended_scores_never_dip_into_the_reserve()
     {
         var connection = await FreshDatabaseAsync();
-        await SpendAsync(connection, 399);
-        await using (var db = Context(connection))
+        await TestDatabases.SpendAsync(connection, 399);
+        await using (var db = TestDatabases.Context(connection))
         {
             var nfl = await SportAsync(db, "nfl");
             var home = new Team { SportId = nfl.Id, Name = "Buffalo Bills", Abbrev = "BUF" };
@@ -661,7 +641,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
     public async Task A_game_beyond_the_three_days_is_said_to_be_unfinishable_and_is_never_asked_for()
     {
         var connection = await FreshDatabaseAsync();
-        await using (var db = Context(connection))
+        await using (var db = TestDatabases.Context(connection))
         {
             var nba = await SportAsync(db, "nba");
             var home = new Team { SportId = nba.Id, Name = "Boston Celtics", Abbrev = "BOS" };
@@ -686,7 +666,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
     public async Task The_new_source_row_is_seeded_off_displayable_and_on_the_same_budget()
     {
         var connection = await FreshDatabaseAsync();
-        await using var db = Context(connection);
+        await using var db = TestDatabases.Context(connection);
 
         var row = await db.Sources.SingleAsync(s => s.Key == TheOddsApiScheduleAdapter.SourceKey);
         Assert.False(row.Enabled);

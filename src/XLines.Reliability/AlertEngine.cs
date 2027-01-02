@@ -64,7 +64,7 @@ public class AlertEngine(
             if (!onDemand && health.IsStale(_options.FreshnessSlo))
             {
                 var age = health.FreshnessMinutes is { } m
-                    ? $"{m / 60:F1}h"
+                    ? XLines.Core.Analytics.Durations.Short(m)
                     : "never";
 
                 candidates.Add(new AlertCandidate(
@@ -221,12 +221,5 @@ public class AlertEngine(
             .Where(a => a.ResolvedAt == null)
             .OrderByDescending(a => a.Severity)
             .ThenByDescending(a => a.TriggeredAt)
-            .ToListAsync(ct);
-
-    public async Task<IReadOnlyList<Alert>> GetRecentAlertsAsync(int take = 50, CancellationToken ct = default)
-        => await db.Alerts
-            .Include(a => a.Source)
-            .OrderByDescending(a => a.TriggeredAt)
-            .Take(take)
             .ToListAsync(ct);
 }

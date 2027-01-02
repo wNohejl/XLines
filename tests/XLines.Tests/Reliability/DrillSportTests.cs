@@ -6,7 +6,7 @@ namespace XLines.Tests.Reliability;
 /// Which league the on-call drill spends its credits on.
 ///
 /// <para>
-/// The drill exercises ingest → rollup → alert, and with no fault injected it performs a
+/// The drill exercises ingest → alert, and with no fault injected it performs a
 /// real pull against a metered provider. It used to be hardcoded to one league, which meant
 /// pressing it on an August evening bought sixty-odd NFL fixtures weeks away while the MLB
 /// slate on screen went unpriced. A drill that spends real money should buy rows somebody

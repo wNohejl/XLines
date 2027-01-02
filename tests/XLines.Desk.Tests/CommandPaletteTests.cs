@@ -136,6 +136,60 @@ public class CommandPaletteTests : SampleDeskTestContext
         Assert.Equal(0, _search.Opened);
     }
 
+    /// <summary>
+    /// The keyboard stays on the field, which is a combobox over a named listbox; the results are
+    /// no tab stops, and Escape is answered wherever inside the palette focus is.
+    /// </summary>
+    [Fact]
+    public void The_field_is_a_combobox_over_a_named_list_whose_options_are_no_tab_stops()
+    {
+        var palette = Open();
+        var input = palette.Find("input");
+        var list = palette.Find("[role=listbox]");
+
+        Assert.Equal("combobox", input.GetAttribute("role"));
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
+        Assert.Equal("listbox", input.GetAttribute("aria-haspopup"));
+        Assert.Equal(list.Id, input.GetAttribute("aria-controls"));
+        Assert.Equal("Results", list.GetAttribute("aria-label"));
+        Assert.All(palette.FindAll("[role=option]"), o => Assert.Equal("-1", o.GetAttribute("tabindex")));
+
+        palette.Find("[role=dialog]").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.Empty(palette.FindAll("[role=dialog]"));
+    }
+
+    [Fact]
+    public void Nothing_found_is_said_in_a_status_that_was_there_before_it()
+    {
+        var palette = Open();
+        Assert.Empty(palette.Find("[role=status]").TextContent.Trim());
+
+        palette.Find("input").Input("zzzz");
+
+        palette.WaitForAssertion(() =>
+            Assert.Equal("Nothing matches \"zzzz\".", palette.Find("[role=status]").TextContent.Trim()),
+            TimeSpan.FromSeconds(3));
+        Assert.Equal("false", palette.Find("input").GetAttribute("aria-expanded"));
+        Assert.Empty(palette.FindAll("[role=listbox] p"));
+    }
+
+    [Fact]
+    public void It_takes_note_of_the_opener_keeps_the_choice_in_view_and_gives_focus_back()
+    {
+        var module = JSInterop.SetupModule(DeskAssets.Module("palette.js"));
+        module.Mode = JSRuntimeMode.Loose;
+
+        var palette = Open();
+        palette.WaitForAssertion(() => Assert.Single(module.Invocations, i => i.Identifier == "take"));
+
+        palette.Find("input").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        palette.WaitForAssertion(() => Assert.Single(module.Invocations, i => i.Identifier == "reveal"));
+
+        palette.Find("input").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        palette.WaitForAssertion(() => Assert.Single(module.Invocations, i => i.Identifier == "giveBack"));
+    }
+
     [Fact]
     public void Arrows_move_the_highlight_and_wrap()
     {

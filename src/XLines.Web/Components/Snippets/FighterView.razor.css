@@ -39,6 +39,9 @@
 .loglist ::deep .logrow + .logrow::before { left: var(--space-4); }
 .loglist ::deep .logrow__body { padding-left: var(--space-4); padding-right: var(--space-4); }
 
+/* "Sep 12, 2024" keeps one line, and every row's result starts at the same edge. */
+.loglist ::deep .logrow__date { flex: none; min-width: 12ch; white-space: nowrap; }
+
 /* A narrow card gives its inset back, as the Desk's rows do. */
 @container (max-width: 480px) {
     .fighter__row { padding-left: var(--space-3); padding-right: var(--space-3); }

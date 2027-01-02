@@ -197,31 +197,6 @@ public class CourtTelemetryTests
             CourtTelemetry.ShotWords(shot, 2, "WSH", "PHI"));
     }
 
-    [Fact]
-    public void At_most_three_big_swings_are_named_on_the_court_the_biggest_the_lead_and_none_on_another()
-    {
-        var shots = new[]
-        {
-            new CourtShot(1, 11, 1, false, true, false, 20, 10),
-            new CourtShot(2, 12, 1, false, true, false, 20, 40),
-            new CourtShot(3, 13, 1, true, true, false, 80, 10),
-            new CourtShot(4, 14, 1, true, true, false, 80, 40),
-            new CourtShot(5, 15, 1, true, true, false, 80.2, 40.2),   // on the spot of 4, and bigger
-            new CourtShot(6, 16, 1, true, true, false, 60, 26),       // a small swing: never named
-        };
-        var swings = new Dictionary<long, double> { [11] = -11, [12] = -25, [13] = 14, [14] = 28, [15] = 30, [16] = 6 };
-
-        var labels = CourtTelemetry.SwingLabels(shots, swings, "WSH", "PHI");
-
-        Assert.Equal(3, labels.Count);
-        Assert.Equal(new long[] { 2, 3, 5 }, labels.Select(l => l.Sequence).ToArray());
-        Assert.Equal("WSH +30", Assert.Single(labels, l => l.Lead).Text);
-
-        // The second biggest ended on the spot of the biggest, so it is left off for the next.
-        Assert.DoesNotContain(labels, l => l.Sequence == 4);
-        Assert.DoesNotContain(labels, l => l.Sequence == 6);
-    }
-
     // ---- The two teams compared, and the leaders ------------------------------------------------
 
     private static Dictionary<string, string> S(params (string Key, string Value)[] stats) => stats.ToDictionary(s => s.Key, s => s.Value);

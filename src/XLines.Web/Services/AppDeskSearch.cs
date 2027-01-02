@@ -10,7 +10,7 @@ namespace XLines.Web.Services;
 /// What XLines adds to the command palette: teams, players and games, each opening its window.
 /// The desk supplies windows and workspaces itself.
 /// </summary>
-public sealed class AppDeskSearch(IServiceScopeFactory scopes, WindowManager manager) : IDeskSearch
+public sealed class AppDeskSearch(DeskScopes scopes, WindowManager manager) : IDeskSearch
 {
     public async Task<IReadOnlyList<DeskSearchResult>> SearchAsync(string text, CancellationToken ct)
     {

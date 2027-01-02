@@ -20,11 +20,15 @@ namespace XLines.Observability;
 public class KpiMetricsPublisher(
     IServiceScopeFactory scopeFactory,
     KpiSnapshotCache cache,
+    XLinesGauges gauges,
     IOptions<ObservabilityOptions> options,
     ILogger<KpiMetricsPublisher> logger,
     TimeProvider clock) : BackgroundService
 {
     private readonly ObservabilityOptions _options = options.Value;
+
+    /// <summary>Held so the gauges this samples for are created with it, and live as long.</summary>
+    private readonly XLinesGauges _gauges = gauges;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -55,7 +59,7 @@ public class KpiMetricsPublisher(
             await using var scope = scopeFactory.CreateAsyncScope();
             cache.Publish(await SampleAsync(scope.ServiceProvider, ct));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // The previous snapshot stays published. Telemetry that takes the process down with
             // it would be worse than telemetry that goes stale, and the freshness of the snapshot

@@ -26,9 +26,8 @@ public record SourceHealth(
 /// <summary>
 /// Computes operational KPIs from the ingestion_run history.
 ///
-/// Everything here is derived, never stored twice: the run table is the single source of
-/// truth, and <see cref="RollupDailyAsync"/> only materialises what would otherwise be an
-/// expensive repeat aggregation.
+/// Everything here is derived when asked and never stored: the run table is the single source
+/// of truth.
 /// </summary>
 public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
 {
@@ -68,15 +67,20 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
     }
 
     /// <summary>
-    /// Today's row count over the trailing median. A ratio well below 1 means the feed is
+    /// The last day's row count over the trailing median. A ratio well below 1 means the feed is
     /// returning far less than usual — the failure mode that returns HTTP 200 and no data.
     /// Null when there is not enough history to judge.
+    ///
+    /// <para>
+    /// A day here is twenty-four hours back from now, and the days before it likewise. Counted
+    /// by the calendar, the day so far was set against whole days: every source with a daily
+    /// cadence read as empty at midnight UTC and warned until it had run half a day's worth.
+    /// </para>
     /// </summary>
     public async Task<double?> GetVolumeRatioAsync(
         int sourceId, int baselineDays, CancellationToken ct = default)
     {
         var now = _clock.GetUtcNow();
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
         var since = now.AddDays(-baselineDays - 1);
 
         var runs = await db.IngestionRuns
@@ -84,12 +88,13 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
             .Select(r => new { r.StartedAt, r.RowsIngested })
             .ToListAsync(ct);
 
+        // Days ago, 0 being the twenty-four hours just gone.
         var byDay = runs
-            .GroupBy(r => DateOnly.FromDateTime(r.StartedAt.UtcDateTime))
+            .GroupBy(r => Math.Max(0, (int)Math.Floor((now - r.StartedAt).TotalDays)))
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RowsIngested));
 
         var baseline = byDay
-            .Where(kv => kv.Key < today)
+            .Where(kv => kv.Key >= 1)
             .Select(kv => kv.Value)
             .OrderBy(v => v)
             .ToList();
@@ -112,8 +117,8 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
         if (median == 0)
             return null;
 
-        var todayRows = byDay.GetValueOrDefault(today, 0);
-        return todayRows / (double)median;
+        var lastDayRows = byDay.GetValueOrDefault(0, 0);
+        return lastDayRows / (double)median;
     }
 
     public async Task<IReadOnlyList<SourceHealth>> GetAllHealthAsync(
@@ -131,7 +136,6 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
     public async Task<SourceHealth> GetHealthAsync(
         Source source, TimeSpan successWindow, int baselineDays, CancellationToken ct = default)
     {
-        var freshness = await GetFreshnessMinutesAsync(source.Id, ct);
         var (rate, count) = await GetSuccessRateAsync(source.Id, successWindow, ct);
         var volumeRatio = await GetVolumeRatioAsync(source.Id, baselineDays, ct);
 
@@ -140,6 +144,8 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
             .OrderByDescending(r => r.StartedAt)
             .Select(r => (DateTimeOffset?)r.StartedAt)
             .FirstOrDefaultAsync(ct);
+
+        double? freshness = lastSuccess is null ? null : (_clock.GetUtcNow() - lastSuccess.Value).TotalMinutes;
 
         var lastRun = await db.IngestionRuns
             .Where(r => r.SourceId == source.Id)
@@ -158,54 +164,5 @@ public class KpiCalculator(XLinesDbContext db, TimeProvider? clock = null)
         return new SourceHealth(
             source, lastSuccess, freshness, rate, count, rowsToday, volumeRatio,
             lastRun?.Status, lastRun?.Error);
-    }
-
-    /// <summary>
-    /// Materialises yesterday-and-today KPI rows. Idempotent: recomputes rather than appends,
-    /// so it is safe to run on every evaluation tick.
-    /// </summary>
-    public async Task RollupDailyAsync(CancellationToken ct = default)
-    {
-        var today = DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime);
-        var days = new[] { today.AddDays(-1), today };
-        var sources = await db.Sources.ToListAsync(ct);
-
-        foreach (var day in days)
-        {
-            var start = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            var end = start.AddDays(1);
-
-            foreach (var source in sources)
-            {
-                var runs = await db.IngestionRuns
-                    .Where(r => r.SourceId == source.Id && r.StartedAt >= start && r.StartedAt < end)
-                    .Select(r => new { r.Status, r.RowsIngested, r.RequestsMade, r.CreditsSpent })
-                    .ToListAsync(ct);
-
-                if (runs.Count == 0)
-                    continue;
-
-                var completed = runs.Count(r => r.Status != RunStatus.Running);
-                var successes = runs.Count(r => r.Status == RunStatus.Success);
-
-                var existing = await db.KpiDailies
-                    .FirstOrDefaultAsync(k => k.Day == day && k.SourceId == source.Id, ct);
-
-                var isNew = existing is null;
-                existing ??= new KpiDaily { Day = day, SourceId = source.Id };
-
-                existing.RunCount = runs.Count;
-                existing.RowsIngested = runs.Sum(r => r.RowsIngested);
-                existing.RequestsMade = runs.Sum(r => r.RequestsMade);
-                existing.ApiCreditsUsed = runs.Sum(r => r.CreditsSpent);
-                existing.SuccessRate = completed == 0 ? 1.0 : successes / (double)completed;
-                existing.FreshnessMinutes = await GetFreshnessMinutesAsync(source.Id, ct) ?? 0;
-
-                if (isNew)
-                    db.KpiDailies.Add(existing);
-            }
-        }
-
-        await db.SaveChangesAsync(ct);
     }
 }

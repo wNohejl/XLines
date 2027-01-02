@@ -1,4 +1,4 @@
-# The hosted desk: one VM, four containers, one published pair of ports. See ADR 0019 and
+# The hosted desk: one VM, five containers and a one-shot db-role, one published pair of ports. See ADR 0019 and
 # deploy/README.md; the plan behind it is docs/work/specs/2026-09-27-going-public-plan.md.
 #
 #   Internet :443 ─► caddy ─► web :8080 (the desk, no scheduler)
@@ -15,11 +15,11 @@
 #     headers correct (Hosting__BehindProxy) — nothing but Caddy can reach it.
 #   * Images come from GHCR, built by .github/workflows/images.yml, not built on the server.
 #   * The worker always runs, and it is the only process that schedules or evaluates. Two
-#     schedulers spend the metered odds credits twice.
+#     hosts would each evaluate the alert rules; a Postgres lock lets only one of them schedule.
 #   * The desk is gated (ADR 0018): a code to get in; the operator's opens everything.
 #
 # Everything secret comes from ./.env beside this file (see .env.example). Deploy with
-# ./deploy.sh; roll back with IMAGE_TAG=sha-<commit> ./deploy.sh.
+# ./deploy.sh; roll back by pinning IMAGE_TAG=sha-<commit> in .env and running it again.
 
 # Not "lineops": that is the project name the laptop's docker-compose.yml pins for its volumes,
 # and sharing it would make one stack's containers orphans of the other (deploy.sh removes orphans).
@@ -136,6 +136,10 @@ services:
         condition: service_healthy
       db-role:
         condition: service_completed_successfully
+      web:
+        # After the desk, which migrates and seeds as it starts: two hosts seeding an empty database at
+        # once would have one of them fail on rows the other has just written.
+        condition: service_healthy
     environment:
       <<: *database
       DOTNET_ENVIRONMENT: Production
@@ -210,6 +214,9 @@ services:
   backup:
     image: postgres:17-alpine
     restart: unless-stopped
+    # As the user who owns ./backups (deploy.sh creates it as whoever deploys): the image's root,
+    # with every capability dropped below, cannot write another user's directory.
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
     depends_on:
       postgres:
         condition: service_healthy

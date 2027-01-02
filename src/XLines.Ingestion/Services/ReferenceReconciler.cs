@@ -13,8 +13,8 @@ namespace XLines.Ingestion.Services;
 /// Keeps the reference rows in step with what is actually configured, every start.
 ///
 /// <para>
-/// <c>Sports.Enabled</c> and <c>Sources.Enabled</c> are what the desk's pickers, the KPI
-/// rollup and the alert rules read — and until now nothing in code ever wrote them. The two
+/// <c>Sports.Enabled</c> and <c>Sources.Enabled</c> are what the desk's pickers, the KPIs
+/// and the alert rules read — and until now nothing in code ever wrote them. The two
 /// leagues out of scope were switched off by hand in one database and travelled in the
 /// snapshot, so a fresh volume seeded all four; and a provider removed from configuration kept
 /// its source row enabled, so it went on being counted against its SLO, alerted on for never

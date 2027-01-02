@@ -163,8 +163,12 @@ public sealed class ChangeNotifier(ILogger<ChangeNotifier> logger) : SaveChanges
             .Select(r => (r.Topic!, r.Row))
             .ToList();
 
+        // Removed when there are none: a save that failed leaves its rows here, and the next save
+        // on the context must not announce them as its own.
         if (rows.Count > 0)
             _pending.AddOrUpdate(context, rows);
+        else
+            _pending.Remove(context);
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Antiforgery;
@@ -30,6 +31,9 @@ public static class DeskAccessEndpoints
 {
     private const string SignInLimiter = "desk-signin";
     private const string LoggerCategory = "XLines.Desk.Hosting.Access";
+
+    // The refusal's wording ("Wait a minute") and its Retry-After both follow this.
+    private static readonly TimeSpan SignInWindow = TimeSpan.FromMinutes(1);
 
     /// <summary>
     /// Binds <see cref="DeskAccessOptions.SectionName"/>, then <paramref name="configure"/>. When
@@ -102,7 +106,17 @@ public static class DeskAccessEndpoints
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             limiter.AddPolicy(SignInLimiter, context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = SignInWindow }));
+
+            // A body, so a host's status-code pages leave the answer alone: re-run as its not-found
+            // page, a bare 429 met the gate and became a redirect to a blank sign-in form.
+            limiter.OnRejected = async (rejected, cancellation) =>
+            {
+                var response = rejected.HttpContext.Response;
+                response.Headers.RetryAfter = ((int)SignInWindow.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+                response.ContentType = "text/plain; charset=utf-8";
+                await response.WriteAsync("Too many attempts. Wait a minute, then try again.", cancellation);
+            };
         });
 
         return services;
@@ -167,6 +181,11 @@ public static class DeskAccessEndpoints
 
         app.MapGet(paths.SignOutPath, async (HttpContext context, IOptions<DeskAccessOptions> options, DeskSessions sessions) =>
             {
+                // A GET, so any other site could link here and end the operator's session. Browsers
+                // say where a request came from; one that another site started signs nobody out.
+                if (context.Request.Headers["Sec-Fetch-Site"] == "cross-site")
+                    return Results.Redirect("/");
+
                 sessions.Revoke(context.User);
                 await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 return Results.Redirect(options.Value.SignInPath);

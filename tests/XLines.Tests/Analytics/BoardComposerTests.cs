@@ -120,6 +120,19 @@ public class BoardComposerTests
         Assert.Equal("No lines pulled in 3 days. Pull data → Pull lines.", BoardComposer.ExplainGap(upcoming, Now.AddDays(-3), Now));
     }
 
+    /// <summary>A game that is over, or was put off, started in the past too, and is not under way.</summary>
+    [Theory]
+    [InlineData(GameStatus.Final, "No closing line was captured for this game.")]
+    [InlineData(GameStatus.Postponed, "Postponed, with no line held.")]
+    [InlineData(GameStatus.Live, "Under way — and no closing line was captured before it started.")]
+    public void The_gap_explanation_reads_the_game_s_status(GameStatus status, string expected)
+    {
+        var game = Fixture(TimeSpan.FromHours(-5));
+        game.Status = status;
+
+        Assert.Equal(expected, BoardComposer.ExplainGap(game, Now.AddHours(-1), Now));
+    }
+
     [Fact]
     public void A_row_with_no_prices_explains_itself_and_states_the_last_pull()
     {

@@ -19,7 +19,6 @@ public class DeskGridTests : DeskTestContext
 
     internal static IReadOnlyList<Row> AllRows => Rows;
 
-    internal static IReadOnlyList<Row> Row2Hidden => [Rows[0], Rows[2]];
 
     private static RenderFragment Columns => b =>
     {
@@ -293,6 +292,9 @@ public class DeskGridHeadingTests : DeskTestContext
 
         Assert.NotNull(cut.Find(".deskgrid__skeleton"));
         Assert.Empty(cut.FindAll(".deskgrid__empty"));
+
+        // Said once, for the lot: the bars themselves are hidden from a reader.
+        Assert.Equal("Fetching rows", Assert.Single(cut.FindAll("[role=status]")).TextContent.Trim());
     }
 
     /// <summary>

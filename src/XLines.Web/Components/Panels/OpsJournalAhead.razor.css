@@ -1,0 +1,9 @@
+/* The reminder reads as the Stats source card's prose does; the command may break in a narrow card. */
+.opsahead {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    color: var(--text-primary);
+}
+
+.opsahead code { overflow-wrap: anywhere; }

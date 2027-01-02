@@ -72,9 +72,6 @@ public sealed record BookCoverage(int Priced, int Polled, IReadOnlyList<string> 
         => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase)
            || string.Equals(BookNames.Display(a), BookNames.Display(b), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>"10 books polled".</summary>
-    public string PolledText => $"{Polled} {(Polled == 1 ? "book" : "books")} polled";
-
     /// <summary>"Not priced here: Pinnacle, Bovada." Empty when every polled book priced it.</summary>
     public string AbsentText => Complete ? string.Empty : $"Not priced here: {string.Join(", ", Absent)}.";
 

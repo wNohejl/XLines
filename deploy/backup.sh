@@ -7,6 +7,8 @@
 # the retention sweep runs only after a dump succeeds, so a week of failures never deletes the
 # last good one.
 set -u
+# A dump is the whole database, the journal included: readable by its owner alone.
+umask 077
 
 while true; do
     stamp=$(date -u +%Y-%m-%dT%H%MZ)

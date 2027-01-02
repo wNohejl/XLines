@@ -8,6 +8,12 @@ gloss and hue rules are retired here. The MudBlazor seam that ADR established is
 **Amends:** [ADR 0013](0013-the-board-and-the-floating-layer.md), which reserved the floating
 layer for comparison and left the desk with no modal tier at all.
 
+**Amended by:** [ADR 0032](0032-a-window-s-sections-are-cards-in-a-flow.md), which puts a group's name in a
+header bar inside its card and a window's sections in a flow.
+
+**Extended by:** [ADR 0030](0030-the-desk-s-make-and-an-accent-for-every-family.md), which adds the
+make (shape, density, backdrop, typeface) and an accent for every family.
+
 ## Context
 
 The desk was matte graphite with exactly two semantic channels, and ADR 0008 had named both:

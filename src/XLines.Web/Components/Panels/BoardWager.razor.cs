@@ -27,6 +27,7 @@ public partial class BoardWager : PanelBase
     [Inject] private IWagerData Data { get; set; } = default!;
     [Inject] private WagerSlip Slip { get; set; } = default!;
     [Inject] private DeskToasts Toasts { get; set; } = default!;
+    [Inject] private IDeskAlerts Alerts { get; set; } = default!;
 
     /// <summary>The window's clock: a typed price's capture, its age, the checks and the duplicate window.</summary>
     [Inject] private TimeProvider Clock { get; set; } = default!;
@@ -194,7 +195,7 @@ public partial class BoardWager : PanelBase
     /// Odds or journal: the refresh does not say which, and both reads are cheap, so the row is
     /// re-priced and the journal re-read either way.
     /// </summary>
-    protected override Task RefreshAsync() => ReloadAsync();
+    protected override Task RefreshAsync() => _doorFailed ? RetryDoorAsync() : ReloadAsync();
 
     private const int BetStep = 1, StakeStep = 2, ReviewStep = 3;
 
@@ -298,18 +299,49 @@ public partial class BoardWager : PanelBase
         // Only a window being built takes up its draft: a door aimed at one already open is a new bet.
         var kept = _door is null ? KeptDraft() : null;
         _door = door;
+        await OpenDoorAsync(kept);
+    }
+
+    /// <summary>
+    /// The door applied, and what its reads could not do said in the window: an exception out of
+    /// here would take the whole window, the draft in it included. The draft is held for Try again.
+    /// </summary>
+    private async Task OpenDoorAsync(WagerDraft? kept)
+    {
         _applying = true;
+
+        if (_doorFailed)
+        {
+            _doorFailed = false;
+            Pulse(PulseState.Healthy);
+        }
 
         try
         {
             await ApplyDoorAsync(kept);
             _doorDraft = kept is null ? DraftNow().Write() : null;
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "The wager window did not load");
+            // The last door's game is not this one's, and must not stand under the retry.
+            Row = null;
+            _failedDraft = kept;
+            _doorFailed = true;
+            Pulse(PulseState.Critical, "load failed");
+        }
         finally
         {
             _applying = false;
         }
     }
+
+    // The door's reads failed: the window shows the sentence and Try again in place of the form.
+    private bool _doorFailed;
+
+    private WagerDraft? _failedDraft;
+
+    private Task RetryDoorAsync() => OpenDoorAsync(_failedDraft);
 
     private async Task ApplyDoorAsync(WagerDraft? kept)
     {
@@ -376,13 +408,27 @@ public partial class BoardWager : PanelBase
         // A door lands on the side it names, and only then; one that names none opens on step 1
         // with every side offered and none chosen. The book is the door's, else the best.
         var landed = SelectionChoice.Land(Row, Market, Outcome, null);
-        _market = landed?.Market;
-        _outcome = landed?.Outcome;
+
+        // A side no book quotes is still the door's side: a copy or an edit of a bet on it carries
+        // its own price, and losing the side left Save waiting on a choice already made.
+        var named = landed is null && Market is not null && Outcome is not null
+            ? SelectionChoice.All(Row).FirstOrDefault(c => string.Equals(c.Market, Market, StringComparison.OrdinalIgnoreCase)
+                                                           && string.Equals(c.Outcome, Outcome, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+        _market = landed?.Market ?? named?.Market;
+        _outcome = landed?.Outcome ?? named?.Outcome;
         var typedPrice = WagerPrefill.Read(PriceAmerican);
         _manual = typedPrice is not null;
 
         if (_manual)
             _typed.Restore(typedPrice, WagerPrefill.Read(TakenLine ?? Saved?.GetValueOrDefault("Line")), Book);
+        else if (named is not null)
+        {
+            // Nothing fetched and no price carried: typed, from the same start as a side picked here.
+            _typed.Restore(null, WagerPrefill.Read(TakenLine ?? Saved?.GetValueOrDefault("Line")), Book);
+            Prefill(null);
+        }
 
         Reprice();
         _fromClose = false;
@@ -393,8 +439,49 @@ public partial class BoardWager : PanelBase
 
     private async Task ReadRowAsync()
     {
-        Row = _gameId is { } id ? await Data.RowAsync(id) : null;
+        var asked = _gameId;
+        var row = asked is { } id ? await Data.RowAsync(id) : null;
+
+        // Another game was picked while this one was read: its own read is the one to show.
+        if (_gameId != asked)
+            return;
+
+        Row = row;
         _linesJob = Row?.Game.Sport is { } sport ? await Data.LinesJobAsync(sport.Key) : null;
+
+        if (_gameFailed)
+        {
+            _gameFailed = false;
+            Pulse(PulseState.Healthy);
+        }
+    }
+
+    // The game picked on the search was not read: said under the search, which keeps the choice.
+    private bool _gameFailed;
+
+    /// <summary>The picked game's row and its duplicate check; a read that fails is a line with Try again, not the window.</summary>
+    private async Task ReadPickedAsync()
+    {
+        var asked = _gameId;
+
+        try
+        {
+            await ReadRowAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Game {Id} did not load in the wager window", asked);
+
+            if (_gameId != asked)
+                return;
+
+            Row = null;
+            _gameFailed = true;
+            Pulse(PulseState.Critical, "load failed");
+            return;
+        }
+
+        await ReadPriorAsync();
     }
 
     /// <summary>After a change the window watches: the same side and book, re-priced, and the journal re-read.</summary>
@@ -450,7 +537,14 @@ public partial class BoardWager : PanelBase
 
         try
         {
-            _prior = await Data.LatestOnSideAsync(gameId, market, outcome, Clock.GetUtcNow() - Checks.DuplicateWindow);
+            var prior = await Data.LatestOnSideAsync(gameId, market, outcome, Clock.GetUtcNow() - Checks.DuplicateWindow);
+
+            // The side was changed while the journal was read: this answer is about the last one,
+            // and the read the change started is the one that settles the check.
+            if ((Row?.Game.Id, _market, _outcome) != ((int?)gameId, market, outcome))
+                return;
+
+            _prior = prior;
 
             // The bet being edited is not a duplicate of itself.
             if (_editing is { } self && _prior?.Id == self.Id)

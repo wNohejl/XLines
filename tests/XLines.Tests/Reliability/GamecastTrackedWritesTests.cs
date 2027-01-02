@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using XLines.Tests.Support;
 
 namespace XLines.Tests.Reliability;
 
@@ -24,17 +25,6 @@ public partial class GamecastTrackedWritesTests
     [GeneratedRegex(@"\b(UPDATE|DELETE\s+FROM|INSERT\s+INTO|TRUNCATE(\s+TABLE)?)\s+(ONLY\s+)?(\\?""|`)?(GamePlays|GameDrives|game_plays|game_drives)\b", RegexOptions.IgnoreCase)]
     private static partial Regex RawWrite();
 
-    private static string Root()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "XLines.slnx")))
-                return dir.FullName;
-        }
-
-        throw new InvalidOperationException("XLines.slnx not found above the test output.");
-    }
-
     /// <summary>Every C# source under <c>src</c>, migrations and build output aside.</summary>
     private static IEnumerable<string> SourceFiles(string root)
         => Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
@@ -52,7 +42,7 @@ public partial class GamecastTrackedWritesTests
     [Fact]
     public void Plays_and_drives_are_never_written_in_bulk()
     {
-        var root = Root();
+        var root = Repo.Root();
 
         var offenders = SourceFiles(root)
             .SelectMany(f => Offences(Code(File.ReadAllText(f))).Select(o => $"{Path.GetRelativePath(root, f)}: {o}"))
@@ -74,7 +64,7 @@ public partial class GamecastTrackedWritesTests
         Assert.NotEmpty(Offences("await db.Database.ExecuteSqlRawAsync(\"DELETE FROM \\\"GamePlays\\\" WHERE 1 = 1\");"));
         Assert.Empty(Offences("var stored = await db.GamePlays.Where(p => p.GameId == gameId).ToListAsync(ct); await db.Alerts.ExecuteDeleteAsync(ct);"));
 
-        var root = Root();
+        var root = Repo.Root();
         Assert.Contains(Path.Combine("src", "XLines.Ingestion", "Services", "GamecastWriter.cs"),
             SourceFiles(root).Select(f => Path.GetRelativePath(root, f)));
     }

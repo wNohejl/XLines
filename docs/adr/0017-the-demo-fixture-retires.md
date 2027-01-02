@@ -11,6 +11,11 @@ what makes an empty odds port legible rather than alarming, and
 [ADR 0011](0011-espn-is-the-stats-port-odds-come-from-a-book-market.md), which made ESPN the
 keyless stats port this now leans on entirely.
 
+**Amended 2027-01-01:** two parts of the cleanup below have changed. The `KpiDailies` table is gone
+(migration `DropKpiDailies`), so there are no KPI dailies to delete: every KPI is worked out from the
+run history when asked. And an incident left with no alert and no written root cause is now removed on
+start (`RemoveStrandedIncidentsAsync`); one that was written up still stays.
+
 ## Context
 
 The demo fixture existed so a cold clone ran with no keys and no spend. It priced the real

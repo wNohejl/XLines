@@ -16,6 +16,12 @@ const STEP = 26;
 
 const placed = new WeakMap();
 
+// What held focus when each dialog opened, and the one the dialog now closing came from. The second
+// is kept apart because the closing dialog is usually out of the DOM by the time focusFrontAfter
+// is called, and .NET can then no longer hand it over.
+const openers = new WeakMap();
+let returnTo = null;
+
 // Under the Window manager's UI scale (CSS zoom on <html>) a rectangle, a pointer's clientX and
 // the window's innerWidth are visual pixels, while style.left and offsetWidth are layout pixels.
 // Everything below is worked out in layout pixels — the space the dialog is positioned in — by
@@ -151,9 +157,12 @@ function beginDrag(event, handle, dialog, dotNetRef) {
 ///
 /// Waits for the closing dialog to leave the DOM: .NET disposes it around the render batch that
 /// removes it, in no guaranteed order, and while it is still there focus is still inside it.
-/// Leaves focus alone if the operator has since put it somewhere real, or no dialog is left.
+/// With no dialog left, focus goes back to what opened this one, or to the desk when that has gone
+/// or cannot take it. Leaves focus alone if the operator has since put it somewhere real.
 export function focusFrontAfter(closing) {
     const started = performance.now();
+    const opener = returnTo;
+    returnTo = null;
 
     const tick = () => {
         if (closing?.isConnected && performance.now() - started < 1000) {
@@ -168,7 +177,17 @@ export function focusFrontAfter(closing) {
             .filter(d => d !== closing)
             .sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0))[0];
 
-        front?.focus({ preventScroll: true });
+        if (front) {
+            front.focus({ preventScroll: true });
+            return;
+        }
+
+        if (opener?.isConnected) {
+            opener.focus({ preventScroll: true });
+            if (document.activeElement === opener) return;
+        }
+
+        document.querySelector('[data-desk]')?.focus({ preventScroll: true });
     };
 
     requestAnimationFrame(tick);
@@ -186,6 +205,10 @@ export function focusFrontAfter(closing) {
 /// ResizeObserver moves the dialog up by however much it grew past the desk's foot.
 export function place(dialog, index) {
     if (!dialog) return;
+
+    // Placed before it takes focus (DeskDialog), so this is still the control that opened it.
+    const active = document.activeElement;
+    if (active && active !== document.body && !dialog.contains(active)) openers.set(dialog, active);
 
     const zoom = zoomOf(dialog);
     const area = deskOf(dialog);
@@ -218,11 +241,9 @@ export function place(dialog, index) {
     }
 }
 
-/// Kept for callers that still say cascade: the same placement.
-export const cascade = place;
-
-/// Stops watching a dialog that is closing.
+/// Stops watching a dialog that is closing, and notes where its focus came from.
 export function release(dialog) {
+    returnTo = openers.get(dialog) ?? null;
     placed.get(dialog)?.disconnect();
     placed.delete(dialog);
 }

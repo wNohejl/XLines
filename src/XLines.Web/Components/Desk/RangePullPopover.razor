@@ -148,13 +148,15 @@
 
             if (module is not null)
             {
-                await module.InvokeVoidAsync("focusFirst", _root);
-                await module.DisposeAsync();
+                await using (module)
+                    await module.InvokeVoidAsync("focusFirst", _root);
             }
         }
-        catch (JSDisconnectedException)
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or InvalidOperationException or OperationCanceledException)
         {
-            // The circuit went first; there is no keyboard to place.
+            // The circuit went first, the module would not load, or the call timed out: there is
+            // no keyboard to place, and escaping a render's OnAfterRenderAsync ends the circuit
+            // (DeskFocus tells the same story).
         }
     }
 

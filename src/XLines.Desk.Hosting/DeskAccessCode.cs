@@ -58,6 +58,11 @@ public static class DeskAccessCode
             return false;
         }
 
+        // A value cut short (an emptied hash part) must match nothing: a hash of no bytes would
+        // equal every code's.
+        if (salt.Length == 0 || expected.Length != HashBytes)
+            return false;
+
         var actual = Rfc2898DeriveBytes.Pbkdf2(
             Encoding.UTF8.GetBytes(code), salt, iterations, HashAlgorithmName.SHA256, expected.Length);
 
@@ -66,5 +71,18 @@ public static class DeskAccessCode
 
     /// <summary>Whether a configured value is a hash this class can check, for startup validation.</summary>
     public static bool IsWellFormed(string? stored)
-        => stored?.Trim().Split('.') is [Scheme, var n, _, _] && int.TryParse(n, out var i) && i > 0;
+        => stored?.Trim().Split('.') is [Scheme, var n, var salt, var hash] && int.TryParse(n, out var i) && i > 0
+           && Decoded(salt) is { Length: > 0 } && Decoded(hash) is { Length: HashBytes };
+
+    private static byte[]? Decoded(string base64)
+    {
+        try
+        {
+            return Convert.FromBase64String(base64);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
 }

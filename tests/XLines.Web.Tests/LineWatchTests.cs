@@ -24,7 +24,6 @@ public class LineWatchTests : WagerTestContext
 {
     public LineWatchTests()
     {
-        Services.AddSingleton<IDbContextFactory<XLinesDbContext>>(new UnreachableFactory());
         Services.AddSingleton<RangePull>();
         Services.AddScoped<XLines.Desk.DeskJobRunner>();
     }
@@ -509,7 +508,7 @@ public class LineWatchTests : WagerTestContext
 
         Assert.Equal("-112", form.Find("input[aria-label='Price']").GetAttribute("value"));
         Assert.Equal("3", form.Find("input[aria-label='Line']").GetAttribute("value"));
-        Assert.Equal("fanatics", form.Find("input[aria-label='Book']").GetAttribute("value"));
+        Assert.Equal("Fanatics", form.Find("input[aria-label='Book']").GetAttribute("value"));
 
         form.WaitForAssertion(() => Assert.False(form.Find("button.desk-btn--filled").HasAttribute("disabled")), Settle);
         await form.Find("button.desk-btn--filled").ClickAsync(new());
@@ -600,7 +599,7 @@ public class LineWatchTests : WagerTestContext
     /// The standard board row's Chiefs moneyline, every book seen once: DraftKings -128 two hours
     /// ago, worth +2.7% against a Pinnacle fair -136; FanDuel -135 forty minutes ago.
     /// </summary>
-    private IRenderedComponent<PriceStanding> Standing(bool closing = false, bool scheduled = false, string? pull = "Pull NFL lines · 2 credits",
+    private IRenderedComponent<PriceStanding> Standing(bool closing = false, bool? scheduled = false, string? pull = "Pull NFL lines · 2 credits",
         Action? onPull = null)
     {
         var row = BoardRows.Row();
@@ -655,8 +654,8 @@ public class LineWatchTests : WagerTestContext
 
         var rows = cut.FindAll("tbody tr.mud-table-row").Select(r => Squash(r.TextContent)).ToList();
         Assert.Equal(2, rows.Count);
-        Assert.Equal("DraftKings Best -128 +2.7% 2h 0m", rows[0]);
-        Assert.Equal("FanDuel -135 −1.0% 40 min", rows[1]);
+        Assert.Equal("DraftKings Best -128 +2.7% 2h", rows[0]);
+        Assert.Equal("FanDuel -135 −1.0% 40m", rows[1]);
 
         // Nothing here is a move: the movement columns are not drawn.
         Assert.DoesNotContain("unmoved", cut.Markup);
@@ -680,7 +679,7 @@ public class LineWatchTests : WagerTestContext
         var pulled = 0;
         var cut = Standing(onPull: () => pulled++);
 
-        Assert.StartsWith("Line polling is Manual, so these numbers change only when lines are pulled",
+        Assert.StartsWith("Scanning is On request, so these numbers change only when lines are pulled",
             Squash(cut.Find(".standing__next").TextContent));
 
         var key = cut.Find(".standing__keys button");
@@ -691,6 +690,11 @@ public class LineWatchTests : WagerTestContext
         Assert.Equal(1, pulled);
         Assert.Empty(Data.JobsRun);
     }
+
+    /// <summary>The setting could not be read: the window names no scanning mode rather than guess one.</summary>
+    [Fact]
+    public void With_the_scanning_mode_unknown_it_says_nothing_about_scanning()
+        => Assert.Empty(Standing(scheduled: null).FindAll(".standing__next"));
 
     [Fact]
     public void A_closing_line_says_it_will_not_move_and_offers_no_pull()

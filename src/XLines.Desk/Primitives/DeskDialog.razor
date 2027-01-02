@@ -112,7 +112,8 @@
             {
                 await _module.InvokeVoidAsync("release", _element);
 
-                // The next dialog down takes focus, so a second Escape closes it too.
+                // The next dialog down takes focus, so a second Escape closes it too; after the
+                // last one it goes back to what opened it.
                 await _module.InvokeVoidAsync("focusFrontAfter", _element);
                 await _module.DisposeAsync();
             }

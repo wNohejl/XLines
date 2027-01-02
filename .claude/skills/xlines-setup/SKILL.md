@@ -19,7 +19,7 @@ else to restore.
 
 Two unrelated providers have near-identical names. The desk's fixtures, prices and final scores
 come from **The Odds API** (`the-odds-api.com`). Its key goes in `THE_ODDS_API_KEY`, or in the
-desk under **Ops → Odds feeds**.
+desk under **Ops → The Odds API key**.
 
 | | |
 |---|---|
@@ -58,8 +58,8 @@ unverified against the live service. Leave it blank otherwise. Never scrape a bo
 Work from the repository root. PowerShell on every OS (`pwsh` on macOS and Linux).
 
 1. **Check prerequisites, install nothing system-wide unasked.** `git --version`,
-   `docker info` (the daemon must answer, not just the CLI), `dotnet --version` (10.x; `setup.ps1`
-   uses it for the HTTPS certificate), and PowerShell. Report what is missing with its download
+   `docker info` (the daemon must answer, not just the CLI), `dotnet --version` (10.0.401 or a later
+   10.0, which `global.json` requires; `setup.ps1` uses it for the HTTPS certificate), and PowerShell. Report what is missing with its download
    link and stop: Docker Desktop <https://www.docker.com/products/docker-desktop/>, .NET 10 SDK
    <https://dotnet.microsoft.com/download/dotnet/10.0>, PowerShell
    <https://learn.microsoft.com/powershell/scripting/install/installing-powershell>.
@@ -87,7 +87,8 @@ Work from the repository root. PowerShell on every OS (`pwsh` on macOS and Linux
    off and the desk runs on the key; say so, and go on.
 
    `setup.ps1` writes `.env` (random database and certificate passwords) and exports the dev
-   certificate; re-running leaves an existing `.env` alone. If scripts are disabled, run it as
+   certificate; re-running leaves an existing `.env` alone, but for adding a missing
+   `APP_DB_PASSWORD`. If scripts are disabled, run it as
    `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1` (with `-EnableEspn` after a
    yes). Never change the machine's execution policy.
 
@@ -95,7 +96,7 @@ Work from the repository root. PowerShell on every OS (`pwsh` on macOS and Linux
    sign-up link above: it is what the default desk runs on. Without one the desk is empty unless
    ESPN is on (then games, scores and box scores, and no prices).
 
-   **Preferred: they enter it in the desk**, after step 6: **Ops → Odds feeds**, paste it into
+   **Preferred: they enter it in the desk**, after step 6: **Ops**, paste it into
    **The Odds API key**, **Check and save**. The desk checks it against the provider for free
    and keeps it encrypted outside the database, and you never handle the key. Say this and
    move on.
@@ -137,13 +138,13 @@ Work from the repository root. PowerShell on every OS (`pwsh` on macOS and Linux
    build takes several minutes; run it in the background and wait on it rather than timing out.
 
 7. **Verify, and show the person the output:**
-   - `docker compose ps`: `xlines-postgres` healthy, `xlines-web` up.
+   - `docker compose ps`: `xlines-postgres` and `xlines-web` healthy.
    - `curl.exe -k https://localhost:9443/ready` (`curl -k` off Windows): `Healthy`.
    - `docker compose logs web --tail 50`: no startup exception.
 
    Then give them the URL and tell them: the browser warns about the certificate until they run
    `dotnet dev-certs https --trust` (their decision: it changes the machine's trust store); the
-   key goes in under **Ops → Odds feeds** if it is not in `.env`, and fixtures follow on their
+   key goes in under **Ops → The Odds API key** if it is not in `.env`, and fixtures follow on their
    own; prices arrive when they press **Pull data → Pull lines** for a league and finals with
    **Pull scores**, both under **Costs credits** with the price shown first; **Ops** states the
    stats source in force, credits left this month and what the settings will spend. ESPN is
@@ -169,11 +170,11 @@ Work from the repository root. PowerShell on every OS (`pwsh` on macOS and Linux
 | `set POSTGRES_PASSWORD in .env` | Step 3 has not run in this folder. |
 | `run scripts/setup.ps1 to add APP_DB_PASSWORD to .env` | This `.env` is from before the desk had its own database role. Run `.\scripts\setup.ps1` again: it adds the one line and changes nothing else. |
 | Port 9443 in use | Set `HTTPS_PORT` in `.env`, start again, use that port. |
-| The desk is empty; Ops says "No stats source" | No key is held and ESPN is off. They enter the key under **Ops → Odds feeds**; fixtures follow within a minute. |
+| The desk is empty; Ops says "No stats source" | No key is held and ESPN is off. They enter the key under **Ops → The Odds API key**; fixtures follow within a minute. |
 | Games never finish | Scores are a pull (2 credits a league) unless Scanning is Automatic; a game more than three days old with no final cannot get one from The Odds API. Ask before pulling. |
 | No box scores, player logs or UFC | Those are ESPN's. Only if the person says yes after reading the notice (step 3): `ESPN_ENABLED=true` in `.env`, then step 6's command again. |
 | `--job espn:range` exits at once (code 5): "ESPN is off on this host" | The same switch. |
-| Games but no prices | Nobody has pulled lines yet, or the month is spent; with ESPN on, perhaps no key: they enter one under **Ops → Odds feeds**, or `THE_ODDS_API_KEY` and `THE_ODDS_API_ENABLED=true` go in `.env` (then step 6's command again). **Ops → Odds feeds** names which. |
+| Games but no prices | Nobody has pulled lines yet, or the month is spent; with ESPN on, perhaps no key: they enter one under **Ops → The Odds API key**, or `THE_ODDS_API_KEY` and `THE_ODDS_API_ENABLED=true` go in `.env` (then step 6's command again). **Ops → Odds feeds** names which. |
 | Key check returns 401 | Wrong key, or an odds-api.io key. Get one from the sign-up link above. |
 | `restore-data.ps1`: "No snapshot at …" | Expected: the snapshot is the owner's. Do not look for one; fill the database as in step 5. |
 | `dotnet run` fails: "An Application Control policy has blocked this file" | Windows Smart App Control. Stay on Docker; the person decides about the setting, not you. |

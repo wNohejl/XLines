@@ -14,7 +14,7 @@ namespace XLines.Core.Analytics;
 /// </para>
 ///
 /// <para>
-/// Both leagues in scope keep Eastern time — the NFL's and MLB's schedules, ESPN's scoreboard
+/// Every league in scope keeps Eastern time — the leagues' schedules, ESPN's scoreboard
 /// day and the books' daily cut-offs all agree on it — so there is one clock rather than one per
 /// sport. Every "which day" question about games asks it: the slate, the results sweep, the
 /// backfill walk, the season rules and the board's midnight. Operational measures (runs per
