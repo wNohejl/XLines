@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,11 @@ public sealed class DeskEdgeOptions
 /// <para>
 /// The security headers are sent in every mode: the desk is never framed, loads nothing from
 /// another origin, and has no reason to tell another site where a visitor came from.
+/// </para>
+///
+/// <para>
+/// The windows' live connection is refused to a page from any other origin, in every mode: a browser
+/// holds no site back from opening a WebSocket to another, so the server has to.
 /// </para>
 /// </summary>
 public static class DeskEdge
@@ -121,7 +127,41 @@ public static class DeskEdge
             await next();
         });
 
+        // After the headers, so a refusal carries them too; before the gate, which asks who somebody
+        // is and not which page sent them.
+        app.Use((context, next) =>
+        {
+            if (!context.Request.Path.StartsWithSegments(CircuitPath) || !IsFromAnotherOrigin(context.Request))
+                return next(context);
+
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        });
+
         return app;
+    }
+
+    /// <summary>Where Blazor Server keeps its hub: the negotiation, the WebSocket and the fallbacks.</summary>
+    private const string CircuitPath = "/_blazor";
+
+    /// <summary>
+    /// Whether the browser says another site's page sent this. No <c>Origin</c> is not another
+    /// origin: a browser always names one on a WebSocket, and what is not a browser carries nobody's
+    /// session. The scheme is left out, because a proxy that ends TLS may not have said so; the host
+    /// and port are the ones the visitor asked for.
+    /// </summary>
+    public static bool IsFromAnotherOrigin(HttpRequest request)
+    {
+        var origin = request.Headers.Origin.ToString();
+        if (origin.Length == 0)
+            return false;
+
+        // "null" is what a sandboxed frame or a local file sends, and is not an absolute address.
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var from))
+            return true;
+
+        var samePort = request.Host.Port is { } port ? port == from.Port : from.IsDefaultPort;
+        return !samePort || !string.Equals(from.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The seven headers every response carries, with the policy's image sources joined.</summary>
