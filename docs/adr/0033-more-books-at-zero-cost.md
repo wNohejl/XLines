@@ -122,7 +122,9 @@ free key.**
   - `unibet` maps to `unibet_us` and `pointsbet` to `pointsbetus`. Every other id is kept as sent.
 - **Sides by the event.** The board pairs a side with its game by the team's name. The adapter
   implements `IBookSidesByEvent`, so `OddsIngestionService` renames its moneyline and spread sides to
-  the matched game's own home and away teams. The Odds API's prices are written as they always were.
+  the matched game's own home and away teams. The Odds API's prices were written as sent until
+  1 January 2027, when its adapter took the same rule: it says "Los Angeles Clippers" for ESPN's
+  "LA Clippers".
 - **How it fails.** These all throw `OddsFetchFailedException`, with the objects already returned as
   its cost:
   - a refused key (401), a plan refusal (403) or the rate limit (429), each in plain words

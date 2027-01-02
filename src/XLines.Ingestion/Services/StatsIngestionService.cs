@@ -221,7 +221,7 @@ public partial class StatsIngestionService(
             c => schedulesOnly
                 ? source.FetchScheduleAsync(sportKey, date, c)
                 : source.FetchBoxScoresAsync(sportKey, date, c),
-            ct, narrow, quietPoll: quietPoll);
+            ct, narrow, quietPoll: quietPoll, wholeDay: !schedulesOnly);
 
     private async Task<IngestionOutcome> IngestAsync(
         string sourceKey,
@@ -233,7 +233,8 @@ public partial class StatsIngestionService(
         Func<StatsFetchResult, string, CancellationToken, Task<StatsFetchResult>>? narrow = null,
         bool live = false,
         bool quietPoll = false,
-        bool guarded = true)
+        bool guarded = true,
+        bool wholeDay = false)
     {
         var sourceRow = await RunRecord.SourceRowAsync(db, sourceKey, ct);
 
@@ -303,7 +304,7 @@ public partial class StatsIngestionService(
                         await RecordAsync(run, c);
 
                     return run.Id;
-                }, live, ct);
+                }, live, wholeDay, ct);
             }
             finally
             {

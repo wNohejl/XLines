@@ -25,7 +25,7 @@ public class TheOddsApiAdapter(
     IOptions<IngestionOptions> options,
     ILogger<TheOddsApiAdapter> logger,
     TimeProvider clock,
-    Services.RuntimeOddsKey? runtimeKey = null) : IOddsSource
+    Services.RuntimeOddsKey? runtimeKey = null) : IOddsSource, Services.IBookSidesByEvent
 {
     public const string SourceKey = "the-odds-api";
 
@@ -172,9 +172,7 @@ public class TheOddsApiAdapter(
         // A field of the wrong type skips its event, book, market or outcome instead, and a slate
         // with nothing readable left is caught by the drift guard in FetchSlateAsync.
         //
-        // No team refs: a book's game is matched to games the stats source already holds, by name
-        // (see TheOddsApiWire.ReadEvent).
-        if (TheOddsApiWire.ReadEvent(e, sportKey, withRefs: false) is not { } game)
+        if (TheOddsApiWire.ReadEvent(e, sportKey) is not { } game)
             return;
 
         var id = game.SourceGameId;
