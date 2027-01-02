@@ -328,4 +328,79 @@ public class GameSeriesResolutionTests(PostgresFixture fixture)
 
         Assert.Equal(scheduled.AddHours(2), afterFeed.StartsAt);
     }
+
+    private static async Task<Sport> NflAsync(XLinesDbContext db)
+    {
+        var nfl = await db.Sports.FirstOrDefaultAsync(s => s.Key == "nfl")
+                  ?? db.Sports.Add(new Sport { Key = "nfl", Name = "NFL" }).Entity;
+        await db.SaveChangesAsync();
+        return nfl;
+    }
+
+    private static async Task<(string Book, string Feed)> SourcesAsync(XLinesDbContext db)
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var (book, feed) = ($"book-{suffix}", $"feed-{suffix}");
+        db.Sources.Add(new Source { Key = book, Name = "book", Kind = SourceKind.Odds });
+        db.Sources.Add(new Source { Key = feed, Name = "feed", Kind = SourceKind.Stats });
+        await db.SaveChangesAsync();
+        return (book, feed);
+    }
+
+    private static CanonicalGame Matchup(string id, DateTimeOffset startsAt, string home, string away)
+        => new(id, "ignored", home, away, startsAt, "scheduled", null, null);
+
+    /// <summary>
+    /// The league moves a kickoff after a book has listed it. Raiders at Browns went from 1:00 to
+    /// 8:20pm on 2026-11-29, past the six hours, and the desk held 273 of 272 games. The feed's
+    /// time is taken on the first sighting, and the book still quoting the old one moves nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(7.33)]    // that afternoon to that night
+    [InlineData(-20.5)]   // Sunday to Saturday
+    [InlineData(-64.75)]  // Sunday to Thursday
+    public async Task An_nfl_game_the_league_moved_is_still_one_game(double hours)
+    {
+        await using var db = fixture.CreateContext();
+        var resolver = new EntityResolver(db, TimeProvider.System);
+        var sport = await NflAsync(db);
+        var (book, feed) = await SourcesAsync(db);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var (home, away) = ($"Movedhome{suffix}", $"Movedaway{suffix}");
+
+        var listed = new DateTimeOffset(2026, 11, 29, 18, 0, 0, TimeSpan.Zero);
+        var played = listed.AddHours(hours);
+
+        var first = await resolver.ResolveGameAsync(sport, book, Matchup($"b{suffix}", listed, home, away), CancellationToken.None);
+        var second = await resolver.ResolveGameAsync(sport, feed, Matchup($"f{suffix}", played, home, away), CancellationToken.None);
+        var again = await resolver.ResolveGameAsync(sport, book, Matchup($"b{suffix}", listed, home, away), CancellationToken.None);
+
+        Assert.Equal(first.Id, second.Id);
+        Assert.Equal(first.Id, again.Id);
+
+        var stored = await db.Games.AsNoTracking().SingleAsync(g => g.HomeTeam!.Name == home);
+        Assert.Equal(played, stored.StartsAt, TimeSpan.FromSeconds(1));
+        Assert.Equal($"b{suffix}", stored.ExternalIds[book]);
+        Assert.Equal($"f{suffix}", stored.ExternalIds[feed]);
+    }
+
+    /// <summary>A wild card game can repeat week 18's pairing at the same ground, six days on.</summary>
+    [Fact]
+    public async Task An_nfl_playoff_rematch_the_next_week_is_its_own_game()
+    {
+        await using var db = fixture.CreateContext();
+        var resolver = new EntityResolver(db, TimeProvider.System);
+        var sport = await NflAsync(db);
+        var (book, feed) = await SourcesAsync(db);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var (home, away) = ($"Rematchhome{suffix}", $"Rematchaway{suffix}");
+
+        var sundayNight = new DateTimeOffset(2027, 1, 11, 1, 20, 0, TimeSpan.Zero);
+        var saturday = new DateTimeOffset(2027, 1, 16, 21, 30, 0, TimeSpan.Zero);
+
+        var week18 = await resolver.ResolveGameAsync(sport, book, Matchup($"b{suffix}", sundayNight, home, away), CancellationToken.None);
+        var wildCard = await resolver.ResolveGameAsync(sport, feed, Matchup($"f{suffix}", saturday, home, away), CancellationToken.None);
+
+        Assert.NotEqual(week18.Id, wildCard.Id);
+    }
 }

@@ -186,7 +186,7 @@ public sealed class TheOddsApiScheduleAdapter(
     /// </summary>
     internal static CanonicalGame? Parse(JsonElement e, string sportKey, bool scores)
     {
-        if (TheOddsApiWire.ReadEvent(e, sportKey, withRefs: true) is not { } game)
+        if (TheOddsApiWire.ReadEvent(e, sportKey) is not { } game)
             return null;
 
         var home = game.HomeTeamName;

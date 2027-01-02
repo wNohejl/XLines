@@ -148,14 +148,13 @@ public static class TheOddsApiWire
     /// is not a fixture, and is null rather than an exception, whatever type the provider sent.
     ///
     /// <para>
-    /// <paramref name="withRefs"/> attaches what the desk's table (<see cref="TheOddsApiTeams"/>) knows
-    /// of each club. Only the schedule adapter asks for it, and deliberately: it is the stats source
-    /// that creates teams, so its sides need the desk's abbreviations and other names to land on the
-    /// clubs ESPN created. A book's game is resolved against games already held, by name, exactly as
-    /// it always has been; the table says nothing to it (see <see cref="TheOddsApiTeams"/>).
+    /// Each side carries what the desk's table (<see cref="TheOddsApiTeams"/>) knows of the club, for
+    /// the prices as for the schedule. The prices once went by name alone, and "Los Angeles Clippers"
+    /// became a second club beside ESPN's "LA Clippers", with a second Clippers at Cavaliers that no
+    /// score ever reached (31 December 2026).
     /// </para>
     /// </summary>
-    public static CanonicalGame? ReadEvent(JsonElement e, string sportKey, bool withRefs)
+    public static CanonicalGame? ReadEvent(JsonElement e, string sportKey)
     {
         if (ReadString(e, "id") is not { Length: > 0 } id)
             return null;
@@ -171,11 +170,9 @@ public static class TheOddsApiWire
         if (ReadTimestamp(e, "commence_time") is not { } startsAt)
             return null;
 
-        return withRefs
-            ? new CanonicalGame(id, sportKey, home, away, startsAt,
-                Home: TheOddsApiTeams.Ref(sportKey, home),
-                Away: TheOddsApiTeams.Ref(sportKey, away))
-            : new CanonicalGame(id, sportKey, home, away, startsAt);
+        return new CanonicalGame(id, sportKey, home, away, startsAt,
+            Home: TheOddsApiTeams.Ref(sportKey, home),
+            Away: TheOddsApiTeams.Ref(sportKey, away));
     }
 
     /// <summary>A time as the provider's <c>commenceTimeFrom</c>/<c>To</c> take it: ISO 8601, whole seconds, UTC.</summary>

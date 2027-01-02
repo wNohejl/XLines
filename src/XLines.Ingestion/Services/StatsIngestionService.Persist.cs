@@ -18,7 +18,7 @@ public partial class StatsIngestionService
 {
     private async Task<int> PersistAsync(
         Source sourceRow, StatsFetchResult result, string sportKey, Func<CancellationToken, Task<long>> runId,
-        bool live, CancellationToken ct)
+        bool live, bool wholeDay, CancellationToken ct)
     {
         var sport = await resolver.ResolveSportAsync(sportKey, ct);
         var rows = 0;
@@ -26,6 +26,9 @@ public partial class StatsIngestionService
         // Games first: scores arriving here are what make settlement possible.
         var gameMap = new Dictionary<string, Game>();
         rows += await PersistGamesAsync(sport, sourceRow, result.Games, gameMap, ct);
+
+        if (wholeDay)
+            rows += await CallOffDroppedBoutsAsync(result.Games, gameMap, ct);
 
         // Resolve each stat line to a game *before* creating anyone, so that a player only
         // enters the database because they played in a game we can point at.
@@ -87,6 +90,42 @@ public partial class StatsIngestionService
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// Bouts held on a finished card that the card no longer lists, called off. A fighter who pulls
+    /// out can be replaced under a new bout id, and the old bout is then named by nobody: Adesanya
+    /// against Magomedov, 5 December 2026, sat scheduled after Adesanya had fought Kopylov. Only from
+    /// a results pass, which reads a card whole, and only once every bout on it is over.
+    /// </summary>
+    private async Task<int> CallOffDroppedBoutsAsync(
+        IReadOnlyList<CanonicalGame> games, Dictionary<string, Game> gameMap, CancellationToken ct)
+    {
+        var finished = games
+            .Where(g => g.Bout is not null)
+            .GroupBy(g => g.Bout!.EventId)
+            .Where(card => card.Any(g => EntityResolver.MapStatus(g.Status) == GameStatus.Final)
+                           && card.All(g => EntityResolver.MapStatus(g.Status) is GameStatus.Final or GameStatus.Postponed))
+            .Select(card => card.Key)
+            .ToList();
+
+        if (finished.Count == 0)
+            return 0;
+
+        var listed = gameMap.Values.Select(g => g.Id).ToList();
+        var dropped = await db.Bouts
+            .Where(b => finished.Contains(b.EventId) && !listed.Contains(b.GameId)
+                        && b.Game!.Status != GameStatus.Final && b.Game.Status != GameStatus.Postponed)
+            .Select(b => b.Game!)
+            .ToListAsync(ct);
+
+        foreach (var game in dropped)
+        {
+            game.Status = GameStatus.Postponed;
+            logger.LogInformation("Bout {GameId} is off its finished card; called off", game.Id);
+        }
+
+        return dropped.Count;
     }
 
     /// <summary>The sport's games held under the provider's id, by that id: the first of any it names twice.</summary>

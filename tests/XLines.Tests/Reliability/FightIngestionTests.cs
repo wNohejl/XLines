@@ -146,6 +146,44 @@ public class FightIngestionTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task ABoutItsFinishedCardNoLongerListsIsCalledOffAndNotBeforeTheCardIsOver()
+    {
+        // Adesanya against Magomedov, 5 December 2026: Magomedov was replaced under a new bout id,
+        // and the bout first billed stayed scheduled after the card was over.
+        await using var db = fixture.CreateContext();
+        var tag = Tag();
+        var (_, source, _) = await SeedAsync(db, tag);
+        var card = Ufc300(tag);
+        var main = card.Games.Single(g => g.Bout!.MatchNumber == 1);
+
+        var billed = main with
+        {
+            SourceGameId = $"billed-{tag}",
+            AwayTeamName = $"Shara {tag}Magomedov",
+            Away = main.Away! with { Name = $"Shara {tag}Magomedov", SourceTeamId = $"billed-fighter-{tag}" },
+            Status = "scheduled",
+            HomeScore = null,
+            AwayScore = null,
+            Bout = main.Bout! with { Outcome = null, Method = null, MethodDetail = null, EndRound = null, EndSeconds = null }
+        };
+
+        Task<GameStatus> BilledAsync() => db.Games.AsNoTracking()
+            .Where(g => g.AwayTeam!.Name == $"Shara {tag}Magomedov").Select(g => g.Status).SingleAsync();
+
+        await IngestCard(db, source, card with { Games = [billed], Players = [], PlayerStats = [] });
+        Assert.Equal(GameStatus.Scheduled, await BilledAsync());
+
+        // The replacement is on the card and one bout is still to be fought: nothing is called off yet.
+        var fighting = card.Games.Select(g => g == main ? g with { Status = "scheduled", HomeScore = null, AwayScore = null } : g).ToList();
+        await IngestCard(db, source, card with { Games = fighting, Players = [], PlayerStats = [] });
+        Assert.Equal(GameStatus.Scheduled, await BilledAsync());
+
+        await IngestCard(db, source, card);
+        Assert.Equal(GameStatus.Postponed, await BilledAsync());
+        Assert.Equal(13, await db.Bouts.CountAsync(b => b.EventId == main.Bout!.EventId && b.Game!.Status == GameStatus.Final));
+    }
+
+    [Fact]
     public async Task ABooksFightAttachesToTheBoutInEitherCornerAndNeverCreatesOne()
     {
         await using var db = fixture.CreateContext();

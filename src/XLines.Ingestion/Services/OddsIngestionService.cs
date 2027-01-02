@@ -16,7 +16,7 @@ public record IngestionOutcome(long RunId, RunStatus Status, int RowsIngested, s
 /// the desk's spelling of the club (ADR 0033). The board pairs a side with a game by the team's
 /// name (<c>ValuePick.IsFirstSide</c>), so on ingest each side is renamed to the matched game's own
 /// home or away team — the side the source itself said it was. A side that is neither is kept as
-/// sent. Only sources that opt in are renamed: The Odds API's prices are written as they always were.
+/// sent. Only sources that opt in are renamed.
 /// </summary>
 public interface IBookSidesByEvent;
 

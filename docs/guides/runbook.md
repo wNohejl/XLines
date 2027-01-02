@@ -129,7 +129,8 @@ and has not.
    `Ingestion:GamePasses:ResultsLookback`.
 2. Runs present but the games still open → the sweep is asking ESPN for a day that does not
    list them. Every date is the league's (US Eastern, `LeagueClock`); check the game's start
-   against the scoreboard for that date by hand.
+   against the scoreboard for that date by hand. The sweep looks three days either side for an NFL
+   game the league moved, and calls off a UFC bout that its finished card no longer lists.
 3. A game ESPN itself shows as suspended or delayed is waiting on the league, not on us. Note it
    and let it resolve when the game is resumed or called.
 4. Outside the lookback → run the backfill from **History**; the sweep will not reach it.

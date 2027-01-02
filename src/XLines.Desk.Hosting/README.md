@@ -8,7 +8,8 @@ component library has no opinion about how its host is exposed:
   default, registers nothing but the options, so a host with one person at it runs as before.
 - **The edge** (ADR 0019) — seven security headers on every response, and, behind a reverse proxy,
   trust in its `X-Forwarded-For` and `-Proto`. One of the seven, `X-Robots-Tag`, asks search
-  engines not to index the desk.
+  engines not to index the desk. The windows' live connection (`/_blazor`) answers 403 to a page
+  from any other origin.
 
 It references `XLines.Desk` (for `IDeskAccess` and `DeskBrand`) and nothing else.
 

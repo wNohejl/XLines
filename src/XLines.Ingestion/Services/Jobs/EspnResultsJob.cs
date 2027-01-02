@@ -80,6 +80,10 @@ internal sealed class EspnResultsJob(
             failures += outcome.Failures;
         }
 
+        var (movedRows, movedFailures) = await FindMovedAsync(due, now, ct);
+        rows += movedRows;
+        failures += movedFailures;
+
         var stillOwed = (await DatesAwaitingResultsAsync(_options.GamePasses.ResultsAfterStart, ct)).ToHashSet();
 
         foreach (var date in due)
@@ -104,6 +108,71 @@ internal sealed class EspnResultsJob(
             JobKeys.EspnResults, failures == 0, rows, failures,
             $"{due.Count} {(due.Count == 1 ? "day" : "days")} swept, {rows:N0} rows"
             + (deferred > 0 ? $", {deferred} still owed and backing off." : "."));
+    }
+
+    /// <summary>
+    /// How many days either side of its date an NFL game is looked for: inside
+    /// <see cref="EntityResolver.SameNflFixtureDrift"/>, so what is found is matched to the game held.
+    /// </summary>
+    private const int MovedReach = 3;
+
+    /// <summary>
+    /// The scoreboards around a swept day that still has an NFL game unplayed on it. The league moves
+    /// kickoffs between days, and a game moved while no host was up is listed only on its new day,
+    /// which nothing here knew to ask for: Bengals at Colts, listed for Sunday 27 December 2026 and
+    /// played on the Saturday, stayed owed for good. The schedule alone, one request a day; naming
+    /// the game moves its row to the day it was played, and that day is then owed its box scores as
+    /// any other. On the swept day's own back-off, since only a day due is looked around.
+    /// </summary>
+    private async Task<(int Rows, int Failures)> FindMovedAsync(IReadOnlyList<DateOnly> swept, DateTimeOffset now, CancellationToken ct)
+    {
+        if (_options.EffectiveSports.FirstOrDefault(s => s.Equals("nfl", StringComparison.OrdinalIgnoreCase)) is not { } nfl
+            || swept.Count == 0)
+            return (0, 0);
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XLinesDbContext>();
+
+        var from = LeagueClock.StartOf(swept.Min());
+        var to = now - _options.GamePasses.ResultsAfterStart;
+
+        var unplayed = (await db.Games.AsNoTracking()
+                .Where(g => g.Sport!.Key == nfl
+                            && g.StartsAt >= from && g.StartsAt <= to
+                            && g.Status != GameStatus.Final && g.Status != GameStatus.Postponed)
+                .Select(g => g.StartsAt)
+                .ToListAsync(ct))
+            .Select(LeagueClock.DateOf)
+            .Where(swept.Contains)
+            .Distinct();
+
+        var today = LeagueClock.DateOf(now);
+        var around = unplayed
+            .SelectMany(d => Enumerable.Range(-MovedReach, 2 * MovedReach + 1).Select(d.AddDays))
+            .Where(d => d <= today && !swept.Contains(d))
+            .Distinct()
+            .Order()
+            .ToList();
+
+        var registry = scope.ServiceProvider.GetRequiredService<SourceRegistry>();
+        var stats = scope.ServiceProvider.GetRequiredService<StatsIngestionService>();
+        var (rows, failures) = (0, 0);
+
+        foreach (var day in around)
+        {
+            foreach (var source in registry.StatsSources)
+            {
+                if (ct.IsCancellationRequested)
+                    return (rows, failures);
+
+                // As a range day: a game held as final is not walked back by an old scoreboard.
+                var outcome = await stats.IngestRangeDayAsync(source, nfl, JobKeys.EspnResults, day, schedulesOnly: true, ct);
+                rows += outcome.RowsIngested;
+                failures += outcome.Status == RunStatus.Failed ? 1 : 0;
+            }
+        }
+
+        return (rows, failures);
     }
 
     /// <summary>Dates swept without healing, and when each is worth trying again.</summary>

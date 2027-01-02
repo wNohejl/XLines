@@ -294,9 +294,20 @@ public class TheOddsApiAdapterTests
         var game = Assert.Single((await FetchAsync(adapter)).Games);
 
         Assert.Equal("good", game.SourceGameId);
-        // A book's game carries no team refs: it is matched by name to games the stats source holds.
-        Assert.Null(game.Home);
-        Assert.Null(game.Away);
+    }
+
+    [Fact]
+    public async Task A_book_s_game_carries_the_clubs_other_names_so_it_lands_on_the_one_espn_holds()
+    {
+        var (adapter, _) = Build(body: """
+            [{ "id": "x", "home_team": "Cleveland Cavaliers", "away_team": "Los Angeles Clippers", "commence_time": "2026-12-31T20:10:00Z" }]
+            """);
+
+        var game = Assert.Single((await adapter.FetchSlateAsync("nba", Markets.V1, CancellationToken.None)).Games);
+
+        Assert.Equal("LAC", game.Away!.DeskAbbrev);
+        Assert.Contains("LA Clippers", game.Away.KnownAs!);
+        Assert.IsAssignableFrom<XLines.Ingestion.Services.IBookSidesByEvent>(adapter);
     }
 
     [Fact]

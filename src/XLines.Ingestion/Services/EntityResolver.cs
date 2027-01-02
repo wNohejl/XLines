@@ -27,6 +27,18 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock, Game
     /// </summary>
     public static readonly TimeSpan SameFixtureDrift = TimeSpan.FromHours(6);
 
+    /// <summary>
+    /// The same, for the NFL. The league moves a kickoff after the books have listed it: an
+    /// afternoon game to that night, a Sunday game to Saturday, Monday or Thursday. A club hosts
+    /// the same opponent once a season, and the soonest a playoff could repeat a week 18 pairing is
+    /// over five days later, so two sightings of one pairing within four days are one game. At six
+    /// hours, Raiders at Browns moved from 1:00 to 8:20pm and became two (2026-11-29).
+    /// </summary>
+    public static readonly TimeSpan SameNflFixtureDrift = TimeSpan.FromDays(4);
+
+    private static TimeSpan SameFixtureDriftFor(string sportKey)
+        => string.Equals(sportKey, "nfl", StringComparison.OrdinalIgnoreCase) ? SameNflFixtureDrift : SameFixtureDrift;
+
     private readonly Dictionary<string, SourceKind?> _sourceKindCache = [];
 
     private readonly Dictionary<string, Sport> _sportCache = [];
@@ -230,11 +242,13 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock, Game
     public async Task<Game> ResolveGameAsync(
         Sport sport, string sourceKey, CanonicalGame canonical, CancellationToken ct)
     {
+        var drift = SameFixtureDriftFor(sport.Key);
+        var reach = drift > TimeSpan.FromDays(2) ? drift : TimeSpan.FromDays(2);
+        var (earliest, latest) = (canonical.StartsAt - reach, canonical.StartsAt + reach);
+
         // Fast path: we have seen this provider id before.
         var candidates = await db.Games
-            .Where(g => g.SportId == sport.Id
-                        && g.StartsAt > canonical.StartsAt.AddDays(-2)
-                        && g.StartsAt < canonical.StartsAt.AddDays(2))
+            .Where(g => g.SportId == sport.Id && g.StartsAt > earliest && g.StartsAt < latest)
             .ToListAsync(ct);
 
         var game = candidates.FirstOrDefault(g =>
@@ -243,6 +257,9 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock, Game
         // Whether the provider is talking about a fixture it has already named. Only then is
         // it authoritative about when that fixture starts — see the refresh below.
         var knownToThisProvider = game is not null;
+
+        // Or about one another provider named at a time the league has since moved it from.
+        var moved = false;
 
         // The same provider under another row of its account (SourceAccounts): The Odds API's events
         // and its odds name one game by one id, so a game the schedule created is the game the book
@@ -323,10 +340,12 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock, Game
             game = candidates
                 .Where(g => g.HomeTeamId == home.Id
                             && g.AwayTeamId == away.Id
-                            && (g.StartsAt - canonical.StartsAt).Duration() < SameFixtureDrift
+                            && (g.StartsAt - canonical.StartsAt).Duration() < drift
                             && !ClaimedByAnotherGameFrom(g, sourceKey, canonical.SourceGameId))
                 .OrderBy(g => (g.StartsAt - canonical.StartsAt).Duration())
                 .FirstOrDefault();
+
+            moved = game is not null && (game.StartsAt - canonical.StartsAt).Duration() >= SameFixtureDrift;
 
             if (game is null)
             {
@@ -361,7 +380,7 @@ public partial class EntityResolver(XLinesDbContext db, TimeProvider clock, Game
         // differs from the feed's by minutes, and letting both write meant one UPDATE per game
         // per run for ever, with every start-time cutoff downstream depending on which
         // provider ran last.
-        if (knownToThisProvider
+        if ((knownToThisProvider || moved)
             && game!.StartsAt != canonical.StartsAt
             && await IsScheduleAuthorityAsync(sourceKey, ct))
         {

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -59,6 +60,63 @@ public class DeskEdgeTests
             .Where(d => d.Length > 0 && !d.StartsWith("connect-src", StringComparison.Ordinal));
 
         Assert.Equal(Others(DeskEdge.DefaultContentSecurityPolicy), Others(dev));
+    }
+
+    [Theory]
+    [InlineData("localhost:9443", null, false)]
+    [InlineData("localhost:9443", "https://localhost:9443", false)]
+    [InlineData("localhost:9443", "https://LOCALHOST:9443", false)]
+    [InlineData("[::1]:9443", "https://[::1]:9443", false)]
+    [InlineData("desk.example.com", "https://desk.example.com", false)]
+    [InlineData("desk.example.com:443", "https://desk.example.com", false)]
+    [InlineData("localhost:9443", "null", true)]
+    [InlineData("localhost:9443", "https://evil.example", true)]
+    [InlineData("localhost:9443", "https://evil.example:9443", true)]
+    [InlineData("localhost:9443", "https://localhost:9443.evil.example", true)]
+    [InlineData("localhost:9443", "http://localhost:5099", true)]
+    [InlineData("localhost:9443", "https://localhost", true)]
+    [InlineData("desk.example.com", "https://desk.example.com:8443", true)]
+    public void Only_the_desk_s_own_page_is_the_same_origin(string host, string? origin, bool another)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.Host = new HostString(host);
+        if (origin is not null)
+            request.Headers.Origin = origin;
+
+        Assert.Equal(another, DeskEdge.IsFromAnotherOrigin(request));
+    }
+
+    /// <summary>
+    /// Through the pipeline over a real listener: another site's page does not reach the circuit,
+    /// the desk's own does, and a page anyone may link to is answered whoever sent them.
+    /// </summary>
+    [Theory]
+    [InlineData("/_blazor", "https://evil.example", HttpStatusCode.Forbidden)]
+    [InlineData("/_blazor/negotiate", "https://evil.example", HttpStatusCode.Forbidden)]
+    [InlineData("/_blazor/negotiate", "own", HttpStatusCode.OK)]
+    [InlineData("/_blazor/negotiate", null, HttpStatusCode.OK)]
+    [InlineData("/", "https://evil.example", HttpStatusCode.OK)]
+    public async Task Another_site_s_page_cannot_open_the_live_connection(string path, string? origin, HttpStatusCode expected)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        builder.Logging.ClearProviders();
+        builder.Services.AddDeskEdge(builder.Configuration);
+        await using var app = builder.Build();
+        app.Urls.Add("http://127.0.0.1:0");
+        app.UseDeskEdge();
+        app.Run(context => context.Response.WriteAsync("reached"));
+        await app.StartAsync();
+
+        var own = app.Urls.First();
+        using var client = new HttpClient { BaseAddress = new Uri(own) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        if (origin is not null)
+            request.Headers.Add("Origin", origin == "own" ? own : origin);
+
+        using var answer = await client.SendAsync(request);
+
+        Assert.Equal(expected, answer.StatusCode);
+        Assert.Equal("DENY", Assert.Single(answer.Headers.GetValues("X-Frame-Options")));
     }
 
     [Fact]

@@ -12,8 +12,8 @@ namespace XLines.Ingestion.Adapters;
 /// <para>
 /// The abbreviations are the ones ESPN uses, so a team created here reads the same on the board as
 /// one ESPN created, and the resolver can recognise ESPN's row by them (only together with the
-/// club's last word — see <c>EntityResolver</c>). Only the schedule adapter sends what this table
-/// says; ESPN and the books resolve exactly as they always have.
+/// club's last word — see <c>EntityResolver</c>). The schedule and the prices both send what this
+/// table says, as SportsGameOdds' prices do; ESPN, which gives ids of its own, does not.
 /// </para>
 /// </summary>
 public static class TheOddsApiTeams
