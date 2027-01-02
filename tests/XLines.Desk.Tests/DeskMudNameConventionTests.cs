@@ -7,7 +7,7 @@ namespace XLines.Desk.Tests;
 /// The Desk names its own icons and columns (ADR 0034): a glyph is a <see cref="DeskIcons"/>
 /// constant and a grid column a <c>DeskColumn</c> or <c>DeskTemplateColumn</c>, so leaving
 /// MudBlazor changes DeskIcons.cs and Primitives/DeskGridColumn.cs, not every window. Read from
-/// the source under src/XLines.Desk. (src/XLines.Desk.Templates pins the published 0.5.0 package
+/// the source under src/XLines.Desk. (src/XLines.Desk.Templates pins the released package
 /// and is outside that folder, so it is not read here.)
 /// </summary>
 public class DeskMudNameConventionTests

@@ -19,7 +19,7 @@
   -->
   <PropertyGroup>
     <PackageId>XLines.Desk</PackageId>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <Description>An Apple-HIG desk for Blazor Server on MudBlazor: windows, primitives, themes and a chosen accent, a window base class, a job menu over the host's named runs, and error and not-found pages.</Description>
   </PropertyGroup>
 
