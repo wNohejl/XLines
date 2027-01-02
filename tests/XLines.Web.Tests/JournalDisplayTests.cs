@@ -55,8 +55,14 @@ public class JournalDisplayTests
     {
         var entry = new JournalEntry
         {
-            Outcome = "over", Market = Markets.Total, Book = "draftkings", LineTaken = 47.50m, PriceTaken = -110m,
-            ClosingPoints = 48.5m, ClosingPrice = -115, ClosingBook = "draftkings",
+            Outcome = "over",
+            Market = Markets.Total,
+            Book = "draftkings",
+            LineTaken = 47.50m,
+            PriceTaken = -110m,
+            ClosingPoints = 48.5m,
+            ClosingPrice = -115,
+            ClosingBook = "draftkings",
         };
 
         Assert.Equal("Over 47.5 Total", JournalDisplay.Describe(entry));

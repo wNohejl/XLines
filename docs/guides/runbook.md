@@ -152,8 +152,8 @@ arrived.
    the Board's pull menu closes it.
 2. Persists after a pull → the summary for that game is empty or failed to parse. Fetch it by
    hand; if the shape changed, record it as a fixture first (see `volume_anomaly`).
-3. ESPN off → no source supplies box scores, so the alert stands for every final in the lookback
-   and is expected.
+3. ESPN off → no source supplies box scores, so the rule is not evaluated and an alert raised
+   while ESPN was on resolves at the next pass.
 
 ---
 

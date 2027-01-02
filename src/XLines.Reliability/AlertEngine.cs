@@ -99,6 +99,15 @@ public class AlertEngine(
     }
 
     /// <summary>
+    /// Whether any source in use supplies box scores: an enabled stats source other than The Odds
+    /// API's fixtures and scores, which carries a final score and no players (ADR 0026). The rows
+    /// say which sources this host registered (ReferenceReconciler), so ESPN off reads as false.
+    /// </summary>
+    public static bool BoxScoresExpected(IEnumerable<Source> sources)
+        => sources.Any(s => s.Enabled && s.Kind == SourceKind.Stats
+                            && !string.Equals(s.Key, SourceAccounts.TheOddsApiSchedule, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// One alert per data rule, naming every sport it holds for. Warn, not Critical: a hole in
     /// the data wants a sweep or a backfill, not a page, and it must never open an incident on
     /// its own. A missing close is Info — sometimes the provider simply has none.
@@ -115,7 +124,12 @@ public class AlertEngine(
                 $"Games unfinished {grace.TotalHours:F0}h after the start: {DataQuality.Describe(unfinished)}. "
                 + "The results sweep is not healing them."));
 
-        if (await quality.FinalsWithoutStatsAsync(grace, lookback, ct) is { Count: > 0 } noStats)
+        // Only where something supplies box scores. On the default source (ADR 0026) nothing
+        // does, so every final would be counted and the Warn would stand for good: an alert no
+        // pull can answer is one the operator learns to read past.
+        var boxScores = BoxScoresExpected(await db.Sources.AsNoTracking().ToListAsync(ct));
+
+        if (boxScores && await quality.FinalsWithoutStatsAsync(grace, lookback, ct) is { Count: > 0 } noStats)
             found.Add(new AlertCandidate(AlertRules.FinalsWithoutStats, null, AlertSeverity.Warn,
                 $"Finals without a box score: {DataQuality.Describe(noStats)}."));
 

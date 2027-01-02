@@ -192,6 +192,33 @@ public class DataQualityTests(PostgresFixture fixture)
         Assert.Contains(seeded.Sport.Key.ToUpperInvariant(), alert.Message);
     }
 
+    /// <summary>
+    /// On the default source nothing supplies a box score (ADR 0026), so a final without one is
+    /// not a fault and the Warn would never clear. The rule waits for a source that could heal it.
+    /// </summary>
+    [Fact]
+    public void Finals_without_stats_are_only_owed_where_a_source_supplies_box_scores()
+    {
+        static Source Row(string key, SourceKind kind, bool enabled)
+            => new() { Key = key, Name = key, Kind = kind, Enabled = enabled };
+
+        var espnOff = new[]
+        {
+            Row("espn", SourceKind.Stats, enabled: false),
+            Row(SourceAccounts.TheOddsApiSchedule, SourceKind.Stats, enabled: true),
+            Row(SourceAccounts.TheOddsApi, SourceKind.Odds, enabled: true)
+        };
+        var espnOn = new[]
+        {
+            Row("espn", SourceKind.Stats, enabled: true),
+            Row(SourceAccounts.TheOddsApiSchedule, SourceKind.Stats, enabled: false)
+        };
+
+        Assert.False(AlertEngine.BoxScoresExpected(espnOff));
+        Assert.True(AlertEngine.BoxScoresExpected(espnOn));
+        Assert.False(AlertEngine.BoxScoresExpected([]));
+    }
+
     private static async Task<Source> SourceAsync(XLinesDbContext db)
     {
         var source = new Source

@@ -365,12 +365,11 @@ pipeline.*
 
 ## 8. Decisions that are yours
 
-1. **Is a commercial betting-analytics product compatible with your employment?** DESIGN §1
-   frames XLines as a data-operations platform, precisely to avoid a conflict-of-interest
-   read by an employer in regulated gaming. A paid product for bettors changes that
-   reading. Some gaming licensing regimes also restrict what licensed employees may do.
-   Check the employment agreement before Stage 3. The showcase and the platform (§7)
-   don't raise the question. **Everything in Stage 3 waits on this.**
+1. **Is a commercial betting-analytics product one you are free to sell?** DESIGN §1
+   frames XLines as a data-operations platform. A paid product for bettors is a different
+   thing, and the developer's other commitments are to be checked before Stage 3. The
+   showcase and the platform (§7) don't raise the question. **Everything in Stage 3 waits
+   on this.**
 2. **Make `wNohejl/LineExtractor` private?** Recommended, and before anything is hosted (§4, consequence 3).
    CI minutes on private repositories are metered (2,000 free a month on the free plan). One
    CI run is a few minutes, so this fits.
@@ -519,7 +518,7 @@ change MLB's stats port. Revised order:
 5. **Phase 2 in the offseason:** the balldontlie adapter, NFL first because it is the league
    in season and so the one a fixture can be checked against live; MLB before Opening Day.
 
-Decision 1 (employment) still gates Phase 5 and nothing earlier.
+Decision 1 still gates Phase 5 and nothing earlier.
 
 ## 10b. Decided 2026-10-24: it stays local
 

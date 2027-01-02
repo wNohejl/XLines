@@ -3,8 +3,13 @@
 **Status:** Accepted, 2026-11-22. The name and the version are built: the desk says XLines and
 the hosts are 1.0.0. The deployment is decided as written below — a new repository at 1.0.0, a
 static site, 1.0 as a desk each person runs, a hosted demo on the existing VM kit if one is
-wanted, and no Azure App Service for 1.0. Phases B to D are not yet carried out: each creates
-or changes something outside this checkout, and is the developer's to start (§ What is decided).
+wanted, and no Azure App Service for 1.0. Phases B to D each create or change something outside
+this checkout, and are the developer's to start (§ What is decided).
+
+**Amended 2027-01-01:** Phase B is carried out. The repository is `wNohejl/XLines`, public, with
+`v1.0.0` tagged and `LineX_Development` beside `main`; the clone lines name it, and the old
+repository is no longer public. Phase C is not: `site/index.html` and the Pages workflow are in
+the tree and the page is not published. Phase D has not been started.
 
 **Amended 2026-11-23:** the identifiers are renamed after all — see
 [§ Amendment](#amendment-2026-11-23-the-identifiers-are-renamed-the-stored-values-are-not). §1's
@@ -135,7 +140,7 @@ written. A public hosted desk is not part of 1.0, for reasons that are not about
   20K tier at $30 a month (plan §8, decision 5).
 - **One journal has one owner.** There are no accounts and no `OwnerId` (plan §5.2); a visitor
   reads and changes nothing (ADR 0018).
-- **The employment question is still open** (plan §8, decision 1), and gates anything paid.
+- **Plan §8, decision 1 is still open**, and gates anything paid.
 
 **A hosted demo is now possible, and is optional.** With ESPN off, `Sharing:Mode=Shared`, the gate
 on and the worker as the only scheduler, `deploy/compose.yml` serves a desk that shows fixtures,
@@ -251,7 +256,7 @@ Not something a document can settle:
    If the name must change, only the repository's name and the wordmark do.
 2. **Carrying out Phase B.** Creating a repository and making another private are done on the
    developer's GitHub account, by the developer.
-3. **Employment** (plan §8, decision 1): unchanged, and still gates anything paid.
+3. **Plan §8, decision 1**: unchanged, and still gates anything paid.
 
 ## Consequences
 
