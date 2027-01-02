@@ -21,7 +21,7 @@ param(
     # a side effect of running setup.
     [switch]$TrustCertificate,
 
-    # Turn ESPN, the stats source, on in the .env this run writes (ESPN_ENABLED=true). Without
+    # Turn ESPN, the optional source of box scores, players and history, on in the .env this run writes (ESPN_ENABLED=true). Without
     # it an interactive run shows the notice below and asks, defaulting to No; a non-interactive
     # run writes ESPN_ENABLED=false. Has no effect on an existing .env (see -Force).
     [switch]$EnableEspn
@@ -42,7 +42,8 @@ function New-Secret {
 
 # The notice ESPN's opt-in rests on, shown before the question and written above the setting.
 $espnNotice = @(
-    "ESPN is the desk's stats source: schedules, scores and box scores. It is off until you turn it on.",
+    "ESPN is the desk's optional extra: box scores, players, injuries and history, beside the fixtures,",
+    "prices and scores The Odds API supplies on your own key. It is off until you turn it on.",
     "ESPN's endpoints are unofficial and undocumented. ESPN's terms of use license its services",
     "for personal, non-commercial use and prohibit automated access. Turning this on is your",
     "decision; use it only to keep data in your own local database, never to host, redistribute",
@@ -82,7 +83,7 @@ if ((Test-Path $envFile) -and -not $Force) {
     $certPassword = (Select-String -Path $envFile -Pattern '^CERT_PASSWORD=(.*)$').Matches.Groups[1].Value
 
     if (-not (Select-String -Path $envFile -Pattern '^ESPN_ENABLED=' -Quiet)) {
-        Write-Host "This .env has no ESPN_ENABLED line, so ESPN (the stats source) is off in Docker." -ForegroundColor Yellow
+        Write-Host "This .env has no ESPN_ENABLED line, so ESPN (box scores and history) is off in Docker." -ForegroundColor Yellow
         Write-Host "To turn it on, add ESPN_ENABLED=true to .env and start the stack again." -ForegroundColor Yellow
     }
 
@@ -124,6 +125,9 @@ THE_ODDS_API_KEY=
 THE_ODDS_API_ENABLED=false
 # Moneyline and spread are always requested. Leave this line out to add totals; blank drops them.
 THE_ODDS_API_TOTALS=
+# Optional second price source, for Caesars (ADR 0033): your own free key from
+# https://sportsgameodds.com/pricing/. The key is the switch; pulls are on request only.
+SPORTSGAMEODDS_API_KEY=
 ODDS_API_IO_KEY=
 ODDS_API_IO_ENABLED=false
 BALLDONTLIE_KEY=

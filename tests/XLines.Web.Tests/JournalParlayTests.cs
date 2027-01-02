@@ -156,10 +156,19 @@ public class JournalParlayTests : WagerTestContext
     internal static void RowAction(IRenderedFragment cut, string label, int row = 0)
     {
         ActionsKeys(cut)[row].Click();
-        cut.FindAll("[role=menu] .menu__item")
-            .First(i => i.QuerySelector(".menu__label")!.TextContent.Trim() == label)
-            .Click();
+
+        // The menu is drawn by a render after the press, and on a loaded machine the next line
+        // ran before it: one test of this class in a full run failed that way, a different one
+        // each time. Wait for the item, as the window tests wait for each press.
+        IElement? Item() => cut.FindAll("[role=menu] .menu__item")
+            .FirstOrDefault(i => i.QuerySelector(".menu__label")?.TextContent.Trim() == label);
+
+        cut.WaitForState(() => Item() is not null, Patience);
+        Item()!.Click();
     }
+
+    /// <summary>How long a press's render is waited for: far longer than it takes, so only a fault runs it out.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
     /// <summary>The sentence Save changes is described by: the KeyRow's reason, by its own id.</summary>
     private static IElement SaveReason(IRenderedFragment cut)
@@ -169,7 +178,14 @@ public class JournalParlayTests : WagerTestContext
         => cut.FindAll("button").First(b => b.TextContent.Trim() == text);
 
     private static IElement Row(IRenderedFragment cut, string label)
-        => cut.FindAll(".pform .wgroup__row--form").First(r => r.QuerySelector(".wgroup__label")!.TextContent.Trim() == label);
+    {
+        // The form is drawn by the render after Edit is pressed; see RowAction.
+        IElement? Found() => cut.FindAll(".pform .wgroup__row--form")
+            .FirstOrDefault(r => r.QuerySelector(".wgroup__label")?.TextContent.Trim() == label);
+
+        cut.WaitForState(() => Found() is not null, Patience);
+        return Found()!;
+    }
 
     private static IElement LegPrice(IRenderedFragment cut, int leg)
         => Row(cut, $"Leg {leg}").QuerySelector("input")!;

@@ -8,7 +8,7 @@
 
 **Tech Stack:** .NET 10, Blazor Server, MudBlazor 9.7, bUnit on `DeskTestContext` (`tests/XLines.Web.Tests`), PowerShell 7.
 
-**Spec:** `docs/work/specs/2026-10-25-hig-desk-audit.md` (the audit; its rulings bind). Rulebook: `C:\Users\waden\.claude\skills\apple-hig-components` (SKILL.md, `references/audit.md`, `type-color-layout.md`, `components.md`). Anatomy: `docs/work/specs/2026-10-24-panel-anatomy-design.md`.
+**Spec:** `docs/work/specs/2026-10-25-hig-desk-audit.md` (the audit; its rulings bind). Rulebook: `~/.claude/skills/apple-hig-components` (SKILL.md, `references/audit.md`, `type-color-layout.md`, `components.md`). Anatomy: `docs/work/specs/2026-10-24-panel-anatomy-design.md`.
 
 ## Global Constraints
 

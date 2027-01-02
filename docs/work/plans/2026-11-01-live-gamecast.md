@@ -14,7 +14,7 @@
   `PostgresFixture` (Testcontainers — Docker is running).
 - Fixtures stay small (a few KB, hand-trimmed from real captures). Real captures taken
   1 Nov 2026 during live NFL games are in
-  `C:\Users\waden\AppData\Local\Temp\claude\C--Deploy-XLines--claude-worktrees-live-gamecast-f20911\3229fa10-ab5b-45b0-b860-73e796e4f339\scratchpad\espn\`:
+  a scratch folder outside the repository (`espn/`):
   `nfl-scoreboard.json` (3 live, finals, pre), `nfl-summary-live-401873032.json` (LAC @ LAR,
   Q2, drives.current + previous), `nfl-summary-final-401873030.json` (MIN @ DET final),
   `nfl-probs-401873032.json` (core `probabilities?limit=5`, carries `spreadCoverProbHome`,

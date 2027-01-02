@@ -62,7 +62,7 @@ The public identity of this project is a **data-ingestion and analytics operatio
 - The `JournalEntry` entity's own XML doc says it: *"this entity is a ledger row, never an instruction."* Framing enforced in code, not just prose.
 
 **Why this framing wins twice:**
-1. It removes any conflict-of-interest read for someone employed in regulated gaming.
+1. It keeps the system clear of wagering itself: it reads and analyses, and touches no wagering system.
 2. It's the more impressive system: closing-line value, ROI curves, and bankroll analytics demonstrate time-series modeling and analytical SQL; wager placement would demonstrate nothing (and is legally impossible via public APIs anyway).
 
 **COTS extension — explicitly out of scope.** The Senior req's "extending commercial off-the-shelf applications" bullet is the one qualification no side project can convincingly fake, so this project doesn't try. That bullet is handled in interviews with real work: extending MudBlazor's component library in the Aristocrat platform migration, administering/extending Jenkins, IIS deployment ownership, and Okta integration. Nothing in this spec should be contorted to look COTS-ish.
