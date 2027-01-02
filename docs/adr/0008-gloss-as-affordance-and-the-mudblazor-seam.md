@@ -6,6 +6,10 @@
 hue rules below are no longer in force. The MudBlazor seam this ADR established — three
 files, and the `:root:root` reasoning — is unchanged and still current.
 
+**Amended by:** [ADR 0034](0034-the-desk-stays-on-blazor-and-leaves-mudblazor.md), a trial: with its
+switch on, a primitive draws without MudBlazor and the seam does not apply to it. The switch is off by
+default.
+
 **Amends:** [ADR 0007](0007-window-manager-ui.md), which recorded "MudBlazor remains for charts only."
 
 ## Context

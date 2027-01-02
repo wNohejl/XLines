@@ -2,6 +2,9 @@
 
 **Status:** Accepted
 
+**Amended by:** [ADR 0019](0019-one-vm-caddy-in-front-the-worker-schedules.md), for the hosted case
+only: behind Caddy, web listens on plain HTTP on an unpublished network. The laptop stack is unchanged.
+
 ## Context
 
 The first containerisation pass got the app running and stopped there. Reviewing it turned up

@@ -2,6 +2,10 @@
 
 **Status:** Accepted
 
+**Amended by:** [ADR 0010](0010-odds-are-scans-until-first-pitch-then-one-closing-line.md), under which settlement reads
+`ClosingLines`, not the scans. The reference now points at that table, which could be a foreign-key
+target, and is still deliberately not enforced.
+
 ## Context
 
 A settled journal entry points at the snapshot that represented the closing price. The natural

@@ -6,11 +6,11 @@ Read this **before** adding any dialog, sheet, or alert.
 
 ## The decision rule
 
-Verbatim, as it is written into `DeskSheet.razor` where anyone adding a sheet
+As it is written into `DeskSheet.razor`, where anyone adding a sheet
 will read it:
 
 > Use a sheet when the task is self-contained and completing it is the only goal.
-> Use a non-modal floating panel when the operator needs to see or compare other
+> Use `DeskDialog`, which floats, when the operator needs to see or compare other
 > things while working. **Comparison is never modal. If you are unsure, do not be
 > modal.**
 
@@ -23,7 +23,7 @@ answered. That claim is true far less often than dialogs are built.
 
 | Tier | Modal? | For | Template |
 |---|---|---|---|
-| **Floating panel** | no | anything the operator compares, references, or works alongside | your own; not shipped here |
+| **Floating panel** | no | anything the operator compares, references, or works alongside | `DeskDialog.razor` |
 | **Sheet** | yes | one self-contained task — a form that must complete or cancel, a multi-step configuration | `DeskSheet.razor` |
 | **Alert** | yes | the operator must decide *before anything else happens* | `DeskAlert.razor` + `DeskAlerts.cs` |
 
@@ -36,7 +36,7 @@ styled.
 
 ## Recipe: the floating panel
 
-Not shipped as a template because its geometry is application-specific, but the
+`DeskDialog` is the panel: a title bar to drag it by, a close key, and your content. The
 rules that make it work with this system:
 
 - Opaque body for anything holding data; a material only if it is chrome.
@@ -49,28 +49,23 @@ rules that make it work with this system:
 ## Recipe: the sheet
 
 ```csharp
-var options = new DialogOptions
-{
-    MaxWidth = MaxWidth.Small,
-    CloseOnEscapeKey = true,
-    BackdropClick = true      // see the tradeoff below
-};
-
-var dialog = await Dialogs.ShowAsync<MyTaskSheet>(string.Empty, parameters, options);
-var result = await dialog.Result;
+// IDeskSheets Sheets, injected
+var sheet = await Sheets.ShowAsync<MyTaskSheet>(parameters, width: "480px");
+var result = await sheet.Result;
 
 if (result is { Canceled: false, Data: true }) { /* committed */ }
 ```
 
-Inside, `DeskSheet` gives you `Title`, `Subtitle`, body content and a `Footer`.
+`IDeskSheets` decides the scrim, the dismissal rules and the maximum width once, so no
+call site carries a block of `DialogOptions`. Inside, `DeskSheet` gives you `Title`, `Subtitle`, body content and a `Footer`.
 
 - **Exactly one `Filled` button in the footer** — the one that completes the task.
   Cancel is `Plain` beside it.
 - **A sheet that cannot be cancelled is a trap.** Always leave a way out: the
   close button, Escape, or both.
 - **Width**: `MudDialog` owns its outer element, so the sheet cannot wrap itself in
-  a sized container. The real width comes from `DialogOptions.MaxWidth`. The
-  `Width` parameter applies `min-width` to the inner body, which only keeps a thin
+  a sized container. The real width comes from `DialogOptions.MaxWidth`, which
+  `DeskSheets` sets to `Small`. The `Width` parameter applies `min-width` to the inner body, which only keeps a thin
   sheet from collapsing to a tooltip. Do not try to size the dialog from inside.
 - The entrance rises from slightly below and settles — the motion says it came
   from the task, not from the edge of the screen.
@@ -99,7 +94,9 @@ confirmation** instead. The service exists so guarding a destructive action cost
 one `await`.
 
 An alert is confirmations and destructive gates, **nothing else**. It is not a
-place to show information the operator did not ask about.
+place to show information the operator did not ask about. A step that is easy to take back
+needs no alert: `InlineConfirm` asks in place, puts focus on Cancel, and returns it when
+answered.
 
 ---
 
@@ -124,9 +121,9 @@ Enter then activates it *because it is focused*, and the ring that appears is th
 browser's own `:focus-visible` — earned rather than drawn. It appears when a
 keyboard opened the alert and stays away when a pointer did.
 
-A destructive alert focuses **Cancel**, so convention 1 holds in the keyboard
-channel too and not only in the paint. With no cancel to focus, a one-button
-acknowledgement takes it back.
+A destructive alert focuses its **own panel**, not a button: Return does nothing, neither
+key is the default, and convention 1 holds in the keyboard channel too and not only in
+the paint. Tab reaches the keys, and Escape still cancels.
 
 Two mechanics behind this:
 
@@ -135,14 +132,9 @@ Two mechanics behind this:
   inserts after load. So focus must be set in code.
 - **`DeskButton` exposes a `FocusAsync()` forwarder** for this. `@ref` on a
   component hands back the *component*, not an element, so a parent has no other
-  route through the boundary. MudBlazor already holds the underlying
-  `ElementReference`; the forwarder just passes it along, and is a safe no-op
-  before the first render has produced an element.
-
-  ```csharp
-  private MudButton? _button;
-  public ValueTask FocusAsync() => _button?.FocusAsync() ?? ValueTask.CompletedTask;
-  ```
+  route through the boundary. It passes the call to the `MudButton`, or to the plain
+  `<button>` where `DeskNative.Button` is on, and is a safe no-op before the first
+  render has produced an element.
 
 ### 3. Labels name the consequence, not the acknowledgement
 
@@ -182,14 +174,16 @@ is not useful for knowing what happened.
 
 | | `BackdropClick = false` | `BackdropClick = true` |
 |---|---|---|
-| **Use for** | alerts, and any sheet holding unsaved input | sheets that are read-mostly or trivially reopened |
-| **Why** | a decision is not dismissed by missing the alert; a mis-click must not discard a half-filled form | trapping an operator behind a panel they only wanted to glance past is its own hostility |
+| **Use for** | alerts | sheets |
+| **Why** | a decision is not dismissed by missing the alert | trapping an operator behind a panel they only wanted to glance past is its own hostility |
 
 `DeskAlerts` sets `BackdropClick = false` and `CloseOnEscapeKey = true`. That
 pairing is deliberate: Escape is a **deliberate** dismissal and reads as "no";
 a stray click near the edge of a modal is not a decision at all.
 
-For a sheet, decide per sheet. If it holds unsaved input, turn it off.
+`DeskSheets` sets `BackdropClick = true` for every sheet: every dismissal reads as
+cancelled, so a stray click costs the draft and never a bad write. Input too costly to lose
+that way belongs in a window, which keeps a draft.
 
 ---
 

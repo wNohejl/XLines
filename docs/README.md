@@ -3,7 +3,7 @@
 XLines was called LineOps until 1.0
 ([ADR 0031](adr/0031-xlines-the-name-its-own-repository-and-where-1-0-runs.md), amended). This page says
 which document answers which question, and which are kept only as the record of how something
-was decided. As of 2026-12-30.
+was decided. As of 2027-01-01.
 
 ## Current: `guides/`, the system as it is
 

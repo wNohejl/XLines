@@ -6,6 +6,9 @@
 journal belongs to, and [ADR 0023](0023-one-database-two-desks.md), whose "separate development"
 option — a Postgres on each machine — is the case this ADR serves.
 
+**Extended by:** [ADR 0035](0035-one-database-one-owner-and-a-signature-on-what-leaves-it.md), which stamps the
+journal file with its owner, signs it, and refuses another owner's file or a changed one on import.
+
 ## Context
 
 The developer works on a desktop and a laptop, each with its own Docker Postgres. Market data

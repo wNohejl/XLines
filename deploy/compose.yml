@@ -15,7 +15,7 @@
 #     headers correct (Hosting__BehindProxy) — nothing but Caddy can reach it.
 #   * Images come from GHCR, built by .github/workflows/images.yml, not built on the server.
 #   * The worker always runs, and it is the only process that schedules or evaluates. Two
-#     schedulers spend the metered odds credits twice.
+#     hosts would each evaluate the alert rules; a Postgres lock lets only one of them schedule.
 #   * The desk is gated (ADR 0018): a code to get in; the operator's opens everything.
 #
 # Everything secret comes from ./.env beside this file (see .env.example). Deploy with

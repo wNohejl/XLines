@@ -3,6 +3,9 @@
 **Status:** Accepted, 2026-11-21. Extends [ADR 0016](0016-apple-feel-design-system.md) (one token
 block per theme) and the Window manager of [ADR 0007](0007-window-manager-ui.md).
 
+**Amended by:** [ADR 0032](0032-a-window-s-sections-are-cards-in-a-flow.md), which makes the theme picker one
+filtered grid instead of shelves under headings.
+
 ## Context
 
 The owner's word for the themes was "very basic". Nine families each changed the palette and

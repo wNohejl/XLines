@@ -15,7 +15,8 @@ Answer each with a yes, or fix it. Then take a screenshot at a narrow and a wide
 - [ ] Groups and cards are fills with **one 1px hairline edge** (house rule); rows inside are
       divided by hairlines and padding, never framed again; no box inside a box inside a box.
 - [ ] One inset hairline between rows; no cell grid. The only other lines inside a card are
-      the bar's one full-width hairline and a split row's short vertical divider.
+      the bar's full-width hairline, the same one over the footer, and a split row's short
+      vertical divider.
 - [ ] Every section is **one distinct card** with its name **in a header bar inside it**
       (headline style, sentence case) — never a grey line floating above the box, attached to
       nothing. Can you tell, at a glance, where each section starts and ends?
@@ -27,8 +28,9 @@ Answer each with a yes, or fix it. Then take a screenshot at a narrow and a wide
       the card's edge.
 - [ ] Labels lead in one aligned column, and only where a label genuinely leads a control;
       controls trail; no control floats in a group without a label or a row of its own.
-- [ ] Footers explain **under** the card, never inside it; a warning note sits between the card
-      and its footer.
+- [ ] Footers explain **inside** the card, under its rows past a full-width hairline; a warning
+      note sits before the footer, the card's own keys after it, and nothing of the card's is
+      left on the page below it.
 - [ ] Two compact, related controls (a short gate, a row of swatches) share a split row, each
       with its own label; two full form rows are not squeezed into one.
 - [ ] Groups are separated by space, not lines.

@@ -25,8 +25,8 @@ Azure App Service instead of a VM is weighed in ADR 0031 §5; nothing here is wr
 | `compose.yml` | Caddy, web (the desk), worker (the only scheduler), Postgres, and a nightly backup |
 | `Caddyfile` | TLS by Let's Encrypt, the WebSocket-aware proxy, HSTS |
 | `.env.example` | Every secret and setting; copy to `.env` |
-| `deploy.sh` | Pull the images, restart, and wait until `https://<host>/ready` answers |
-| `restore.sh` | Load a dump: a nightly backup, or the development snapshot for a first load |
+| `deploy.sh` | Pull the images, restart, wait until `https://<host>/ready` answers, then check that the worker stays up |
+| `restore.sh` | Load a dump: a nightly backup, or the development snapshot for a first load. Saves what it replaces first |
 | `backup.sh` | What the backup container runs |
 | `db-role.sh` | Makes the limited role the desk and worker connect as; runs at every start |
 
@@ -79,7 +79,8 @@ A 2 GB VM is the floor (web 512 MB, worker 384 MB, Postgres 512 MB, Caddy and ba
    - `THE_ODDS_API_KEY`, with `THE_ODDS_API_ENABLED=true`, if the desk should price games.
      Put it here, not in Ops: a key typed into Ops serves that desk's own pulls, and the worker, which
      does the scheduled ones, never sees it.
-   - `ESPN_ENABLED`, the stats source, is `false` and the desk has no games until it is `true`;
+   - `ESPN_ENABLED` is `false`, and the desk's fixtures and scores then come from The Odds API on
+     the key above; with neither, it has no games. Before setting it `true`,
      read the notice above it in `.env.example` first, because ESPN's terms allow personal,
      non-commercial use only, so a desk showing its data stays gated and `SHARING_MODE` stays
      `Shared`, which keeps that data to the operator.
@@ -168,6 +169,11 @@ with `rclone` to Cloudflare R2 or Backblaze B2 costs nothing at this size:
 # crontab -e
 30 4 * * 0  rclone sync /opt/xlines/backups r2:xlines-backups --max-age 8d
 ```
+
+`restore.sh` reads the dump before it stops anything, and saves the database it is about to replace
+as `backups/before-restore-<time>.dump`, which the 14-day sweep never deletes: remove it once the
+restore is proven. If a restore fails part way, web and worker are left stopped and it prints the
+command that puts the saved database back.
 
 **Restore one every quarter** into a scratch database (`./restore.sh backups/<file> --force`
 on a spare VM, or a local Docker) and log it on the desk as an incident with its root cause

@@ -7,13 +7,14 @@ component library has no opinion about how its host is exposed:
   everything; an optional guest code opens a desk that reads and changes nothing. Open mode, the
   default, registers nothing but the options, so a host with one person at it runs as before.
 - **The edge** (ADR 0019) — seven security headers on every response, and, behind a reverse proxy,
-  trust in its `X-Forwarded-For` and `-Proto`.
+  trust in its `X-Forwarded-For` and `-Proto`. One of the seven, `X-Robots-Tag`, asks search
+  engines not to index the desk.
 
 It references `XLines.Desk` (for `IDeskAccess` and `DeskBrand`) and nothing else.
 
 ## Wiring
 
-Four lines in `Program.cs`, in pipeline order:
+Five lines in `Program.cs`, in pipeline order:
 
 ```csharp
 using XLines.Desk.Hosting;
@@ -58,7 +59,7 @@ attempts per minute per address are allowed; the sixth is answered 429, with a `
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `ContentSecurityPolicy` | `DeskEdge.DefaultContentSecurityPolicy` | Everything from this origin, nothing from any other; inline style and script only because the framework needs them. |
+| `ContentSecurityPolicy` | `DeskEdge.DefaultContentSecurityPolicy` | Everything from this origin, nothing from any other; inline style and script only because the framework needs them. `DeskEdge.DevelopmentContentSecurityPolicy`, for an application to set in Development, also lets the page reach local ports. |
 | `ExtraImageSources` | empty | Origins appended to the policy's `img-src`. |
 
 `configuration.IsBehindProxy()` reads `Hosting:BehindProxy`. `DeskEdge.Headers(options)` is the

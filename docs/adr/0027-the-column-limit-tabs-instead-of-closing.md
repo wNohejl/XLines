@@ -3,6 +3,9 @@
 **Status:** Accepted. Supersedes the "ceiling evicts rather than refuses" section of
 [ADR 0007](0007-window-manager-ui.md).
 
+**Amended by:** [ADR 0028](0028-one-toast-stack-in-the-header.md), which moves the header notice into
+the one toast stack.
+
 ## Context
 
 The desk is one row of columns up to a limit the operator sets in the Window manager

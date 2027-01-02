@@ -58,8 +58,8 @@ unverified against the live service. Leave it blank otherwise. Never scrape a bo
 Work from the repository root. PowerShell on every OS (`pwsh` on macOS and Linux).
 
 1. **Check prerequisites, install nothing system-wide unasked.** `git --version`,
-   `docker info` (the daemon must answer, not just the CLI), `dotnet --version` (10.x; `setup.ps1`
-   uses it for the HTTPS certificate), and PowerShell. Report what is missing with its download
+   `docker info` (the daemon must answer, not just the CLI), `dotnet --version` (10.0.401 or a later
+   10.0, which `global.json` requires; `setup.ps1` uses it for the HTTPS certificate), and PowerShell. Report what is missing with its download
    link and stop: Docker Desktop <https://www.docker.com/products/docker-desktop/>, .NET 10 SDK
    <https://dotnet.microsoft.com/download/dotnet/10.0>, PowerShell
    <https://learn.microsoft.com/powershell/scripting/install/installing-powershell>.
@@ -87,7 +87,8 @@ Work from the repository root. PowerShell on every OS (`pwsh` on macOS and Linux
    off and the desk runs on the key; say so, and go on.
 
    `setup.ps1` writes `.env` (random database and certificate passwords) and exports the dev
-   certificate; re-running leaves an existing `.env` alone. If scripts are disabled, run it as
+   certificate; re-running leaves an existing `.env` alone, but for adding a missing
+   `APP_DB_PASSWORD`. If scripts are disabled, run it as
    `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1` (with `-EnableEspn` after a
    yes). Never change the machine's execution policy.
 
@@ -137,7 +138,7 @@ Work from the repository root. PowerShell on every OS (`pwsh` on macOS and Linux
    build takes several minutes; run it in the background and wait on it rather than timing out.
 
 7. **Verify, and show the person the output:**
-   - `docker compose ps`: `xlines-postgres` healthy, `xlines-web` up.
+   - `docker compose ps`: `xlines-postgres` and `xlines-web` healthy.
    - `curl.exe -k https://localhost:9443/ready` (`curl -k` off Windows): `Healthy`.
    - `docker compose logs web --tail 50`: no startup exception.
 

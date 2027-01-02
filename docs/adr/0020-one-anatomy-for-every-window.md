@@ -2,6 +2,9 @@
 
 **Status:** Accepted
 
+**Amended by:** [ADR 0032](0032-a-window-s-sections-are-cards-in-a-flow.md), which gives the grouped-list
+sections (`.wsection`) a header bar; their spacing stands.
+
 **Builds on:** [ADR 0016](0016-apple-feel-design-system.md), which gave the desk its parts —
 one button with a weight, one section rule, metrics, notes, empty states — and said nothing
 about the order they go in.

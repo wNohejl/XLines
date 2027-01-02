@@ -334,7 +334,7 @@ public static class WindowCatalog
             Icon = DeskIcons.Tune,
             Group = "System",
             ComponentType = typeof(WindowManagerPanel),
-            Description = "Window limit, primary window, resolution, taskbar.",
+            Description = "Column limit, primary window, appearance and scale.",
             // A settings pane reads fine narrow.
             DefaultWeight = 0.8,
             MinWidth = 320

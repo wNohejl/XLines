@@ -468,9 +468,9 @@ footer p { margin: 0 0 6px; }
             <section class="win win--ops">
               <div class="win__bar"><span class="pulse pulse--warn"></span>Ops <small>1 alert</small></div>
               <ul class="kv">
-                <li><span class="dot"></span><span class="k">Source One</span><span class="v">fresh, 3 min</span></li>
-                <li><span class="dot dot--warn"></span><span class="k">Source Two</span><span class="v v--warn">stale, 52 min</span></li>
-                <li><span class="dot"></span><span class="k">Source Three</span><span class="v">fresh, 8 min</span></li>
+                <li><span class="dot"></span><span class="k">Source One</span><span class="v">fresh, 3m</span></li>
+                <li><span class="dot dot--warn"></span><span class="k">Source Two</span><span class="v v--warn">stale, 52m</span></li>
+                <li><span class="dot"></span><span class="k">Source Three</span><span class="v">fresh, 8m</span></li>
                 <li><span class="k">Success rate</span><span class="v">97.0%</span></li>
                 <li><span class="k">Budget burn</span><span class="v">41 of 500</span></li>
               </ul>
@@ -535,7 +535,7 @@ footer p { margin: 0 0 6px; }
             <li>Always one horizontal row of full-height columns. Each new window appends and the others give up the space.</li>
             <li>The limit is the number of columns, not of windows: past it, a window opens as a tab and nothing closes.</li>
             <li>Workspaces: named layouts stored as fractions of the desk, so one saved on a monitor still fits a laptop.</li>
-            <li>Each window's title bar and taskbar chip carry a live pulse of that window's own state.</li>
+            <li>Each window's title bar and its key in the header carry a live pulse of that window's own state.</li>
           </ul>
         </div>
         <div class="group">
@@ -544,7 +544,7 @@ footer p { margin: 0 0 6px; }
             <li>KPIs: freshness, success rate, volume-vs-median anomaly detection, and budget burn.</li>
             <li>An alert engine that opens, updates and auto-resolves alerts, one per rule and source.</li>
             <li>An incident log that cannot be closed without a root cause and a corrective action.</li>
-            <li>Failure injection, so the detect, alert, incident and RCA loop can be drilled on demand instead of waiting for a real outage.</li>
+            <li>An on-call drill: a real, metered pull and then the alert rules over it, run on demand.</li>
           </ul>
         </div>
       </div>
@@ -574,7 +574,7 @@ footer p { margin: 0 0 6px; }
         </li>
         <li>
           <h3>Generate the local secrets, and decide about ESPN</h3>
-          <p>Writes <code>.env</code> (a random database password and certificate password; gitignored) and exports the HTTPS development certificate. Safe to run again.</p>
+          <p>Writes <code>.env</code> (random passwords for the database and the certificate; gitignored) and exports the HTTPS development certificate. Safe to run again.</p>
           <div class="code"><pre tabindex="0"><code>.\scripts\setup.ps1</code></pre></div>
           <p>It asks one question first: whether to turn ESPN on. You do not need it. The answer defaults to No. If Windows says running scripts is disabled, bypass the policy for that one run rather than changing the machine's: <code>powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1</code>.</p>
         </li>

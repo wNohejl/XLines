@@ -89,15 +89,16 @@ label, a toast carries its sentence — remove the colour and the meaning surviv
 
 ---
 
-## Fields — inset wells
+## Fields — a fill, no stroke
 
-**There is no field wrapper component, on purpose.** A field is a plain `<input>`,
-`<select>` or `<textarea>` carrying `.field`. That keeps `@bind`, validation
-attributes, `aria-*` and every native attribute working without a parameter to
-forward each one. The CSS is in `controls.css`.
+**A field is a plain element.** It is an `<input>`, `<select>` or `<textarea>` carrying
+`.field`, which keeps `@bind`, validation attributes, `aria-*` and every native attribute
+working without a parameter to forward each one. `DeskField`, `DeskSelect` and `DeskTextArea`
+are the labelled case: the same element, with its label and its error. The CSS is in
+`desk-primitives.css`.
 
-**A field is cut into the surface, not raised off it**: a darker well
-(`--surface-0`), a hairline, and no fill of its own. A field is a *place to put
+**A field is a quiet fill with no stroke at rest** (`--control-fill`), so a field in a card is
+not a box inside the box; its edge appears with focus. A field is a *place to put
 something*; a button is a *thing to press*. Drawing them the same way — which the
 Material default does, and which a gloss-based system does worse — makes an
 interface where you cannot tell input from action at a glance.
@@ -148,13 +149,13 @@ Three things that are load-bearing and easy to get wrong:
    alone looks right at two positions and drifts a pixel per position after that,
    which shows up as a cap not quite sitting on the last option. `--gap` defaults
    to `0px`, so ungapped hosts are unaffected by the arithmetic.
-3. **The track fill is `--surface-0`, not `--surface-1`.** A recessed channel
-   inside a panel that already sits at `--surface-1` is a channel nobody can see.
-   The same applies to any recessed channel over a translucent material: pick the
-   tier below what the material composites to.
+3. **The track is `--control-fill` and the cap `--control-fill-hover`, both
+   translucent.** The cap is then one step deeper than the track on any ground; an
+   opaque `--surface-3` cap vanished into the track on a card. The track has no rim,
+   which drew a box inside a card.
 
-The slide uses `--ease-spring`, because a real slide switch lands with a settle,
-not a stop. It is neutralised under `prefers-reduced-motion`.
+The slide is `--dur-base` on `--ease-standard`. It is neutralised under
+`prefers-reduced-motion`.
 
 ---
 
@@ -196,7 +197,9 @@ filters. It is told apart from a tag by everything but hue:
   toggle reporting `aria-pressed`. The element is the same in both states, so focus stays on it.
 - **The seam** (`mud-bridge.css`, after the base `.mud-chip`): Mud's `.mud-chip-text.mud-clickable
   :hover:not(.mud-disabled)` is four classes deep, so every `.desk-chip` state rule is one deeper,
-  led by `.desk-chip` — the companion-rule pattern, never `!important`.
+  led by `.desk-chip` — the companion-rule pattern, never `!important`. On a desk with
+  `DeskNative.Chip` on (ADR 0034) there is no `MudChip`: the chip is one `<button>`, dressed by
+  `.desk-chip--native` in `desk-primitives.css`, and a change to one look is made to both.
 
 ```razor
 <DeskChip Controls="@listId" Icon="@(open ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
@@ -218,8 +221,8 @@ how the Desk draws it (ADR 0032). **Build it from `FormGroup`; the class names a
 | `Title` | the card's name, `h3.wgroup__title` in the header bar (`.wgroup__bar`), headline style, sentence case; it names the section (`aria-labelledby`) |
 | `Keys` | what trails the title in the bar (`.wgroup__keys`): ONE small Plain/Tinted key, a count, or a `DeskSwitch` filter at `DeskKeySize.Small`; never the Filled key |
 | `ChildContent` | the rows: `FormRow`s, a split row, or any `.wgroup__row` |
-| `Notice` | a `Note` under the card, before the footer — never inside |
-| `Footer` | `p.wgroup__foot`, the sentence under the card |
+| `Notice` | a `Note` under the rows, before the footer. Notice, `Footer` and `After` close the card from inside it (`div.wgroup__tail`), past one full-width hairline; with `Cards` they follow the cards |
+| `Footer` | `p.wgroup__foot`, the sentence under the rows, inside the card |
 | `Span` | a `DeskCardSpan`: `Track` (default), `Row` (`.wsection--span`, the whole row), `Rest` (`.wsection--rest`, the rest of the first row from 856px of flow; must be the flow's second card) |
 | `LabelWidth` | a CSS length for the group's `--form-label` column |
 | `Class`, `GroupClass`, `Style` | on the section, on the `.wgroup`, on the section |
@@ -251,8 +254,8 @@ the bar: there is no option for the old spelling.
 **The bar is a divider inside the one card, not a second box.** `.wgroup__bar` is the card's
 first child, filled `color-mix(in srgb, var(--surface-2) 50%, var(--surface-1))` — half a step
 back down the ramp, so it is right in every family and both appearances with no token of its own
-— with `border-bottom: 1px solid var(--separator)` across the full width. That is the only
-`border` on anything inside `.wgroup`; the bar, a cell, a key and a row never take a border or a
+— with `border-bottom: 1px solid var(--separator)` across the full width. Beside the rows'
+own dividers, the tail's matching `border-top` is the only other `border` inside `.wgroup`; the bar, a cell, a key and a row never take a border or a
 `box-shadow`. It wraps: in a narrow card the keys drop beneath the title.
 
 **The flow is `.wflow`** (not `.wcards`: the application owns `.wcard`, and the host's
@@ -261,7 +264,8 @@ repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; gap: var(-
 var(--space-4)`, and it is a container named `wflow`, so `Rest` asks the flow's width, not the
 window's. Any window with two or more sections uses it; never give the window a `max-width`
 column instead. `align-items: start` is load-bearing: without it a short card stretches to its
-row's tallest. Why 420px: a card's form rows stack their labels above their controls under 400px
+row's tallest. `desk-flow.js` then packs the flow (`data-packed`), so a card sits under the one above
+it in its track rather than under the tallest card of a row. Why 420px: a card's form rows stack their labels above their controls under 400px
 of card, so a 360px track stacked every row of a settings card and stood it twice as tall; at 420px
 a 1600px window is three tracks of about 520px with labels beside their controls, and a window of
 about 680px is one column.
@@ -336,7 +340,7 @@ Under 480px of card all three take `--space-3` in place of `--space-4`, as the r
 
 **Hand-spelled**, only where `FormGroup` cannot be used: `section.wsection` (with
 `aria-labelledby`) `> div.wgroup > div.wgroup__bar > h3.wgroup__title` (and `div.wgroup__keys`),
-then the rows, then `p.wgroup__foot` after the `.wgroup`. `h3.wgroup__head` — a quiet grey line
+then the rows, then `div.wgroup__tail > p.wgroup__foot`, last in the `.wgroup`. `h3.wgroup__head` — a quiet grey line
 *above* the group — is the old spelling, kept in `desk.css` only for the sections an application
 has not yet moved; nothing new uses it.
 
@@ -353,16 +357,19 @@ title and key, no fill, no edge — over them. Never a card around cards.
 ## Lists and grids
 
 - **No zebra striping.** Rows separate with a hairline and nothing else.
-- **Dense by default** — a 28px row is `--space-1` above and below a 20px line box
-  at `--text-body`.
+- **Dense by default** — a 29px row is `--cell-pad-y` above and below a 20px line box
+  at `--text-body`, and its hairline.
 - **Tabular numerals on every cell**, not only right-aligned ones. See the
   `Align="Align.Right"` note in `mudblazor-seam.md`: the class you would hang that
   rule on does not reliably arrive.
 - **Selection is an accent wash on the row** — never a border, never a left-edge
   bar. Specificity must clear the hover rule, or a selected row goes dark the
   moment the pointer leaves it.
-- **Headers are quiet**: `--text-secondary`, `--text-footnote`, semibold, and
+- **Headers are quiet**: `--text-secondary`, `--text-subheadline`, semibold, and
   explicitly *untracked* — MudBlazor's `subtitle2` default is tracked.
+- **A sorted heading says so**: `grid.js` writes `aria-sort` on `DeskGrid`'s headings, and its
+  loading rows are announced by `LoadingLabel`. In a hand-written `.grid`, a cell that names its
+  row is `<th scope="row">`, which the sheet styles as a cell.
 
 ---
 
@@ -407,7 +414,7 @@ one, and someone will "fix" it otherwise.
 **One ring, everywhere:**
 
 ```css
---focus-ring: 0 0 0 3px var(--accent-wash-strong), 0 0 0 1px var(--accent);
+--focus-ring: 0 0 0 3px var(--accent-wash-strong), 0 0 0 1px var(--accent-ink);
 ```
 
 Applied as `box-shadow` on `:focus-visible` with `outline: none`.

@@ -75,8 +75,9 @@ app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
   Standard desk in the stored mode — no family, no accent, no look — and shows it until the
   circuit opens and `ThemeService` repaints the chosen one: a flash on every load. Place
   `<DeskHead />`; never copy its tags.
-- `<DeskScripts />` goes after `blazor.web.js`: MudBlazor's script and the Desk's one classic
-  script. The Desk's other scripts are modules its components import when they need them.
+- `<DeskScripts />` goes after `blazor.web.js`: MudBlazor's script and the Desk's classic ones,
+  `desk-glide.js`, `desk-flow.js` and, where tooltips are native (`DeskNative`, below),
+  `tooltip.js`. The Desk's other scripts are modules its components import when they need them.
 - The application's `{Assembly}.styles.css` bundle carries the Desk's scoped styles —
   `ReconnectModal` relies on it.
 - The layout is `XLines.Desk.Layout.MainLayout`: set it as the router's `DefaultLayout`, and
@@ -106,7 +107,8 @@ app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
   old its data is: a line of text, the sentence behind it, and whether it needs noticing.
   Register it scoped. The footer reads it again after a `DeskSignals` change and every minute.
 - `DeskErrorPage` and `DeskNotFound` are the two pages a host shows outside the desk: what went
-  wrong with the request's reference, and an address that opens nothing, each with the way back.
+  wrong with the request's reference, and an address that opens nothing, each with the way back:
+  a plain link the browser follows itself, so it works with no circuit behind the page.
   Each takes a `Title`, a `ChildContent` sentence and a `HomeHref`/`HomeLabel` when the defaults
   do not fit.
 
@@ -129,7 +131,9 @@ coupling to the window it is shown in:
   result means "nothing here" only after there has been a result.
 - `Watches` names the topics the window draws from. When `DeskSignals` publishes one of them,
   the window waits a second for the burst to finish and calls `RefreshAsync()` once.
-  `RequestRefresh()` asks for the same from any other source of change.
+  `RequestRefresh()` asks for the same from any other source of change. The window bar's Refresh
+  key calls `RefreshNowAsync()`: the same refresh for a window that watches topics, the last load
+  repeated for one that does not.
 - A notice can be addressed: `orders:4123` (`DeskSignals.Address(topic, id)`) is a change to one
   thing under `orders`. Watching `orders` hears it and the bare `orders`; a window that also
   returns ids from `WatchesIds` (`{ ["orders"] = { "4123" } }`) hears the bare topic and its own
@@ -190,9 +194,11 @@ title is a pop-up key (`WindowTabs`): the window showing, its icon and name, wit
 count in words ("2 tabs") and a chevron, and an edge stepped out behind it for each window behind,
 two at most, so it reads as a stack. Each tab in its menu is a key with the Desk's finish, the one
 showing selected in the accent's wash (selection, not a Filled key). Its menu lists the column's windows most recently shown first, each with its
-status and an attention dot, closable with Delete or the row's close glyph, then Move to its own
-column and Close; choosing one brings it forward and the one showing steps to second (ADR 0027,
-amended 2026-11-20). The bar's width beyond the key goes to the window's status and keys. Every
+status and an attention dot, and nothing else: a row's two glyph keys give it a column of its own
+(Right arrow) and close it (Delete). A tab, by its row or by the key itself, is also dragged: onto
+another window to join its column, or into a gap in the row, while a column is free, to take its
+own. Choosing one brings it forward and the one showing steps to second (ADR 0027,
+amended 2026-11-20 and 2026-12-13). The bar's width beyond the key goes to the window's status and keys. Every
 window stays mounted, so a tab keeps its panel, scroll, input and Back and Forward; the desk holds
 `DeskSettings.MaxOpenWindows` (24) in all and refuses the next open with a sentence. A panel needs
 nothing to be a tab. `WindowManager.Columns` reads the row (`WindowColumn.Tabs`, `Showing`,
@@ -235,8 +241,8 @@ app.MapDeskAccess();        // the sign-in page, its form, and sign-out
 `AddDeskAccess` binds `DeskAccessOptions` from the `Access` section: `Mode` (`Open`, the
 default, registers nothing but the options, so one person on their own machine runs as before;
 `Gated` lets a code decide), `OperatorCodeHash` (required when gated — the host refuses to start
-without it), `GuestCodeHash`, `AllowAnonymousVisitors`, `SessionLifetime`, `CookieName`,
-`SignInPath` and `SignOutPath`. `AddDeskEdge` reads `DeskEdgeOptions` (`ContentSecurityPolicy`,
+without it), `GuestCodeHash`, `AllowAnonymousVisitors`, `SessionLifetime`,
+`AbsoluteSessionLifetime`, `RevokedSessionsPath`, `CookieName`, `SignInPath` and `SignOutPath`. `AddDeskEdge` reads `DeskEdgeOptions` (`ContentSecurityPolicy`,
 `ExtraImageSources`) and `Hosting:BehindProxy`. The hash format, every default and the two pure
 functions it tests by (`DeskEdge.Headers`, `DeskSignInPage.Render`) are in the package's own
 [README](../XLines.Desk.Hosting/README.md).
@@ -254,7 +260,7 @@ public void The_desk_conventions_hold() => DeskConventions.All(
 ```
 
 `All` reads the source under the first path and reports every broken rule at once: a Desk field
-with no accessible name, a `TemplateColumn` with a sort key that cannot sort, Bootstrap shipped,
+with no accessible name, a `DeskTemplateColumn` with a sort key that cannot sort, Bootstrap shipped,
 a literal colour or an undersized target in the application's sheet, a second toolbar fold, a
 Desk component restyled by the application, and a stylesheet linked above `<DeskHead />`. Each is
 a method of its own as well, and `SelectorLivesInAppSheet` checks the other side of ownership —
@@ -262,7 +268,7 @@ that a window's selector is in the application's sheet and in none of the Desk's
 package carries inside it.
 
 `DeskTestContext` registers MudBlazor, the theme, a brand, a UTC clock, an open desk, the window
-manager, the follow-ups and the popovers, with JS interop loose. An application's bench derives
+manager, `DeskSignals`, the toasts, the follow-ups and the popovers, with JS interop loose. An application's bench derives
 from it and registers its own brand, clock and catalogue; the last registration wins.
 `FakeWindowCatalog` (three windows, or the definitions you pass), `FakeAlerts` and `FakeSheets`
 stand in for the rest. The Desk's own tests run on the same bench, so what ships is what they
@@ -270,8 +276,11 @@ prove; the package's [README](../XLines.Desk.Testing/README.md) has the whole li
 
 ## Tokens
 
-Every rule in the Desk spends a token named for a role, never a colour. The families, all
-declared in the first token block of `wwwroot/css/desk.css`:
+Every rule in the Desk spends a token named for a role, never a colour. Two of the sheets are
+written in parts, which `DeskHead` links in order: `desk.css` with `desk-shell.css`,
+`desk-windows.css`, `desk-primitives.css`, `desk-feedback.css` and `desk-appearance.css`, and
+`themes.css` with `themes-more.css` and `themes-accents.css`. The token families, all
+declared in `wwwroot/css/desk.css` itself:
 
 - `--surface-*` — the elevation ramp, from the desk's ground to hover fills.
 - `--separator`, `--separator-strong` — hairlines.
@@ -279,7 +288,8 @@ declared in the first token block of `wwwroot/css/desk.css`:
 - `--text-largetitle` … `--text-caption` — the HIG text-style ramp, scaled by `--text-scale`.
 - `--accent*`, `--on-accent` — the one accent, its states and washes, and what sits on it.
 - `--state-*` — positive, negative and warning, each with a wash and an `-ink` that reads as text.
-- `--chart-*` — the neutral series colours.
+- `--chart-*` — the neutral series colours, and a two-sided chart's pair.
+- `--control-fill`, `-hover`, `-press` — a resting field's, gate's or pop-up's fill and its states.
 - `--material-*` — the translucent fills and blur for anything that floats.
 - `--face-ui`, `--face-display` — the type family, and the titles' (the same until a Typeface splits them).
 - `--control-h`, `-sm`, `-lg`, `--row-h`, `--cell-pad-y`, `--cell-inset` — target heights and table cells, which Density moves.
@@ -300,14 +310,15 @@ declared in the first token block of `wwwroot/css/desk.css`:
   own shadow ink); the line and the sheen are derived. High contrast sets their alphas to 0, so its
   keys are flat.
 
-**Derived tokens.** Eight colour tokens are computed, not declared per block: `--accent-wash`,
+**Derived tokens.** Thirteen tokens are computed, not declared per block: `--accent-wash`,
 `--accent-wash-strong` and the three `--state-*-wash` (each its opaque fill at an alpha token, by
 `color-mix(in srgb, <fill> calc(<alpha> * 100%), transparent)`, which an older browser than relative
 colour reads too — a wash it could not parse would be transparent and take `--focus-ring` with it),
 `--key-highlight` and `--key-gloss` (the family's `--sheen` by night, white by day, at theirs: by
 night relative colour replaces the translucent sheen's alpha exactly, inside
-`@supports (color: rgb(from white r g b))`, and a browser without it mixes the sheen, fainter) and
-`--material-blur` (an optical constant). desk.css declares them once, under "Derived
+`@supports (color: rgb(from white r g b))`, and a browser without it mixes the sheen, fainter),
+`--control-fill`, `-hover` and `-press` (the primary ink at 9, 15 and 20%), `--chart-side-home` and
+`-away` (the accent's ink and the chart's neutral) and `--material-blur` (an optical constant). desk.css declares them once, under "Derived
 tokens", on `:root, [data-theme]` and the two appearance rules `[data-theme$="-dark"]` and
 `[data-theme$="-light"]`, which default the alphas to Standard's — washes .15/.24 by night and
 .12/.20 by day, states .15, the line and sheen .16/.09 and .55/.18. They sit on the attribute, not on
@@ -369,7 +380,7 @@ palette and contrast test read the row. Literally:
 2. `Theming/DeskPalettes.TerraToZenburn.cs` — `KanagawaDark` and `KanagawaLight`, value for value
    from its blocks (and `Overlay`, the scrim, which has no CSS token). `DeskPalettes` is a partial
    class across `DeskPalette.cs` and the `DeskPalettes.*.cs` files, in the order of `themes.css`.
-3. `wwwroot/css/themes.css` — `[data-theme="kanagawa-dark"]` and `[data-theme="kanagawa-light"]`,
+3. `wwwroot/css/themes.css` or its second part, `themes-more.css` — `[data-theme="kanagawa-dark"]` and `[data-theme="kanagawa-light"]`,
    each redeclaring every colour token of the Standard dark block, in its order, and nothing else:
    `color-scheme`, `--surface-0` … `-3`, `--separator`, `-strong`, `--text-primary`, `-secondary`,
    `-tertiary`, `--accent`, `-hover`, `-press`, `--on-accent`, `--state-positive`, `-negative`,
@@ -395,7 +406,7 @@ copy again. `DeskThemeTests` (`Every_desk_redeclares_every_colour_token_and_inve
 **Adding a family's accents** is two halves that must agree, and nothing else changes — the
 picker row appears once a family offers more than its own, and the boot tables carry it:
 
-1. `themes.css`, after that family's accents or at the end of the accent section — two compound
+1. `themes-accents.css`, after that family's accents or at the end — two compound
    blocks per accent, `[data-theme="<slug>-dark"][data-accent="<key>"]` and `-light`, declaring
    exactly `--accent`, `--accent-hover`, `--accent-press` and `--accent-ink` (the family's
    `--on-accent` is kept, so every fill must carry it at 4.5:1), and `--accent-wash-alpha` or
@@ -475,7 +486,7 @@ ticks High contrast, and pressing Standard there pins it.
 Every family takes a chosen glass (`DeskGlass`: Clear, Tinted — macOS's Liquid Glass setting).
 Clear is the materials as each block declares them; Tinted raises them halfway to the opaque
 tier Reduce Transparency uses and keeps their blur. It is derived, not declared: under
-`[data-glass="tinted"]` the end of `desk.css` mixes each `--material-*` from the showing family's
+`[data-glass="tinted"]` `desk-appearance.css` mixes each `--material-*` from the showing family's
 own value toward its `--surface-2` by `--glass-tint`, so no family block carries a tinted tier and
 none is named. It is the look `DeskLooks.Glass`: kept under `desk.glass`, stamped as `data-glass`
 only for Tinted, and — `YieldsTo` Reduce Transparency, which is fully opaque and wins — neither
@@ -500,7 +511,7 @@ accent for a family not showing, a glass under Reduce Transparency, a reset of a
 transition. The first paint and the machine's own changes
 (sunset, Increase Contrast, Reduce Transparency) stay instant, and so does everything under
 `prefers-reduced-motion` or without the API. **Contrast themes:** one `@media (forced-colors:
-active)` block at the end of `desk.css` restores what a Windows contrast theme drops — the focus
+active)` block in `desk-appearance.css` restores what a Windows contrast theme drops — the focus
 ring as a 2px `Highlight` outline, selection and "on" as `Highlight`/`HighlightText`, a 1px
 system edge on controls and cards (the one place a control carries an edge at rest), `GrayText`
 (on a switch's drawn track, thumb and words too, since its input is invisible),
@@ -523,7 +534,7 @@ system edge on controls and cards (the one place a control carries an edge at re
 | `DeskDisclosure` | Details hidden behind a label until they are wanted. | — |
 | `DeskErrorPage` | The page a host shows when a request failed: what happened, its reference, and the way back. | — |
 | `DeskField` | A text or number field, with a real label and its error beneath it. | — |
-| `DeskGrid` | The table: sortable columns and actionable rows in the Desk's dense rhythm. | `MudDataGrid` |
+| `DeskGrid` | The table: sortable columns and actionable rows in the Desk's dense rhythm. A screen reader hears which column is sorted (`aria-sort`) and, while rows load, `LoadingLabel`. | `MudDataGrid` |
 | `DeskJobMenu` | A key that opens a menu of named runs, each saying what it costs before it is chosen, grouped under their `DeskJob.Group` headings in first-appearance order. | — |
 | `DeskLink` | A grid cell that opens a window of its own, naming where the click goes. | — |
 | `DeskMenu` | A column of commands the keyboard can drive. | — |
@@ -551,14 +562,14 @@ system edge on controls and cards (the one place a control carries an edge at re
 | `DeskTabs` | A window's sections, with the selection sliding between them; a `DeskTab`'s `Count` draws a badge after its name, and `Enabled: false` keeps an empty section in the bar, disabled, until it has something behind it. | — |
 | `DeskTextArea` | A field with room for a paragraph. | — |
 | `DeskThemePicker` | Every theme family as a tile painted by its own blocks, in one grid; `Group` filters it to one of the catalogue's headings (null or `""` for all), `ThemeFilters` is the segments a `DeskSwitch` over it offers (All, then each heading) and `GroupOf(family)` the heading a family is filed under. One radiogroup, arrows across the tiles showing, the choice marked by ring, tick and weight; when the filter hides the choice, the first tile showing holds the Tab stop. | — |
-| `DeskToastStack` | The desk's notices, drawn — "Activities" to the operator: a capsule in the header's free stretch, newest in front with the count's key and older ones as edges stepped out to the right, fanned into a list beneath on hover, focus or the count, with Clear all; the key alone where the stretch is narrow. The header renders the one stack; panels raise through `DeskToasts`. | `MudSnackbarProvider` |
+| `DeskToastStack` | The desk's notices, drawn — "Activities" to the operator: a capsule in the header's free stretch, newest in front with the count's key and older ones as edges stepped out to the right, fanned into a list beneath on hover, focus or the count, with Clear all; the key alone where the stretch is narrow. The header renders the one stack; panels raise through `DeskToasts`. | — |
 | `DeskToggle` | A setting that takes effect the moment it flips; announced as a switch. | — |
 | `DeskTooltip` | A sentence beside the control it explains, for what a `title` cannot carry — `Text` alone. Or the structured shape, for an explanation that is a small table: a semibold `Title`, a `Caption` held to a 20rem measure (on `.desk-tip`, inside the popover, since Mud writes `max-width: none` inline on the popover itself), `Rows` of `DeskTooltipRow` (label leading, value trailing in tabular numerals, a quiet `Qualifier`, the one `Emphasis` row by weight), a `Footnote`, or free `Content`. The drawn shape is hidden from the accessibility tree and `Text` (or `Compose` of the parts) is what a screen reader hears. It holds no controls: say where the rest are in the footnote. | `MudTooltip` |
-| `EmptyState` | What a panel says when there is nothing to show — first run, no match, or failure; `Compact` when it sits inside something small, an inline answer or a disclosure's body. | — |
+| `EmptyState` | What a panel says when there is nothing to show — first run, no match, or failure, which is announced as an alert; `Compact` when it sits inside something small, an inline answer or a disclosure's body. | — |
 | `FollowUpLayer` | The floating follow-ups a panel has open, drawn once per panel. | — |
-| `FormGroup` | The grouped form, drawn as a section card: one filled group with one edge, its `Title` in a header bar inside it with one quiet thing trailing (`Keys`), its rows, a `Notice` and the explaining `Footer` under the card; `Span` (a `DeskCardSpan`) says how much of a `.wflow` row it takes. | — |
+| `FormGroup` | The grouped form, drawn as a section card: one filled group with one edge, its `Title` in a header bar inside it with one quiet thing trailing (`Keys`), its rows, and under them, still inside, a `Notice` and the explaining `Footer`; `Span` (a `DeskCardSpan`) says how much of a `.wflow` row it takes. | — |
 | `FormRow` | One row of a `FormGroup`: the label leading in the shared column, the control taking the rest; `LabelContent` when the label carries markup, `Lead` when the leading column is not a label. | — |
-| `InlineConfirm` | A question asked in place, with Cancel first and the confirm last; Escape answers Cancel. | — |
+| `InlineConfirm` | A question asked in place, with Cancel first and the confirm last; Escape answers Cancel. Cancel takes focus as the question appears (`TakeFocus`, on by default; off for one nobody just asked), and when it goes focus returns to the key that asked, or to the key now standing where the question was. | — |
 | `KeyRow` | Secondary keys, the reason the primary waits, then the one Filled key, which the reason describes. | — |
 | `Metric` | One number, its label, and the qualifier that stops it being misread. | — |
 | `MetricRow` | The shelf a row of metrics sits on. | — |
@@ -585,8 +596,10 @@ parameters:
 - `Keys` — what trails the title in the bar (`.wgroup__keys`): one small Plain or Tinted key, a
   count, or a `DeskSwitch` filter at `DeskKeySize.Small`; never the window's Filled key.
 - `ChildContent` — the rows: `FormRow`s, split rows, or any `.wgroup__row`.
-- `Notice` — a `Note` about the card's state, under the card and before its footer; never inside.
-- `Footer` — the sentence that explains the card, `p.wgroup__foot`, under it.
+- `Notice` — a `Note` about the card's state, under the rows and before the footer. It, the footer
+  and `After` close the card from inside (`div.wgroup__tail`), past one full-width hairline; with
+  `Cards`, which has no fill to hold them, they follow the cards.
+- `Footer` — the sentence that explains the card, `p.wgroup__foot`, under its rows.
 - `Span` — a `DeskCardSpan`: `Track` (the default, one track: every card of form rows), `Row` (the
   whole row: a card whose body is a grid of its own) or `Rest` (the rest of the first row once two
   tracks fit, the whole row below that; it must be the flow's second card).
@@ -610,16 +623,17 @@ parameters:
   `data-section-stay` (`PanelTitle`, `PanelToolbar`, `PanelForm`, a block `Note` and `DeskDialog`
   carry it; put it on a window's own head, such as a sticky header) and every live region (`role`
   `status` or `alert`, `aria-live` — so `PanelLoadFailure` and its Retry stay).
-- `After` — what follows the footer; `Cards` — an unframed header over content that draws cards of
+- `After` — what follows the footer inside the card, such as its key row; `Cards` — an unframed header over content that draws cards of
   its own; `TitleId` and `HeadingLevel` (3, or 4 under a section's own heading).
 
-The bar's one full-width hairline is a divider inside the one card, not a second edge; nothing in
-the bar, a cell or a row draws a border or a shadow. Its fill is a `color-mix` of `--surface-2` and
+The bar's one full-width hairline, like the tail's, is a divider inside the one card, not a second
+edge; nothing in the bar, a cell or a row draws a border or a shadow. The bar's fill is a `color-mix` of `--surface-2` and
 `--surface-1`, so it is right in every family and appearance.
 
 - **The flow.** A window of two or more sections puts its cards in `.wflow`: tracks of at least
   420px sharing the width (`auto-fill`), `align-items: start`, so a wide window gets more cards
-  across, never wider ones, and a short card keeps its own height. 420px because form rows stack
+  across, never wider ones, and a short card keeps its own height; `desk-flow.js` then packs them,
+  so a card sits close under the one above it in its track. 420px because form rows stack
   their labels under 400px of card: at 1600px that is three tracks of about 520px with labels beside
   their controls, and about 680px is one column. `Rest` moves beside the first card from 856px of
   flow (two tracks and the gap). Never cap such a window with a max-width column.
@@ -645,18 +659,19 @@ the bar, a cell or a row draws a border or a shadow. Its fill is a `color-mix` o
   card, split cells under 720px, and the bar, rows and cells tighten their inset under 480px.
 - **Spelled by hand**, only where `FormGroup` cannot be used: `section.wsection` (with
   `aria-labelledby`) `> div.wgroup > div.wgroup__bar > h3.wgroup__title` (and `div.wgroup__keys`),
-  the rows, then `p.wgroup__foot` after the `.wgroup`. A card spelled by hand does not fold or
+  the rows, then `div.wgroup__tail > p.wgroup__foot`, last in the `.wgroup`. A card spelled by hand does not fold or
   enlarge, so it is the one card in its window that does not: prefer `FormGroup`'s `After`,
   `TitleId`, `HeadingLevel` or `Cards`. `.wgroup__head`, a quiet line above the group, is the old
   spelling; nothing new uses it.
 
 Toasts are raised through a service, `DeskToasts` (`Success`, `Info`, `Warn`, `Fail`, `Added`,
-`Removed`, `Show`; `Raise` returns the notice so its owner can take it down), and drawn by the
-header's one `DeskToastStack` (ADR 0028). A success, an info or a neutral notice goes after
-`BriefLife` (5s), a warning after `WarningLife` (8s); a failure, and anything with a key, stays
-until it is pressed or dismissed; every clock stops while the pointer or focus is on the stack.
+`Removed`, `Show`, `RaiseUndo`; `Raise` returns the notice so its owner can take it down), and drawn
+by the header's one `DeskToastStack` (ADR 0028). A success, an info or a neutral notice goes after
+`BriefLife` (5s), a warning after `WarningLife` (8s), and one whose key only takes something back
+(`RaiseUndo`, `Removed` with an undo) after `UndoLife` (8s); a failure, and any other notice with a
+key, stays until it is pressed or dismissed; every clock stops while the pointer or focus is on the stack.
 The window manager's notice (a window closed, with Reopen; the ceiling's refusal) is said through
-the same stack, so nothing is drawn in the header. MudBlazor's snackbar is not rendered.
+the same stack, so the header draws no notice of its own. MudBlazor's snackbar is not rendered.
 
 The stack lives in the header bar (`DeskHeader` renders it), in the stretch the window strip
 leaves free before the desk's own keys. It takes only that stretch, so it never covers or pushes
@@ -689,14 +704,18 @@ tokens on them:
   a Mud component nobody has styled still lands looking like the Desk, and removes the Material
   tells MudBlazor hard-codes (ripples, layered shadows, Roboto). It loads after the token
   blocks and wins on specificity, never `!important`.
-- `DeskGrid` takes ordinary `PropertyColumn` and `TemplateColumn` children — the columns are
-  MudDataGrid's, the appearance is the Desk's.
+- `DeskGrid` takes `DeskColumn` and `DeskTemplateColumn` children — the columns are
+  MudDataGrid's underneath, the appearance is the Desk's.
 - `DeskChart` takes its `Series` as MudBlazor's `ChartSeries<double>`; the colours come from the
   chart's family and the theme it is drawn on, not from MudBlazor's twenty-colour ramp.
 - `MainLayout` renders MudBlazor's three providers — `MudThemeProvider` (fed the theme by
   `ThemeService`), `MudPopoverProvider` and `MudDialogProvider` — and the desk's own
   `DeskToastStack` in place of MudBlazor's snackbar, so a consuming application renders none of
   them.
+- The Desk is leaving MudBlazor one primitive at a time (ADR 0034), each behind a switch that is
+  off until the host turns it on: `AddDesk(brand, native: DeskNative.All)`, or a `DeskNative` with
+  `Button`, `Tooltip` or `Chip` set. `DeskButton` and `DeskChip` are then plain `<button>`s and
+  `DeskTooltip` a popover placed by CSS; their parameters are the same either way.
 
 ## The Parts bin
 
@@ -709,7 +728,7 @@ a fresh project that wires the Desk can open it from the strip or the palette.
 
 | Rule | What it means | Held by |
 | --- | --- | --- |
-| Edges | A control or group has one edge. A form is not boxed around a bordered group, and a group carries its hairline where it is defined. A section card's name is in its header bar, whose full-width hairline divides it from the rows inside the one card; the footer is under the card. | `DeskCssConventionTests` (`A_form_is_not_boxed`, `A_group_carries_its_hairline_where_it_is_defined`) |
+| Edges | A control or group has one edge. A form is not boxed around a bordered group, and a group carries its hairline where it is defined. A section card's name is in its header bar, whose full-width hairline divides it from the rows inside the one card; the footer is inside it too, under the rows. | `DeskCssConventionTests` (`A_form_is_not_boxed`, `A_group_carries_its_hairline_where_it_is_defined`) |
 | Sections are cards in a flow | A window's section is one card named in its bar, nothing inside it draws a box, and a window of several puts them in `.wflow`: more width is more columns, never wider cards. | `FormGroupTests` (`The_bar_is_divided_from_the_rows_by_one_full_width_hairline_and_draws_no_edge_of_its_own`, `Nothing_inside_a_card_draws_a_box`, `The_flow_adds_columns_rather_than_widening_cards_and_aligns_them_to_the_start`) |
 | A table reads at a table's width | A table card takes two tracks (`.wsection--pair`), a window of tables stands at the table measure (`.wmeasure`), a row of tiles stops at its tiles' width. | `TableMeasureCssTests` |
 | One Filled key | A context has at most one Filled key, last in its row; everything else is Tinted or Plain. A selected choice in the accent's wash (a column's showing tab, a checked toggle) is selection, not a Filled key. | `PanelToolbarTests.Keeps_every_key_in_one_actions_item_after_the_pickers` (the Filled key last); the count is held in review |

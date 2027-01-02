@@ -8,6 +8,9 @@ port at a time, prices from a book market), [ADR 0014](0014-a-real-feed-a-credit
 is attached only to a bout ESPN holds) and [ADR 0024](0024-data-tiered-by-licence.md), whose amendment's
 "spine a visitor still sees" is the design built here.
 
+**Amends:** [ADR 0011](0011-espn-is-the-stats-port-odds-come-from-a-book-market.md): The Odds API is the
+default stats port and ESPN the opt-in one.
+
 ## Context
 
 ESPN became opt-in on 2026-11-20: its terms prohibit automated access, so a fresh clone calls nothing

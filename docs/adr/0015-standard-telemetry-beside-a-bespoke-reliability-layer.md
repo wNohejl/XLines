@@ -2,6 +2,11 @@
 
 **Status:** Accepted
 
+**Amended 2027-01-01:** the `web` service has a healthcheck after all. The container runs its own
+binary, `dotnet XLines.Web.dll --health` (`HealthProbe`), which asks its own `/health` on loopback, so
+nothing was added to the image. The paragraph under Consequences saying there is none is the record
+of why it had been left out.
+
 ## Context
 
 `XLines.Reliability` already computes freshness, success rate, volume anomaly and budget burn,

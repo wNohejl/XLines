@@ -51,7 +51,7 @@ public class DeskConventionTests
 | Check | What it guards |
 | --- | --- |
 | `EveryFieldHasAName` | Every `DeskField`, `DeskSelect`, `DeskTextArea` and `DeskSearch` has a Label, an aria-label or an aria-labelledby. |
-| `SortKeysAreSortable` | A `TemplateColumn` with `SortBy` says `Sortable="true"`, or MudBlazor never sorts it. |
+| `SortKeysAreSortable` | A `DeskTemplateColumn` (or MudBlazor's own `TemplateColumn`) with `SortBy` says `Sortable="true"`, or MudBlazor never sorts it. |
 | `NoBootstrapShips` | No `wwwroot/lib`, and nothing names the template's Bootstrap under it. |
 | `AppSheetSpendsTokens` | The application's sheet paints no literal colour; every colour is a Desk token. |
 | `AppSheetTargetsAreReachable` | A `__trigger`, `__opt` or `--take` target is never under 24px tall. |
@@ -67,8 +67,8 @@ carries inside it.
 ## The bench
 
 `DeskTestContext` is a bUnit `TestContext` with MudBlazor's services, the theme, a brand, a UTC
-clock, an open desk, a window manager, the follow-up layer and the popovers registered, and JS
-interop loose. An application's bench derives from it and registers its own brand, clock and
+clock, an open desk, a window manager, `DeskSignals`, the toasts, the follow-up layer and the
+popovers registered, and JS interop loose. An application's bench derives from it and registers its own brand, clock and
 catalogue in its constructor; the last registration wins.
 
 ```csharp
