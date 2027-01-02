@@ -49,6 +49,32 @@ public class JournalDisplayTests
             JournalDisplay.Describe(new JournalEntry { Outcome = "—", Market = "other", FreeTextMarket = "Player X over 1.5 receiving TDs" }));
     }
 
+    /// <summary>A total's number carries no sign: "over +47.5" read as a handicap.</summary>
+    [Fact]
+    public void A_total_reads_as_its_side_and_number()
+    {
+        var entry = new JournalEntry
+        {
+            Outcome = "over", Market = Markets.Total, Book = "draftkings", LineTaken = 47.50m, PriceTaken = -110m,
+            ClosingPoints = 48.5m, ClosingPrice = -115, ClosingBook = "draftkings",
+        };
+
+        Assert.Equal("Over 47.5 Total", JournalDisplay.Describe(entry));
+        Assert.StartsWith("Took Over 47.5 -110; closed 48.5 -115", JournalDisplay.ClvTitle(entry));
+    }
+
+    [Fact]
+    public void A_clv_level_with_the_close_takes_no_sign_and_no_colour()
+    {
+        var level = new XLines.Core.Analytics.ClvResult(-110m, -110);
+        Assert.Equal("0.0%", JournalDisplay.ClvText(level));
+        Assert.Null(JournalDisplay.ClvClass(level));
+
+        var beaten = new XLines.Core.Analytics.ClvResult(-110m, -125);
+        Assert.Equal("up", JournalDisplay.ClvClass(beaten));
+        Assert.StartsWith("+", JournalDisplay.ClvText(beaten));
+    }
+
     [Fact]
     public void The_clv_title_names_the_close_and_the_book_it_came_from()
     {
@@ -64,7 +90,7 @@ public class JournalDisplayTests
             ClosingBook = "fanduel",
         };
 
-        Assert.StartsWith("Took -1.5 -110; closed -2.5 -120 at fanduel (no close for draftkings)", JournalDisplay.ClvTitle(entry));
+        Assert.StartsWith("Took -1.5 -110; closed -2.5 -120 at FanDuel (no close for DraftKings)", JournalDisplay.ClvTitle(entry));
     }
 
     [Fact]

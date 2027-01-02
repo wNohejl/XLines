@@ -163,7 +163,7 @@ public partial class IngestionJobs
     /// the desk first and configuration second. Never "no source registered" — a person reads it.
     /// </summary>
     public const string NoOddsKey =
-        "Needs a The Odds API key: enter yours under Ops → Odds feeds (or set THE_ODDS_API_KEY in .env).";
+        "Needs a key for The Odds API: enter yours under Ops → The Odds API key (or set THE_ODDS_API_KEY in .env).";
 
     /// <summary>Whether anything serves ESPN's jobs: a stats source or a gamecast source.</summary>
     private async Task<bool> HasEspnAsync()

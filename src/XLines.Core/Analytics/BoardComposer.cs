@@ -98,6 +98,14 @@ public static class BoardComposer
     /// </summary>
     public static string ExplainGap(Game game, DateTimeOffset? lastScanInLeague, DateTimeOffset now)
     {
+        // The status before the clock: a game that is over, or was never played, also started in
+        // the past, and neither is under way.
+        if (game.Status == GameStatus.Final)
+            return "No closing line was captured for this game.";
+
+        if (game.Status == GameStatus.Postponed)
+            return "Postponed, with no line held.";
+
         if (game.StartsAt <= now)
             return "Under way — and no closing line was captured before it started.";
 

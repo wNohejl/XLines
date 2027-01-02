@@ -90,7 +90,20 @@ public partial class BoardPanel
         _pullsRunning = Math.Max(0, _pullsRunning + (busy ? 1 : -1));
 
         if (_pullsRunning > 0)
+        {
             Report(PulseState.Active, "pulling");
+            return;
+        }
+
+        // A pull that failed reloads nothing, so nothing else would take "pulling" off the bar. A
+        // load still out says how the board stands when it lands.
+        if (_loadsOut > 0)
+            return;
+
+        if (Failed)
+            Report(PulseState.Critical, "load failed");
+        else
+            Report(SettledPulse(), SettledStatus());
     }
 
     /// <summary>
@@ -133,7 +146,7 @@ public partial class BoardPanel
                 Key = "h2h",
                 Label = "H2H",
                 Icon = DeskIcons.CompareArrows,
-                Snippet = HeadToHeadGlance(id),
+                Snippet = HeadToHeadGlance(id, FightSports.IsFight(row.Game.Sport?.Key)),
                 OpenLabel = "Full history",
                 OpenWindow = Command(() => Launch(WindowCatalog.HeadToHead, "GameId", id, name))
             },
@@ -449,7 +462,7 @@ public partial class BoardPanel
         Slip.AddLeg(price.ToSlipItem(row.Game, Matchup(row.Game), 0m, null));
 
         var legs = Slip.Items.Count(i => i.AsLeg);
-        Toasts.Added($"Added a leg: {price.Label} {Price(price.PriceAmerican)} ({price.Book}) · "
+        Toasts.Added($"Added a leg: {price.Label} {Price(price.PriceAmerican)} ({price.BookName}) · "
                      + $"{legs} {(legs == 1 ? "leg" : "legs")} on the slip.",
             "View slip", () => _ = InvokeAsync(() => Manager.Open(WindowCatalog.Find(WindowCatalog.Slip)!)));
 

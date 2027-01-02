@@ -271,7 +271,12 @@ else
             : method.Contains("Decision", StringComparison.OrdinalIgnoreCase) ? "Dec"
             : method;
 
-    private RenderFragment Recent(FighterCard card, string key) => @<FormGroup Title="@($"{card.Team.Name} — last {Math.Min(FightService.RecentFights, card.History.Count)}")"
+    /// <summary>"Jones — last 5", by the fights held; with none, no count to give.</summary>
+    private static string RecentTitle(FighterCard card)
+        => card.History.Count == 0 ? $"{card.Team.Name} — recent fights"
+            : $"{card.Team.Name} — last {Math.Min(FightService.RecentFights, card.History.Count)}";
+
+    private RenderFragment Recent(FighterCard card, string key) => @<FormGroup Title="@RecentTitle(card)"
                                                                            Key="@key" HeadingLevel="4" Class="tape__group" GroupClass="tape__list">
         @if (card.History.Count == 0)
         {

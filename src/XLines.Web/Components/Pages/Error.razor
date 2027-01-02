@@ -1,7 +1,11 @@
 @page "/Error"
 @using System.Diagnostics
+@using Microsoft.AspNetCore.Authorization
+@* On a gated desk a failure can come before sign-in; without this the error page would itself be sent
+   to /signin and the visitor told nothing. It shows a sentence and a trace id, and no data. *@
+@attribute [AllowAnonymous]
 
-<PageTitle>Error</PageTitle>
+<PageTitle>Error · XLines</PageTitle>
 
 <DeskErrorPage RequestId="@RequestId" />
 

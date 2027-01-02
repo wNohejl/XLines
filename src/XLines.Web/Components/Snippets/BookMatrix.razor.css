@@ -1,0 +1,13 @@
+/* A row's book is its heading (th scope=row) for a screen reader and a cell to the eye: the grid's
+   heading ink, weight and fill are put back to a cell's. Its sides' inset and its hairline are the
+   ones the tight grid gives both. The row's height is its price cells', so the name needs no
+   padding above or below to sit centred beside them. */
+.bookmatrix tbody th {
+    padding-block: 0;
+    font-weight: var(--weight-regular);
+    color: var(--text-primary);
+    background: none;
+    vertical-align: middle;
+}
+
+.bookmatrix tbody tr:hover th { background: var(--surface-2); }

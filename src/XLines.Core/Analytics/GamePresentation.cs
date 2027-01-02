@@ -116,11 +116,12 @@ public static class TeamNames
     private static readonly string[] TwoWordNicknames = ["Red Sox", "White Sox", "Blue Jays", "Trail Blazers"];
 
     public static string Short(Team? team, string fallback)
-    {
-        var name = team?.Name.Trim() ?? string.Empty;
+        => Short(team?.Name ?? string.Empty) is { Length: > 0 } nickname ? nickname : fallback;
 
-        if (name.Length == 0)
-            return fallback;
+    /// <summary>The same reading of a name held as text — a bet's side — and empty for an empty one.</summary>
+    public static string Short(string fullName)
+    {
+        var name = fullName.Trim();
 
         foreach (var nickname in TwoWordNicknames)
         {

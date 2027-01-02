@@ -3,15 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XLines</title>
+<title>XLines: self-hosted sports-data and odds analytics desk</title>
 <meta name="description" content="XLines is a self-hosted sports-data ingestion and analytics operations platform. It does not place wagers and does not integrate with any wagering system.">
 <meta name="color-scheme" content="dark light">
+<link rel="canonical" href="https://wnohejl.github.io/XLines/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="XLines">
+<meta property="og:title" content="XLines: self-hosted sports-data and odds analytics desk">
+<meta property="og:description" content="Ingests fixtures, scores and odds on your own free key, tracks closing-line value, and monitors its own feeds. Places no wagers.">
+<meta property="og:url" content="https://wnohejl.github.io/XLines/">
+<meta name="twitter:card" content="summary">
 <!--
-  THE REPOSITORY ADDRESS. This is the only place it is written.
-  The clone command and every repository, README, documentation and licence link on the page are
-  filled in from this element by the script at the end of <body>. When the project moves to its
-  own repository (ADR 0031, Phase B), change `content` here and nothing else. `data-branch` is the
-  branch the Quick start clones.
+  THE REPOSITORY ADDRESS. The script at the end of <body> fills the clone command and every
+  repository, README, documentation and licence link from this element; `data-branch` is the
+  branch the Quick start clones. The same address is also written into those links and the clone
+  command themselves, so the page works with scripts off and for a crawler that runs none: if the
+  repository ever moves, change `content` here and replace the address throughout the file.
 -->
 <meta name="xlines-repository" content="https://github.com/wNohejl/XLines" data-branch="LineX_Development">
 <!-- An inline icon, so the browser asks no server for /favicon.ico. -->
@@ -99,6 +106,7 @@ code, pre { font-family: var(--face-code); font-size: .88em; }
   background: var(--accent); color: var(--on-accent); text-decoration: none;
 }
 .skip:focus { top: 12px; }
+main:focus { outline: none; }
 
 .wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 var(--gutter); }
 @media (min-width: 720px) { :root { --gutter: 32px; } }
@@ -119,6 +127,7 @@ code, pre { font-family: var(--face-code); font-size: .88em; }
 }
 .mark em { font-style: normal; color: var(--accent-ink); }
 .top .mark { font-size: 19px; text-decoration: none; }
+.top .mark, .top nav a { display: inline-flex; align-items: center; min-height: 44px; }
 .top nav ul { display: flex; gap: 20px; margin: 0; padding: 0; list-style: none; }
 .top nav a { color: var(--text-secondary); text-decoration: none; font-size: 15px; }
 .top nav a:hover { color: var(--text-primary); }
@@ -151,12 +160,13 @@ code, pre { font-family: var(--face-code); font-size: .88em; }
 .btn--filled { background: var(--accent); color: var(--on-accent); }
 .btn--filled:hover { background: var(--accent-hover); }
 .btn--plain { color: var(--accent-ink); background: var(--accent-wash); }
+.btn--plain:hover { background: var(--surface-2); }
 
 /* ---- The desk, drawn ------------------------------------------------------
    A picture of the product, not a screenshot: a header with window keys, one row of
    full-height windows each carrying its pulse strip, and Board rows whose spread rail
    places one tick per book. Every name and number in it is invented. */
-.shot { margin: 8px 0 0; }
+.shot { margin: 40px 0 0; }
 .desk {
   border-radius: var(--radius-lg);
   background: var(--surface-0);
@@ -209,7 +219,7 @@ code, pre { font-family: var(--face-code); font-size: .88em; }
 .pulse--busy {
   background: linear-gradient(90deg, transparent 0, var(--accent) 30%, var(--accent) 50%, transparent 80%) var(--accent-wash);
   background-size: 200% 100%;
-  animation: sweep 2.4s linear infinite;
+  animation: sweep 2.4s linear 3;
 }
 @keyframes sweep { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
@@ -276,7 +286,9 @@ h2 {
 }
 h3 { margin: 0 0 8px; font-size: 19px; line-height: 1.3; letter-spacing: -.01em; }
 p, ul, ol { max-width: var(--measure); }
-section > .wrap > p { margin: 0 0 16px; }
+/* :where, so this default carries no weight: .lead, .sub, .scope and .cost set their own margins. */
+:where(section > .wrap > p) { margin: 0 0 16px; }
+section > .wrap > p + h3 { margin-top: 32px; }
 .quiet { color: var(--text-secondary); }
 
 .groups { display: grid; gap: 0 40px; margin-top: 28px; }
@@ -325,12 +337,17 @@ section > .wrap > p { margin: 0 0 16px; }
 }
 .copy {
   position: absolute; top: 7px; right: 7px;
-  min-height: 30px; padding: 0 10px;
+  min-height: 36px; padding: 0 12px;
   border: 0; border-radius: var(--radius-sm);
   background: var(--surface-2); color: var(--text-primary);
   font: inherit; font-size: 13px; cursor: pointer;
 }
 .copy:hover { background: var(--surface-3); }
+/* On a phone the command scrolls sideways; the key sits under it instead of over its end. */
+@media (max-width: 560px) {
+  .code pre { padding-right: 14px; }
+  .copy { position: static; margin: 0 0 8px 14px; }
+}
 
 .cost {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin: 0 0 18px;
@@ -347,6 +364,7 @@ section > .wrap > p { margin: 0 0 16px; }
 
 footer { border-top: 1px solid var(--separator); padding: 32px 0 48px; color: var(--text-secondary); font-size: 15px; }
 footer ul { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 14px; padding: 0; list-style: none; max-width: none; }
+footer li a { display: inline-flex; align-items: center; min-height: 32px; }
 footer p { margin: 0 0 6px; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -360,13 +378,13 @@ footer p { margin: 0 0 6px; }
 
 <header class="top">
   <div class="wrap">
-    <a class="mark" href="#main" aria-label="XLines, top of page">X<em>LINES</em></a>
+    <a class="mark" href="#" aria-label="XLines, top of page">X<em>LINES</em></a>
     <nav aria-label="Sections">
       <ul>
         <li class="opt"><a href="#what-it-does">What it does</a></li>
         <li><a href="#quick-start">Quick start</a></li>
         <li class="opt"><a href="#data">Whose data it is</a></li>
-        <li><a data-repo-href="" href="#source">Repository</a></li>
+        <li><a data-repo-href="" href="https://github.com/wNohejl/XLines">Repository</a></li>
       </ul>
     </nav>
   </div>
@@ -378,17 +396,17 @@ footer p { margin: 0 0 6px; }
     <div class="wrap">
       <h1 id="title"><span class="mark" aria-hidden="true">X<em>LINES</em></span><span class="vh">XLines</span></h1>
       <p class="lead">A multi-source sports-data ingestion and analytics operations platform.</p>
-      <p class="sub">Version 1.0.0. A desk you run on your own machine, in Docker, on your own free key. Built with .NET 10, Blazor (Interactive Server), MudBlazor 9 and PostgreSQL 17.</p>
+      <p class="sub">Version 1.0.0. A desk you run on your own machine, in Docker, on your own free key. Built with .NET 10, Blazor (Interactive Server), MudBlazor 9 and PostgreSQL 17. It covers MLB, NBA, NFL and UFC; UFC needs the optional ESPN source.</p>
       <p class="scope">XLines does not place wagers and does not integrate with any wagering system.</p>
       <div class="actions">
         <a class="btn btn--filled" href="#quick-start">Quick start</a>
-        <a class="btn btn--plain" data-repo-href="" href="#source">View the repository</a>
+        <a class="btn btn--plain" data-repo-href="" href="https://github.com/wNohejl/XLines">View the repository</a>
       </div>
     </div>
 
     <div class="wrap">
       <figure class="shot">
-        <div class="desk" role="img" aria-label="Illustration of the desk: a header with window keys, and one row of three windows. The Board lists two invented games with a price and a spread rail under each market. Ops lists invented sources, one of them stale. Incidents shows one open incident waiting for a root cause.">
+        <div class="desk" role="img" aria-label="Illustration of the desk: a header with window keys, and one row of up to three windows. The Board lists two invented games with a price and a spread rail under each market. Ops lists invented sources, one of them stale. Incidents shows one open incident waiting for a root cause.">
           <div class="desk__hdr" aria-hidden="true">
             <span class="mark">X<em>LINES</em></span>
             <ul class="keys">
@@ -480,11 +498,10 @@ footer p { margin: 0 0 6px; }
   <section id="what-it-is" aria-labelledby="h-what-it-is">
     <div class="wrap">
       <h2 id="h-what-it-is">What XLines is</h2>
-      <p>XLines ingests sports statistics and betting-market data from multiple external providers on a schedule, stores line movement as partitioned time-series, computes performance analytics (closing-line value, ROI, bankroll), and monitors its own ingestion health with operational KPIs, alerting, and an incident log with written root-cause analyses.</p>
+      <p>XLines ingests sports statistics and betting-market data from multiple external providers on a schedule, records line movement as partitioned time-series until a game starts and then keeps each book's closing line, computes performance analytics (closing-line value, ROI, bankroll), and monitors its own ingestion health with operational KPIs, alerting, and an incident log with written root-cause analyses.</p>
       <p>The journal records bets placed elsewhere so their performance can be analysed against stored market data. There is no bet-placement path anywhere in the codebase.</p>
       <h3>Why it exists</h3>
       <p>Most side projects demonstrate that you can build a feature. This one is built to demonstrate that you can operate one: the interesting part is not the odds, it is the layer that notices when a feed silently breaks at 3am and produces a written RCA afterwards.</p>
-      <p class="quiet">XLines is the product; XLines is the platform it is built on. Every project, path, image and command in the repository still says <code>XLines</code>. The two names mean the same desk.</p>
     </div>
   </section>
 
@@ -495,7 +512,7 @@ footer p { margin: 0 0 6px; }
         <div class="group">
           <h3>Ingestion</h3>
           <ul>
-            <li>Odds and stats adapters behind two interfaces, so adding a provider is a registration change, not a code change.</li>
+            <li>Odds and stats adapters behind two interfaces, so adding a provider means writing one adapter and registering it; nothing downstream changes.</li>
             <li>Three integration styles: synchronous REST pulls, a scheduled bulk slate ingest, and post-final settlement processing.</li>
             <li>Resilience per source: retry with jittered backoff, circuit breaking, per-attempt timeouts.</li>
             <li>A budget guard that refuses a run rather than overrun a provider's free-tier ceiling.</li>
@@ -552,28 +569,27 @@ footer p { margin: 0 0 6px; }
         <li>
           <h3>Clone, on the development branch</h3>
           <p><code>main</code> is the stable branch and trails it; the steps are written for <code>LineX_Development</code>.</p>
-          <div class="code"><pre><code data-repo-clone="">git clone -b LineX_Development &lt;repository address&gt; XLines</code></pre></div>
-          <noscript><p class="quiet">The repository address is filled in by a short script on this page. With scripts off, use the address of the XLines repository on GitHub.</p></noscript>
-          <div class="code"><pre><code>cd XLines</code></pre></div>
+          <div class="code"><pre tabindex="0"><code data-repo-clone="">git clone -b LineX_Development https://github.com/wNohejl/XLines.git XLines</code></pre></div>
+          <div class="code"><pre tabindex="0"><code>cd XLines</code></pre></div>
         </li>
         <li>
           <h3>Generate the local secrets, and decide about ESPN</h3>
           <p>Writes <code>.env</code> (a random database password and certificate password; gitignored) and exports the HTTPS development certificate. Safe to run again.</p>
-          <div class="code"><pre><code>.\scripts\setup.ps1</code></pre></div>
+          <div class="code"><pre tabindex="0"><code>.\scripts\setup.ps1</code></pre></div>
           <p>It asks one question first: whether to turn ESPN on. You do not need it. The answer defaults to No. If Windows says running scripts is disabled, bypass the policy for that one run rather than changing the machine's: <code>powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1</code>.</p>
         </li>
         <li>
           <h3>Get your own free key</h3>
           <p>Fixtures, prices and final scores come from The Odds API. Sign up for the free Starter plan at <a href="https://the-odds-api.com/#get-access">the-odds-api.com</a>; the key arrives by email. Not odds-api.io, which is a different provider with a near-identical name and its own keys.</p>
-          <p>Start the desk (next step), open <b>Ops → Odds feeds</b>, paste the key into <b>The Odds API key</b> and press <b>Check and save</b>. The desk asks the provider whether the key is good before keeping it, and keeps it encrypted on your machine, outside the database.</p>
+          <p>Start the desk (next step), open <b>Ops</b>, paste the key into <b>The Odds API key</b> and press <b>Check and save</b>. The desk asks the provider whether the key is good before keeping it, and keeps it encrypted on your machine, outside the database.</p>
         </li>
         <li>
           <h3>Start it</h3>
-          <div class="code"><pre><code>docker compose -f docker-compose.yml -f compose/dev.yml up -d --build</code></pre></div>
+          <div class="code"><pre tabindex="0"><code>docker compose -f docker-compose.yml -f compose/dev.yml up -d --build</code></pre></div>
           <p>Open <b class="num">https://localhost:9443</b>. The browser warns about the certificate until you trust it (<code>dotnet dev-certs https --trust</code>, your call: it changes the machine's trust store).</p>
         </li>
       </ol>
-      <p>Filling the database, pulling prices and scores, and what to do when something does not appear are in the repository's <a data-repo-href="/blob/{branch}/README.md#quick-start" href="#source">README</a>.</p>
+      <p>Filling the database, pulling prices and scores, and what to do when something does not appear are in the repository's <a data-repo-href="/blob/{branch}/README.md#quick-start" href="https://github.com/wNohejl/XLines/blob/LineX_Development/README.md#quick-start">README</a>.</p>
     </div>
   </section>
 
@@ -611,7 +627,7 @@ footer p { margin: 0 0 6px; }
   <section id="licence" aria-labelledby="h-licence">
     <div class="wrap">
       <h2 id="h-licence">Licence</h2>
-      <p>The code is released under the <a data-repo-href="/blob/{branch}/LICENSE" href="#source">MIT License</a>. The licence covers the code in the repository and nothing else: it grants no rights in any provider's data, which stays under that provider's own terms.</p>
+      <p>The code is released under the <a data-repo-href="/blob/{branch}/LICENSE" href="https://github.com/wNohejl/XLines/blob/LineX_Development/LICENSE">MIT License</a>. The licence covers the code in the repository and nothing else: it grants no rights in any provider's data, which stays under that provider's own terms.</p>
     </div>
   </section>
 
@@ -620,13 +636,13 @@ footer p { margin: 0 0 6px; }
 <footer id="source">
   <div class="wrap">
     <ul>
-      <li><a data-repo-href="" href="#source">Repository</a></li>
-      <li><a data-repo-href="/blob/{branch}/README.md" href="#source">README</a></li>
-      <li><a data-repo-href="/blob/{branch}/docs/README.md" href="#source">Documentation</a></li>
-      <li><a data-repo-href="/tree/{branch}/docs/adr" href="#source">Decision records</a></li>
-      <li><a data-repo-href="/blob/{branch}/LICENSE" href="#source">Licence</a></li>
+      <li><a data-repo-href="" href="https://github.com/wNohejl/XLines">Repository</a></li>
+      <li><a data-repo-href="/blob/{branch}/README.md" href="https://github.com/wNohejl/XLines/blob/LineX_Development/README.md">README</a></li>
+      <li><a data-repo-href="/blob/{branch}/docs/README.md" href="https://github.com/wNohejl/XLines/blob/LineX_Development/docs/README.md">Documentation</a></li>
+      <li><a data-repo-href="/tree/{branch}/docs/adr" href="https://github.com/wNohejl/XLines/tree/LineX_Development/docs/adr">Decision records</a></li>
+      <li><a data-repo-href="/blob/{branch}/LICENSE" href="https://github.com/wNohejl/XLines/blob/LineX_Development/LICENSE">Licence</a></li>
     </ul>
-    <p>XLines 1.0.0, built on the XLines platform. Copyright 2026 Wade Nohejl, MIT License.</p>
+    <p>XLines 1.0.0. Copyright 2026 Wade Nohejl, MIT License.</p>
     <p>XLines does not place wagers and does not integrate with any wagering system.</p>
   </div>
 </footer>
@@ -648,17 +664,37 @@ footer p { margin: 0 0 6px; }
   });
 
   if (!navigator.clipboard) return;
+  /* One polite live region says the outcome: the key's own name is fixed, so a change of its
+     text alone is never announced. */
+  var said = document.createElement('p');
+  said.className = 'vh';
+  said.setAttribute('role', 'status');
+  document.body.appendChild(said);
   document.querySelectorAll('.code').forEach(function (box) {
     var code = box.querySelector('code');
     var button = document.createElement('button');
+    var reset;
     button.type = 'button';
     button.className = 'copy';
     button.textContent = 'Copy';
     button.setAttribute('aria-label', 'Copy command: ' + code.textContent);
+    function say(label, message) {
+      button.textContent = label;
+      said.textContent = message;
+      clearTimeout(reset);
+      reset = setTimeout(function () { button.textContent = 'Copy'; said.textContent = ''; }, 2400);
+    }
     button.addEventListener('click', function () {
       navigator.clipboard.writeText(code.textContent).then(function () {
-        button.textContent = 'Copied';
-        setTimeout(function () { button.textContent = 'Copy'; }, 1600);
+        say('Copied', 'Command copied.');
+      }, function () {
+        /* Refused (no permission, or not a secure page): select it, so Ctrl+C takes it. */
+        var range = document.createRange();
+        range.selectNodeContents(code);
+        var selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        say('Press Ctrl+C', 'Copying was refused. The command is selected: press Ctrl+C.');
       });
     });
     box.appendChild(button);

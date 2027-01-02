@@ -292,6 +292,9 @@ public class DeskGridHeadingTests : DeskTestContext
 
         Assert.NotNull(cut.Find(".deskgrid__skeleton"));
         Assert.Empty(cut.FindAll(".deskgrid__empty"));
+
+        // Said once, for the lot: the bars themselves are hidden from a reader.
+        Assert.Equal("Fetching rows", Assert.Single(cut.FindAll("[role=status]")).TextContent.Trim());
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Options;
 using XLines.Core.Analytics;
 using XLines.Core.Entities;
 using XLines.Data;
@@ -6,6 +7,7 @@ using XLines.Data.Changes;
 using XLines.Desk;
 using XLines.Desk.Primitives;
 using XLines.Desk.Windowing;
+using XLines.Ingestion.Configuration;
 using XLines.Ingestion.Services;
 using XLines.Reliability;
 using XLines.Web.Services;
@@ -21,6 +23,11 @@ public partial class HistoryPanel : PanelBase
     [Inject] private IHistoryData Data { get; set; } = default!;
     [Inject] private HistoryBackfillService Backfill { get; set; } = default!;
     [Inject] private BackfillCoordinator Coordinator { get; set; } = default!;
+
+    [Inject] private IOptions<IngestionOptions> Ingestion { get; set; } = default!;
+
+    /// <summary>Nothing can walk, and ESPN being off is why: the Sources card says how it is turned on.</summary>
+    private bool EspnIsWhatIsMissing => !Ingestion.Value.Espn.Enabled && !_eligibility.Any(s => s.Eligible);
 
     /// <summary>The window's one clock: the season table's cadence and the range's today.</summary>
     [Inject] private TimeProvider Clock { get; set; } = default!;

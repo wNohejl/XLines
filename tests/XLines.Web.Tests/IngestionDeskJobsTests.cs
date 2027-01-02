@@ -53,9 +53,9 @@ public class IngestionDeskJobsTests
 
         Assert.Equal("needs a key", entry.Cost);
         Assert.DoesNotContain("free", entry.Cost, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Ops → Odds feeds", entry.Unavailable);
+        Assert.Contains("Ops → The Odds API key", entry.Unavailable);
         Assert.Contains("The Odds API key", entry.Unavailable);
-        Assert.Contains("Ops → Odds feeds", entry.Hint);
+        Assert.Contains("Ops → The Odds API key", entry.Hint);
         Assert.DoesNotContain("registered", entry.Unavailable);
     }
 

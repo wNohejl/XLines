@@ -266,7 +266,7 @@
 }
 
 .menu__check {
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 .menu__icon {
@@ -1474,6 +1474,10 @@
     font-weight: var(--weight-semibold);
     color: var(--text-primary);
 }
+
+/* A filtered EmptyState centres its sentence and key, so the heading above centres with them; the
+   error page's stays left, with the rule down its side. */
+.deskpage__body:has(> .empty--filtered) { text-align: center; }
 
 .deskpage__ref {
     margin: var(--space-3) 0 0;

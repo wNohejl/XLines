@@ -341,7 +341,7 @@ public class OddsDefaultSourceTests(PostgresFixture fixture)
             Assert.True(j.NeedsKey, j.Key);
             Assert.False(j.Available, j.Key);
             Assert.Equal(IngestionJobs.NoOddsKey, j.Unavailable);
-            Assert.Contains("Ops → Odds feeds", j.Hint);
+            Assert.Contains("Ops → The Odds API key", j.Hint);
         });
     }
 

@@ -451,7 +451,8 @@ public class ReplaysPanelTests : DeskTestContext
         _replays.Gate = gate.Task;
         var cut = Open();
 
-        Assert.Equal("Fetching the saved games", cut.Find("[aria-busy=true]").GetAttribute("aria-label"));
+        // Said once, in words inside the one status (DeskGrid), not as a label on it.
+        Assert.Equal("Fetching the saved games", cut.Find("[role=status][aria-busy=true]").TextContent.Trim());
         Assert.DoesNotContain("Nothing saved", cut.Markup);
 
         await cut.InvokeAsync(gate.SetResult);

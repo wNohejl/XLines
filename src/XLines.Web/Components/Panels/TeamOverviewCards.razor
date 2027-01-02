@@ -60,20 +60,20 @@
         var scored = Overview.Table?.Scored(TeamId);
         var allowed = Overview.Table?.Allowed(TeamId);
 
-        <div class="gridwrap"><table class="grid grid--tight">
+        <div class="gridwrap"><table class="grid grid--tight" aria-label="League stats">
             <tbody>
-                <tr><td>Record</td><td class="r mono">@s.Overall</td><td class="r dim">@StandingsMath.Ordinal(stand.LeagueRank) in the league</td></tr>
-                <tr><td>@ScoredWord scored per game</td><td class="r mono">@Ranked(scored)</td><td></td></tr>
-                <tr><td>@ScoredWord allowed per game</td><td class="r mono">@Ranked(allowed)</td><td></td></tr>
-                <tr><td>Home</td><td class="r mono">@s.Home</td><td></td></tr>
-                <tr><td>Away</td><td class="r mono">@s.Away</td><td></td></tr>
+                <tr><th scope="row">Record</th><td class="r mono">@s.Overall</td><td class="r dim">@StandingsMath.Ordinal(stand.LeagueRank) in the league</td></tr>
+                <tr><th scope="row">@ScoredWord scored per game</th><td class="r mono">@Ranked(scored)</td><td></td></tr>
+                <tr><th scope="row">@ScoredWord allowed per game</th><td class="r mono">@Ranked(allowed)</td><td></td></tr>
+                <tr><th scope="row">Home</th><td class="r mono">@s.Home</td><td></td></tr>
+                <tr><th scope="row">Away</th><td class="r mono">@s.Away</td><td></td></tr>
                 @if (s.HasAts)
                 {
-                    <tr><td>Against the spread</td><td class="r mono">@s.Ats</td><td></td></tr>
+                    <tr><th scope="row">Against the spread</th><td class="r mono">@s.Ats</td><td></td></tr>
                 }
                 @if (s.HasTotals)
                 {
-                    <tr><td>Over / under</td><td class="r mono">@s.OverUnder</td><td></td></tr>
+                    <tr><th scope="row">Over / under</th><td class="r mono">@s.OverUnder</td><td></td></tr>
                 }
             </tbody>
         </table></div>
@@ -88,12 +88,12 @@
     }
     else
     {
-        <div class="gridwrap"><table class="grid grid--tight">
+        <div class="gridwrap"><table class="grid grid--tight" aria-label="Top players">
             <tbody>
                 @foreach (var leader in Leaders)
                 {
                     <tr>
-                        <td class="dim">@leader.Label</td>
+                        <th scope="row" class="dim">@leader.Label</th>
                         <td class="trunc">
                             <DeskLink Destination="player" OnClick="() => OnPlayer.InvokeAsync(leader.Player)">@leader.Player.Name</DeskLink>
                         </td>

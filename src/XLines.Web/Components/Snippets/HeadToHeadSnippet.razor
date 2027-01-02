@@ -17,6 +17,9 @@
     for — scans are deleted at first pitch (ADR 0010) and only the close survives — so a
     fixture reaching back five meetings will usually reach past what is held. The rows stay
     and the cells read "—", because hiding them would understate the record itself.
+
+    Two fighters' previous fights are read the same way with what a fight has (ADR 0021): red
+    corner "vs" blue, the winner by name rather than the 1–0 a win is stored as, and no spread.
 *@
 
 @if (_read.Loading)
@@ -30,8 +33,15 @@ else if (_read.Error is not null)
 else if (_rows.Count == 0)
 {
     <EmptyState Kind="EmptyStateKind.Filtered" Compact>
-        No previous meeting on record. Either these sides have not met inside the history
-        held, or the backfill has not reached that far.
+        @if (Fight)
+        {
+            <text>No previous fight between these two on record.</text>
+        }
+        else
+        {
+            <text>No previous meeting on record. Either these sides have not met inside the history
+            held, or the backfill has not reached that far.</text>
+        }
     </EmptyState>
 }
 else
@@ -40,11 +50,14 @@ else
         <thead>
             <tr>
                 <th>Date</th>
-                <th>Meeting</th>
-                <th class="r">Score</th>
+                <th>@(Fight ? "Fight" : "Meeting")</th>
+                <th class="r">@(Fight ? "Winner" : "Score")</th>
                 <th class="r">@(SubjectName ?? "Result")</th>
-                <th class="r">Spread</th>
-                <th class="r">ATS</th>
+                @if (!Fight)
+                {
+                    <th class="r">Spread</th>
+                    <th class="r">ATS</th>
+                }
                 <th class="r">Total</th>
             </tr>
         </thead>
@@ -53,41 +66,63 @@ else
             {
                 <tr>
                     <td class="dim">@Day(row.StartsAt)</td>
+                    @if (Fight)
+                    {
+                        <td class="trunc"><TeamMark Sport="@row.SportKey" Abbrev="@row.HomeAbbrev" /><span class="@SideClass(row, home: true)">@row.HomeTeam</span> vs <TeamMark Sport="@row.SportKey" Abbrev="@row.AwayAbbrev" /><span class="@SideClass(row, home: false)">@row.AwayTeam</span></td>
+                        <td class="r">
+                            @* The way into the fight, as the score is into a game. A draw or no contest has no winner to name. *@
+                            @if (row.Status is GameStatus.Final or GameStatus.Live)
+                            {
+                                <DeskLink Destination="game" Class="desklink--float" Tooltip="@($"Open {Sides(row)}, {Day(row.StartsAt)}: the result and your bets")"
+                                          OnClick="() => OpenGame(row)">@(Winner(row) ?? "Open")</DeskLink>
+                            }
+                            else
+                            {
+                                <text>—</text>
+                            }
+                        </td>
+                    }
+                    else
+                    {
                     <td class="trunc"><TeamMark Sport="@row.SportKey" Abbrev="@row.AwayAbbrev" /><span class="@SideClass(row, home: false)">@row.AwayTeam</span> at <TeamMark Sport="@row.SportKey" Abbrev="@row.HomeAbbrev" /><span class="@SideClass(row, home: true)">@row.HomeTeam</span></td>
                     <td class="r mono">
                         @* The score is the way into the game: its box score, and any bet you had on
                            it, in the Game window beside this one. *@
                         @if (row.HasScore)
                         {
-                            <DeskLink Destination="game" Class="desklink--float" Tooltip="@($"Open {row.AwayTeam} at {row.HomeTeam}, {Day(row.StartsAt)}: box score and your bets")"
-                                      OnClick="() => OpenGame(row)"><span class="@SideClass(row, home: false)">@row.AwayScore</span>-<span class="@SideClass(row, home: true)">@row.HomeScore</span></DeskLink>
+                            <DeskLink Destination="game" Class="desklink--float" Tooltip="@($"Open {Sides(row)}, {Day(row.StartsAt)}: box score and your bets")"
+                                      OnClick="() => OpenGame(row)"><span class="@SideClass(row, home: false)">@row.AwayScore</span>–<span class="@SideClass(row, home: true)">@row.HomeScore</span></DeskLink>
                         }
                         else
                         {
                             <text>—</text>
                         }
                     </td>
+                    }
                     <td class="r">
                         @if (ResultTag.Of(row.SubjectWon, row.HomeScore, row.AwayScore) is { } side && row.HasScore && row.Status == GameStatus.Final)
                         {
-                            <ResultTag Result="@side" Title="@($"{SubjectName ?? "The home club"}: {(side == ResultKind.Win ? "won" : side == ResultKind.Loss ? "lost" : "tied")}")" />
+                            <ResultTag Result="@side" Title="@($"{SubjectName ?? (Fight ? "The red corner" : "The home club")}: {(side == ResultKind.Win ? "won" : side == ResultKind.Loss ? "lost" : Fight ? "drew" : "tied")}")" />
                         }
                         else
                         {
                             <text>—</text>
                         }
                     </td>
-                    <td class="r mono">@(row.ClosingSpread is { } s ? Line(s) : "—")</td>
-                    <td class="r">
-                        @if (row.AtsResult is { } ats && ResultTag.Of(ats) is { } cover)
-                        {
-                            <ResultTag Result="@cover">@OddsText.Cover(ats)</ResultTag>
-                        }
-                        else
-                        {
-                            <text>—</text>
-                        }
-                    </td>
+                    @if (!Fight)
+                    {
+                        <td class="r mono">@(row.ClosingSpread is { } s ? Line(s) : "—")</td>
+                        <td class="r">
+                            @if (row.AtsResult is { } ats && ResultTag.Of(ats) is { } cover)
+                            {
+                                <ResultTag Result="@cover">@OddsText.Cover(ats)</ResultTag>
+                            }
+                            else
+                            {
+                                <text>—</text>
+                            }
+                        </td>
+                    }
                     <td class="r">
                         @* Graded from the over's point of view, so a win is an over and a loss an under. *@
                         @if (row.TotalResult is { } total && row.ClosingTotal is { } line && ResultTag.Of(total) is { } over)
@@ -124,6 +159,22 @@ else
     /// the column is headed "Result".
     /// </summary>
     [Parameter] public string? SubjectName { get; set; }
+
+    /// <summary>
+    /// A bout (ADR 0021), for the empty state's words: with meetings to show, their own sport says it.
+    /// </summary>
+    [Parameter] public bool IsFight { get; set; }
+
+    private bool Fight => IsFight || _rows.Any(r => FightSports.IsFight(r.SportKey));
+
+    /// <summary>A meeting's title: "Bills at Chiefs", or a fight's red corner "vs" its blue, as the Game window titles one.</summary>
+    private static string Sides(HeadToHeadRow row)
+        => FightSports.IsFight(row.SportKey) ? $"{row.HomeTeam} vs {row.AwayTeam}" : $"{row.AwayTeam} at {row.HomeTeam}";
+
+    /// <summary>The fighter who won; null on a draw, a no contest or a fight still on.</summary>
+    private static string? Winner(HeadToHeadRow row)
+        => !row.HasScore || row.Status != GameStatus.Final || row.HomeScore == row.AwayScore ? null
+            : row.HomeScore > row.AwayScore ? row.HomeTeam : row.AwayTeam;
 
     /// <summary>The weight a meeting's winner carries, its loser receding; neither on a tie or no score.</summary>
     public static string? SideClass(HeadToHeadRow row, bool home)
@@ -187,7 +238,7 @@ else
 
     /// <summary>The meeting's own Game window: what each player did that day, and what was riding on it.</summary>
     private void OpenGame(HeadToHeadRow row)
-        => Manager.OpenGame(row.GameId, $"{row.AwayTeam} at {row.HomeTeam} · {Day(row.StartsAt)}", HostWindow);
+        => Manager.OpenGame(row.GameId, $"{Sides(row)} · {Day(row.StartsAt)}", HostWindow);
 
     /// <summary>The window this snippet sits in, so the game opens beside it rather than anywhere.</summary>
     [CascadingParameter(Name = "WindowId")] public string? HostWindow { get; set; }

@@ -268,7 +268,7 @@
     private RenderFragment RenderEveryBook() => @<text>
         @if (First is null && Second is null)
         {
-            <p class="gamemove__foot"><span>@(BookCoverage.Of([], Polled) is { } none ? $"None of the {none.Polled} polled books priced this market." : "No book priced this market.")</span></p>
+            <p class="gamemove__foot"><span>@(BookCoverage.Of([], Polled) is { } none ? none.Polled == 1 ? "The one polled book did not price this market." : $"None of the {none.Polled} polled books priced this market." : "No book priced this market.")</span></p>
         }
         else
         {

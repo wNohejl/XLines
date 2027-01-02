@@ -29,10 +29,18 @@
 {
     @if (!Failed)
     {
-        @* The scoreboard's two rows and the first rows of the lines, in the places they will
-           land — a sentence saying the game is loading is a placeholder shaped like nothing. *@
-        <DeskSkeleton Shape="DeskSkeletonShape.Block" Width="45%" Height="56px" />
-        <DeskSkeleton Lines="3" />
+        @if (Loaded)
+        {
+            @* Read, and not there: a window kept on a game the database no longer holds. *@
+            <EmptyState>This game is not on the desk.</EmptyState>
+        }
+        else
+        {
+            @* The scoreboard's two rows and the first rows of the lines, in the places they will
+               land — a sentence saying the game is loading is a placeholder shaped like nothing. *@
+            <DeskSkeleton Shape="DeskSkeletonShape.Block" Width="45%" Height="56px" />
+            <DeskSkeleton Lines="3" />
+        }
     }
 }
 else
@@ -255,7 +263,7 @@ else
         <FormGroup Title="Box score" Key="players" Span="DeskCardSpan.Row" Class="gameroster gameroster__block">
             <EmptyState Kind="EmptyStateKind.Filtered" Compact>
                 No box score is held for this game, so no player's line from it can be shown.
-                Box scores come from ESPN; a range pull over this date fills them.
+                @BoxScoreSource
             </EmptyState>
         </FormGroup>
     }
@@ -290,12 +298,13 @@ else
 
     @* The lines, a card of the overview named in its bar. Only the name turns on whether the game
        is under way: before it the prices are the lines being offered, during it what is still open
-       to bet — the same card, a different question, and the bar is where that gets said. An
+       to bet — the same card, a different question, and the bar is where that gets said. With
+       nothing open to bet (no price, or only the close) a live game's are its lines too. An
        unpriced game still answers "what is the number", with the reason there isn't one. *@
     private RenderFragment RenderMarkets(bool isLive) => @<text>
         @if (_row!.Unpriced is { } reason)
         {
-            <FormGroup Title="@(isLive ? "Top bets" : "Lines")" Key="lines" Class="gamelines">
+            <FormGroup Title="Lines" Key="lines" Class="gamelines">
                 <EmptyState>@reason</EmptyState>
             </FormGroup>
         }
@@ -314,7 +323,7 @@ else
                 disclosure under its row, and the Line movement window. A live price is a door: pressed, it opens the wager
                 window on that side at that book, as the Board's prices do.
             *@
-            <FormGroup Title="@(isLive ? "Top bets" : "Lines")" Key="lines" Enlargeable="true" Class="gamelines gamewin__pair" Footer="@LinesFootContent">
+            <FormGroup Title="@(isLive && !_row.PricesAreClosing ? "Top bets" : "Lines")" Key="lines" Enlargeable="true" Class="gamelines gamewin__pair" Footer="@LinesFootContent">
                 @* A game reads away then home, as its title does; a fight reads red corner
                    (home) first, as its card bills it and the Board's row now leads (ADR 0021). *@
                 @if (_bout is null)

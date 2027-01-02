@@ -155,6 +155,7 @@ else
         {
             @* A live rung is a door (spec §5.3). A close stays a reading: it can no longer be taken. *@
             <button type="button" class="take" title="Click to log this price. Shift-click adds it to the slip as a parlay leg."
+                    aria-label="@($"{(side == First ? FirstSide : SecondSide)} {XLines.Web.Services.SelectionText.MarketWord(Market)} {BookRanking.Quote(rung, side.Outcome)} at {BookNames.Display(book)}{(best ? ", best" : "")}")"
                     @onclick="@((MouseEventArgs e) => OnTake.InvokeAsync(new BookDoor(side, book, e.ShiftKey)))">
                 @Price(rung, side, best)
             </button>

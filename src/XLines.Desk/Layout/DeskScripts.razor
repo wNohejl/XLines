@@ -6,7 +6,8 @@
     other scripts are modules its components import when they first need them, so nothing else
     belongs here.
 *@
-<script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
+@*  The plain path, not @Assets: only it is served compressed (DeskHead.razor says more). *@
+<script src="_content/MudBlazor/MudBlazor.min.js"></script>
 <script src="@Assets[DeskAssets.Js("desk-glide.js")]"></script>
 @*  The card flow's packing: each card of a .wflow sits under the one above it in its track,
     delegated on the document like the glide (ADR 0032, addendum 2026-12-13). *@

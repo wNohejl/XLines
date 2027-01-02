@@ -15,6 +15,8 @@ public static class SelectionText
         Markets.Moneyline => "ML",
         Markets.Spread => "Spread",
         Markets.Total => "Total",
+        // A bet in the operator's own words is filed under no market the desk prices.
+        "other" => "Other",
         _ => market
     };
 
@@ -30,13 +32,12 @@ public static class SelectionText
         _ => market
     };
 
-    /// <summary>Team names are long and these are buttons; the last word identifies a club.</summary>
-    public static string Short(string outcome)
-        => outcome.Contains(' ')
-           && !outcome.Equals("over", StringComparison.OrdinalIgnoreCase)
-           && !outcome.Equals("under", StringComparison.OrdinalIgnoreCase)
-            ? outcome[(outcome.LastIndexOf(' ') + 1)..]
-            : outcome;
+    /// <summary>
+    /// Team names are long and these are buttons: a club goes by its nickname ("Red Sox", not
+    /// "Sox") and a fighter by his surname, as the Board names them (<see cref="TeamNames"/>).
+    /// "Over" and "Under" are one word and stay as they are.
+    /// </summary>
+    public static string Short(string outcome) => TeamNames.Short(outcome);
 
     public static string Of(string market, string outcome, decimal? line)
         => $"{MarketName(market)} · {Short(outcome)}{(line is { } l ? " " + OddsMath.FormatLine(l, outcome) : "")}";

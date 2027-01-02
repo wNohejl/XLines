@@ -37,27 +37,58 @@ public static class JournalDisplay
             : null;
     }
 
+    /// <summary>The side as a row names it: a total's is stored "over", and reads "Over".</summary>
+    public static string SideText(JournalEntry e)
+        => e.Market == Markets.Total && e.Outcome.Length > 0
+            ? char.ToUpperInvariant(e.Outcome[0]) + e.Outcome[1..]
+            : e.Outcome;
+
+    /// <summary>
+    /// The line taken: a handicap signed ("-3", "+2.5"), a total as its number ("47.5"), since a
+    /// sign on a total reads as a handicap. Null for a bet with no line.
+    /// </summary>
+    public static string? LineText(JournalEntry e)
+        => e.LineTaken is not { } line ? null
+            : e.Market == Markets.Total ? OddsText.Total(line)
+            : OddsText.Line(line);
+
     public static string Describe(JournalEntry e)
-        => e.FreeTextMarket ?? $"{e.Outcome}{(e.LineTaken is { } l ? " " + OddsText.Line(l) : "")} {SelectionText.MarketName(e.Market)}";
+        => e.FreeTextMarket ?? $"{SideText(e)}{(LineText(e) is { } l ? " " + l : "")} {SelectionText.MarketName(e.Market)}";
 
     public static ClvResult? Clv(JournalEntry entry) => PerformanceAnalytics.ComputeClv(entry);
 
-    /// <summary>"Took -1.5 -110; closed -2.5 -110 at fanduel (no close for draftkings)" — what was compared.</summary>
+    /// <summary>A CLV that prints as no change at all, whichever side of zero it rounded from.</summary>
+    private static bool ClvIsLevel(ClvResult clv) => clv.SameNumber && Math.Abs(clv.CentsPercent) < 0.05;
+
+    /// <summary>The CLV as a row prints it; level with the close is "0.0%", with no sign to claim a side.</summary>
+    public static string ClvText(ClvResult clv) => ClvIsLevel(clv) ? "0.0%" : OddsText.Clv(clv);
+
+    /// <summary>The figure's colour: up, down, or none where it is level with the close.</summary>
+    public static string? ClvClass(ClvResult clv) => ClvIsLevel(clv) ? null : clv.BeatClose ? "up" : "down";
+
+    /// <summary>
+    /// "Took -1.5 -110; closed -2.5 -110 at FanDuel (no close for DraftKings)", or on a total
+    /// "Took Over 47.5 -110; closed 48.5 -110" — what was compared.
+    /// </summary>
     public static string ClvTitle(JournalEntry e)
     {
-        static string At(decimal? points, decimal price)
-            => points is { } p ? $"{p:+0.#;-0.#} {OddsText.Price(price)}" : OddsText.Price(price);
+        var total = e.Market == Markets.Total;
+
+        string At(decimal? points, decimal price)
+            => points is not { } p ? OddsText.Price(price)
+                : total ? $"{OddsText.Total(p)} {OddsText.Price(price)}"
+                : $"{p:+0.#;-0.#} {OddsText.Price(price)}";
 
         var close = At(e.ClosingPoints, e.ClosingPrice!.Value);
         var book = string.Equals(e.ClosingBook, e.Book, StringComparison.OrdinalIgnoreCase) || e.ClosingBook is null
             ? ""
-            : $" at {e.ClosingBook} (no close for {e.Book})";
+            : $" at {BookNames.Display(e.ClosingBook)} (no close for {BookNames.Display(e.Book)})";
 
         var fair = PerformanceAnalytics.ComputeClv(e) is { EvAtClose: { } ev }
             ? $". Worth {ev * 100:+0.0;−0.0}% at the fair close ({(e.ClosingFairBasis == FairValue.SharpBook ? "Pinnacle" : "consensus")}, no-vig)"
             : "";
 
-        return $"Took {At(e.LineTaken, e.PriceTaken)}; closed {close}{book}{fair}";
+        return $"Took {(total ? SideText(e) + " " : "")}{At(e.LineTaken, e.PriceTaken)}; closed {close}{book}{fair}";
     }
 
     public static DeskState ResultState(EntryResult result) => result switch

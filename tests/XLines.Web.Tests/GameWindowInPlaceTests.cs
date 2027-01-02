@@ -52,6 +52,7 @@ public class GameWindowInPlaceTests : DeskTestContext
         Assert.Equal("no meetings on record", GameHeadToHead.Summary([], "Broncos", "Chiefs"));
         Assert.Equal("none on record", GameHeadToHead.Summary([], "A", "B", isFight: true));
         Assert.Equal("1 meeting, no result", GameHeadToHead.Summary([Meeting(null)], "Broncos", "Chiefs"));
+        Assert.Equal("1 fight, no result", GameHeadToHead.Summary([Meeting(null)], "A", "B", isFight: true));
     }
 
     /// <summary>

@@ -199,12 +199,15 @@
         var by = line is { } l ? Math.Abs(l).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : null;
         var unit = Fight ? "rounds" : string.Equals(Row?.Game.Sport?.Key, "mlb", StringComparison.OrdinalIgnoreCase) ? "runs" : "points";
 
+        // A club is plural and a fighter is one person: "Chiefs win", "Alex Pereira wins".
+        var (win, lose, cover) = Fight ? ("wins", "loses", "covers") : ("win", "lose", "cover");
+
         return choice.Market switch
         {
-            Markets.Moneyline => $"{choice.Outcome} win the {(Fight ? "fight" : "game")}.",
-            Markets.Spread when line is < 0 => $"{choice.Outcome} win by more than {by}.",
-            Markets.Spread when line is > 0 => $"{choice.Outcome} win, or lose by less than {by}.",
-            Markets.Spread => $"{choice.Outcome} cover the spread.",
+            Markets.Moneyline => $"{choice.Outcome} {win} the {(Fight ? "fight" : "game")}.",
+            Markets.Spread when line is < 0 => $"{choice.Outcome} {win} by more than {by}.",
+            Markets.Spread when line is > 0 => $"{choice.Outcome} {win}, or {lose} by less than {by}.",
+            Markets.Spread => $"{choice.Outcome} {cover} the spread.",
             Markets.Total when Fight && by is not null =>
                 $"The fight goes {(IsOver(choice) ? "longer" : "shorter")} than {by} rounds.",
             Markets.Total when by is not null =>

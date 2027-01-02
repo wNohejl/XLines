@@ -260,6 +260,10 @@ public class SlipPanelTests : WagerTestContext
         Assert.Null(Slip.ParlayPriceQuoted);
         Assert.Equal("15", cut.Find("input[aria-label='Parlay price']").GetAttribute("value"));
         Assert.Contains("decimal odds with a fraction, such as 2.05", cut.Markup);
+
+        // And nothing is logged at another price while it stands.
+        Assert.Contains("The book's price is", cut.Find(".keyrow__reason").TextContent);
+        Assert.True(cut.Find("button.desk-btn--filled").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -340,6 +344,7 @@ public class SlipPanelTests : WagerTestContext
         Assert.Equal(25m, parlay.Stake);
         Assert.Equal(2, parlay.Legs.Count);
         Assert.Empty(Slip.Items);
+        Assert.Equal("Parlay logged · 2 legs", LastToast.Message);
     }
 
     [Fact]

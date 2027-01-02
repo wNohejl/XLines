@@ -89,7 +89,7 @@ public partial class OpsPanel : PanelBase
     private bool _confirmRemove;
 
     private string NoFeedText => _oddsKey is not null && Manager.Access.CanOperate
-        ? "No odds provider is configured, so nothing prices the board. A key for The Odds API, entered below, adds one."
+        ? "No odds provider is configured, so nothing prices the board. A key for The Odds API, entered above, adds one."
         : "No odds provider is configured, so nothing prices the board. A provider's key in the web host's configuration adds one.";
 
     private void CancelReplace()
@@ -238,6 +238,12 @@ public partial class OpsPanel : PanelBase
 
     private bool _drillBusy;
 
+    /// <summary>
+    /// Why the drill's key waits, or null. The drill pulls from the live feeds, so with none it would
+    /// pull nothing and report that no alert fired. Not said before the first read has looked.
+    /// </summary>
+    private string? DrillWaits => Loaded && !_feeds.Any(f => f.IsLive) ? "No odds feed is configured." : null;
+
     /// <summary>"Pull MLB lines now, about 2 credits of 412 left? …" — the price before the press.</summary>
     private string DrillQuestion(string sport)
     {
@@ -255,6 +261,9 @@ public partial class OpsPanel : PanelBase
     /// </summary>
     private async Task AskDrillAsync()
     {
+        if (DrillWaits is not null)
+            return;
+
         if (_injectable.Any(s => s.FailureMode is not null))
         {
             await DrillAsync();
@@ -306,6 +315,12 @@ public partial class OpsPanel : PanelBase
     private IReadOnlyList<Alert> _alerts = [];
     private List<Source> _injectable = [];
     private int _healthy;
+
+    /// <summary>Every source is inside its SLO. No sources is no reading, not an all-clear.</summary>
+    private bool AllInSlo => _health.Count > 0 && _healthy == _health.Count;
+
+    private string NoAlerts => AllInSlo ? "No open alerts. Every source is inside its SLO." : "No open alerts.";
+
     private int _criticals;
     private int _openIncidents;
     private long _rowsToday;
@@ -424,7 +439,7 @@ public partial class OpsPanel : PanelBase
             else if (opened > 0)
                 Toasts.Warn($"Evaluated — {opened} new alert{(opened == 1 ? "" : "s")} opened.");
             else
-                Toasts.Success($"Evaluated — {(_alerts.Count == 0 ? "every source inside its SLO" : $"{_alerts.Count} open, none critical")}.");
+                Toasts.Success($"Evaluated — {(_alerts.Count > 0 ? $"{_alerts.Count} open, none critical" : AllInSlo ? "every source inside its SLO" : "no open alerts")}.");
         }
         catch (Exception ex)
         {
@@ -515,9 +530,15 @@ public partial class OpsPanel : PanelBase
         }
     }
 
+    /// <summary>The alerts being promoted now: a second press would open a second incident.</summary>
+    private readonly HashSet<long> _promoting = [];
+
     private async Task PromoteAsync(long alertId)
     {
         if (!Manager.Access.CanOperate)
+            return;
+
+        if (!_promoting.Add(alertId))
             return;
 
         try
@@ -532,6 +553,10 @@ public partial class OpsPanel : PanelBase
             Log.LogError(ex, "Alert {Alert} was not promoted", alertId);
             Toasts.Fail("The alert was not promoted. Try again.");
             return;
+        }
+        finally
+        {
+            _promoting.Remove(alertId);
         }
 
         // Raise the incidents window so the promotion has somewhere visible to land.

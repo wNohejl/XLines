@@ -178,6 +178,17 @@ public partial class BoardPanel : PanelBase
     }
 
     /// <summary>
+    /// Show every game: the state, the search and the value filter all go, because any of the three
+    /// can be what emptied the board and clearing one of them could change nothing on screen.
+    /// </summary>
+    private void ShowEveryGame()
+    {
+        _team = string.Empty;
+        _valueOnly = false;
+        SetPhase(BoardPhase.Any);
+    }
+
+    /// <summary>
     /// The load in flight, cancelled by the next, so a slower read of the last league or horizon
     /// cannot land last and paint it under the new filter — and no superseded read runs to its
     /// end for nothing. Its <see cref="LatestRead.Gone"/> is for the alert recount, which is not a load.
@@ -224,9 +235,14 @@ public partial class BoardPanel : PanelBase
                 _loadsOut--;
             }
         },
-        settle: () => _rows.Count == 0 ? PulseState.Idle : PulseState.Healthy,
-        status: () => _rows.Count == 0 ? "no games" : $"{_priced}/{_rows.Count} priced");
+        settle: SettledPulse,
+        status: SettledStatus);
     }
+
+    /// <summary>How the board stands once nothing is running: after a load, and after a pull that brought none.</summary>
+    private PulseState SettledPulse() => _rows.Count == 0 ? PulseState.Idle : PulseState.Healthy;
+
+    private string SettledStatus() => _rows.Count == 0 ? "no games" : $"{_priced}/{_rows.Count} priced";
 
     /// <summary>What the latest load read, onto the board at once.</summary>
     private void HandOver(

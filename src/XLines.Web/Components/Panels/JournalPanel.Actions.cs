@@ -283,9 +283,15 @@ public partial class JournalPanel
 
     private async Task OpenGameAsync(int gameId)
     {
-        var game = await Data.GameAsync(gameId);
-
-        if (game is not null)
-            Manager.OpenGame(game);
+        try
+        {
+            if (await Data.GameAsync(gameId) is { } game)
+                Manager.OpenGame(game);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Game {Id} was not read to open its window", gameId);
+            Toasts.Fail("The game did not open. Try again.");
+        }
     }
 }

@@ -46,6 +46,12 @@ public sealed class TypedPrice
     /// </summary>
     private string? _startKey;
 
+    /// <summary>
+    /// The key of a book typed or picked by the name it goes by in the suggestions ("Hard Rock Bet"
+    /// for <c>hardrockbet</c>); null where the name is none of theirs.
+    /// </summary>
+    private string? _namedKey;
+
     // A field says what is wrong with it once it has been left, or once Log or Add to slip was
     // pressed — never at each keystroke on the way to a price (HIG: validate when the value is
     // entered; "-" on the way to "-115" is not an error).
@@ -75,15 +81,24 @@ public sealed class TypedPrice
     }
 
     /// <summary>Sets the fields as they were, untouched: a copied bet, or one put back by Same bet again.</summary>
-    /// <param name="book">The book as recorded (a key, or the words typed then), shown as recorded.</param>
+    /// <param name="book">The book as recorded (a key, or the words typed then), shown by its name and recorded again as it was.</param>
     public void Restore(decimal? price, decimal? line, string? book)
     {
         Price = price;
         Line = line;
 
-        // As recorded: a copy shows the book as it was written in the journal.
-        Book = book;
-        _startKey = book;
+        // By name, as StartFrom shows it: a Caesars bet opened for editing read "williamhill_us". The
+        // key is kept, so a field nobody changes is recorded as it was.
+        if (string.IsNullOrWhiteSpace(book))
+        {
+            Book = book;
+            _startKey = _namedKey = null;
+        }
+        else
+        {
+            ShowBook(book);
+        }
+
         Untouched();
     }
 
@@ -109,10 +124,25 @@ public sealed class TypedPrice
         Edited = true;
     }
 
-    public void SetBook(string? book)
+    /// <param name="known">The keys the field suggests by name, so a name picked there is recorded as its key.</param>
+    public void SetBook(string? book, IReadOnlyList<string>? known = null)
     {
         Book = book;
+        _namedKey = KeyNamed(book, known);
         Edited = true;
+    }
+
+    /// <summary>
+    /// The suggested key a name stands for. A key typed as itself is that key; where two keys share
+    /// a name, the one the feeds file a main book under, since that is the one its closes are on.
+    /// </summary>
+    private static string? KeyNamed(string? book, IReadOnlyList<string>? known)
+    {
+        if (string.IsNullOrWhiteSpace(book) || known is null || known.Contains(book.Trim()))
+            return null;
+
+        var named = known.Where(k => string.Equals(BookNames.Display(k), book.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        return named.FirstOrDefault(k => BookNames.Main.Contains(k)) ?? named.FirstOrDefault();
     }
 
     public void TouchPrice() => _priceTouched = true;
@@ -125,19 +155,20 @@ public sealed class TypedPrice
     public void TouchAll() => _priceTouched = _lineTouched = _bookTouched = true;
 
     /// <summary>
-    /// The book as it is recorded: the started book's own key while the field still names it,
-    /// otherwise what was typed, trimmed and lower-cased — as the field has always recorded it.
+    /// The book as it is recorded: the started book's own key while the field still names it, the
+    /// key of a suggested book named in it, otherwise what was typed, trimmed and lower-cased — as the field has always recorded it.
     /// Null while the field is empty.
     /// </summary>
     public string? BookKey
         => string.IsNullOrWhiteSpace(Book) ? null
             : (_startKey is not null && string.Equals(Book.Trim(), BookNames.Display(_startKey), StringComparison.OrdinalIgnoreCase)
                 ? _startKey
-                : Book).Trim().ToLowerInvariant();
+                : _namedKey ?? Book).Trim().ToLowerInvariant();
 
     private void ShowBook(string key)
     {
         _startKey = key;
+        _namedKey = null;
         Book = BookNames.Display(key);
     }
 

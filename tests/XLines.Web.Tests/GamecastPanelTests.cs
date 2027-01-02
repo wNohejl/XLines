@@ -1152,10 +1152,10 @@ public partial class GamecastPanelTests : DeskTestContext
         Assert.Contains("Plays are not arriving.", note.TextContent);
         Assert.Contains("The feed runs in the Worker or on the desk that schedules", note.TextContent);
 
-        // The configuration keys are on the note, in a line of their own, not in the sentence.
+        // What to check is on the note, in a line of its own, and names no configuration key.
         var keys = cut.Find(".gc__quiet .gc__quiet-keys");
-        Assert.Contains("Ingestion:HostScheduler", keys.TextContent);
-        Assert.DoesNotContain("Ingestion:", note.TextContent.Replace(keys.TextContent, ""));
+        Assert.Equal("If this continues, check that the Worker, or the desk that schedules, is running.", keys.TextContent.Trim());
+        Assert.DoesNotContain("Ingestion:", note.TextContent);
         Assert.Null(note.GetAttribute("title"));
 
         // It is the field card's notice: inside the card, under the field.
@@ -1330,7 +1330,7 @@ public partial class GamecastPanelTests : DeskTestContext
 
         Assert.Contains("No plays have landed yet.", cut.Markup);
         Assert.DoesNotContain("Plays appear once the game kicks off.", cut.Markup);
-        Assert.Contains("The game kicked off 40m ago and none has landed.", cut.Find(".gc__quiet").TextContent);
+        Assert.Contains("The game started 40m ago and none has landed.", cut.Find(".gc__quiet").TextContent);
     }
 
     [Fact]

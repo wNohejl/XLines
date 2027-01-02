@@ -16,10 +16,10 @@
             <Tag State="@BetState(bet.Result)">@bet.Result</Tag>
         }
         <span>
-            @(bet.FreeTextMarket ?? bet.Outcome)
-            @if (bet.LineTaken is { } l)
+            @(bet.FreeTextMarket ?? JournalDisplay.SideText(bet))
+            @if (JournalDisplay.LineText(bet) is { } l)
             {
-                <span class="dim num"> @OddsText.Line(l)</span>
+                <span class="dim num"> @l</span>
             }
         </span>
         <span class="dim">@XLines.Web.Services.SelectionText.MarketName(bet.Market) · @BookNames.Display(bet.Book)</span>
@@ -34,8 +34,8 @@
         }
         @if (clv is { } c)
         {
-            <span class="@(c.BeatClose ? "up" : "down")">
-                @(OddsText.Clv(c) + " CLV")
+            <span class="@JournalDisplay.ClvClass(c)">
+                @(JournalDisplay.ClvText(c) + " CLV")
             </span>
         }
     </div>

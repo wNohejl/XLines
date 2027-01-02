@@ -33,4 +33,26 @@ public class BackfillRangeTests
     public void RangeDates_IsEmptyWhenFromIsAfterTo()
         => Assert.Empty(HistoryBackfillService.RangeDates(
             new BackfillRange(["nfl"], new DateOnly(2026, 10, 28), new DateOnly(2026, 10, 27)), Today));
+
+    /// <summary>
+    /// "Season to date" over every sport starts at UFC's 2024-04-13; the NBA is still walked only
+    /// from its own opening night, and nothing before it is pulled.
+    /// </summary>
+    [Fact]
+    public void SportsOn_LeavesOutASportBeforeItsOwnSeasonStart()
+    {
+        var starts = new Dictionary<string, DateOnly>
+        {
+            ["nba"] = new(2026, 10, 20),
+            ["nfl"] = new(2025, 9, 4),
+            ["ufc"] = new(2024, 4, 13)
+        };
+
+        IEnumerable<string> On(DateOnly date) => HistoryBackfillService.SportsOn(date, starts.Keys, s => starts[s]).Order();
+
+        Assert.Equal(["ufc"], On(new DateOnly(2024, 4, 13)));
+        Assert.Equal(["nfl", "ufc"], On(new DateOnly(2026, 10, 19)));
+        Assert.Equal(["nba", "nfl", "ufc"], On(new DateOnly(2026, 10, 20)));
+        Assert.Empty(On(new DateOnly(2024, 4, 12)));
+    }
 }

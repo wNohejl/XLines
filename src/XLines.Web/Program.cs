@@ -1,3 +1,4 @@
+using System.Globalization;
 using XLines.Data;
 using XLines.Desk;
 using XLines.Desk.Hosting;
@@ -9,6 +10,11 @@ using XLines.Web.Components;
 using XLines.Web.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+
+// The desk writes for one country: US leagues, dollars, "55%". The containers set no locale, which
+// .NET reads as the invariant culture, and that prints "55 %" and a currency sign that is no currency's.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("en-US");
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("en-US");
 
 // The container's healthcheck: one GET to this container's own /health, before anything is built.
 if (XLines.Web.HealthProbe.IsRequested(args))
@@ -27,6 +33,10 @@ builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, relo
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+// Its default sets no Secure flag. SameAsRequest sets it wherever the visitor came over HTTPS (behind a
+// proxy, by its forwarded scheme) and still lets the desk run over plain HTTP from the SDK.
+builder.Services.AddAntiforgery(o => o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest);
 
 // The desk — window manager, toasts, confirms, theme, and MudBlazor's services under them — is
 // its own project and knows nothing about sports. It is told what this application is called and

@@ -107,24 +107,27 @@
     }
 
     @* What could move these numbers next, in a sentence, and the pull that would, with its cost. *@
+    @if (Closing || Scheduled is not null || PullUnavailable is { Length: > 0 })
+    {
     <p class="standing__next" role="note">
         @if (Closing)
         {
             <text>These are closing lines: the game is under way, so they will not move again.</text>
         }
-        else if (Scheduled)
+        else if (Scheduled == true)
         {
             <text>Lines are scanned on a schedule paced to the month's credits; a scan that finds a new number moves it here.</text>
         }
-        else
+        else if (Scheduled == false)
         {
-            <text>Line polling is Manual, so these numbers change only when lines are pulled: the next pull is the next chance for any of them to move.</text>
+            <text>Scanning is On request, so these numbers change only when lines are pulled: the next pull is the next chance for any of them to move.</text>
         }
         @if (!Closing && PullUnavailable is { Length: > 0 } why)
         {
             <text> @why</text>
         }
     </p>
+    }
 
     @if (!Closing && PullLabel is { } pull)
     {
@@ -157,8 +160,11 @@
     /// <summary>The game has started: its numbers are closing lines.</summary>
     [Parameter] public bool Closing { get; set; }
 
-    /// <summary>Line polling runs on a schedule; otherwise it is Manual, the desk's default.</summary>
-    [Parameter] public bool Scheduled { get; set; }
+    /// <summary>
+    /// Scanning is Automatic, or On request, the desk's default, as Ops names them. Null while the
+    /// setting could not be read: then nothing is said about it.
+    /// </summary>
+    [Parameter] public bool? Scheduled { get; set; }
 
     /// <summary>"Pull NFL lines · 2 credits", where the reader may pull and the pull can run; null otherwise.</summary>
     [Parameter] public string? PullLabel { get; set; }

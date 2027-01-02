@@ -1,5 +1,4 @@
 @namespace XLines.Desk.Primitives
-@inject NavigationManager Nav
 
 @*
     The page a host shows when a request failed: what happened, in a heading and a sentence,
@@ -11,8 +10,10 @@
     above the EmptyState rather than inside it: EmptyState is a paragraph, and a heading in a
     paragraph is markup the browser takes apart when the page is rendered on the server.
 
-    The key loads the desk's home fresh (forceLoad), because a request that failed may have
-    taken the connection with it; navigating inside a broken circuit would go nowhere. The
+    The way back is a link drawn as a key, not a button: a request that failed may have taken the
+    connection with it, and a click handler on a broken circuit does nothing. target="_top" is the
+    same tab, and keeps Blazor's router, which takes over plain links, from answering the press, so
+    the browser always loads the desk's home fresh. The
     reference is the request's trace id, small and last, for whoever reads the log; the page
     never shows the exception itself.
 *@
@@ -34,7 +35,7 @@
                 }
             </ChildContent>
             <Action>
-                <DeskButton Emphasis="DeskEmphasis.Tinted" OnClick="GoHome">@HomeLabel</DeskButton>
+                <a class="desk-btn desk-btn--tinted" href="@HomeHref" target="_top">@HomeLabel</a>
             </Action>
         </EmptyState>
         @if (!string.IsNullOrEmpty(RequestId))
@@ -65,6 +66,4 @@
 
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? Extra { get; set; }
-
-    private void GoHome() => Nav.NavigateTo(HomeHref, forceLoad: true);
 }

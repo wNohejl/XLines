@@ -104,5 +104,8 @@ public class RailMenuTests : DeskTestContext
         Assert.Contains("hdr__brand--menu", trigger.ClassList);
         Assert.Equal("DESKTEST", trigger.QuerySelector("span")?.TextContent);
         Assert.Equal("TEST", trigger.QuerySelector("em")?.TextContent);
+
+        // Its spoken name begins with the name it shows (WCAG 2.5.3).
+        Assert.Equal("DESKTEST: Workspaces", trigger.GetAttribute("aria-label"));
     }
 }

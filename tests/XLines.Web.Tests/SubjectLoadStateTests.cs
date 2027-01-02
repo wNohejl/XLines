@@ -41,7 +41,11 @@ public class SubjectLoadStateTests
         Assert.DoesNotMatch(FailureThenElse, source);
 
         // The placeholder is for a window with nothing yet, not one whose load just failed.
-        Assert.Matches(new Regex(@"@if \(!Failed\)\s*\{\s*(@\*.*?\*@\s*)?<DeskSkeleton", RegexOptions.Singleline), source);
+        // A panel may first say that what it read is not there (GamePanel: a game the database no
+        // longer holds); the placeholder is then the else of that, still inside the same block.
+        Assert.Matches(new Regex(
+            @"@if \(!Failed\)\s*\{\s*(@if \(Loaded\)\s*\{[^}]*\}\s*else\s*\{\s*)?(@\*.*?\*@\s*)?<DeskSkeleton",
+            RegexOptions.Singleline), source);
     }
 
     [Fact]

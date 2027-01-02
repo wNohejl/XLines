@@ -113,6 +113,13 @@
                 <DeskPullDown Label="Actions" Icon="@DeskIcons.MoreHoriz" IconTrailing="true" Emphasis="DeskEmphasis.Plain"
                               Size="DeskKeySize.Small" Align="DeskPopoverAlign.End">
                     <DeskMenuItem Label="Edit" OnClick="() => EditParlay(context.Item)" />
+                    @* As on a straight bet's row: a graded parlay has no Settle menu, so a result
+                       picked by mistake had no way back. Settlement grades it again from its legs. *@
+                    @if (context.Item.IsGraded)
+                    {
+                        <DeskMenuItem Label="Back to pending" Description="Clears the result to settle it again"
+                                      OnClick="@(() => SetParlayResultAsync(context.Item, EntryResult.Pending))" />
+                    }
                     <DeskMenuItem Label="Duplicate" Description="On the slip, as a parlay to log again"
                                   OnClick="() => DuplicateParlayAsync(context.Item)" />
                     <DeskMenuItem Label="Delete…" Description="The parlay and its legs" Destructive="true"

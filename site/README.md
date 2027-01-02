@@ -7,9 +7,11 @@ drawn in HTML and CSS with invented teams and values; it is not a screenshot and
 
 **Preview it** by opening `index.html` in a browser. No server and no build are needed.
 
-**The repository address** is written once, in `<meta name="xlines-repository">` in the page's
-`<head>`. A short inline script fills the clone command and every repository link from it, so
-when the project moves (ADR 0031, Phase B) that one line is the only change.
+**The repository address** is in `<meta name="xlines-repository">` in the page's `<head>`; a
+short inline script fills the clone command and every repository link from it. The same address
+is also written into those links and the clone command themselves, so the page works with
+scripts off and for a crawler that runs none: if the repository ever moves, change the meta and
+replace the address throughout `index.html`.
 
 **Publishing** is `.github/workflows/pages.yml`, which uploads this folder as it is to GitHub
 Pages. It runs only by hand (Actions → Pages → Run workflow), and nothing is published until the

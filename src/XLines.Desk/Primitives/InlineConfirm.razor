@@ -14,12 +14,18 @@
     The group is named by its question (aria-labelledby), so focus landing on either key is
     heard with what it answers. The id is made once per instance, so two open on one desk
     never share one.
+
+    It usually takes the place of the key that asked, and focus went with that key to the page:
+    the question was not heard and Escape reached nothing. So Cancel takes focus as the question
+    appears, which reads the group's name, the question, along with it. Cancel and not the confirm,
+    so a second press of the key that asked never answers yes. A question that is part of the page
+    from the start, rather than an answer to a press, sets TakeFocus to false.
 *@
 
 <div class="@Classes" role="group" aria-labelledby="@_askId" @onkeydown="OnKey" @attributes="Rest">
     <span class="confirm__ask" id="@_askId">@ChildContent</span>
     <span class="confirm__keys">
-        <DeskButton Size="DeskKeySize.Small" OnClick="Cancel">@CancelLabel</DeskButton>
+        <DeskButton @ref="_cancel" Size="DeskKeySize.Small" OnClick="Cancel">@CancelLabel</DeskButton>
         <DeskButton Size="DeskKeySize.Small"
                     Emphasis="@ConfirmEmphasis"
                     Role="@(Destructive ? DeskRole.Destructive : DeskRole.Normal)"
@@ -55,6 +61,9 @@
 
     [Parameter] public string CancelLabel { get; set; } = "Cancel";
 
+    /// <summary>Cancel takes focus when the question appears. False for one nobody just asked.</summary>
+    [Parameter] public bool TakeFocus { get; set; } = true;
+
     /// <summary>Extra classes, appended last so a one-off can still win.</summary>
     [Parameter] public string? Class { get; set; }
 
@@ -62,6 +71,24 @@
     public IReadOnlyDictionary<string, object>? Extra { get; set; }
 
     private readonly string _askId = "confirm-" + Guid.NewGuid().ToString("N")[..10];
+
+    private DeskButton? _cancel;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !TakeFocus || _cancel is null)
+            return;
+
+        // The question can be answered, or the circuit drop, before this lands: the key is then
+        // gone, and a focus with nowhere to go is not a fault of the desk.
+        try
+        {
+            await _cancel.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+        }
+    }
 
     private string Classes => string.Join(' ', new[] { "confirm", Class, DeskLayout.ExtraClass(Extra) }
         .Where(p => p is { Length: > 0 }));

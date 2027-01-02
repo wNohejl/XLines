@@ -41,6 +41,19 @@ public partial class PerformancePanel : PanelBase
     private bool _anySettled;
     private PerformanceSummary _summary;
     private decimal _startingBankroll;
+
+    /// <summary>Profit over every settled bet, whatever the filters: what the bankroll moved by.</summary>
+    private decimal _netOverall;
+
+    /// <summary>The filters leave some settled bet out.</summary>
+    private bool _narrowed;
+
+    /// <summary>
+    /// The curve is a bankroll only over every bet. Some of the bets, added to the starting figure,
+    /// are a balance the operator never held, so a narrowed curve is their profit from zero.
+    /// </summary>
+    private bool CurveIsBankroll => _startingBankroll > 0 && !_narrowed;
+
     private decimal? _bankrollInput;
 
     /// <summary>Why the last Set did not store, said under the bankroll row.</summary>
@@ -161,6 +174,8 @@ public partial class PerformancePanel : PanelBase
         _startingBankroll = stored;
 
         _summary = PerformanceAnalytics.Summarise(set.Ledger);
+        _netOverall = PerformanceAnalytics.Summarise(everything.Ledger).NetProfit;
+        _narrowed = set.Ledger.Count(e => e.IsGraded) != settled.Count;
 
         // Grouped by the name the table shows, not the stored key: "draftkings" and "DraftKings"
         // are one book to the reader (the Book picker already folds them), and a row's label is
@@ -173,13 +188,13 @@ public partial class PerformancePanel : PanelBase
         _byBook = MainFirst(Rows(PerformanceAnalytics.SummariseBy(set.Ledger, e => BookNames.Display(e.Book))));
         _bySport = Rows(PerformanceAnalytics.SummariseBy(set.Ledger, e => e.Game?.Sport?.Key.ToUpperInvariant() ?? "Mixed / none"));
 
-        var curve = PerformanceAnalytics.BankrollCurve(set.Ledger, _startingBankroll);
+        var curve = PerformanceAnalytics.BankrollCurve(set.Ledger, CurveIsBankroll ? _startingBankroll : 0m);
         _bankroll = curve.Select(p => (double)p.Cumulative).ToArray();
 
         // Built once here rather than in the markup: DeskChart rebuilds the plot when the
         // series reference changes, and an expression in the template hands it a new list
         // on every render of the panel.
-        _bankrollSeries = [new ChartSeries<double> { Name = _startingBankroll > 0 ? "Bankroll" : "Profit", Data = _bankroll }];
+        _bankrollSeries = [new ChartSeries<double> { Name = CurveIsBankroll ? "Bankroll" : "Profit", Data = _bankroll }];
 
         // About six dates along the axis, and never the same date twice: a day with several
         // settlements put "Nov 9" under three ticks in a row (HIG audit, 17 November).
@@ -204,7 +219,7 @@ public partial class PerformancePanel : PanelBase
         // has the dates whatever the axis manages to draw at this width.
         _takeaway = curve.Count < 2
             ? null
-            : $"{(_startingBankroll > 0 ? "The bankroll after each bet" : "Cumulative profit after each bet")}, "
+            : $"{(CurveIsBankroll ? "The bankroll after each bet" : "Cumulative profit after each bet")}, "
               + $"in the order they settled, {Span(curve[0].At, curve[^1].At, now)}.";
 
         ReadClv(set.Selections);

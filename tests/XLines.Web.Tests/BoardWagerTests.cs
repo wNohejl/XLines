@@ -120,6 +120,21 @@ public class BoardWagerTests : WagerTestContext
         cut.WaitForAssertion(() => Assert.Equal("-128", cut.Find(".wager-offer__price").TextContent.Trim()), Settle);
     }
 
+    /// <summary>A read that fails is a line with Try again in the window, never the window gone.</summary>
+    [Fact]
+    public async Task A_row_that_does_not_load_says_so_and_Try_again_reads_it()
+    {
+        Data.RowFailWith = new InvalidOperationException("no database");
+        var cut = Render();
+        cut.WaitForAssertion(() => Assert.Contains("This window did not load.", cut.Find(".empty--error").TextContent), Settle);
+
+        Data.RowFailWith = null;
+        await cut.Find(".empty--error button").ClickAsync(new());
+
+        cut.WaitForAssertion(() => Assert.Equal("-128", cut.Find(".wager-offer__price").TextContent.Trim()), Settle);
+        Assert.Empty(cut.FindAll(".empty--error"));
+    }
+
     [Fact]
     public async Task Logging_writes_one_straight_bet_through_the_journal()
     {

@@ -1,9 +1,15 @@
+using System.Globalization;
 using XLines.Data;
 using XLines.Ingestion;
 using XLines.Ingestion.Configuration;
 using XLines.Ingestion.Services;
 using XLines.Observability;
 using XLines.Reliability;
+
+// The web host's culture, so what either writes reads the same: with no locale set, as in the
+// containers, .NET is invariant and prints "55 %".
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("en-US");
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("en-US");
 
 // Standalone worker host. The web app can host the same schedule in-process for a personal
 // deployment; this entry point exists so ingestion can be run and scaled on its own, with

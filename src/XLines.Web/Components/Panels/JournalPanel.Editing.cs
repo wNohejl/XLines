@@ -205,8 +205,10 @@ public partial class JournalPanel
     /// </summary>
     private async Task SaveParlayChangesAsync()
     {
-        if (_parlay is not { } edited || ParlayWaiting(edited) is not null)
+        if (_savingParlay || _parlay is not { } edited || ParlayWaiting(edited) is not null)
             return;
+
+        _savingParlay = true;
 
         try
         {
@@ -217,6 +219,10 @@ public partial class JournalPanel
             Log.LogError(ex, "The parlay did not save");
             _message = "The parlay was not saved. Try again.";
             return;
+        }
+        finally
+        {
+            _savingParlay = false;
         }
 
         _message = "Parlay saved.";

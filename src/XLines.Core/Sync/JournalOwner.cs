@@ -94,7 +94,7 @@ public sealed record JournalOwner
     public static string Canonical(string journalText)
     {
         var node = JsonNode.Parse(journalText) as JsonObject
-                   ?? throw new FormatException("Not a XLines journal file: it is not a JSON object.");
+                   ?? throw new FormatException("Not an XLines journal file: it is not a JSON object.");
         node.Remove("signature");
         return node.ToJsonString(Compact);
     }

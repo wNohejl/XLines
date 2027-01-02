@@ -14,6 +14,8 @@
 # Run this against a scratch copy once a quarter and record it as an incident with an RCA —
 # a backup nobody has restored is a hope (going-public plan §3.3).
 set -euo pipefail
+# A dump is the whole database, the journal included: readable by its owner alone.
+umask 077
 cd "$(dirname "$0")"
 
 dump="${1:?usage: ./restore.sh <file.dump> [--force]}"
@@ -21,15 +23,25 @@ force="${2:-}"
 [[ -f "$dump" ]] || { echo "restore: no such file: $dump" >&2; exit 1; }
 
 # SCRAM is required for local connections too (POSTGRES_INITDB_ARGS), so the tools inside the
-# container need the password; it comes from .env, where compose reads it.
-password=$(grep -E '^POSTGRES_PASSWORD=' .env | cut -d= -f2- | tr -d '"'"'"' \r')
-pg() { docker compose exec -T -e PGPASSWORD="$password" postgres "$@"; }
+# container need the password; it comes from .env, where compose reads it. Exported and passed by
+# name, so it is never in a command line another user's `ps` can read.
+PGPASSWORD=$(grep -E '^POSTGRES_PASSWORD=' .env | cut -d= -f2- | tr -d '"'"'"' \r')
+export PGPASSWORD
+pg() { docker compose exec -T -e PGPASSWORD postgres "$@"; }
 psql() { pg psql -U lineops -d lineops -X -q -A -t -v ON_ERROR_STOP=1 "$@"; }
 
 docker compose up -d postgres
-until docker compose exec -T postgres pg_isready -U lineops -d lineops >/dev/null 2>&1; do sleep 1; done
+# Over TCP: while a new volume is being initialised Postgres answers on its socket alone, then restarts.
+until docker compose exec -T postgres pg_isready -h 127.0.0.1 -U lineops -d lineops >/dev/null 2>&1; do sleep 1; done
 
-games=$(echo 'select count(*) from "Games"' | psql 2>/dev/null || echo 0)
+# No Games table is an empty database. Any other failure stops here: read as "no games" it would
+# skip both the --force check and the safety dump below.
+unreadable() { echo "restore: could not read the current database; nothing was changed." >&2; exit 1; }
+exists=$(echo "select to_regclass('public.\"Games\"') is not null" | psql) || unreadable
+games=0
+if [[ "$exists" == "t" ]]; then
+    games=$(echo 'select count(*) from "Games"' | psql) || unreadable
+fi
 if [[ "${games:-0}" -gt 0 && "$force" != "--force" ]]; then
     echo "restore: this database holds $games games. Re-run with --force to replace them." >&2
     exit 1

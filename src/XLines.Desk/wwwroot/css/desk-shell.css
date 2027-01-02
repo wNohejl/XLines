@@ -426,11 +426,14 @@
     height: 8px;
 }
 
-/* Open while pinned, and while focus is inside it, so a key the arrows walk to stays in view.
+/* Open while pinned, and while focus is inside the drawer itself, so a key the arrows walk to
+   stays in view. Focus on the group key does not open it: that held the drawer open after Escape
+   had closed it (focus goes back to the key) while aria-expanded said false, and opened every
+   drawer Tab passed.
    Hover opens it only for a pointer that hovers: a tap's emulated hover opened every drawer it
    passed, and a sweep of a trackpad across the header was not a request for any of them. */
 .bar__menu--pinned .bar__menu-panel,
-.bar__menu:focus-within .bar__menu-panel { display: flex; }
+.bar__menu-panel:focus-within { display: flex; }
 
 @media (hover: hover) and (pointer: fine) {
     .bar__menu:hover .bar__menu-panel { display: flex; }

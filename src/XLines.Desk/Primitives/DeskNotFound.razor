@@ -1,5 +1,4 @@
 @namespace XLines.Desk.Primitives
-@inject NavigationManager Nav
 
 @*
     The page a host shows for an address that opens nothing: a heading, a sentence and the
@@ -7,7 +6,8 @@
     above the EmptyState rather than inside its paragraph — but the Filtered kind, because
     nothing failed: the address simply matched nothing, and the way out is the desk's home.
 
-    The key loads home fresh (forceLoad), so a stale bookmark lands on a clean desk.
+    The way back is a link the browser follows itself (target="_top", as in DeskErrorPage), so a
+    stale bookmark lands on a clean desk whether or not the circuit is alive.
 *@
 
 <main class="deskpage @DeskLayout.ExtraClass(Extra) @Class"
@@ -27,7 +27,7 @@
                 }
             </ChildContent>
             <Action>
-                <DeskButton Emphasis="DeskEmphasis.Tinted" OnClick="GoHome">@HomeLabel</DeskButton>
+                <a class="desk-btn desk-btn--tinted" href="@HomeHref" target="_top">@HomeLabel</a>
             </Action>
         </EmptyState>
     </div>
@@ -51,6 +51,4 @@
 
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? Extra { get; set; }
-
-    private void GoHome() => Nav.NavigateTo(HomeHref, forceLoad: true);
 }

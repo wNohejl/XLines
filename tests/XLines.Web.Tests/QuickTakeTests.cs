@@ -584,6 +584,34 @@ public class QuickTakeTests : WagerTestContext
         Assert.Equal("betmgm", model.BookKey);
     }
 
+    /// <summary>The suggestions are names; the key behind the one picked is what is recorded.</summary>
+    [Fact]
+    public void A_suggested_name_is_recorded_as_its_key()
+    {
+        string[] known = ["caesars", "espnbet", "hardrockbet", "williamhill_us"];
+        var model = new TypedPrice();
+
+        model.SetBook("Hard Rock Bet", known);
+        Assert.Equal("hardrockbet", model.BookKey);
+
+        model.SetBook("Caesars", known);
+        Assert.Equal("williamhill_us", model.BookKey);
+
+        model.SetBook("My Local", known);
+        Assert.Equal("my local", model.BookKey);
+    }
+
+    /// <summary>An edited bet's book reads by its name and is recorded as it was.</summary>
+    [Fact]
+    public void A_restored_book_shows_its_name_and_keeps_its_key()
+    {
+        var model = new TypedPrice();
+        model.Restore(-110m, null, "williamhill_us");
+
+        Assert.Equal("Caesars", model.Book);
+        Assert.Equal("williamhill_us", model.BookKey);
+    }
+
     [Fact]
     public void A_spread_typed_without_its_line_cannot_be_logged_and_says_why()
     {

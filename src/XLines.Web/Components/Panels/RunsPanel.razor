@@ -51,7 +51,7 @@
 {
 @* A run that failed or half-failed reads at full ink across its row, routine ones a step under: the
    failure stands out by weight of the words, without a tint on anything that can be pressed. *@
-<DeskGrid T="IngestionRun" Items="_runs" EmptyText="No runs recorded yet. A run lands here when a job is pulled or scheduled."
+<DeskGrid T="IngestionRun" Items="_runs" EmptyText="@NoRuns"
           Loading="@(!Loaded)" LoadingLabel="Fetching runs"
           RowClassFunc="@((r, _) => r.Status is RunStatus.Failed or RunStatus.Partial ? "opsrun--exception" : string.Empty)">
     @* Success is the expected outcome, so it is a check mark in the secondary ink, its word
@@ -142,11 +142,20 @@
             }
             @if (context.Item.Detail is { Length: > 0 })
             {
-                <span class="trunc quiet" title="@context.Item.Detail">@context.Item.Detail</span>
+                <div>
+                    <DeskTooltip Text="@context.Item.Detail">
+                        <span class="trunc quiet" tabindex="0">@context.Item.Detail</span>
+                    </DeskTooltip>
+                </div>
             }
             @if (context.Item.Error is { Length: > 0 })
             {
-                <span class="trunc @ErrorTone(context.Item.Status)" title="@context.Item.Error">@context.Item.Error</span>
+                @* In words; the error as it was recorded is the tooltip's. *@
+                <div>
+                    <DeskTooltip Text="@context.Item.Error">
+                        <span class="trunc @ErrorTone(context.Item.Status)" tabindex="0">@RunErrorWords.For(context.Item.Error)</span>
+                    </DeskTooltip>
+                </div>
             }
         </CellTemplate>
     </DeskColumn>
@@ -184,6 +193,11 @@
     private bool _sourcesRead;
     private string _sourceFilter = string.Empty;
     private string _statusFilter = string.Empty;
+
+    /// <summary>Why the table is empty: no run matched the pickers, or there is no run at all.</summary>
+    private string NoRuns => _sourceFilter.Length > 0 || _statusFilter.Length > 0
+        ? "No runs match these filters."
+        : "No runs recorded yet. A run lands here when a job is pulled or scheduled.";
 
     private int? _aimedAt;
 
@@ -306,7 +320,7 @@
             : PulseState.Healthy;
 
     private string RunsStatus()
-        => RecentFailures > 0 ? $"{RecentFailures} recent fails" : $"{_runs.Count} runs";
+        => RecentFailures > 0 ? $"{RecentFailures} recent {(RecentFailures == 1 ? "fail" : "fails")}" : $"{_runs.Count} {(_runs.Count == 1 ? "run" : "runs")}";
 
     private static string ErrorTone(RunStatus status) => status == RunStatus.Failed ? "down" : "quiet";
 

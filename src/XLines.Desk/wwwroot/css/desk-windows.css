@@ -391,11 +391,11 @@ body.tab-dragging .win__bar[data-tab-handle] { cursor: grabbing; }
 .tab-ghost {
     position: fixed;
     z-index: var(--z-toast);
-    padding: 6px 12px;
-    border-radius: 8px;
+    padding: calc(var(--space-1) * 1.5) var(--space-3);
+    border-radius: var(--radius);
     background: var(--accent);
     color: var(--on-accent);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     white-space: nowrap;
     box-shadow: var(--shadow-sheet);
     pointer-events: none;
@@ -408,7 +408,7 @@ body.tab-dragging [data-tab-drag-id] { cursor: grabbing; }
    said before it happens and the menu needs no sentence for it. */
 .tab-ghost__hint {
     display: block;
-    font-weight: 400;
+    font-weight: var(--weight-regular);
     font-size: var(--text-caption);
     opacity: 0.85;
 }
@@ -1436,7 +1436,19 @@ body.splitting, body.splitting * { cursor: col-resize !important; }
     font-variant-numeric: tabular-nums; /* costs nothing on prose; guarantees every number lines up without hunting for .r */
 }
 
-.grid tbody tr:hover td { background: var(--surface-2); }
+/* A row's heading is a heading to a screen reader and a cell to the eye: it is set as the td
+   beside it, not as the column headings above. */
+.grid tbody th[scope="row"] {
+    font-size: inherit;
+    font-weight: var(--weight-regular);
+    color: var(--text-primary);
+    white-space: normal;
+    position: static;
+    background: none;
+    vertical-align: middle;
+}
+
+.grid tbody tr:hover :is(td, th[scope="row"]) { background: var(--surface-2); }
 .grid .r { text-align: right; font-variant-numeric: tabular-nums; }
 .grid .dim { color: var(--text-secondary); }
 

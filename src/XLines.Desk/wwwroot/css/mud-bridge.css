@@ -492,14 +492,14 @@
     min-width: 0;
     width: 12px;
     height: 12px;
-    color: var(--accent);
+    color: var(--accent-ink);
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
 }
 
 .deskgrid .mud-table-head .mud-table-cell .column-header:hover .column-options .sort-direction-icon,
 .deskgrid .mud-table-head .mud-table-cell .column-header:focus-within .column-options .sort-direction-icon {
-    color: var(--accent);
+    color: var(--accent-ink);
     opacity: .6;
 }
 
@@ -672,6 +672,12 @@
 }
 .deskgrid .mud-table-body .mud-table-row:has([aria-expanded="true"]) > .col--pin { z-index: 3; }
 .deskgrid .mud-table-body .mud-table-row:hover > .col--pin::before { background: linear-gradient(to right, transparent, var(--surface-2)); }
+/* On a row that answers a press the cell lifts further (above), and its fade ends in the same tone. */
+@media (hover: hover) and (pointer: fine) {
+    .deskgrid--clickable .mud-table-body .mud-table-row:hover > .col--pin::before {
+        background: linear-gradient(to right, transparent, color-mix(in srgb, var(--surface-2) 50%, var(--surface-3)));
+    }
+}
 .deskgrid .mud-table-body .mud-table-row:has(+ .deskgrid__child) > .mud-table-cell.col--pin {
     background: linear-gradient(var(--accent-wash-strong), var(--accent-wash-strong)), var(--deskgrid-ground);
 }

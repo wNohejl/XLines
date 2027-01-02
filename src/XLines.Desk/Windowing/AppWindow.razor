@@ -209,9 +209,17 @@
     }
 
     @* SIGNATURE: this window's own state, readable without focusing it — including collapsed. In a
-       group it is the showing window's; a tab behind says its own on its tab. *@
-    <div class="pulse @PulseClass" role="@(_behind ? null : "status")"
-         aria-label="@(_behind ? null : $"{Window.Title} status: {Window.Pulse}")"></div>
+       group it is the showing window's; a tab behind says its own on its tab.
+
+       A status is announced when its words change, so the state is words inside it and not a label
+       on it. Only the two that want looking at are said: a window goes to work and back many times
+       an hour, and hearing each would bury them. *@
+    <div class="pulse @PulseClass" role="@(_behind ? null : "status")">
+        @if (Attention is { } attention)
+        {
+            <span class="sr-only">@attention</span>
+        }
+    </div>
 
     @* Keyed on the page, so turning to another page builds the body afresh: scrolled to the
        top, with none of the last page's tabs or filters carried into the next. In a group it
@@ -355,6 +363,13 @@
         PulseState.Critical => "pulse--critical",
         PulseState.Active => "pulse--active",
         _ => "pulse--idle"
+    };
+
+    private string? Attention => _behind ? null : Window.Pulse switch
+    {
+        PulseState.Critical => $"{Window.Title} needs attention",
+        PulseState.Warn => $"{Window.Title} has a warning",
+        _ => null
     };
 
     private static string Px(double value)

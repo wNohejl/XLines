@@ -33,6 +33,9 @@ public sealed class FakeWagerData : IWagerData
         if (RowGate is { } gate)
             await gate.Task;
 
+        if (RowFailWith is { } ex)
+            throw ex;
+
         return Row;
     }
 
@@ -82,11 +85,30 @@ public sealed class FakeWagerData : IWagerData
     public List<Game> Games { get; set; } = [];
     public List<string> Searches { get; } = [];
 
+    /// <summary>Set to make the next searches fail with this.</summary>
+    public Exception? SearchFailWith { get; set; }
+
+    /// <summary>Set to hold the next searches open.</summary>
+    public TaskCompletionSource? SearchGate { get; set; }
+
+    private async Task<IReadOnlyList<Game>> GatedAsync(TaskCompletionSource gate)
+    {
+        await gate.Task;
+        return Games;
+    }
+
+    /// <summary>Set to make the next row reads fail with this.</summary>
+    public Exception? RowFailWith { get; set; }
+
     public List<string> Books { get; set; } = ["betmgm", "draftkings", "fanduel", "pinnacle"];
     public Task<IReadOnlyList<Game>> SearchGamesAsync(string text, CancellationToken ct = default)
     {
         Searches.Add(text);
-        return Task.FromResult<IReadOnlyList<Game>>(Games);
+
+        if (SearchFailWith is { } ex)
+            return Task.FromException<IReadOnlyList<Game>>(ex);
+
+        return SearchGate is { } gate ? GatedAsync(gate) : Task.FromResult<IReadOnlyList<Game>>(Games);
     }
 
     public Task<IReadOnlyList<string>> KnownBooksAsync(CancellationToken ct = default)

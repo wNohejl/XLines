@@ -124,7 +124,7 @@ public partial class GamecastPanel
         var age = AgeWords(since);
 
         var what = _plays.Count == 0
-            ? $"Plays are not arriving. The game kicked off {age} ago and none has landed."
+            ? $"Plays are not arriving. The game started {age} ago and none has landed."
             : $"Plays are not arriving. The newest is {age} old.";
 
         // Not here: this host does not schedule (Ingestion:HostScheduler off), so the feed runs in the
@@ -200,11 +200,11 @@ public partial class GamecastPanel
     }
 
     /// <summary>
-    /// The settings behind the note where the feed is not in this process — what to check, not a
-    /// fault found: a host with Ingestion:HostScheduler off reads plays the Worker writes. The
-    /// sentence itself names none.
+    /// What to check where the feed is not in this process — not a fault found: a host with
+    /// Ingestion:HostScheduler off reads plays the Worker writes. It names the program, not the
+    /// configuration keys, which mean nothing to someone reading a game.
     /// </summary>
-    private const string QuietKeys = "If no host runs it: Ingestion:HostScheduler on the Worker or one desk runs the feed; Ingestion:Gamecast:Enabled turns it on.";
+    private const string QuietCheck = "If this continues, check that the Worker, or the desk that schedules, is running.";
 
     // ---- Telling the feed the window is open ----------------------------------------------
 

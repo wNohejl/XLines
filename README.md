@@ -11,9 +11,11 @@
 > ([ADR 0031](docs/adr/0031-xlines-the-name-its-own-repository-and-where-1-0-runs.md), amended).
 
 XLines ingests sports statistics and betting-market data from multiple external providers on
-a schedule, stores line movement as partitioned time-series, computes performance analytics
+a schedule, records line movement as partitioned time-series until a game starts and then keeps
+each book's closing line, computes performance analytics
 (closing-line value, ROI, bankroll), and monitors its own ingestion health with operational
-KPIs, alerting, and an incident log with written root-cause analyses.
+KPIs, alerting, and an incident log with written root-cause analyses. It covers MLB, NBA, NFL
+and UFC; UFC needs the optional ESPN source.
 
 > **Scope.** XLines does not place wagers and does not integrate with any wagering system.
 > The journal records bets placed elsewhere so their performance can be analysed against
@@ -33,7 +35,7 @@ notices when a feed silently breaks at 3am and produces a written RCA afterwards
 
 **Ingestion**
 - Odds and stats adapters behind two interfaces (`IOddsSource`, `IStatsSource`), so adding a
-  provider is a registration change, not a code change; the MLB Stats API sits beside them as
+  provider means writing one adapter and registering it; the MLB Stats API sits beside them as
   the identity spine for MLB games and players.
 - Three integration styles: synchronous REST pulls, a scheduled bulk slate ingest, and
   post-final settlement processing.
@@ -144,7 +146,7 @@ changing the machine's: `powershell -ExecutionPolicy Bypass -File .\scripts\setu
 > refused with 401.
 
 **The short way: enter it in the desk.** Skip the rest of this step, start the desk (step 4),
-open **Ops → Odds feeds**, paste the key into **The Odds API key** and press **Check and
+open **Ops**, paste the key into **The Odds API key** and press **Check and
 save**. The desk asks the provider whether the key is good before keeping it (free, no credit
 spent) and says how many credits are left. No restart: with ESPN off the key is also the stats
 source, and fixtures for the next eight days arrive within a minute. The key is
@@ -248,7 +250,7 @@ docker compose logs -f web                      # ingestion and alert activity
 | `run scripts/setup.ps1 to add APP_DB_PASSWORD to .env` | This `.env` is from before the desk had its own database role. Run `.\scripts\setup.ps1` again: it adds the one line and changes nothing else. |
 | Port 9443 is taken | Set `HTTPS_PORT` in `.env` and start again. |
 | The board has games but no prices | No one has pulled lines yet (**Pull data → Pull lines**), or the month is spent: **Ops → Odds feeds** says which. |
-| The board is empty, and Ops says "No stats source" | No key is held and ESPN is off. Enter your key under **Ops → Odds feeds**. |
+| The board is empty, and Ops says "No stats source" | No key is held and ESPN is off. Enter your key under **Ops → The Odds API key**. |
 | Games stay unfinished | Scores are a pull (2 credits a league) unless Scanning is Automatic. A game more than three days old with no final cannot get one from The Odds API; the scores pull says how many. |
 | UFC is missing or unpriced | UFC needs ESPN: The Odds API keeps no MMA scores, and a fight is priced only against a bout ESPN holds. |
 | The key check answers 401 | A mistyped key, or an odds-api.io key. Get one from <https://the-odds-api.com/#get-access>. |
@@ -316,8 +318,8 @@ confirmed — are left alone there, because removing a game can take a journal e
 ### The board
 
 Open the **Board** window for today's slate with the best available number on each market and
-the book holding it — moneyline, spread and total, across DraftKings, FanDuel and BetMGM, with
-Pinnacle as the sharp price the others' value is measured against.
+the book holding it — moneyline, spread and total, across the ten books named in the Quick
+start, with Pinnacle as the sharp price the others' value is measured against.
 
 Under each price is a **spread rail**: one tick per book, placed by how good its price is.
 Books that agree collapse to a single mark; a market worth shopping visibly spreads out, so a
@@ -409,7 +411,7 @@ Stats come from The Odds API on that same key by default (ADR 0026), or from ESP
 unauthenticated, once you have turned it on. **Odds need a key**, because a market needs several books and the free feeds that carry several want one. ESPN publishes odds too, but only
 one book — a price rather than a market — so it stays the stats port.
 
-The key can be entered in the desk itself, under **Ops → Odds feeds** (Quick start, step 3).
+The key can be entered in the desk itself, under **Ops → The Odds API key** (Quick start, step 3).
 In Docker it can also go in `.env`. For a host run (`dotnet run`), copy
 `src/XLines.Web/appsettings.Local.example.json` to `appsettings.Local.json` and fill in the
 key. That file never enters an image; it is gitignored and loaded last, so it wins over everything else — the
@@ -436,7 +438,7 @@ Check **Ops → Odds feeds** to see which providers are live and, when one is no
 **Markets are the cost control.** The Odds API bills `markets x regions` per call, so its free
 500 credits a month stretch a great deal further at two markets than three — adding totals is a
 standing 50% surcharge on every scan for the rest of the month. Books, by contrast, cost nothing
-extra: a region returns whoever it returns, which on `us` is nine.
+extra up to ten: ten named books bill as one region.
 
 In `Scheduled` mode the cadence is derived from whatever the provider actually meters — requests
 over a day, credits over a month — so the schedule fits inside the allowance rather than relying

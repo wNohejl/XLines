@@ -79,7 +79,7 @@ public sealed record JournalFile
     {
         using var probe = JsonDocument.Parse(text);
         if (!probe.RootElement.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.Number)
-            throw new FormatException("Not a XLines journal file: it has no \"format\".");
+            throw new FormatException("Not an XLines journal file: it has no \"format\".");
 
         if (format.GetInt32() != CurrentFormat)
             throw new FormatException(

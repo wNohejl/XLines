@@ -9,7 +9,7 @@
    Read from configuration, so it stands whether or not the database answered. *@
 @* Three states, one statement (ADR 0026): ESPN on, it is the stats source as it always was; off
    with a key, The Odds API supplies fixtures (free) and scores (metered) and the rest needs ESPN;
-   off with no key, nothing does, and the fix is the key field under Odds feeds. The statement is a
+   off with no key, nothing does, and the fix is the key field in The Odds API key card. The statement is a
    focusable sentence whose tooltip says what a stats source is; the ESPN notice follows whenever
    ESPN is off, unchanged.
 
@@ -50,7 +50,7 @@
                 <DeskTooltip Text="@StatsSourceTip">
                     <EmptyState tabindex="0">
                         No stats source: ESPN is off and no Odds API key is held, so no fixtures or scores are pulled.
-                        Enter your free key under <strong>Odds feeds</strong> below and fixtures and prices appear; scores cost credits.
+                        Enter your free key under <strong>The Odds API key</strong> below and fixtures and prices appear; scores cost credits.
                     </EmptyState>
                 </DeskTooltip>
                 break;

@@ -1,6 +1,7 @@
 @using XLines.Core.Analytics
 @using XLines.Core.Entities
 @using XLines.Data
+@using XLines.Ingestion.Configuration
 @using XLines.Ingestion.Services
 @using XLines.Reliability
 @using XLines.Desk.Primitives
@@ -74,7 +75,15 @@ else if (!Loaded && !Failed)
    row under them. They were four bare rules down one column, and ran together. *@
 <div class="wflow histflow">
 
-@if (_eligibility.Count > 0)
+@if (_eligibility.Count > 0 && EspnIsWhatIsMissing)
+{
+    @* A fresh clone: ESPN is opt-in and off (EspnOptIn), and it is the source a walk reads. "Refused,
+       not a registered stats source" was true and told the reader nothing they could act on. *@
+    <FormGroup Title="Sources" Key="sources" GroupClass="opsgroup--wide" After="@EspnNotice">
+        <EmptyState>History is gathered from ESPN, which is off on this host.</EmptyState>
+    </FormGroup>
+}
+else if (_eligibility.Count > 0)
 {
     @* Each source the walk would use, by name, with why it will or will not be used: a grouped
        list of facts, the name leading and the reason trailing. Only a refusal wears a tag — Free
@@ -220,7 +229,7 @@ else if (!Loaded && !Failed)
                         <DeskField TValue="string" type="date" aria-label="To" Class="wfield--short"
                                    Value="@_rangeTo" ValueChanged="@((string v) => _rangeTo = v)" />
                         <DeskButton OnClick="SeasonToDate"
-                                    Title="From the earliest chosen sport's season start to today">
+                                    Title="From the earliest chosen sport's season start to today; each sport is walked from its own start">
                             Season to date
                         </DeskButton>
                     </div>
@@ -376,7 +385,7 @@ else if (!Loaded && !Failed)
             }
             else
             {
-                <DeskTooltip Text="@context.Item.Error">
+                <DeskTooltip Text="@RunErrorWords.For(context.Item.Error)">
                     <Tag State="DeskState.Negative" tabindex="0">Failed</Tag>
                 </DeskTooltip>
             }
@@ -388,6 +397,13 @@ else if (!Loaded && !Failed)
 </div>
 
 @code {
+    /// <summary>Why ESPN is off and the two ways to turn it on, as Ops says it (OpsStatsSource).</summary>
+    private RenderFragment EspnNotice => @<text>
+        <p class="wgroup__foot">@EspnOptIn.Notice</p>
+        <p class="wgroup__foot"><strong>To turn it on</strong> with @EspnOptIn.DockerHowTo</p>
+        <p class="wgroup__foot"><strong>Or</strong> with @EspnOptIn.HostHowTo</p>
+    </text>;
+
     /// <summary>
     /// A key that did nothing must say so where it was pressed: a toast would be gone before the
     /// operator looked back from the coverage tiles, and the keys look the same either way.
@@ -442,7 +458,7 @@ else if (!Loaded && !Failed)
                     <span class="num">@r.Skipped.ToString("N0")</span> already held and
                     <span class="num">@r.Failed.ToString("N0")</span> failed —
                     <span class="num">@r.GamesFound.ToString("N0")</span> games,
-                    <span class="num">@r.RowsIngested.ToString("N0")</span> rows. @r.StoppedBecause
+                    <span class="num">@r.RowsIngested.ToString("N0")</span> rows. @RunErrorWords.For(r.StoppedBecause)
                 </Note>
             }
         }

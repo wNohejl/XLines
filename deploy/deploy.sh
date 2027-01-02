@@ -24,10 +24,20 @@ if [[ "$(stat -c %a .env)" != "600" ]]; then
 fi
 
 mkdir -p backups
+# The dumps hold the whole database, the journal included. The backup container runs as this
+# directory's owner (compose.yml), so the owner is all that needs to get in.
+chmod 700 backups
 
 docker compose pull
-docker compose up -d --remove-orphans
-docker image prune -f >/dev/null
+# Caddy and the worker wait for a healthy desk, so a build that never becomes healthy fails here,
+# before the wait below: say why, and how to go back, rather than just ending.
+if ! docker compose up -d --remove-orphans; then
+    echo "deploy: the stack did not start. State and recent logs:" >&2
+    docker compose ps -a >&2
+    docker compose logs --tail 60 web db-role worker >&2
+    echo "deploy: to go back, set IMAGE_TAG=sha-<previous commit> in .env and run ./deploy.sh again (README, \"Rolling back\")." >&2
+    exit 1
+fi
 
 # Asked from outside, through Caddy, so the answer covers DNS, the certificate, the proxy and
 # the database — everything a visitor's request crosses. /ready is anonymous in every mode.
@@ -48,6 +58,8 @@ for _ in $(seq 1 45); do
         fi
         echo "deploy: ready, and the worker is running."
         docker compose ps
+        # Only now: until this build is proven, the one it replaced is worth keeping on the disk.
+        docker image prune -f >/dev/null
         exit 0
     fi
     sleep 2

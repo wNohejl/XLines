@@ -5,6 +5,7 @@
 @using XLines.Desk.Windowing
 @inherits PanelBase
 @inject XLines.Web.Services.DeskScopes ScopeFactory
+@inject DeskToasts Toasts
 
 @*
     Every meeting between these two sides that the desk holds.
@@ -299,10 +300,19 @@ else
 
     private async Task OpenGameAsync(int gameId)
     {
-        await using var scope = ScopeFactory.CreateAsyncScope();
-        var board = scope.ServiceProvider.GetRequiredService<BoardService>();
+        // Caught here: an exception out of a click ends the whole window.
+        try
+        {
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            var board = scope.ServiceProvider.GetRequiredService<BoardService>();
 
-        if (await board.GetRowAsync(gameId) is { } row)
-            Manager.OpenGame(row.Game, WindowId);
+            if (await board.GetRowAsync(gameId) is { } row)
+                Manager.OpenGame(row.Game, WindowId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Game {Game} did not open", gameId);
+            Toasts.Fail("The game did not open. Try again.");
+        }
     }
 }

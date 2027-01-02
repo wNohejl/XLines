@@ -270,6 +270,11 @@ public class HistoryBackfillService(
             return new BackfillReport(0, 0, 0, 0, 0, "Nothing older than the configured target.");
         }
 
+        // A range wholly before every chosen sport's start walks nothing, and says why rather than
+        // reporting a walk of no days.
+        if (!dates.Any(date => SportsOn(date, sports, s => StartFor(s, today)).Any()))
+            return new BackfillReport(0, 0, 0, 0, 0, "The range ends before any chosen sport's season start.");
+
         var walked = 0;
         var skipped = 0;
         var failed = 0;
@@ -286,16 +291,15 @@ public class HistoryBackfillService(
                 if (abortReason is not null)
                     break;
 
-                foreach (var sportKey in sports)
+                // Each sport walks from its own season start (Backfill:Seasons). A day before that
+                // start is not this sport's to fetch, and leaving it out is what keeps a football
+                // walk from spending the baseball spring on an empty scoreboard. A range is held to
+                // it too: "Season to date" over every sport starts at the earliest of them, which
+                // walked the NBA through the months before the season this desk keeps.
+                foreach (var sportKey in SportsOn(date, sports, s => StartFor(s, today)))
                 {
                     if (ct.IsCancellationRequested)
                         return Report("Stopped.");
-
-                    // Each sport walks from its own season start (Backfill:Seasons). A day before
-                    // that start is not this sport's to fetch, and skipping it is what keeps a
-                    // football walk from spending the baseball spring on an empty scoreboard.
-                    if (range is null && date < StartFor(sportKey, today))
-                        continue;
 
                     // One scope per day: the change tracker never outlives the day it wrote.
                     await using var scope = scopeFactory.CreateAsyncScope();
@@ -441,6 +445,10 @@ public class HistoryBackfillService(
     /// <summary>Where a sport's season walk starts — the From a range defaults to.</summary>
     public DateOnly SeasonStart(string sportKey) => StartFor(sportKey, LeagueClock.Today(clock));
 
+    /// <summary>The sports whose own season has started by a day: the ones a walk fetches it for.</summary>
+    internal static IEnumerable<string> SportsOn(DateOnly date, IEnumerable<string> sports, Func<string, DateOnly> start)
+        => sports.Where(s => date >= start(s));
+
     /// <summary>
     /// A range's days, newest first, as the season walk orders them. Today is allowed — a
     /// season's last slate is finalized on the day it is played — and a day after it is not.
@@ -521,7 +529,8 @@ public class HistoryBackfillService(
 public record SourceEligibility(string Key, bool Eligible, string Reason);
 
 /// <summary>
-/// A walk the operator named: these sports, these days, inclusive. Held days in it are walked
+/// A walk the operator named: these sports, these days, inclusive, each sport from its own season
+/// start at the earliest. Held days in it are walked
 /// again, and its finals are asked of ESPN for a close afterwards.
 /// </summary>
 public record BackfillRange(IReadOnlyList<string> Sports, DateOnly From, DateOnly To);

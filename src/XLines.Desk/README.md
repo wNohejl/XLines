@@ -215,7 +215,7 @@ desk's mechanics in a disclosure. Only what the person at the desk may open is o
 `XLines.Desk.Hosting` is the companion package for what a Desk needs from the ASP.NET Core
 host it runs in, kept out of the Desk so the component library has no opinion about how it is
 exposed: an access gate (a code in, a cookie out; an optional guest code opens a desk that
-reads and changes nothing) and the edge (six security headers on every response, and trust in a
+reads and changes nothing) and the edge (seven security headers on every response, and trust in a
 reverse proxy's forwarded headers when there is one). It references `XLines.Desk` and nothing
 else; its sign-in page takes its wordmark and tagline from the `DeskBrand` given to `AddDesk`.
 

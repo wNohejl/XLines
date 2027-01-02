@@ -112,6 +112,7 @@ public partial class JournalPanel
     private ParlayEdit? _parlayOpened;
 
     private bool _busy;
+    private bool _savingParlay;
     private string? _message;
 
     // Each ledger's totals, the footer under its card. A list holding _take rows is a full page,

@@ -322,6 +322,8 @@ public class BookComparisonTests : WagerTestContext
 
         // Every book at once: no top five with the rest behind a key.
         Assert.Equal(10, table.QuerySelectorAll("tbody tr").Length);
+        // Each row is headed by its book, for a screen reader reading across it.
+        Assert.Equal(10, table.QuerySelectorAll("tbody th[scope=row]").Length);
         Assert.Empty(cut.FindAll(".bookmore"));
     }
 

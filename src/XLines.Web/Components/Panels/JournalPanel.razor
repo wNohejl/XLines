@@ -172,7 +172,7 @@ else
                 <DeskButton OnClick="CloseForm">Cancel</DeskButton>
             </Secondary>
             <Primary Context="why">
-                <DeskButton Emphasis="DeskEmphasis.Filled" OnClick="SaveParlayChangesAsync" Disabled="@(ParlayWaiting(edited) is not null)"
+                <DeskButton Emphasis="DeskEmphasis.Filled" OnClick="SaveParlayChangesAsync" Busy="@_savingParlay" Disabled="@(ParlayWaiting(edited) is not null)"
                             aria-describedby="@why">
                     Save changes
                 </DeskButton>
@@ -422,6 +422,8 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
     /// The other side and the score, beneath a selection on a tracked game: "vs Seahawks" or
     /// "at Lions" from the backed club's side, then W/L and the score once there is one, from that
     /// side's point of view. A total backs no club, so it reads "Away at Home" and a bare score.
+    /// A fight has no home and no score (ADR 0021): "vs Ankalaev" from either corner, the whole
+    /// bout red corner first on a total, and never the 1–0 its result is filed as.
     /// Null for a free-text bet or one with no game. Opens the Game window.
     /// </summary>
     private RenderFragment? Opponent(JournalEntry e)
@@ -434,11 +436,20 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
         var away = game.AwayTeam;
         var backedHome = club is not null && club == home;
 
-        string versus = club is null
-            ? $"{TeamNames.Short(away, "Away")} at {TeamNames.Short(home, "Home")}"
+        var fight = FightSports.IsFight(game.Sport?.Key);
+        var matchup = fight
+            ? $"{TeamNames.Short(home, "Red")} vs {TeamNames.Short(away, "Blue")}"
+            : $"{TeamNames.Short(away, "Away")} at {TeamNames.Short(home, "Home")}";
+
+        string versus = fight
+            ? string.Equals(e.Outcome, home?.Name, StringComparison.OrdinalIgnoreCase) ? $"vs {TeamNames.Short(away, "Opponent")}"
+                : string.Equals(e.Outcome, away?.Name, StringComparison.OrdinalIgnoreCase) ? $"vs {TeamNames.Short(home, "Opponent")}"
+                : matchup
+            : club is null ? matchup
             : backedHome ? $"vs {TeamNames.Short(away, "Opponent")}" : $"at {TeamNames.Short(home, "Opponent")}";
 
-        var scored = game.Status is GameStatus.Final or GameStatus.Live && game.HomeScore is not null && game.AwayScore is not null;
+        var live = game.Status == GameStatus.Live;
+        var scored = !fight && game.Status is GameStatus.Final or GameStatus.Live && game.HomeScore is not null && game.AwayScore is not null;
         // A backed home club reads home-away; a backed away club, and a total (no side), away-home.
         var (mine, theirs) = backedHome ? (game.HomeScore, game.AwayScore) : (game.AwayScore, game.HomeScore);
 
@@ -448,19 +459,22 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
 
         return @<text>
             <DeskLink Destination="game" Class="journal-opp__link"
-                      Tooltip="@($"Open {TeamNames.Short(away, "Away")} at {TeamNames.Short(home, "Home")}")"
+                      Tooltip="@($"Open {matchup}")"
                       OnClick="() => OpenGameAsync(gameId)">@versus</DeskLink>
-            @if (scored)
+            @if (scored || live)
             {
                 <span class="journal-opp__score">
                     @if (result is { } kind)
                     {
                         <span class="journal-opp__result journal-opp__result--@kind.ToString().ToLowerInvariant()">@ResultTag.LetterOf(kind)</span>
                     }
-                    <span class="num">@($"{mine}-{theirs}")</span>
-                    @if (game.Status == GameStatus.Live)
+                    @if (scored)
                     {
-                        <span class="journal-opp__live">live</span>
+                        <span class="num">@($"{mine}-{theirs}")</span>
+                    }
+                    @if (live)
+                    {
+                        <span class="journal-opp__live">Live</span>
                     }
                 </span>
             }
@@ -488,22 +502,22 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
                 }
                 else
                 {
-                    @e.Outcome
+                    @SideText(e)
                 }
-                @if (e.LineTaken is { } l)
+                @if (LineText(e) is { } l)
                 {
                     @* The space is part of the expression: Razor drops a whitespace-only text node,
                        and "Buffalo Bills-3.00" ran the team into its line. *@
-                    <span class="dim num">@(" " + Line(l))</span>
+                    <span class="dim num">@(" " + l)</span>
                 }
             </DeskLink>
         }
         else
         {
-            @e.Outcome
-            @if (e.LineTaken is { } l)
+            @SideText(e)
+            @if (LineText(e) is { } l)
             {
-                <span class="dim num">@(" " + Line(l))</span>
+                <span class="dim num">@(" " + l)</span>
             }
         }
     </text>;
@@ -516,8 +530,8 @@ else if (_entries.Count == 0 && _parlays.Count == 0)
                against is a tooltip on a focusable figure, not a title: a title never reaches the
                keyboard (HIG 12), and the figure keeps its own text as its name. *@
             <DeskTooltip Text="@ClvTitle(e)">
-                <span class="journal-clv @(clv.BeatClose ? "up" : "down")" tabindex="0">
-                    @OddsText.Clv(clv)
+                <span class="journal-clv @ClvClass(clv)" tabindex="0">
+                    @ClvText(clv)
                 </span>
             </DeskTooltip>
         }

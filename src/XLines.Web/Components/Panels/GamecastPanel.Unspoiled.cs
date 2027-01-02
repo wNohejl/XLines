@@ -184,8 +184,8 @@ public partial class GamecastPanel
     /// <summary>Why a reading waits while the game is watched unspoiled; null for one that is shown.</summary>
     private string? HeldBack(string reading) => !Unspoiled ? null : reading switch
     {
-        Sections.Box => "The box score is the whole game’s, so it shows how the game ended.",
-        Sections.Injuries => "The injury report is today’s, so it can name what happened later in this game.",
+        Sections.Box => "The box score is the whole game's, so it shows how the game ended.",
+        Sections.Injuries => "The injury report is today's, so it can name what happened later in this game.",
         Sections.Wager => "The wager form shows the final score beside the two teams.",
         _ => null,
     };
