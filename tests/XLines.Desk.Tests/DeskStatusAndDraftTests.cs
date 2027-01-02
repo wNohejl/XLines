@@ -21,12 +21,12 @@ public class DeskStatusAndDraftTests : SampleDeskTestContext
     [Fact]
     public void The_footer_shows_what_the_application_says()
     {
-        Services.AddSingleton<IDeskStatus>(new Status(() => new("Last sync Dec 9", "19 days ago", Attention: true)));
+        Services.AddSingleton<IDeskStatus>(new Status(() => new("Last sync Dec 9", "19d ago", Attention: true)));
 
         var stat = RenderComponent<DeskFooter>().Find(".ftr__stat--attention");
 
         Assert.Equal("Last sync Dec 9", stat.TextContent);
-        Assert.Equal("19 days ago", stat.GetAttribute("title"));
+        Assert.Equal("19d ago", stat.GetAttribute("title"));
     }
 
     [Fact]

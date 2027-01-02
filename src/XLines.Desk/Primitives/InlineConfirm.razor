@@ -1,4 +1,6 @@
 @namespace XLines.Desk.Primitives
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 
 @*
     A question asked in place, where the thing it is about already is, with its two answers.
@@ -20,6 +22,10 @@
     appears, which reads the group's name, the question, along with it. Cancel and not the confirm,
     so a second press of the key that asked never answers yes. A question that is part of the page
     from the start, rather than an answer to a press, sets TakeFocus to false.
+
+    And on the way out focus goes back: to the key that asked if it is still there, else to the
+    key now standing where the question was (confirm.js). Without that, Cancel and the answer both
+    left a keyboard on the page with nothing focused.
 *@
 
 <div class="@Classes" role="group" aria-labelledby="@_askId" @onkeydown="OnKey" @attributes="Rest">
@@ -83,7 +89,37 @@
         // gone, and a focus with nowhere to go is not a fault of the desk.
         try
         {
+            // Before Cancel takes focus: what has it now is the key that asked.
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", DeskAssets.Module("confirm.js"));
+
+            if (_module is not null)
+                await _module.InvokeVoidAsync("hold", _askId);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+            // The script did not come: the question still takes focus, it only cannot give it back.
+        }
+
+        try
+        {
             await _cancel.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+        }
+    }
+
+    private IJSObjectReference? _module;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is null)
+            return;
+
+        try
+        {
+            await _module.InvokeVoidAsync("release", _askId);
+            await _module.DisposeAsync();
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
         {

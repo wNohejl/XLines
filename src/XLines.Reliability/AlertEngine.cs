@@ -64,7 +64,7 @@ public class AlertEngine(
             if (!onDemand && health.IsStale(_options.FreshnessSlo))
             {
                 var age = health.FreshnessMinutes is { } m
-                    ? $"{m / 60:F1}h"
+                    ? XLines.Core.Analytics.Durations.Short(m)
                     : "never";
 
                 candidates.Add(new AlertCandidate(

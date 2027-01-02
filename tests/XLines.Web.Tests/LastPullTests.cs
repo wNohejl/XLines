@@ -16,7 +16,7 @@ public class LastPullTests : WagerTestContext
     {
         var reading = new LastPull(Now.AddMinutes(-12), Now.AddHours(-3)).Reading(Now);
 
-        Assert.Equal("Last pull 12 min ago", reading.Text);
+        Assert.Equal("Last pull 12m ago", reading.Text);
         Assert.False(reading.Attention);
         Assert.Contains("Prices last pulled Dec 29 12:00 ET", reading.Title);
     }
@@ -26,7 +26,7 @@ public class LastPullTests : WagerTestContext
     {
         var reading = new LastPull(Now.AddDays(-19), null).Reading(Now);
 
-        Assert.Equal("Last pull Dec 10, 19 days ago", reading.Text);
+        Assert.Equal("Last pull Dec 10, 19d ago", reading.Text);
         Assert.True(reading.Attention);
         Assert.Contains("No prices have been pulled", reading.Title);
     }
@@ -42,7 +42,7 @@ public class LastPullTests : WagerTestContext
             .Add(x => x.Port, StatsPort.TheOddsApi)
             .Add(x => x.LastPulled, DateTimeOffset.UtcNow.AddDays(-19)));
 
-        Assert.Contains("19 days ago.", cut.Markup);
+        Assert.Contains("19d ago.", cut.Markup);
         Assert.Contains("Fixtures · free", cut.Markup);
     }
 }

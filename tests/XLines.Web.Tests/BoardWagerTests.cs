@@ -310,7 +310,7 @@ public class BoardWagerTests : WagerTestContext
         var rows = cut.FindAll(".check").Select(r => r.TextContent).ToList();
         Assert.Equal(3, rows.Count);
         Assert.Contains("Value: +2.7% against fair -136 (Pinnacle, no-vig).", rows[0]);
-        Assert.Contains("Price captured 12 min ago.", rows[1]);
+        Assert.Contains("Price captured 12m ago.", rows[1]);
         Assert.Contains("Nothing logged on this side yet.", rows[2]);
     }
 
@@ -371,7 +371,7 @@ public class BoardWagerTests : WagerTestContext
         Assert.True(Log(cut).HasAttribute("disabled"));
         Assert.Contains("This is the closing line, so it cannot be logged", cut.Find(".wstatus__text").TextContent);
         Assert.Empty(cut.FindAll(".keyrow__reason"));
-        Assert.Contains("Closing line: the game started 42 min ago", cut.Find(".check--negative").TextContent);
+        Assert.Contains("Closing line: the game started 42m ago", cut.Find(".check--negative").TextContent);
 
         await Key(cut, "Add to slip").ClickAsync(new());
 

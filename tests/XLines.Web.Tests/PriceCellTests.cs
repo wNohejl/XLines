@@ -382,7 +382,7 @@ public class PriceCellTests : DeskTestContext
         var why = cut.FindComponent<DeskTooltip>().Instance.Text;
 
         Assert.Contains("closing price", why, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("captured 3.0h before it", why);
+        Assert.Contains("captured 3h before it", why);
 
         // The book breakdown the live cell puts in a title attribute rides along, because a
         // native tooltip cannot hold a sentence and a table.
@@ -456,7 +456,7 @@ public class PriceCellTests : DeskTestContext
 
         Assert.True(tip.IsStructured);
         Assert.Equal("Closing price", tip.Title);
-        Assert.Equal("The last number before the start, captured 3.6h before it.\nFair +189 (Pinnacle, no-vig)", tip.Caption);
+        Assert.Equal("The last number before the start, captured 3h 36m before it.\nFair +189 (Pinnacle, no-vig)", tip.Caption);
     }
 
     [Fact]

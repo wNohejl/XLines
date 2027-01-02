@@ -362,10 +362,5 @@ public partial class IncidentsPanel : PanelBase
     private static DeskState SeverityState(AlertSeverity severity)
         => severity == AlertSeverity.Critical ? DeskState.Negative : DeskState.Warning;
 
-    private static string Duration(TimeSpan t) => t.TotalMinutes switch
-    {
-        < 60 => $"{t.TotalMinutes:F0}m",
-        < 1440 => $"{t.TotalHours:F1}h",
-        _ => $"{t.TotalDays:F1}d"
-    };
+    private static string Duration(TimeSpan t) => XLines.Core.Analytics.Durations.Short(t);
 }

@@ -127,9 +127,9 @@ public static class GamecastText
 
     /// <summary>
     /// How far behind the field the plays have been landing, as the live tag says it beside its age:
-    /// "live · plays about 20 s behind", rounded to five seconds so the tag does not flicker with
+    /// "live · plays about 20s behind", rounded to five seconds so the tag does not flicker with
     /// every play's own few seconds. The typical delay, not the last: one play ESPN held back does not
-    /// speak for the rest. "live · plays within 5 s" under five. Null when nothing has been measured,
+    /// speak for the rest. "live · plays within 5s" under five. Null when nothing has been measured,
     /// or when the measure is more than five minutes old — a game at halftime has no delay to state.
     /// </summary>
     public static string? PlaysBehind(XLines.Ingestion.Services.GamecastLatency? latency, DateTimeOffset now)
@@ -141,9 +141,9 @@ public static class GamecastText
 
         return seconds switch
         {
-            < 5 => "live · plays within 5 s",
-            < 90 => $"live · plays about {seconds} s behind",
-            _ => $"live · plays about {(int)Math.Round(latency.Typical.TotalMinutes, MidpointRounding.AwayFromZero)} min behind"
+            < 5 => "live · plays within 5s",
+            < 90 => $"live · plays about {seconds}s behind",
+            _ => $"live · plays about {(int)Math.Round(latency.Typical.TotalMinutes, MidpointRounding.AwayFromZero)}m behind"
         };
     }
 

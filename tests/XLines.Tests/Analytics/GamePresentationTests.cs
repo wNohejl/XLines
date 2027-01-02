@@ -175,7 +175,7 @@ public class GamePresentationTests
         // The reader has to be able to tell this from a live price at a glance, and then from
         // hover to know how much weight it carries.
         Assert.Contains("closing price", text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("2.0h before start", text);
+        Assert.Contains("2h before start", text);
     }
 
     [Fact]
@@ -202,8 +202,8 @@ public class GamePresentationTests
     [Theory]
     [InlineData(0.5, "under a minute")]
     [InlineData(40, "40m")]
-    [InlineData(150, "2.5h")]
-    [InlineData(2880, "2.0d")]
+    [InlineData(150, "2h 30m")]
+    [InlineData(2880, "2d")]
     public void LeadTimeIsWrittenAtThePrecisionAReaderCanUse(double minutes, string expected)
         => Assert.Equal(expected, PriceProvenance.Lead(TimeSpan.FromMinutes(minutes)));
 }

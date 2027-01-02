@@ -71,7 +71,7 @@ public class ReliabilityClockTests(PostgresFixture fixture)
         var candidates = await engine.EvaluateAsync();
 
         var candidate = Assert.Single(candidates, c => c.RuleKey == AlertRules.Freshness && c.SourceId == source.Id);
-        Assert.Contains("30.0h", candidate.Message);
+        Assert.Contains("1d 6h", candidate.Message);
 
         var alert = await db.Alerts.SingleAsync(a => a.RuleKey == AlertRules.Freshness && a.SourceId == source.Id);
         Assert.Equal(now, alert.TriggeredAt);

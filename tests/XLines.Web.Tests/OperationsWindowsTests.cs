@@ -107,7 +107,7 @@ public class OperationsWindowsTests : DeskTestContext
         Assert.Equal("Journal", CardTitles(panel)[0]);
         var text = Words(Card(panel, "Journal").TextContent);
         Assert.Contains("4 not exported", text);
-        Assert.Contains("3 bets and 1 parlay changed since the last export, the oldest 2.0d ago.", text);
+        Assert.Contains("3 bets and 1 parlay changed since the last export, the oldest 2d ago.", text);
         Assert.Contains("publish-journal.ps1 -Commit", text);
 
         Set(panel.Instance, "_journalAhead", new JournalAhead(1, 0, DateTime.UtcNow, null));
@@ -513,7 +513,7 @@ public class OperationsWindowsTests : DeskTestContext
         var resolved = Card(panel, "Resolved");
         Assert.Empty(resolved.QuerySelectorAll(".tag"));
         Assert.Contains("Written", resolved.TextContent);
-        Assert.Contains("1.5h", resolved.TextContent);
+        Assert.Contains("1h 30m", resolved.TextContent);
     }
 
     /// <summary>The incident list, then one incident opened onto its timeline and RCA.</summary>

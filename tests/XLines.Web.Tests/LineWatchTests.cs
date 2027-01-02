@@ -654,8 +654,8 @@ public class LineWatchTests : WagerTestContext
 
         var rows = cut.FindAll("tbody tr.mud-table-row").Select(r => Squash(r.TextContent)).ToList();
         Assert.Equal(2, rows.Count);
-        Assert.Equal("DraftKings Best -128 +2.7% 2h 0m", rows[0]);
-        Assert.Equal("FanDuel -135 −1.0% 40 min", rows[1]);
+        Assert.Equal("DraftKings Best -128 +2.7% 2h", rows[0]);
+        Assert.Equal("FanDuel -135 −1.0% 40m", rows[1]);
 
         // Nothing here is a move: the movement columns are not drawn.
         Assert.DoesNotContain("unmoved", cut.Markup);

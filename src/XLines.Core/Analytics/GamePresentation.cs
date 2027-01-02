@@ -214,14 +214,6 @@ public static class PriceProvenance
     /// <summary>A lead time at the precision a reader can act on, never more.</summary>
     public static string Lead(TimeSpan lead)
     {
-        var minutes = lead.TotalMinutes;
-
-        return minutes switch
-        {
-            < 1 => "under a minute",
-            < 60 => $"{minutes:F0}m",
-            < 1440 => $"{minutes / 60:F1}h",
-            _ => $"{minutes / 1440:F1}d"
-        };
+        return lead.TotalMinutes < 1 ? "under a minute" : Durations.Short(lead);
     }
 }

@@ -552,6 +552,17 @@ else
                                       OnClick="() => Manager.OpenPlayer(player.PlayerId, player.Name, WindowId)">@player.Name</DeskLink>
                         </span>
 
+                        @* The row's disclosure. The row opens on a click anywhere, which no keyboard
+                           can make, and the name is a link to somewhere else: without this the
+                           player's last five could be reached by pointer only. The press stops here,
+                           or the row's own click would close what it opened. *@
+                        <button type="button" class="desklink gameplayers__more"
+                                aria-expanded="@(_openPlayer == player.PlayerId ? "true" : "false")"
+                                aria-label="@($"Recent games and actions for {player.Name}")"
+                                @onclick="() => TogglePlayer(player.PlayerId)" @onclick:stopPropagation="true">
+                            <Glyph Icon="@DeskIcons.ExpandMore" />
+                        </button>
+
                         @if (_openPlayer == player.PlayerId)
                         {
                             @* Keyed by the player so moving to another row is a fresh strip

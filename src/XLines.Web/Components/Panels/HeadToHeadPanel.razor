@@ -40,14 +40,22 @@ else if (_rows.Count == 0)
 {
     <EmptyState Kind="EmptyStateKind.Filtered">
         <ChildContent>
-            No previous meeting on record between these sides. Either they have not met inside
-            the history held, or the backfill has not reached that far.
+            @if (Fight)
+            {
+                <text>No previous fight between these two on record. Either they have not fought inside
+                the history held, or the backfill has not reached that far.</text>
+            }
+            else
+            {
+                <text>No previous meeting on record between these sides. Either they have not met inside
+                the history held, or the backfill has not reached that far.</text>
+            }
         </ChildContent>
         <Action>
             <DeskButton Size="DeskKeySize.Small" Emphasis="DeskEmphasis.Tinted"
                         Icon="@DeskIcons.History"
                         OnClick="() => Manager.OpenHistory()">
-                Walk further back
+                Open History
             </DeskButton>
         </Action>
     </EmptyState>
@@ -62,10 +70,20 @@ else
     <PanelTitle>
         @* Each club's crest before its name, at the large size a window title takes; the title is
            the matchup, so the crest is its own most legible part. A fight draws none. *@
-        <ChildContent><TeamMark Sport="@_sport" Abbrev="@_awayAbbrev" Size="TeamMarkSize.Large" />@_awayName@(" vs ")<TeamMark Sport="@_sport" Abbrev="@_homeAbbrev" Size="TeamMarkSize.Large" />@_homeName</ChildContent>
+        <ChildContent>
+            @* A bout is titled red corner first, as its Game window is (ADR 0021). *@
+            @if (Fight)
+            {
+                @_homeName@(" vs ")@_awayName
+            }
+            else
+            {
+                <TeamMark Sport="@_sport" Abbrev="@_awayAbbrev" Size="TeamMarkSize.Large" />@_awayName@(" vs ")<TeamMark Sport="@_sport" Abbrev="@_homeAbbrev" Size="TeamMarkSize.Large" />@_homeName
+            }
+        </ChildContent>
         <Detail>
             <span>
-                @_rows.Count.ToString("N0") @(_rows.Count == 1 ? "meeting" : "meetings") ·
+                @_rows.Count.ToString("N0") @(_rows.Count == 1 ? Meeting : Meeting + "s") ·
                 @_record for @_homeName ·
                 @_covered.ToString("N0") of @_rows.Count.ToString("N0") with a closing line
             </span>
@@ -75,38 +93,49 @@ else
     @if (_covered == 0)
     {
         <Note>
-            None of these meetings has a stored closing line, so the market columns are empty.
+            None of these @(Meeting)s has a stored closing line, so the market columns are empty.
             Prices are kept only from the point this desk started watching a fixture.
         </Note>
     }
 
     @* Sorting is the reason this is a grid rather than a list. A twenty-meeting record is only
        a claim about the matchup once you can pull the covers together, or read it newest first. *@
-    <PanelSection Title="Meetings">
+    <PanelSection Title="@(Fight ? "Fights" : "Meetings")">
     <div class="gridwrap">
         <DeskGrid T="HeadToHeadRow" Items="_rows"
-                  EmptyText="No previous meeting on record between these sides.">
+                  EmptyText="@(Fight ? "No previous fight between these two on record." : "No previous meeting on record between these sides.")">
 
             <DeskColumn T="HeadToHeadRow" TProperty="DateTimeOffset" Property="r => r.StartsAt"
                             Title="Date" InitialDirection="SortDirection.Descending">
                 <CellTemplate><span class="dim">@Day(context.Item.StartsAt)</span></CellTemplate>
             </DeskColumn>
 
-            <DeskColumn T="HeadToHeadRow" TProperty="string" Property="r => r.HomeTeam" Title="Meeting">
+            <DeskColumn T="HeadToHeadRow" TProperty="string" Property="r => r.HomeTeam" Title="@(Fight ? "Fight" : "Meeting")">
                 <CellTemplate>
                     <DeskLink Destination="game" Icon="@DeskIcons.SportsScore"
                               OnClick="() => OpenGameAsync(context.Item.GameId)">
-                        <TeamMark Sport="@context.Item.SportKey" Abbrev="@context.Item.AwayAbbrev" /><span class="@HeadToHeadSnippet.SideClass(context.Item, false)">@context.Item.AwayTeam</span> at <TeamMark Sport="@context.Item.SportKey" Abbrev="@context.Item.HomeAbbrev" /><span class="@HeadToHeadSnippet.SideClass(context.Item, true)">@context.Item.HomeTeam</span>
+                        @if (Fight)
+                        {
+                            <span class="@HeadToHeadSnippet.SideClass(context.Item, true)">@context.Item.HomeTeam</span><text> vs </text><span class="@HeadToHeadSnippet.SideClass(context.Item, false)">@context.Item.AwayTeam</span>
+                        }
+                        else
+                        {
+                            <TeamMark Sport="@context.Item.SportKey" Abbrev="@context.Item.AwayAbbrev" /><span class="@HeadToHeadSnippet.SideClass(context.Item, false)">@context.Item.AwayTeam</span><text> at </text><TeamMark Sport="@context.Item.SportKey" Abbrev="@context.Item.HomeAbbrev" /><span class="@HeadToHeadSnippet.SideClass(context.Item, true)">@context.Item.HomeTeam</span>
+                        }
                     </DeskLink>
                 </CellTemplate>
             </DeskColumn>
 
+            @* A fight has no score: the 1 and 0 it is stored with say who won, which the Winner
+               column says in words (ADR 0021). It has no spread either, so nothing to cover. *@
+            @if (!Fight)
+            {
             <DeskTemplateColumn T="HeadToHeadRow" Title="Score" Align="Align.Right" Sortable="false">
                 <CellTemplate>
                     <span class="mono">
                         @if (context.Item.HasScore)
                         {
-                            <span class="@HeadToHeadSnippet.SideClass(context.Item, false)">@context.Item.AwayScore</span><text>-</text><span class="@HeadToHeadSnippet.SideClass(context.Item, true)">@context.Item.HomeScore</span>
+                            <span class="@HeadToHeadSnippet.SideClass(context.Item, false)">@context.Item.AwayScore</span><text>–</text><span class="@HeadToHeadSnippet.SideClass(context.Item, true)">@context.Item.HomeScore</span>
                         }
                         else
                         {
@@ -115,6 +144,7 @@ else
                     </span>
                 </CellTemplate>
             </DeskTemplateColumn>
+            }
 
             @* A meeting with no result sorts between the losses and the wins rather than with
                either — it is not evidence for one side, and burying it with the losses would
@@ -125,7 +155,7 @@ else
                     @if (ResultTag.Of(context.Item.SubjectWon, context.Item.HomeScore, context.Item.AwayScore) is { } result)
                     {
                         <ResultTag Result="@result">
-                            @(result switch { ResultKind.Win => _homeName, ResultKind.Loss => _awayName, _ => "Tie" })
+                            @(result switch { ResultKind.Win => _homeName, ResultKind.Loss => _awayName, _ => Fight ? "Draw" : "Tie" })
                         </ResultTag>
                     }
                     else
@@ -137,6 +167,8 @@ else
 
             @* Named for its market, as the Board and Every book name it: "Line" said nothing
                about which line, beside a Total column that is also one. *@
+            @if (!Fight)
+            {
             <DeskTemplateColumn T="HeadToHeadRow" Sortable="true" Title="Spread" Align="Align.Right"
                             SortBy="@(r => r.ClosingSpread ?? decimal.MinValue)">
                 <CellTemplate>
@@ -159,6 +191,7 @@ else
                     }
                 </CellTemplate>
             </DeskTemplateColumn>
+            }
 
             <DeskTemplateColumn T="HeadToHeadRow" Sortable="true" Title="Total" Align="Align.Right"
                             SortBy="@(r => r.TotalResult is { } t ? (int)t : int.MinValue)">
@@ -216,6 +249,11 @@ else
     private string _homeName = "Home";
     private string _awayName = "Away";
     private string? _sport;
+
+    /// <summary>A bout (ADR 0021): two fighters, red corner first, a winner and no score.</summary>
+    private bool Fight => FightSports.IsFight(_sport);
+
+    private string Meeting => Fight ? "fight" : "meeting";
     private string? _homeAbbrev;
     private string? _awayAbbrev;
     private string _record = "0-0";

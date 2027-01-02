@@ -131,7 +131,7 @@ public class PricePickerTests : DeskTestContext
         PricePickers.Open(cut);
 
         var rows = PricePickers.Rows(cut);
-        Assert.Equal("Captured 2 days ago", rows[1].QuerySelector(".menu__desc")!.TextContent);
+        Assert.Equal("Captured 2d 23h ago", rows[1].QuerySelector(".menu__desc")!.TextContent);
         Assert.True(string.IsNullOrEmpty(rows[0].QuerySelector(".menu__desc")?.TextContent));
     }
 

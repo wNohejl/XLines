@@ -109,13 +109,9 @@ public abstract class PanelBase : DeskPanelBase
     /// <summary>A line as a book prints it, "-3", "+4.5" (<see cref="OddsText.Line(decimal)"/>).</summary>
     protected static string Line(decimal value) => OddsText.Line(value);
 
-    protected static string Age(double minutes) => minutes switch
-    {
-        < 1 => "just now",
-        < 60 => $"{minutes:F0}m",
-        < 1440 => $"{minutes / 60:F1}h",
-        _ => $"{minutes / 1440:F1}d"
-    };
+    /// <summary>An age as the desk writes one (<see cref="XLines.Core.Analytics.Durations"/>), "just now" under a minute.</summary>
+    protected static string Age(double minutes)
+        => minutes < 1 ? "just now" : XLines.Core.Analytics.Durations.Short(minutes);
 
     /// <summary>
     /// Whether a window about one subject's games — a team's, a player's — should reload for what

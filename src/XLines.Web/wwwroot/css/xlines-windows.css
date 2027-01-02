@@ -1052,6 +1052,25 @@ button.gamelines__toggle { font-size: var(--text-body); white-space: nowrap; }
 /* A player's name is the row's subject; the stat columns scroll before it is cut to "Alo…". */
 .gameplayers .deskgrid .mud-table-body .mud-table-cell.trunc { min-width: 9.5rem; }
 
+/* The row's disclosure, beside the name: quiet until the row or the key has the eye, and turned
+   over while the row is open, as a group's key in the header is. */
+.gameplayers__more {
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+    vertical-align: middle;
+    color: var(--text-secondary);
+}
+
+.gameplayers__more svg {
+    width: 16px;
+    height: 16px;
+    transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.gameplayers__more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.gameplayers__more:hover, .gameplayers__more:focus-visible { color: var(--accent-ink); }
+
 /* ---- A roster table fits its card (RosterTable, .rostertable) ---------------------------
    Player, Pos, GP, the stat columns and Last, in a card as narrow as Line movement's 720px. The
    figure headings were held to one line, so "Passes defended" or "Receptions" set its column's

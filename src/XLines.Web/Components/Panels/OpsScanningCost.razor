@@ -150,7 +150,5 @@ else if (Plan is { } plan)
 
     /// <summary>A cadence read as minutes until it is long enough to read as hours.</summary>
     private static string Cadence(TimeSpan interval)
-        => interval.TotalHours >= 1
-            ? $"{interval.TotalHours:0.#}h"
-            : $"{interval.TotalMinutes:0.#}m";
+        => XLines.Core.Analytics.Durations.Short(interval);
 }
